@@ -7,12 +7,12 @@ PostgreSQL is the approved relational database for OWEB.
 Start the local PostgreSQL service from the repository root:
 
 ```bash
-docker compose -f infrastructure/docker/compose.yaml up -d
+docker compose --project-directory . -f infrastructure/docker/compose.yaml up -d
 ```
 
-The service binds to localhost only and uses a named Docker volume.
+The service binds to localhost only and uses a named Docker volume. The command uses the repository root as the project directory so Docker Compose reads the root `.env` file.
 
-Default credentials in the Compose file are for local development only. Override them through local environment variables or a root `.env` file. Never use these defaults in staging or production.
+Copy `.env.example` to `.env` and change the local password before starting the database. The example credentials are for local development only. Never use them in staging or production. The root `.env` file is ignored by Git.
 
 ## Next steps
 
