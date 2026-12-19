@@ -8,7 +8,7 @@
 
 The audit log provides a traceable, append-only record of security-relevant activity and important organizational data changes. It supports accountability, incident investigation, and authorized review.
 
-This document defines the database design and enforcement requirements. It does not claim that the audit-log migration or application integration has been implemented.
+This document defines the database design and enforcement requirements. The database migration and writer service are implemented. HTTP request-context integration is in progress; authentication, domain-event integration, authorization-filtered audit reads, and exports are not yet implemented.
 
 ## 2. Events that must be audited
 
@@ -141,3 +141,19 @@ Migration 00004 and its tests should verify:
 - Final operational procedures for privileged database maintenance.
 
 These items require their own implementation or operational decisions. Do not treat them as completed by approval of this design.
+
+## 11. Application request context baseline
+
+The API's HTTP middleware assigns a server-generated UUID request ID and returns it in the `X-Request-ID` response header. It attaches the same ID, the direct network peer IP, and the request's user-agent to the request context so application handlers can construct audit events with `EventFromContext`.
+
+Security boundaries:
+
+- Caller-supplied `X-Request-ID` is not trusted; the server generates a fresh ID.
+- `X-Forwarded-For` and `Forwarded` are ignored until an explicit trusted-proxy configuration exists. The recorded IP is the direct peer address.
+- Requests without an authenticated actor are attributed as `anonymous`. Authentication middleware may attach a verified actor with `WithActor`; handlers must never derive actor identity from request parameters or headers.
+- System-initiated work must explicitly attach a system actor before creating its event.
+- User-agent and IP are contextual metadata, not identity or proof of user intent.
+- The context helpers do not themselves write audit events. Business handlers must call the writer, preferably using the same database transaction as the business change.
+- Never place credentials, cookies, authorization headers, request bodies, or MFA material in audit context.
+
+This baseline does not imply that login, MFA, authorization, or business actions are already audited. Those integrations are separate acceptance items.
