@@ -1,19 +1,54 @@
-# Database
+# OWEB Database
 
 PostgreSQL is the approved relational database for OWEB.
 
 ## Local development
 
-Start the local PostgreSQL service from the repository root:
+Copy `.env.example` to `.env` and change the local password before starting the database. The root `.env` file is ignored by Git and is loaded by the Go API and migration runner during local development.
 
-```bash
+Start PostgreSQL from the repository root:
+
+```powershell
 docker compose --project-directory . -f infrastructure/docker/compose.yaml up -d
 ```
 
-The service binds to localhost only and uses a named Docker volume. The command uses the repository root as the project directory so Docker Compose reads the root `.env` file.
+The container listens on port 5432 internally and is published on `127.0.0.1:5433` by default. From Windows, the application connects to `localhost:5433`.
 
-Copy `.env.example` to `.env` and change the local password before starting the database. The example credentials are for local development only. Never use them in staging or production. The root `.env` file is ignored by Git.
+Check readiness:
 
-## Next steps
+```powershell
+docker compose --project-directory . -f infrastructure/docker/compose.yaml exec postgres pg_isready -U oweb_dev -d oweb_dev
+```
 
-Database schemas, migrations, seed data, and query conventions will be introduced in the Database Foundation milestone. Do not add production data to the development database.
+## Migrations
+
+Apply pending migrations:
+
+```powershell
+go run ./apps/api/cmd/migrate up
+```
+
+Check migration status:
+
+```powershell
+go run ./apps/api/cmd/migrate status
+```
+
+Migration files are stored in `database/migrations/` and are managed by Goose. See [migration runner instructions](../apps/api/cmd/migrate/README.md).
+
+## Initial schema namespaces
+
+The first migration creates these namespaces only:
+
+- `identity`
+- `organization`
+- `access`
+- `audit`
+
+Business tables will be introduced in subsequent reviewed migrations after the database design and ERD have been reconciled. Do not create application tables manually.
+
+## Safety
+
+- Use only local development data in this database.
+- Do not commit `.env`, credentials, production data, or personal data.
+- Do not run destructive rollback commands against shared or production databases without a reviewed recovery plan.
