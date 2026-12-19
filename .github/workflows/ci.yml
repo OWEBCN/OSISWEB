@@ -46,6 +46,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://oweb_test:oweb_test@localhost:5432/oweb_test?sslmode=disable
+      OWEB_TEST_DATABASE_URL: postgres://oweb_test:oweb_test@localhost:5432/oweb_test?sslmode=disable
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -53,11 +54,11 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: apps/api/go.mod
-      - name: Test
-        run: go test ./apps/api/...
-      - name: Vet
-        run: go vet ./apps/api/...
       - name: Apply database migrations
         run: go run ./apps/api/cmd/migrate up
       - name: Verify migration status
         run: go run ./apps/api/cmd/migrate status
+      - name: Test
+        run: go test ./apps/api/...
+      - name: Vet
+        run: go vet ./apps/api/...
