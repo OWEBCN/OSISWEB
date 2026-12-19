@@ -8,6 +8,11 @@ import (
 	"testing"
 )
 
+type fakeResult struct{}
+
+func (fakeResult) LastInsertId() (int64, error) { return 1, nil }
+func (fakeResult) RowsAffected() (int64, error) { return 1, nil }
+
 type fakeDB struct {
 	calls int
 	query string
@@ -22,7 +27,7 @@ func (f *fakeDB) ExecContext(_ context.Context, query string, args ...any) (sql.
 	if f.err != nil {
 		return nil, f.err
 	}
-	return sql.RowsAffected(1), nil
+	return fakeResult{}, nil
 }
 
 func TestWriterWritesValidEvent(t *testing.T) {
@@ -112,10 +117,10 @@ func TestWriterRejectsInvalidEventsBeforeDatabaseCall(t *testing.T) {
 		{
 			name: "entity fields not paired",
 			event: Event{
-				ActorType: ActorSystem,
-				Action:    "entity.read",
+				ActorType:  ActorSystem,
+				Action:     "entity.read",
 				EntityType: "proposal",
-				Outcome:   OutcomeSuccess,
+				Outcome:    OutcomeSuccess,
 			},
 		},
 		{
