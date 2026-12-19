@@ -25,8 +25,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI lulus |
 | M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |
 | M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Selesai — PR #10 merged, CI lulus |
-| M1.5.1 — Authentication Specification | Spesifikasi password, sesi, MFA, CSRF, audit, dan recovery | Selesai — PR #11 merged, CI lulus |
-| M1.5.1a — Password Hashing & Verification | Argon2id hashing, verifikasi constant-time, validasi hash dan batas resource | Dalam pengerjaan |
+| Dokumen Authentication Service Specification | Spesifikasi password, sesi, MFA, CSRF, audit, dan recovery | Selesai — PR #11 merged, CI lulus |
+| M1.5.1 — Password Hashing & Verification | Argon2id hashing, verifikasi constant-time, validasi hash dan batas resource | Dalam pengerjaan |
 | M1.5.2 — Session Lifecycle | Penerbitan, lookup, expiry, revocation, dan cookie sesi | Berikutnya |
 | M1.5.3+ — MFA & Authentication HTTP | TOTP, recovery code, login/logout, rate limit, CSRF, dan audit | Belum dimulai |
 | M1.5+ | Modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
