@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** fondasi proyek dan konektivitas database sudah diterapkan; implementasi skema inti identitas/organisasi sudah masuk ke `main`.
+- **Status saat ini:** M0, M1.1, dan M1.2 telah selesai; M1.3 sedang diimplementasikan pada branch fitur.
 
 ## 2. Status milestone
 
@@ -21,7 +21,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M0 — Project Foundation | Struktur monorepo, scaffold web/API, Docker PostgreSQL, konfigurasi dasar, CI | Selesai |
 | M1.1 — Database Connectivity | Koneksi PostgreSQL, health/readiness endpoint, migration runner | Selesai |
 | M1.2 — Identity & Organization Schema | Tabel akun, sesi, MFA, periode, divisi, jabatan, anggota, keanggotaan, dan penugasan jabatan | Selesai |
-| M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Berikutnya |
+| M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Dalam implementasi; menunggu verifikasi lokal dan review |
 | M1.4+ | Audit, modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -29,8 +29,9 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #1 — M0 Foundation:** merged. Commit merge `4bf28ca54bbab2f03f88653588b298d1fb820a82`.
 - **PR #2 — M1 Database Connectivity:** merged. Commit merge `835f4effde364f7019be043141131d89e42dd59f`.
 - **PR #3 — M1.2 Identity & Organization Tables:** merged. Commit merge `e48164a2716c2f3b5eeb939b12b4b72e73bdc238`.
+- **Dependency housekeeping:** commit `12db2ae` berhasil di-push ke `main` (lockfiles dan panduan Next.js).
 
-Implementasi database saat ini mencakup schema `identity`, `organization`, `access`, dan `audit`; tabel identitas dan organisasi telah dibuat melalui migration Goose. Tabel authorization dan audit masih menjadi pekerjaan berikutnya.
+M1.3 saat ini berada di branch `feat/m1-3-authorization-database` dan belum digabung ke `main`.
 
 ## 4. Verifikasi lokal terakhir
 
@@ -59,10 +60,10 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Selesaikan housekeeping dependency lokal: tinjau dan commit `apps/api/go.mod`, `apps/api/go.sum`, serta `package-lock.json`. Jangan commit `.env` atau secret.
-2. Tinjau perubahan otomatis `apps/web/next-env.d.ts` sebelum memutuskan apakah perlu disimpan.
-3. File `apps/web/AGENTS.md` dibuat otomatis oleh Next.js saat development; pertahankan jika memang dipakai sebagai panduan agent proyek.
-4. Implementasikan M1.3 — Authorization Database setelah housekeeping dependency selesai.
+1. Verifikasi migration M1.3 pada database lokal dengan Goose.
+2. Review aturan grantor Ketua dan delegate Wakil di service authorization; migration hanya menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
+3. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
+4. Tambahkan seed role/permission setelah matriks final ditinjau.
 5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
 
 ## 7. Aturan pembaruan dokumen
