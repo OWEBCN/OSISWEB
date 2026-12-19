@@ -19,8 +19,8 @@ const (
 	saltLength                = 16
 	keyLength                 = 32
 	maxPasswordBytes          = 1024
-	maxMemoryKiB       uint32 = 256 * 1024
-	maxIterations      uint32 = 10
+	maxMemoryKiB       uint32 = 64 * 1024
+	maxIterations      uint32 = 4
 	maxParallelism     uint8  = 8
 )
 
