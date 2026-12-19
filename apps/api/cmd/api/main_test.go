@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 )
 
 type pingFunc func(context.Context) error
@@ -60,5 +62,20 @@ func assertJSONStatus(t *testing.T, response *httptest.ResponseRecorder, wantSta
 	}
 	if body["status"] != wantBodyStatus {
 		t.Fatalf("expected status field %q, got %q", wantBodyStatus, body["status"])
+	}
+}
+
+func TestApplicationHandlerAddsRequestID(t *testing.T) {
+	handler := requestLogger(auditlog.HTTPMiddleware(newRouter(pingFunc(func(context.Context) error { return nil }))))
+	request := httptest.NewRequest(http.MethodGet, "/api/v1", nil)
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, response.Code)
+	}
+	if got := response.Header().Get(auditlog.RequestIDHeader); got == "" {
+		t.Fatal("expected application response to include a request ID")
 	}
 }
