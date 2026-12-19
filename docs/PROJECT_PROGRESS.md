@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. Desain dan migration database M1.4 Audit Log telah digabung ke `main`; CI berhasil menerapkan migration 00004 pada PostgreSQL.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4 Audit Log Database telah digabung ke `main`; CI dan verifikasi lokal berhasil menerapkan migration 00004 serta menjalankan Go tests dan vet.
 
 ## 2. Status milestone
 
@@ -22,7 +22,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.1 — Database Connectivity | Koneksi PostgreSQL, health/readiness endpoint, migration runner | Selesai |
 | M1.2 — Identity & Organization Schema | Tabel akun, sesi, MFA, periode, divisi, jabatan, anggota, keanggotaan, dan penugasan jabatan | Selesai |
 | M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Selesai |
-| M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Migration merged; CI Go, vet, dan PostgreSQL migration lulus |
+| M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI dan verifikasi lokal lulus |
 | M1.5+ | Modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -44,10 +44,12 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 - Next.js development server berhasil berjalan.
 - Go API berhasil berjalan dan melaporkan `database=connected`.
 - Endpoint `/healthz` berhasil diuji.
-- Migration Goose versi 1, 2, dan 3 berhasil diterapkan; status migration menunjukkan semuanya sudah applied.
-- Query PostgreSQL menemukan 10 tabel pada schema `identity` dan `organization`; M1.3 menambahkan 6 tabel authorization pada schema `access`.
-- `go test -v ./apps/api/...` berhasil.
-- `go vet ./apps/api/...` berhasil.
+- Migration Goose versi 1, 2, 3, dan 4 berhasil diterapkan; status migration menunjukkan semuanya sudah applied.
+- Migration 00004 `create_audit_log_table` berhasil diterapkan pada PostgreSQL lokal.
+- Query PostgreSQL sebelumnya menemukan 10 tabel pada schema `identity` dan `organization`; M1.3 menambahkan 6 tabel authorization pada schema `access`.
+- `go test -v ./apps/api/...` berhasil setelah migration 00004.
+- `go vet ./apps/api/...` berhasil setelah migration 00004.
+- Commit lokal dan `origin/main` sama-sama berada pada `567025d`; `git status --short` kosong.
 - Docker PostgreSQL berjalan dengan port host `5433`.
 
 ## 5. Keputusan teknis yang sudah dikunci
@@ -70,12 +72,11 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Uji migration 00004 audit log pada PostgreSQL, termasuk constraint, indeks, dan proteksi append-only.
-2. Tambahkan integration tests untuk append-only trigger (UPDATE, DELETE, TRUNCATE), actor constraints, dan allowlist pada event-writer saat service dibuat.
-3. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
-4. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
-5. Tambahkan seed role/permission setelah matriks final ditinjau.
-6. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
+1. Tambahkan integration tests untuk append-only trigger (UPDATE, DELETE, TRUNCATE), actor constraints, dan allowlist pada event-writer saat service dibuat.
+2. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
+3. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
+4. Tambahkan seed role/permission setelah matriks final ditinjau.
+5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
 
 ## 7. Aturan pembaruan dokumen
 
