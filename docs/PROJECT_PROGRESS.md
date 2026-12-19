@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4 Audit Log Database telah digabung ke `main`; CI dan verifikasi lokal berhasil menerapkan migration 00004 serta menjalankan Go tests dan vet.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4 Audit Log Database dan M1.4.2 Audit Log Writer telah digabung ke `main`. M1.4.3 Audit Context & HTTP Integration sedang dikerjakan pada branch terpisah.
 
 ## 2. Status milestone
 
@@ -22,7 +22,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.1 — Database Connectivity | Koneksi PostgreSQL, health/readiness endpoint, migration runner | Selesai |
 | M1.2 — Identity & Organization Schema | Tabel akun, sesi, MFA, periode, divisi, jabatan, anggota, keanggotaan, dan penugasan jabatan | Selesai |
 | M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Selesai |
-| M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI dan verifikasi lokal lulus |
+| M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI lulus |\n| M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |\n| M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Dalam pengerjaan — PR belum dibuat |
 | M1.5+ | Modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -33,7 +33,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Dependency housekeeping:** commit `12db2ae` berhasil di-push ke `main` (lockfiles dan panduan Next.js).
 - **PR #5 — M1.3 Authorization Database:** merged. Commit squash `04853b0a0c8815199038c0b61135457f206284e5`.
 - **PR #6 — M1.4 Audit Log Specification:** merged. Commit squash `968410d76ded4f526c464aee1f571db10cdb0bcc`.
-- **PR #7 — M1.4 Audit Log Database:** merged. Commit squash `77e262a78d1cfcad3992d69755879e3f15ca1c7a`.
+- **PR #7 — M1.4 Audit Log Database:** merged. Commit squash `77e262a78d1cfcad3992d69755879e3f15ca1c7a`.\n- **PR #9 — M1.4.2 Audit Log Writer:** merged. Commit squash `840dbbb5944759c5a69862046857be52c37fce31`; Go tests, vet, PostgreSQL migration/integration tests, web type check, dan production build lulus di CI.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
@@ -72,7 +72,7 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Tambahkan integration tests untuk append-only trigger (UPDATE, DELETE, TRUNCATE), actor constraints, dan allowlist pada event-writer saat service dibuat.
+1. Selesaikan M1.4.3: request/actor context dan integrasi middleware HTTP, lalu verifikasi CI.
 2. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
 3. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
 4. Tambahkan seed role/permission setelah matriks final ditinjau.
