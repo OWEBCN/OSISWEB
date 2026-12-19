@@ -32,6 +32,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #3 — M1.2 Identity & Organization Tables:** merged. Commit merge `e48164a2716c2f3b5eeb939b12b4b72e73bdc238`.
 - **Dependency housekeeping:** commit `12db2ae` berhasil di-push ke `main` (lockfiles dan panduan Next.js).
 - **PR #5 — M1.3 Authorization Database:** merged. Commit squash `04853b0a0c8815199038c0b61135457f206284e5`.
+- **PR #6 — M1.4 Audit Log Specification:** merged. Commit squash `968410d76ded4f526c464aee1f571db10cdb0bcc`.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
@@ -70,9 +71,9 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 1. Uji migration 00004 audit log pada PostgreSQL, termasuk constraint, indeks, dan proteksi append-only.
 2. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
-4. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
-5. Tambahkan seed role/permission setelah matriks final ditinjau.
-6. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
+3. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
+4. Tambahkan seed role/permission setelah matriks final ditinjau.
+5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
 
 ## 7. Aturan pembaruan dokumen
 
