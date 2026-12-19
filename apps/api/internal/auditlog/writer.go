@@ -80,17 +80,17 @@ func (w *Writer) Write(ctx context.Context, event Event) error {
 			user_agent
 		)
 		VALUES (
-			NULLIF($1, '')::uuid,
+			NULLIF(BTRIM($1), '')::uuid,
 			$2,
-			NULLIF($3, ''),
+			NULLIF(BTRIM($3), ''),
 			$4,
-			NULLIF($5, ''),
-			NULLIF($6, '')::uuid,
+			NULLIF(BTRIM($5), ''),
+			NULLIF(BTRIM($6), '')::uuid,
 			$7,
-			NULLIF($8, ''),
-			NULLIF($9, ''),
-			NULLIF($10, '')::inet,
-			NULLIF($11, '')
+			NULLIF(BTRIM($8), ''),
+			NULLIF(BTRIM($9), ''),
+			NULLIF(BTRIM($10), '')::inet,
+			NULLIF(BTRIM($11), '')
 		)
 	`,
 		event.ActorUserID,
