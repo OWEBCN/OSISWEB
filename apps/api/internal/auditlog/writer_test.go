@@ -49,6 +49,29 @@ func TestWriterWritesValidEvent(t *testing.T) {
 	}
 }
 
+func TestWriterNormalizesWhitespaceOnlyOptionalFields(t *testing.T) {
+	db := &fakeDB{}
+	writer := NewWriter(db)
+
+	err := writer.Write(context.Background(), Event{
+		ActorUserID: "   ",
+		ActorType:   ActorSystem,
+		Action:      " system.run ",
+		EntityType:  "   ",
+		EntityID:    "   ",
+		Outcome:     OutcomeSuccess,
+		IPAddress:   "   ",
+		RequestID:   "   ",
+		UserAgent:   "   ",
+	})
+	if err != nil {
+		t.Fatalf("Write returned error: %v", err)
+	}
+	if !strings.Contains(db.query, "BTRIM(") {
+		t.Fatal("expected SQL to normalize whitespace-only optional values")
+	}
+}
+
 func TestWriterRejectsInvalidEventsBeforeDatabaseCall(t *testing.T) {
 	tests := []struct {
 		name  string
