@@ -126,7 +126,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 -- +goose StatementEnd
 
 CREATE TRIGGER delegation_permissions_delegable_guard
