@@ -25,7 +25,7 @@ The API listens on port 8080 by default. Set `PORT` to override it.
 
 - `GET /healthz` — liveness; confirms the HTTP process is running.
 - `GET /readyz` — readiness; confirms PostgreSQL is reachable.
-- `GET /api/v1` — API identity and version.
+- `GET /api/v1` — API identity and version.\n\nAll HTTP responses include a server-generated `X-Request-ID` header. The API attaches that ID, the direct peer IP, and the user-agent to the request context for future audit events. Caller-provided request IDs and forwarded-IP headers are not trusted until trusted-proxy configuration is introduced.
 
 ## Migrations
 

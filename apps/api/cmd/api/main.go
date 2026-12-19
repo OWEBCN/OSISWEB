@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/database"
 	"github.com/joho/godotenv"
 )
@@ -47,7 +48,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           requestLogger(newRouter(db)),
+		Handler:           requestLogger(auditlog.HTTPMiddleware(newRouter(db))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
