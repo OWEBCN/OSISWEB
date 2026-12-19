@@ -112,6 +112,7 @@ CREATE TABLE access.delegation_permissions (
 );
 
 -- A delegation may only contain permissions explicitly marked delegable.
+-- +goose StatementBegin
 CREATE FUNCTION access.enforce_delegable_permission()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -125,7 +126,8 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$$;
+$;
+-- +goose StatementEnd
 
 CREATE TRIGGER delegation_permissions_delegable_guard
 BEFORE INSERT OR UPDATE OF permission_id ON access.delegation_permissions
