@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, dan M1.2 telah selesai; M1.3 sedang diimplementasikan pada branch fitur.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`.
 
 ## 2. Status milestone
 
@@ -21,7 +21,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M0 — Project Foundation | Struktur monorepo, scaffold web/API, Docker PostgreSQL, konfigurasi dasar, CI | Selesai |
 | M1.1 — Database Connectivity | Koneksi PostgreSQL, health/readiness endpoint, migration runner | Selesai |
 | M1.2 — Identity & Organization Schema | Tabel akun, sesi, MFA, periode, divisi, jabatan, anggota, keanggotaan, dan penugasan jabatan | Selesai |
-| M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Dalam implementasi; menunggu verifikasi lokal dan review |
+| M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Selesai |
 | M1.4+ | Audit, modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -30,8 +30,9 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #2 — M1 Database Connectivity:** merged. Commit merge `835f4effde364f7019be043141131d89e42dd59f`.
 - **PR #3 — M1.2 Identity & Organization Tables:** merged. Commit merge `e48164a2716c2f3b5eeb939b12b4b72e73bdc238`.
 - **Dependency housekeeping:** commit `12db2ae` berhasil di-push ke `main` (lockfiles dan panduan Next.js).
+- **PR #5 — M1.3 Authorization Database:** merged. Commit squash `04853b0a0c8815199038c0b61135457f206284e5`.
 
-M1.3 saat ini berada di branch `feat/m1-3-authorization-database` dan belum digabung ke `main`.
+Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
 ## 4. Verifikasi lokal terakhir
 
@@ -60,8 +61,7 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Verifikasi migration M1.3 pada database lokal dengan Goose.
-2. Review aturan grantor Ketua dan delegate Wakil di service authorization; migration hanya menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
+1. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
 3. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
 4. Tambahkan seed role/permission setelah matriks final ditinjau.
 5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
