@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4 Audit Log Database dan M1.4.2 Audit Log Writer telah digabung ke `main`. M1.4.3 Audit Context & HTTP Integration sedang dikerjakan pada branch terpisah.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4.2 Audit Log Writer dan M1.4.3 Audit Context & HTTP Integration telah digabung ke `main`. M1.5.1 spesifikasi layanan Authentication sedang ditinjau sebelum implementasi.
 
 ## 2. Status milestone
 
@@ -72,10 +72,10 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Selesaikan M1.4.3: request/actor context dan integrasi middleware HTTP, lalu verifikasi CI.
-2. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
-3. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
-4. Tambahkan seed role/permission setelah matriks final ditinjau.
+1. Review dan implementasikan M1.5.1: password hashing Argon2id dan verifikasi kredensial sebagai tahap pertama Authentication.
+2. Implementasikan session lifecycle (24 jam idle, maksimal 30 hari) dan MFA TOTP wajib untuk Admin/Pembina sesuai urutan spesifikasi.
+3. Implementasikan account recovery manual oleh Admin berwenang; setiap tindakan keamanan harus menghasilkan audit event.
+4. Setelah Authentication stabil, lanjutkan Authorization service dan seed role/permission.
 5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
 
 ## 7. Aturan pembaruan dokumen
