@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. Desain M1.4 Audit Log telah disetujui dan sedang diajukan melalui Pull Request; implementasi database belum dimulai.
 
 ## 2. Status milestone
 
@@ -22,7 +22,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.1 — Database Connectivity | Koneksi PostgreSQL, health/readiness endpoint, migration runner | Selesai |
 | M1.2 — Identity & Organization Schema | Tabel akun, sesi, MFA, periode, divisi, jabatan, anggota, keanggotaan, dan penugasan jabatan | Selesai |
 | M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Selesai |
-| M1.4+ | Audit, modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
+| M1.4 — Audit Log Database | Spesifikasi audit log, identitas pelaku, before/after allowlist, append-only, retensi, dan akses | Desain disetujui; implementasi belum dimulai |
+| M1.5+ | Modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
@@ -41,8 +42,8 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 - Next.js development server berhasil berjalan.
 - Go API berhasil berjalan dan melaporkan `database=connected`.
 - Endpoint `/healthz` berhasil diuji.
-- Migration Goose versi 1 dan 2 berhasil diterapkan; status migration menunjukkan keduanya sudah applied.
-- Query PostgreSQL menemukan 10 tabel pada schema `identity` dan `organization`.
+- Migration Goose versi 1, 2, dan 3 berhasil diterapkan; status migration menunjukkan semuanya sudah applied.
+- Query PostgreSQL menemukan 10 tabel pada schema `identity` dan `organization`; M1.3 menambahkan 6 tabel authorization pada schema `access`.
 - `go test -v ./apps/api/...` berhasil.
 - `go vet ./apps/api/...` berhasil.
 - Docker PostgreSQL berjalan dengan port host `5433`.
@@ -58,13 +59,21 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 - MFA wajib untuk Admin dan Pembina; TOTP authenticator dan recovery code.
 - Pemulihan akun dilakukan manual oleh Admin berwenang.
 - Sebelum rilis: QA, pengujian use case oleh Admin, dan persetujuan Pembina dalam batas kewenangannya.
+- Audit log wajib mencatat perubahan penting, aktivitas autentikasi/MFA, perubahan otorisasi/delegasi, keputusan proposal/keuangan, kegagalan keamanan/otorisasi, serta akses dan ekspor audit log.
+- Identitas audit mendukung actor user/system/anonymous, actor label opsional, request ID, IP, dan user-agent.
+- Perubahan penting menyimpan before/after hanya dari field allowlist; rahasia autentikasi dan data sensitif yang tidak diperlukan dilarang dicatat.
+- Audit log bersifat append-only untuk aplikasi: tidak dapat diedit/dihapus melalui aplikasi; database menolak UPDATE/DELETE dan role aplikasi tidak diberi hak TRUNCATE.
+- Retensi audit log minimal lima tahun; penghapusan setelah masa tersebut memerlukan prosedur terdokumentasi, persetujuan Pembina, dan backup terverifikasi.
+- Akses audit log dibatasi menurut peran dan scope; aktivitas melihat/mengekspor audit log juga dicatat.
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
-3. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
-4. Tambahkan seed role/permission setelah matriks final ditinjau.
-5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
+1. Tinjau dan gabungkan PR dokumentasi M1.4 setelah patch diperiksa.
+2. Implementasikan migration 00004 untuk audit log, termasuk constraint, indeks, proteksi append-only, dan pengujian.
+3. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
+4. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
+5. Tambahkan seed role/permission setelah matriks final ditinjau.
+6. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
 
 ## 7. Aturan pembaruan dokumen
 
