@@ -28,8 +28,24 @@ jobs:
         run: npm run build:web
 
   api:
-    name: Go API checks
+    name: Go API and database checks
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: oweb_test
+          POSTGRES_PASSWORD: oweb_test
+          POSTGRES_DB: oweb_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U oweb_test -d oweb_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://oweb_test:oweb_test@localhost:5432/oweb_test?sslmode=disable
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -41,3 +57,7 @@ jobs:
         run: go test ./apps/api/...
       - name: Vet
         run: go vet ./apps/api/...
+      - name: Apply database migrations
+        run: go run ./apps/api/cmd/migrate up
+      - name: Verify migration status
+        run: go run ./apps/api/cmd/migrate status
