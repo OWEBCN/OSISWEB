@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. Desain M1.4 Audit Log telah disetujui dan sedang diajukan melalui Pull Request; implementasi database belum dimulai.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. Desain M1.4 Audit Log telah disetujui dan digabung ke `main`; migration 00004 sedang disiapkan pada branch implementasi.
 
 ## 2. Status milestone
 
@@ -22,7 +22,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.1 — Database Connectivity | Koneksi PostgreSQL, health/readiness endpoint, migration runner | Selesai |
 | M1.2 — Identity & Organization Schema | Tabel akun, sesi, MFA, periode, divisi, jabatan, anggota, keanggotaan, dan penugasan jabatan | Selesai |
 | M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Selesai |
-| M1.4 — Audit Log Database | Spesifikasi audit log, identitas pelaku, before/after allowlist, append-only, retensi, dan akses | Desain disetujui; implementasi belum dimulai |
+| M1.4 — Audit Log Database | Spesifikasi audit log dan migration tabel append-only | Desain merged; migration dibuat dan menunggu pengujian |
 | M1.5+ | Modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -68,9 +68,8 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Tinjau dan gabungkan PR dokumentasi M1.4 setelah patch diperiksa.
-2. Implementasikan migration 00004 untuk audit log, termasuk constraint, indeks, proteksi append-only, dan pengujian.
-3. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
+1. Uji migration 00004 audit log pada PostgreSQL, termasuk constraint, indeks, dan proteksi append-only.
+2. Implementasikan service authorization dan validasi grantor Ketua/delegate Wakil; migration menyimpan delegasi dan membatasi permission yang dapat didelegasikan.
 4. Tambahkan FK project setelah tabel proyek tersedia; sampai saat itu aplikasi harus menolak assignment/delegation scope project.
 5. Tambahkan seed role/permission setelah matriks final ditinjau.
 6. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
