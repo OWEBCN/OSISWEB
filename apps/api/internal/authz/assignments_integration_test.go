@@ -181,6 +181,17 @@ func TestRoleAssignmentManagerCannotEscapeScopeOrSelfAssign(t *testing.T) {
 	if !errors.Is(err, ErrProtectedRole) {
 		t.Fatalf("protected role assignment error=%v, want ErrProtectedRole", err)
 	}
+
+	var deniedSelf, deniedProtected int
+	if err := f.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='authz.role_assignment.denied' AND reason_code='self_role_assignment_denied'", f.userID).Scan(&deniedSelf); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='authz.role_assignment.denied' AND reason_code='protected_role_requires_manual_provisioning'", f.userID).Scan(&deniedProtected); err != nil {
+		t.Fatal(err)
+	}
+	if deniedSelf != 1 || deniedProtected != 1 {
+		t.Fatalf("assignment denial audits self=%d protected=%d, want one each", deniedSelf, deniedProtected)
+	}
 }
 
 func TestExecutiveRoleAssignmentRequiresMatchingActivePosition(t *testing.T) {
@@ -222,7 +233,7 @@ func TestExecutiveRoleAssignmentRequiresMatchingActivePosition(t *testing.T) {
 		Scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID},
 		Reason: "Wakil user cannot be assigned Ketua role.",
 	})
-	if !errors.Is(err, ErrInvalidAssignment) {
+	if !errors.Is(err, ErrSelfAssignment) {
 		// Self assignment is blocked before appointment verification.
 		t.Fatalf("self executive assignment error=%v, want ErrInvalidAssignment", err)
 	}
