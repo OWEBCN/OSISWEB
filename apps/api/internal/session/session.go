@@ -80,7 +80,7 @@ func (s *Service) Issue(ctx context.Context, userID, userAgent string) (string, 
 		WHERE id = $1::uuid
 		  AND status = 'active'
 		RETURNING id::text
-	`, userID, tokenHash[:], userAgent).Scan(&sessionID)
+	`, userID, tokenHash[:], userAgent, int64(idleTimeout.Seconds()), int64(absoluteMaxAge.Seconds())).Scan(&sessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrInactiveAccount
 	}
@@ -205,7 +205,7 @@ func (s *Service) RevokeAll(ctx context.Context, userID string) (int64, error) {
 	}
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE identity.sessions
-		SET revoked_at = CURRENT_TIMESTAMP
+		SET revoked_at = clock_timestamp()
 		WHERE user_id = $1::uuid
 		  AND revoked_at IS NULL
 	`, userID)
