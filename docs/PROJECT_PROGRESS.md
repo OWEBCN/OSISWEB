@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4.2 Audit Log Writer dan M1.4.3 Audit Context & HTTP Integration telah digabung ke `main`. spesifikasi Authentication M1.5.1 telah digabung melalui PR #11; implementasi password hashing dan verifikasi kredensial sedang dikerjakan.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4.2 Audit Log Writer dan M1.4.3 Audit Context & HTTP Integration telah digabung ke `main`. spesifikasi Authentication M1.5.1 dan implementasi Argon2id password hashing telah digabung; implementasi lifecycle sesi sedang dikerjakan.
 
 ## 2. Status milestone
 
@@ -26,8 +26,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |
 | M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Selesai — PR #10 merged, CI lulus |
 | Dokumen Authentication Service Specification | Spesifikasi password, sesi, MFA, CSRF, audit, dan recovery | Selesai — PR #11 merged, CI lulus |
-| M1.5.1 — Password Hashing & Verification | Argon2id hashing, verifikasi constant-time, validasi hash dan batas resource | Dalam pengerjaan |
-| M1.5.2 — Session Lifecycle | Penerbitan, lookup, expiry, revocation, dan cookie sesi | Berikutnya |
+| M1.5.1 — Password Hashing & Verification | Argon2id hashing, verifikasi constant-time, validasi hash dan batas resource | Selesai — PR #12 merged, CI lulus |
+| M1.5.2 — Session Lifecycle | Token acak, hash token di DB, idle/absolute expiry, revocation, dan Secure HttpOnly cookie | Dalam pengerjaan |
 | M1.5.3+ — MFA & Authentication HTTP | TOTP, recovery code, login/logout, rate limit, CSRF, dan audit | Belum dimulai |
 | M1.5+ | Modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
 
@@ -43,7 +43,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #9 — M1.4.2 Audit Log Writer:** merged. Commit squash `840dbbb5944759c5a69862046857be52c37fce31`; Go tests, vet, PostgreSQL migration/integration tests, web type check, dan production build lulus di CI.
 - **PR #10 — M1.4.3 Audit Context & HTTP Integration:** merged. Commit squash `19abe7629d1022ce5d5730329bf63221f81c0260`; seluruh job CI lulus.
 - **PR #11 — M1.5.1 Authentication Service Specification:** merged. Commit squash `cc6eebbbd7715e54bccbd2a019627cb1b00bcf86`; seluruh CI lulus.
-- **M1.5.1 Password Hashing & Verification:** implementasi Argon2id sedang dikerjakan pada branch `feat/m1-5-1-password-hashing`; belum di-merge.
+- **PR #12 — M1.5.1 Password Hashing & Verification:** merged. Commit squash `88bbbd7f240c389eb01c053f256ce6d4742b231e`; seluruh CI lulus. Argon2id memakai baseline 19 MiB, 2 iterasi, 1 lane; salt acak dan verifikasi constant-time.
+- **M1.5.2 Session Lifecycle:** implementasi sedang dikerjakan pada branch `feat/m1-5-2-session-lifecycle`; mencakup token 256-bit, penyimpanan SHA-256 token hash, idle 24 jam, absolute 30 hari, revocation, dan cookie `__Host-oweb_session`.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
@@ -82,11 +83,10 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Selesaikan M1.5.1 Password Hashing & Verification: Argon2id, validasi encoded hash, batas input dan resource, serta unit tests.
-2. Implementasikan M1.5.2 Session Lifecycle (24 jam idle, maksimal 30 hari).
-3. Implementasikan MFA TOTP wajib untuk Admin/Pembina, login/logout, rate limiting, CSRF, dan audit sesuai urutan spesifikasi.
-4. Implementasikan account recovery manual oleh Admin berwenang; setiap tindakan keamanan harus menghasilkan audit event.
-5. Setelah Authentication stabil, lanjutkan Authorization service dan seed role/permission.
+1. Selesaikan review dan merge M1.5.2 Session Lifecycle setelah seluruh CI lulus.
+2. Implementasikan MFA TOTP wajib untuk Admin/Pembina, login/logout, rate limiting, CSRF, dan audit sesuai urutan spesifikasi.
+3. Implementasikan account recovery manual oleh Admin berwenang; setiap tindakan keamanan harus menghasilkan audit event.
+4. Setelah Authentication stabil, lanjutkan Authorization service dan seed role/permission.
 5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
 
 ## 7. Aturan pembaruan dokumen
