@@ -458,9 +458,8 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 		action = "auth.mfa.reset.completed"
 		outcome = auditlog.OutcomeSuccess
 		if _, err := tx.ExecContext(operator.ctx, `
-			UPDATE identity.mfa_factors
-			SET disabled_at = clock_timestamp()
-			WHERE user_id = $1::uuid AND disabled_at IS NULL
+			DELETE FROM identity.mfa_factors
+			WHERE user_id = $1::uuid
 		`, targetUserID); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset is temporarily unavailable"})
 			return
