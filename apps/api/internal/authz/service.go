@@ -11,27 +11,61 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 )
 
-var permissionCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_.:-]{0,119}$`)
+var (
+	permissionCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_.:-]{0,119}$`)
+	positionCodePattern  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+)
 
-var ErrUnavailable = errors.New("authorization service database is required")
+var (
+	ErrUnavailable = errors.New("authorization service database is required")
+	ErrInvalidConfig = errors.New("authorization delegation position codes are invalid")
+)
+
+type Config struct {
+	KetuaPositionCode string
+	WakilPositionCode string
+}
 
 type Decision struct {
-	Allowed    bool
-	ReasonCode string
+	Allowed       bool
+	ReasonCode    string
+	Delegated     bool
+	DelegationID  string
+	GrantorUserID string
 }
 
 type Service struct {
-	db *sql.DB
+	db                *sql.DB
+	ketuaPositionCode string
+	wakilPositionCode string
 }
 
 func NewService(db *sql.DB) *Service {
 	return &Service{db: db}
 }
 
-// Authorize applies default-deny RBAC + scope ABAC. A global assignment grants
-// access to all supported scopes; a period assignment includes divisions in
-// that period; a division assignment is limited to that exact division.
-// Project scope remains denied until its domain table and FK are introduced.
+// NewServiceWithConfig enables delegated permissions only when both canonical
+// organization position codes are explicitly configured. Empty values leave
+// delegation disabled; partial or malformed configuration is rejected.
+func NewServiceWithConfig(db *sql.DB, config Config) (*Service, error) {
+	ketua := strings.ToLower(strings.TrimSpace(config.KetuaPositionCode))
+	wakil := strings.ToLower(strings.TrimSpace(config.WakilPositionCode))
+	if (ketua == "") != (wakil == "") {
+		return nil, ErrInvalidConfig
+	}
+	if ketua != "" && (!positionCodePattern.MatchString(ketua) || !positionCodePattern.MatchString(wakil) || ketua == wakil) {
+		return nil, ErrInvalidConfig
+	}
+	return &Service{
+		db:                db,
+		ketuaPositionCode: ketua,
+		wakilPositionCode: wakil,
+	}, nil
+}
+
+// Authorize applies default-deny RBAC + scope ABAC. Direct assignments are
+// checked first. A bounded delegation is considered only after direct access
+// fails and only when current Ketua/Wakil appointment codes are configured.
 func (s *Service) Authorize(ctx context.Context, userID, permissionCode string, scope Scope) (Decision, error) {
 	if s == nil || s.db == nil {
 		return Decision{}, ErrUnavailable
@@ -62,15 +96,8 @@ func (s *Service) Authorize(ctx context.Context, userID, permissionCode string, 
 		return s.deny(ctx, permissionCode, "unknown_permission")
 	}
 
-	var periodID, divisionID any
-	if scope.PeriodID != "" {
-		periodID = scope.PeriodID
-	}
-	if scope.DivisionID != "" {
-		divisionID = scope.DivisionID
-	}
-
-	var allowed bool
+	periodID, divisionID := scopeParameters(scope)
+	var directlyAllowed bool
 	err := s.db.QueryRowContext(ctx, `
 		SELECT EXISTS (
 			SELECT 1
@@ -107,14 +134,164 @@ func (s *Service) Authorize(ctx context.Context, userID, permissionCode string, 
 			      )
 			  )
 		)
-	`, userID, permissionCode, string(scope.Type), periodID, divisionID).Scan(&allowed)
+	`, userID, permissionCode, string(scope.Type), periodID, divisionID).Scan(&directlyAllowed)
 	if err != nil {
-		return Decision{}, fmt.Errorf("evaluate role permission and scope: %w", err)
+		return Decision{}, fmt.Errorf("evaluate direct role permission and scope: %w", err)
 	}
-	if !allowed {
-		return s.deny(ctx, permissionCode, "no_matching_active_assignment")
+	if directlyAllowed {
+		return Decision{Allowed: true, ReasonCode: "matched_active_assignment"}, nil
 	}
-	return Decision{Allowed: true, ReasonCode: "matched_active_assignment"}, nil
+
+	delegated, found, err := s.authorizeDelegation(ctx, userID, permissionCode, scope)
+	if err != nil {
+		return Decision{}, err
+	}
+	if found {
+		return delegated, nil
+	}
+	return s.deny(ctx, permissionCode, "no_matching_active_assignment_or_delegation")
+}
+
+func scopeParameters(scope Scope) (any, any) {
+	var periodID, divisionID any
+	if scope.PeriodID != "" {
+		periodID = scope.PeriodID
+	}
+	if scope.DivisionID != "" {
+		divisionID = scope.DivisionID
+	}
+	return periodID, divisionID
+}
+
+// authorizeDelegation only accepts the exact permission stored on an active
+// delegation, and re-validates both people's current organization appointments
+// on every check. The grantor must be Ketua and the delegate Wakil Ketua in the
+// same active period. Only global/period/division scopes are supported.
+func (s *Service) authorizeDelegation(
+	ctx context.Context,
+	delegateUserID, permissionCode string,
+	scope Scope,
+) (Decision, bool, error) {
+	if s.ketuaPositionCode == "" || s.wakilPositionCode == "" {
+		return Decision{}, false, nil
+	}
+	periodID, divisionID := scopeParameters(scope)
+	var delegationID, grantorUserID string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT delegation.id::text, delegation.grantor_user_id::text
+		FROM access.delegations AS delegation
+		INNER JOIN access.delegation_permissions AS delegated_permission
+		    ON delegated_permission.delegation_id = delegation.id
+		INNER JOIN access.permissions AS permission
+		    ON permission.id = delegated_permission.permission_id
+		INNER JOIN identity.users AS delegate_account
+		    ON delegate_account.id = delegation.delegate_user_id
+		WHERE delegation.delegate_user_id = $1::uuid
+		  AND delegation.created_by = delegation.grantor_user_id
+		  AND delegate_account.status = 'active'
+		  AND permission.permission_code = $2
+		  AND permission.is_delegable = TRUE
+		  AND delegation.revoked_at IS NULL
+		  AND delegation.starts_at <= clock_timestamp()
+		  AND delegation.ends_at > clock_timestamp()
+		  AND (
+		      delegation.scope_type = 'global'
+		      OR (
+		          $3 IN ('period', 'division')
+		          AND delegation.scope_type = 'period'
+		          AND delegation.period_id = $4::uuid
+		      )
+		      OR (
+		          $3 = 'division'
+		          AND delegation.scope_type = 'division'
+		          AND delegation.period_id = $4::uuid
+		          AND delegation.division_id = $5::uuid
+		      )
+		  )
+		  AND EXISTS (
+		      SELECT 1
+		      FROM organization.periods AS authority_period
+		      WHERE authority_period.status = 'active'
+		        AND authority_period.id = CASE
+		            WHEN delegation.scope_type = 'global'
+		            THEN COALESCE(
+		                $4::uuid,
+		                (SELECT active_period.id
+		                 FROM organization.periods AS active_period
+		                 WHERE active_period.status = 'active'
+		                 LIMIT 1)
+		            )
+		            ELSE delegation.period_id
+		        END
+		        AND EXISTS (
+		            SELECT 1
+		            FROM identity.users AS grantor_account
+		            INNER JOIN organization.members AS grantor_member
+		                ON grantor_member.id = grantor_account.member_id
+		            INNER JOIN organization.memberships AS grantor_membership
+		                ON grantor_membership.member_id = grantor_member.id
+		            INNER JOIN organization.member_appointments AS grantor_appointment
+		                ON grantor_appointment.membership_id = grantor_membership.id
+		            INNER JOIN organization.positions AS grantor_position
+		                ON grantor_position.id = grantor_appointment.position_id
+		            WHERE grantor_account.id = delegation.grantor_user_id
+		              AND grantor_account.status = 'active'
+		              AND grantor_member.status = 'active'
+		              AND grantor_membership.period_id = authority_period.id
+		              AND grantor_membership.status = 'active'
+			              AND (grantor_membership.starts_on IS NULL OR grantor_membership.starts_on <= CURRENT_DATE)
+			              AND (grantor_membership.ends_on IS NULL OR grantor_membership.ends_on >= CURRENT_DATE)
+		              AND grantor_appointment.period_id = authority_period.id
+		              AND grantor_appointment.status = 'active'
+		              AND grantor_appointment.division_id IS NULL
+		              AND (grantor_appointment.starts_on IS NULL OR grantor_appointment.starts_on <= CURRENT_DATE)
+		              AND (grantor_appointment.ends_on IS NULL OR grantor_appointment.ends_on >= CURRENT_DATE)
+		              AND grantor_position.period_id = authority_period.id
+		              AND grantor_position.status = 'active'
+		              AND grantor_position.position_code = $6
+		        )
+		        AND EXISTS (
+		            SELECT 1
+		            FROM organization.members AS delegate_member
+		            INNER JOIN organization.memberships AS delegate_membership
+		                ON delegate_membership.member_id = delegate_member.id
+		            INNER JOIN organization.member_appointments AS delegate_appointment
+		                ON delegate_appointment.membership_id = delegate_membership.id
+		            INNER JOIN organization.positions AS delegate_position
+		                ON delegate_position.id = delegate_appointment.position_id
+		            WHERE delegate_member.id = delegate_account.member_id
+		              AND delegate_member.status = 'active'
+		              AND delegate_membership.period_id = authority_period.id
+		              AND delegate_membership.status = 'active'
+			              AND (delegate_membership.starts_on IS NULL OR delegate_membership.starts_on <= CURRENT_DATE)
+			              AND (delegate_membership.ends_on IS NULL OR delegate_membership.ends_on >= CURRENT_DATE)
+		              AND delegate_appointment.period_id = authority_period.id
+		              AND delegate_appointment.status = 'active'
+		              AND delegate_appointment.division_id IS NULL
+		              AND (delegate_appointment.starts_on IS NULL OR delegate_appointment.starts_on <= CURRENT_DATE)
+		              AND (delegate_appointment.ends_on IS NULL OR delegate_appointment.ends_on >= CURRENT_DATE)
+		              AND delegate_position.period_id = authority_period.id
+		              AND delegate_position.status = 'active'
+		              AND delegate_position.position_code = $7
+		        )
+		  )
+		ORDER BY delegation.created_at DESC
+		LIMIT 1
+	`, delegateUserID, permissionCode, string(scope.Type), periodID, divisionID,
+		s.ketuaPositionCode, s.wakilPositionCode).Scan(&delegationID, &grantorUserID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Decision{}, false, nil
+	}
+	if err != nil {
+		return Decision{}, false, fmt.Errorf("evaluate delegated permission: %w", err)
+	}
+	return Decision{
+		Allowed:       true,
+		ReasonCode:    "matched_active_delegation",
+		Delegated:     true,
+		DelegationID:  delegationID,
+		GrantorUserID: grantorUserID,
+	}, true, nil
 }
 
 func (s *Service) deny(ctx context.Context, permissionCode, reason string) (Decision, error) {

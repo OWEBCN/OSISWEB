@@ -22,8 +22,9 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.1 — Database Connectivity | Koneksi PostgreSQL, health/readiness endpoint, migration runner | Selesai |
 | M1.2 — Identity & Organization Schema | Tabel akun, sesi, MFA, periode, divisi, jabatan, anggota, keanggotaan, dan penugasan jabatan | Selesai |
 | M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Selesai |
-| M1.6.1 — Authorization Service | Evaluasi role-permission, pewarisan scope global/periode/divisi, default-deny, audit denial, HTTP middleware | Dalam pengerjaan |
-| M1.6.2 — Delegation Enforcement & Catalog | Verifikasi Ketua/Wakil, permission delegable, role/permission catalog dan seed resmi | Berikutnya |
+| M1.6.1 — Authorization Service | Evaluasi role-permission, pewarisan scope global/periode/divisi, default-deny, audit denial, HTTP middleware | Selesai — PR #18 merged, CI lulus |
+| M1.6.2 — Delegation Enforcement | Verifikasi Ketua/Wakil, permission delegable, batas waktu/scope, audit delegated actor | Dalam pengerjaan |
+| M1.6.3 — Role/Permission Catalog | Matriks role-permission yang ditinjau dan seed sistem | Berikutnya |
 | M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI lulus |
 | M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |
 | M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Selesai — PR #10 merged, CI lulus |
@@ -52,6 +53,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #14 — M1.5.3 MFA & Challenge:** merged. Commit squash `bf0ed954d2be9b36f720b9d737218afe586b156b`; seluruh CI lulus. TOTP, enkripsi AES-256-GCM, pencegahan replay, recovery codes sekali pakai, dan challenge lima menit.
 - **PR #15 — M1.5.4 Authentication HTTP:** merged. Commit squash `b9bb080e6341b12d40eedb2ac97754c116d727e3`; seluruh CI lulus. Login/logout, rate limiting, CSRF origin validation, explicit credentialed CORS, MFA enrollment/verification, dan recovery-code rotation.
 - **PR #16 — M1.5.5 Account Recovery:** merged. Commit squash `7ede9528c340dd80a3063a6e8f63292937771675`; seluruh CI PR lulus. Mencakup perubahan password mandiri, reset password manual oleh Admin dengan verifikasi out-of-band yang dicatat, reset MFA dua pihak dengan persetujuan Pembina, penghapusan faktor/recovery code lama, serta audit dan revocation sesi/challenge secara transaksional.
+- **PR #18 — M1.6.1 Authorization Service:** merged. Commit squash `22b58cc7dc57acb6ebeb465697b01d6173261e36`; seluruh CI PR lulus. Mencakup evaluasi active role-permission, scope inheritance global/periode/divisi, default-deny, middleware HTTP, dan audit penolakan.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
@@ -86,7 +88,7 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Selesaikan M1.6.1 Authorization Service setelah seluruh CI lulus; lalu implementasikan M1.6.2 delegation enforcement dan role/permission seed berdasarkan matriks yang ditinjau.
+1. Selesaikan M1.6.2 delegation enforcement setelah seluruh CI lulus; kemudian susun M1.6.3 role/permission catalog berdasarkan matriks yang disetujui.
 2. Hubungkan middleware authorization ke setiap business endpoint setelah modul proposal, keuangan, anggota, dan divisi dibuat. Scope harus diturunkan dari data resource di database, bukan input scope mentah dari klien.
 3. Bangun UI frontend untuk login, MFA enrollment/challenge, logout, ganti password, recovery codes, dan pengalaman `must_change_password`.
 4. Sebelum production:
