@@ -22,18 +22,18 @@ import (
 func addRecoveryRole(t *testing.T, ctx context.Context, db *sql.DB, userID, roleCode string) {
 	t.Helper()
 	var roleID string
-	if err := db.QueryRowContext(ctx, @@BT@@
+	if err := db.QueryRowContext(ctx, `
 		INSERT INTO access.roles (role_code, name, is_system)
 		VALUES ($1, $1, TRUE)
 		ON CONFLICT (role_code) DO UPDATE SET name = access.roles.name
 		RETURNING id::text
-	@@BT@@, roleCode).Scan(&roleID); err != nil {
+	`, roleCode).Scan(&roleID); err != nil {
 		t.Fatalf("create/read role %q: %v", roleCode, err)
 	}
-	if _, err := db.ExecContext(ctx, @@BT@@
+	if _, err := db.ExecContext(ctx, `
 		INSERT INTO access.user_role_assignments (user_id, role_id, scope_type)
 		VALUES ($1::uuid, $2::uuid, 'global')
-	@@BT@@, userID, roleID); err != nil {
+	`, userID, roleID); err != nil {
 		t.Fatalf("assign role %q: %v", roleCode, err)
 	}
 }
@@ -140,7 +140,7 @@ func TestUserPasswordChangeRevokesSessionsAndRequiresNewLogin(t *testing.T) {
 	handler := recoveryHTTPHandler(t, db)
 
 	response := authRequest(t, handler, http.MethodPost, "/api/v1/auth/password/change",
-		fmt.Sprintf(@@BT@@{"current_password":%q,"new_password":%q}@@BT@@, oldPassword, newPassword), cookie)
+		fmt.Sprintf(`{"current_password":%q,"new_password":%q}`, oldPassword, newPassword), cookie)
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("password change status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -181,7 +181,7 @@ func TestAdminPasswordRecoveryRecordsOperatorAndRevokesTargetSessions(t *testing
 
 	response := authRequest(t, handler, http.MethodPost,
 		"/api/v1/admin/users/"+targetID+"/recover-password",
-		fmt.Sprintf(@@BT@@{"new_password":%q,"reason":%q,"verification_method":"in_person"}@@BT@@,
+		fmt.Sprintf(`{"new_password":%q,"reason":%q,"verification_method":"in_person"}`,
 			newPassword, "Identity checked in person with school administrator."), adminCookie)
 	if response.Code != http.StatusOK {
 		t.Fatalf("admin recovery status = %d, body = %s", response.Code, response.Body.String())
@@ -198,10 +198,10 @@ func TestAdminPasswordRecoveryRecordsOperatorAndRevokesTargetSessions(t *testing
 	}
 
 	var operatorID, storedTarget, method, reason, status string
-	if err := db.QueryRowContext(ctx, @@BT@@
+	if err := db.QueryRowContext(ctx, `
 		SELECT operator_user_id::text, target_user_id::text, verification_method, reason, status
 		FROM identity.account_recovery_records WHERE id=$1::uuid
-	@@BT@@, body.RecoveryRecordID).Scan(&operatorID, &storedTarget, &method, &reason, &status); err != nil {
+	`, body.RecoveryRecordID).Scan(&operatorID, &storedTarget, &method, &reason, &status); err != nil {
 		t.Fatal(err)
 	}
 	if operatorID != adminID || storedTarget != targetID || method != "in_person" || status != "completed" ||
@@ -226,7 +226,7 @@ func TestAdminPasswordRecoveryRecordsOperatorAndRevokesTargetSessions(t *testing
 
 	self := authRequest(t, handler, http.MethodPost,
 		"/api/v1/admin/users/"+adminID+"/recover-password",
-		fmt.Sprintf(@@BT@@{"new_password":%q,"reason":%q,"verification_method":"in_person"}@@BT@@,
+		fmt.Sprintf(`{"new_password":%q,"reason":%q,"verification_method":"in_person"}`,
 			newPassword, "Attempted self recovery must be blocked."), adminCookie)
 	if self.Code != http.StatusForbidden {
 		t.Fatalf("admin self-recovery status = %d, want 403", self.Code)
@@ -253,7 +253,7 @@ func TestAdminMFAResetRequiresDistinctPembinaApproval(t *testing.T) {
 		t.Fatalf("target should have active MFA before reset; active=%v err=%v", active, err)
 	}
 	handler := recoveryHTTPHandler(t, db)
-	requestBody := fmt.Sprintf(@@BT@@{"reason":%q,"verification_method":"school_admin"}@@BT@@,
+	requestBody := fmt.Sprintf(`{"reason":%q,"verification_method":"school_admin"}`,
 		"Target lost their authenticator; identity verified with school administration.")
 	request := authRequest(t, handler, http.MethodPost,
 		"/api/v1/admin/users/"+targetID+"/mfa-reset-requests", requestBody, adminCookie)
@@ -273,14 +273,14 @@ func TestAdminMFAResetRequiresDistinctPembinaApproval(t *testing.T) {
 
 	selfApproval := authRequest(t, handler, http.MethodPost,
 		"/api/v1/pembina/mfa-reset-requests/"+requestResult.RequestID+"/approve",
-		fmt.Sprintf(@@BT@@{"review_reason":%q}@@BT@@, "Self approval is prohibited by policy."), adminCookie)
+		fmt.Sprintf(`{"review_reason":%q}`, "Self approval is prohibited by policy."), adminCookie)
 	if selfApproval.Code != http.StatusForbidden {
 		t.Fatalf("requesting Admin self-approval status = %d, want 403", selfApproval.Code)
 	}
 
 	approval := authRequest(t, handler, http.MethodPost,
 		"/api/v1/pembina/mfa-reset-requests/"+requestResult.RequestID+"/approve",
-		fmt.Sprintf(@@BT@@{"review_reason":%q}@@BT@@, "Reviewed identity verification and approved reset."), pembinaCookie)
+		fmt.Sprintf(`{"review_reason":%q}`, "Reviewed identity verification and approved reset."), pembinaCookie)
 	if approval.Code != http.StatusOK {
 		t.Fatalf("Pembina approval status = %d, body = %s", approval.Code, approval.Body.String())
 	}
