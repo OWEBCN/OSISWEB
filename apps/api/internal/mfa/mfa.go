@@ -209,7 +209,7 @@ func (s *Service) ConfirmEnrollment(ctx context.Context, userID, code string) ([
 	}
 	step, ok := matchingStep(secret, code, time.Now(), nil)
 	if !ok {
-		event := auditlog.EventFromContext(ctx, "auth.mfa.enrollment.confirmed", auditlog.OutcomeFailure)
+		event := auditlog.EventFromContext(ctx, "auth.mfa.enrollment.failed", auditlog.OutcomeFailure)
 		event.EntityType, event.EntityID, event.ReasonCode = "mfa_factor", factorID, "invalid_totp"
 		if auditErr := auditlog.NewWriter(tx).Write(ctx, event); auditErr != nil {
 			return nil, fmt.Errorf("audit failed MFA enrollment confirmation: %w", auditErr)
@@ -307,8 +307,7 @@ func (s *Service) VerifyTOTP(ctx context.Context, userID, code string) error {
 
 	_, err = tx.ExecContext(ctx, `
 		UPDATE identity.mfa_factors
-		SET last_used_at = to_timestamp($2),
-		    last_used_at = to_timestamp($2)
+		SET last_used_at = to_timestamp($2)
 		WHERE id = $1::uuid
 	`, factorID, step*int64(totpPeriod.Seconds()))
 	if err != nil {
@@ -342,7 +341,7 @@ func (s *Service) UseRecoveryCode(ctx context.Context, userID, code string) erro
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var recoveryID, factorID string
+	var factorID string
 	err = tx.QueryRowContext(ctx, `
 		UPDATE identity.mfa_recovery_codes AS rc
 		SET used_at = clock_timestamp()
@@ -353,8 +352,8 @@ func (s *Service) UseRecoveryCode(ctx context.Context, userID, code string) erro
 		  AND mf.disabled_at IS NULL
 		  AND rc.code_hash = $2
 		  AND rc.used_at IS NULL
-		RETURNING rc.id::text, rc.factor_id::text
-	`, userID, codeHash[:]).Scan(&recoveryID, &factorID)
+		RETURNING rc.factor_id::text
+	`, userID, codeHash[:]).Scan(&factorID)
 	if errors.Is(err, sql.ErrNoRows) {
 		event := auditlog.EventFromContext(ctx, "auth.mfa.recovery_code.used", auditlog.OutcomeFailure)
 		event.ReasonCode = "invalid_or_reused_recovery_code"
@@ -379,7 +378,6 @@ func (s *Service) UseRecoveryCode(ctx context.Context, userID, code string) erro
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit recovery-code use: %w", err)
 	}
-	_ = recoveryID
 	return nil
 }
 
