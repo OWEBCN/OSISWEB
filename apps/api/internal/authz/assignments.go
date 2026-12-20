@@ -23,6 +23,7 @@ var (
 	ErrAssignmentAlreadyExists = errors.New("an overlapping active role assignment already exists")
 	ErrAssignmentNotFound = errors.New("role assignment was not found")
 	ErrAssignmentNotActive = errors.New("role assignment is already revoked")
+	ErrSelfAssignment = errors.New("users cannot assign or revoke their own roles")
 	ErrExecutiveAppointmentRequired = errors.New("executive role requires a current organization-wide appointment")
 )
 
@@ -68,10 +69,15 @@ func (s *AssignmentService) AssignRole(
 	input.Reason = strings.TrimSpace(input.Reason)
 
 	if !isUUIDLike(actorUserID) || !isUUIDLike(input.TargetUserID) ||
-		actorUserID == input.TargetUserID ||
 		!roleCodePattern.MatchString(input.RoleCode) ||
 		!validAssignmentReason(input.Reason) {
 		return "", ErrInvalidAssignment
+	}
+	if actorUserID == input.TargetUserID {
+		if err := s.writeStandaloneDenial(ctx, actorUserID, "self_role_assignment_denied"); err != nil {
+			return "", err
+		}
+		return "", ErrSelfAssignment
 	}
 	if err := input.Scope.Validate(); err != nil {
 		return "", ErrInvalidAssignment
@@ -80,6 +86,9 @@ func (s *AssignmentService) AssignRole(
 		return "", ErrInvalidAssignment
 	}
 	if input.RoleCode == "admin" || input.RoleCode == "pembina" {
+		if err := s.writeStandaloneDenial(ctx, actorUserID, "protected_role_requires_manual_provisioning"); err != nil {
+			return "", err
+		}
 		return "", ErrProtectedRole
 	}
 	if (input.RoleCode == "ketua_osis" || input.RoleCode == "wakil_ketua_osis") &&
@@ -127,6 +136,14 @@ func (s *AssignmentService) AssignRole(
 			return "", fmt.Errorf("verify target executive appointment: %w", err)
 		}
 		if !ok {
+			event := auditlog.EventFromContext(auditCtx, "authz.role_assignment.denied", auditlog.OutcomeDenied)
+			event.ReasonCode = "executive_appointment_required"
+			if err := auditlog.NewWriter(tx).Write(auditCtx, event); err != nil {
+				return "", fmt.Errorf("audit denied executive role assignment: %w", err)
+			}
+			if err := tx.Commit(); err != nil {
+				return "", fmt.Errorf("commit denied executive role assignment audit: %w", err)
+			}
 			return "", ErrExecutiveAppointmentRequired
 		}
 	}
@@ -227,11 +244,12 @@ func (s *AssignmentService) RevokeRoleAssignment(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var roleCode, scopeType string
+	var targetUserID, roleCode, scopeType string
 	var periodID, divisionID sql.NullString
 	var revokedAt sql.NullTime
 	err = tx.QueryRowContext(auditCtx, `
 		SELECT
+			assignment.user_id::text,
 			role.role_code,
 			assignment.scope_type,
 			assignment.period_id::text,
@@ -242,7 +260,7 @@ func (s *AssignmentService) RevokeRoleAssignment(
 		WHERE assignment.id = $1::uuid
 		FOR UPDATE OF assignment
 	`, assignmentID).Scan(
-		&roleCode, &scopeType, &periodID, &divisionID, &revokedAt,
+		&targetUserID, &roleCode, &scopeType, &periodID, &divisionID, &revokedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrAssignmentNotFound
@@ -253,7 +271,26 @@ func (s *AssignmentService) RevokeRoleAssignment(
 	if revokedAt.Valid {
 		return ErrAssignmentNotActive
 	}
+	if actorUserID == targetUserID {
+		event := auditlog.EventFromContext(auditCtx, "authz.role_assignment.denied", auditlog.OutcomeDenied)
+		event.ReasonCode = "self_role_revocation_denied"
+		if err := auditlog.NewWriter(tx).Write(auditCtx, event); err != nil {
+			return fmt.Errorf("audit denied self role revocation: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit denied self role revocation audit: %w", err)
+		}
+		return ErrSelfAssignment
+	}
 	if roleCode == "admin" || roleCode == "pembina" {
+		event := auditlog.EventFromContext(auditCtx, "authz.role_assignment.denied", auditlog.OutcomeDenied)
+		event.ReasonCode = "protected_role_requires_manual_provisioning"
+		if err := auditlog.NewWriter(tx).Write(auditCtx, event); err != nil {
+			return fmt.Errorf("audit denied protected role revocation: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit denied protected role revocation audit: %w", err)
+		}
 		return ErrProtectedRole
 	}
 
@@ -367,6 +404,16 @@ func (s *AssignmentService) writeDenialTx(ctx context.Context, tx *sql.Tx) error
 	event := auditlog.EventFromContext(ctx, "authz.access.denied", auditlog.OutcomeDenied)
 	event.ReasonCode = PermissionRoleAssignmentManage
 	return auditlog.NewWriter(tx).Write(ctx, event)
+}
+
+func (s *AssignmentService) writeStandaloneDenial(ctx context.Context, actorUserID, reason string) error {
+	auditCtx := auditlog.WithActor(ctx, auditlog.Actor{UserID: actorUserID, Type: auditlog.ActorUser})
+	event := auditlog.EventFromContext(auditCtx, "authz.role_assignment.denied", auditlog.OutcomeDenied)
+	event.ReasonCode = reason
+	if err := auditlog.NewWriter(s.db).Write(auditCtx, event); err != nil {
+		return fmt.Errorf("audit denied role assignment operation: %w", err)
+	}
+	return nil
 }
 
 func validAssignmentReason(reason string) bool {
