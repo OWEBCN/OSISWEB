@@ -211,6 +211,28 @@ func TestRoleAssignmentManagerCannotEscapeScopeOrSelfAssign(t *testing.T) {
 		t.Fatalf("out-of-scope attempt created %d assignments", assignmentCount)
 	}
 
+	// Even after the manager receives authority in Period B, the target's
+	// active membership in Period A must not be enough for a Period B grant.
+	enableRoleAssignmentManagement(t, f, periodB)
+	_, err = service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodB},
+		Reason: "Target has no membership in the requested period.",
+	})
+	if !errors.Is(err, ErrAssignmentTargetScopeMismatch) {
+		t.Fatalf("target outside period membership error=%v, want ErrAssignmentTargetScopeMismatch", err)
+	}
+	if err := f.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM access.user_role_assignments WHERE user_id=$1::uuid AND role_id=(SELECT id FROM access.roles WHERE role_code='anggota')",
+		targetID,
+	).Scan(&assignmentCount); err != nil {
+		t.Fatal(err)
+	}
+	if assignmentCount != 0 {
+		t.Fatalf("membership-mismatched assignment attempt created %d assignments", assignmentCount)
+	}
+
 	_, err = service.AssignRole(ctx, f.userID, RoleAssignmentInput{
 		TargetUserID: f.userID,
 		RoleCode: "anggota",
