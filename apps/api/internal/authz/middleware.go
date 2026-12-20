@@ -3,6 +3,7 @@ package authz
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"errors"
 	"net/http"
 	"strings"
@@ -76,6 +77,13 @@ func RequirePermission(
 			if !decision.Allowed {
 				writeAuthorizationError(w, http.StatusForbidden, "access denied")
 				return
+			}
+			if decision.Delegated {
+				ctx = auditlog.WithActor(ctx, auditlog.Actor{
+					UserID: principal.UserID,
+					Type: auditlog.ActorUser,
+					Label: fmt.Sprintf("delegation:%s;acting_for:%s", decision.DelegationID, decision.GrantorUserID),
+				})
 			}
 
 			next.ServeHTTP(w, r.WithContext(ctx))
