@@ -84,7 +84,7 @@ func createAuthTestUser(t *testing.T, ctx context.Context, db *sql.DB, username,
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_, _ = db.ExecContext(cleanupCtx, "DELETE FROM access.user_role_assignments WHERE user_id=$1::uuid", userID)
-		_, _ = db.ExecContext(cleanupCtx, "DELETE FROM identity.users WHERE id=$1::uuid", userID)
+		_, _ = db.ExecContext(cleanupCtx, "UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", userID)
 	})
 	return userID
 }
