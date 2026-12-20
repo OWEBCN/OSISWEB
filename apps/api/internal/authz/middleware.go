@@ -2,6 +2,7 @@ package authz
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -82,6 +83,5 @@ func writeAuthorizationError(w http.ResponseWriter, status int, message string) 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_, _ = w.Write([]byte(`{"error":"` + message + `"}` + "
-"))
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
 }
