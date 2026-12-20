@@ -1,0 +1,279 @@
+package authz
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
+)
+
+func enableRoleAssignmentManagement(t *testing.T, f *fixture, periodID string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions (role_id, permission_id)
+		SELECT $1::uuid, permission.id
+		FROM access.permissions AS permission
+		WHERE permission.permission_code = $2
+		ON CONFLICT (role_id, permission_id) DO NOTHING
+	`, f.roleID, PermissionRoleAssignmentManage); err != nil {
+		t.Fatalf("grant test role assignment management permission: %v", err)
+	}
+	f.assign(t, ScopePeriod, periodID, "")
+}
+
+func createAssignmentTarget(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	username := fmt.Sprintf("assignment_target_%d", time.Now().UnixNano())
+	var userID string
+	if err := db.QueryRowContext(context.Background(), `
+		INSERT INTO identity.users (username, password_hash, status)
+		VALUES ($1, 'integration-test-placeholder', 'active')
+		RETURNING id::text
+	`, username).Scan(&userID); err != nil {
+		t.Fatalf("create role assignment target: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(),
+			"UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", userID)
+	})
+	return userID
+}
+
+func TestRoleAssignmentCreateDuplicateAndRevokeAreAudited(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "assignment")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTarget(t, f.db)
+
+	authorization := NewService(f.db)
+	service, err := NewAssignmentService(f.db, authorization)
+	if err != nil {
+		t.Fatalf("NewAssignmentService: %v", err)
+	}
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+	input := RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+		Reason: "Membership was verified by the organization administrator.",
+	}
+	assignmentID, err := service.AssignRole(ctx, f.userID, input)
+	if err != nil {
+		t.Fatalf("AssignRole: %v", err)
+	}
+	if !isUUIDLike(assignmentID) {
+		t.Fatalf("assignment ID is not a UUID: %q", assignmentID)
+	}
+
+	var storedRole, storedScope, assignedBy, reason string
+	var startsAt time.Time
+	var endsAt sql.NullTime
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT role.role_code, assignment.scope_type, assignment.assigned_by::text,
+		       assignment.reason, assignment.starts_at, assignment.ends_at
+		FROM access.user_role_assignments AS assignment
+		INNER JOIN access.roles AS role ON role.id = assignment.role_id
+		WHERE assignment.id = $1::uuid
+	`, assignmentID).Scan(&storedRole, &storedScope, &assignedBy, &reason, &startsAt, &endsAt); err != nil {
+		t.Fatal(err)
+	}
+	if storedRole != "anggota" || storedScope != "period" || assignedBy != f.userID ||
+		reason != input.Reason || !startsAt.Before(time.Now().Add(time.Second)) || endsAt.Valid {
+		t.Fatalf("unexpected stored assignment: role=%s scope=%s assigned_by=%s reason=%q start=%s end=%v",
+			storedRole, storedScope, assignedBy, reason, startsAt, endsAt)
+	}
+
+	if _, err := service.AssignRole(ctx, f.userID, input); !errors.Is(err, ErrAssignmentAlreadyExists) {
+		t.Fatalf("duplicate AssignRole error=%v, want ErrAssignmentAlreadyExists", err)
+	}
+
+	if err := service.RevokeRoleAssignment(ctx, f.userID, assignmentID, "Membership scope ended after the term review."); err != nil {
+		t.Fatalf("RevokeRoleAssignment: %v", err)
+	}
+	var revokedAt sql.NullTime
+	if err := f.db.QueryRowContext(ctx,
+		"SELECT revoked_at FROM access.user_role_assignments WHERE id=$1::uuid", assignmentID,
+	).Scan(&revokedAt); err != nil {
+		t.Fatal(err)
+	}
+	if !revokedAt.Valid {
+		t.Fatal("revoked role assignment must retain revoked_at")
+	}
+	if err := service.RevokeRoleAssignment(ctx, f.userID, assignmentID, "Repeat revocation should not change history."); !errors.Is(err, ErrAssignmentNotActive) {
+		t.Fatalf("second revocation error=%v, want ErrAssignmentNotActive", err)
+	}
+
+	var createdAudit, revokedAudit int
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid
+		  AND action='authz.role_assignment.created'
+		  AND entity_id=$2::uuid
+	`, f.userID, assignmentID).Scan(&createdAudit); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid
+		  AND action='authz.role_assignment.revoked'
+		  AND entity_id=$2::uuid
+	`, f.userID, assignmentID).Scan(&revokedAudit); err != nil {
+		t.Fatal(err)
+	}
+	if createdAudit != 1 || revokedAudit != 1 {
+		t.Fatalf("assignment audit counts created=%d revoked=%d, want one each", createdAudit, revokedAudit)
+	}
+}
+
+func TestRoleAssignmentManagerCannotEscapeScopeOrSelfAssign(t *testing.T) {
+	f := newFixture(t)
+	periodA, _ := f.periodAndDivision(t, "manager_a")
+	periodB, _ := f.periodAndDivision(t, "manager_b")
+	enableRoleAssignmentManagement(t, f, periodA)
+	targetID := createAssignmentTarget(t, f.db)
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	_, err = service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodB},
+		Reason: "Attempted assignment outside the manager period.",
+	})
+	if !errors.Is(err, ErrAssignmentDenied) {
+		t.Fatalf("out-of-scope assignment error=%v, want ErrAssignmentDenied", err)
+	}
+	var assignmentCount int
+	if err := f.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM access.user_role_assignments WHERE user_id=$1::uuid AND role_id=(SELECT id FROM access.roles WHERE role_code='anggota')",
+		targetID,
+	).Scan(&assignmentCount); err != nil {
+		t.Fatal(err)
+	}
+	if assignmentCount != 0 {
+		t.Fatalf("out-of-scope attempt created %d assignments", assignmentCount)
+	}
+
+	_, err = service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+		TargetUserID: f.userID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodA},
+		Reason: "Attempted self assignment must be blocked.",
+	})
+	if !errors.Is(err, ErrInvalidAssignment) {
+		t.Fatalf("self assignment error=%v, want ErrInvalidAssignment", err)
+	}
+
+	_, err = service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "pembina",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodA},
+		Reason: "Attempted protected role assignment must be blocked.",
+	})
+	if !errors.Is(err, ErrProtectedRole) {
+		t.Fatalf("protected role assignment error=%v, want ErrProtectedRole", err)
+	}
+}
+
+func TestExecutiveRoleAssignmentRequiresMatchingActivePosition(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	enableRoleAssignmentManagement(t, f, executive.periodID)
+	authorization, err := NewServiceWithConfig(f.db, executive.config)
+	if err != nil {
+		t.Fatalf("NewServiceWithConfig: %v", err)
+	}
+	service, err := NewAssignmentService(f.db, authorization)
+	if err != nil {
+		t.Fatalf("NewAssignmentService: %v", err)
+	}
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+
+	assignmentID, err := service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+		TargetUserID: executive.grantorID,
+		RoleCode: "ketua_osis",
+		Scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID},
+		Reason: "Chairperson appointment verified for this period.",
+	})
+	if err != nil {
+		t.Fatalf("AssignRole to current Ketua: %v", err)
+	}
+	if !isUUIDLike(assignmentID) {
+		t.Fatalf("assignment ID is not UUID: %q", assignmentID)
+	}
+
+	decision, err := authorization.Authorize(ctx, executive.grantorID, "proposal.approve.stage",
+		Scope{Type: ScopePeriod, PeriodID: executive.periodID})
+	if err != nil || !decision.Allowed || decision.Delegated {
+		t.Fatalf("current Ketua direct stage approval decision=%+v err=%v", decision, err)
+	}
+
+	_, err = service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+		TargetUserID: f.userID,
+		RoleCode: "ketua_osis",
+		Scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID},
+		Reason: "Wakil user cannot be assigned Ketua role.",
+	})
+	if !errors.Is(err, ErrInvalidAssignment) {
+		// Self assignment is blocked before appointment verification.
+		t.Fatalf("self executive assignment error=%v, want ErrInvalidAssignment", err)
+	}
+
+	// Simulate an out-of-band incorrect role assignment. Authorization must
+	// still refuse the direct Ketua permission because the account is Wakil.
+	var ketuaRoleID string
+	if err := f.db.QueryRowContext(ctx, "SELECT id::text FROM access.roles WHERE role_code='ketua_osis'").Scan(&ketuaRoleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments (
+			user_id, role_id, scope_type, period_id, assigned_by, reason
+		)
+		VALUES ($1::uuid, $2::uuid, 'period', $3::uuid, $1::uuid, 'integration test invalid role')
+	`, f.userID, ketuaRoleID, executive.periodID); err != nil {
+		t.Fatal(err)
+	}
+	decision, err = authorization.Authorize(ctx, f.userID, "proposal.approve.stage",
+		Scope{Type: ScopePeriod, PeriodID: executive.periodID})
+	if err != nil {
+		t.Fatalf("Authorize Wakil with incorrect direct Ketua role: %v", err)
+	}
+	if decision.Allowed {
+		t.Fatal("Wakil must not receive direct Ketua stage approval from an incorrect role assignment")
+	}
+}
+
+func TestProtectedRoleRevocationRequiresSeparateProvisioning(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	periodID, _ := f.periodAndDivision(t, "protected_revoke")
+	enableRoleAssignmentManagement(t, f, periodID)
+	var pembinaAssignmentID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO access.user_role_assignments (
+			user_id, role_id, scope_type, period_id, assigned_by, reason
+		)
+		SELECT $1::uuid, role.id, 'period', $2::uuid, $1::uuid, 'test protected assignment'
+		FROM access.roles AS role
+		WHERE role.role_code='pembina'
+		RETURNING id::text
+	`, f.userID, periodID).Scan(&pembinaAssignmentID); err != nil {
+		t.Fatal(err)
+	}
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = service.RevokeRoleAssignment(ctx, f.userID, pembinaAssignmentID, "Protected provisioning path required.")
+	if !errors.Is(err, ErrProtectedRole) {
+		t.Fatalf("protected role revoke error=%v, want ErrProtectedRole", err)
+	}
+}
