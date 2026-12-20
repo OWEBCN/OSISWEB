@@ -22,6 +22,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.1 — Database Connectivity | Koneksi PostgreSQL, health/readiness endpoint, migration runner | Selesai |
 | M1.2 — Identity & Organization Schema | Tabel akun, sesi, MFA, periode, divisi, jabatan, anggota, keanggotaan, dan penugasan jabatan | Selesai |
 | M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Selesai |
+| M1.6.1 — Authorization Service | Evaluasi role-permission, pewarisan scope global/periode/divisi, default-deny, audit denial, HTTP middleware | Dalam pengerjaan |
+| M1.6.2 — Delegation Enforcement & Catalog | Verifikasi Ketua/Wakil, permission delegable, role/permission catalog dan seed resmi | Berikutnya |
 | M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI lulus |
 | M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |
 | M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Selesai — PR #10 merged, CI lulus |
@@ -84,9 +86,10 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Lanjutkan Authorization service: role/permission seed resmi, evaluasi RBAC + ABAC, dan middleware default-deny untuk endpoint aplikasi.
-2. Bangun UI frontend untuk login, MFA enrollment/challenge, logout, ganti password, recovery codes, dan pengalaman `must_change_password`.
-3. Sebelum production:
+1. Selesaikan M1.6.1 Authorization Service setelah seluruh CI lulus; lalu implementasikan M1.6.2 delegation enforcement dan role/permission seed berdasarkan matriks yang ditinjau.
+2. Hubungkan middleware authorization ke setiap business endpoint setelah modul proposal, keuangan, anggota, dan divisi dibuat. Scope harus diturunkan dari data resource di database, bukan input scope mentah dari klien.
+3. Bangun UI frontend untuk login, MFA enrollment/challenge, logout, ganti password, recovery codes, dan pengalaman `must_change_password`.
+4. Sebelum production:
    - Siapkan shared/distributed rate limiter jika API dijalankan lebih dari satu replica; limiter saat ini hanya in-memory per proses.
    - Buat `MFA_ENCRYPTION_KEY` unik per environment, simpan di secret manager, dan siapkan backup key yang aman.
    - Tetapkan `TRUSTED_ORIGINS` yang tepat dan HTTPS; konfigurasi cookie `SameSite` harus sesuai topologi domain web/API.
