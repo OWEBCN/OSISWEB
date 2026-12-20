@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -399,6 +400,7 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 
 	tx, err := h.db.BeginTx(operator.ctx, nil)
 	if err != nil {
+		slog.Error("account recovery failed", "operation", "begin MFA reset decision", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset decision is temporarily unavailable"})
 		return
 	}
@@ -416,6 +418,7 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 		return
 	}
 	if err != nil {
+		slog.Error("account recovery failed", "operation", "load MFA reset request", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset decision is temporarily unavailable"})
 		return
 	}
@@ -462,14 +465,17 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 			DELETE FROM identity.mfa_factors
 			WHERE user_id = $1::uuid
 		`, targetUserID); err != nil {
+			slog.Error("account recovery failed", "operation", "delete target MFA factors", "error", err)
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset is temporarily unavailable"})
 			return
 		}
 		if _, err := revokeUserSessionsTx(operator.ctx, tx, targetUserID, "mfa_reset"); err != nil {
+			slog.Error("account recovery failed", "operation", "revoke target sessions", "error", err)
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset is temporarily unavailable"})
 			return
 		}
 		if err := consumeUserChallengesTx(operator.ctx, tx, targetUserID, "mfa_reset"); err != nil {
+			slog.Error("account recovery failed", "operation", "invalidate target authentication challenges", "error", err)
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset is temporarily unavailable"})
 			return
 		}
@@ -484,6 +490,7 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 		WHERE id = $1::uuid AND status = 'pending'
 	`, recordID, reviewStatus, operator.principal.UserID, strings.TrimSpace(request.ReviewReason))
 	if err != nil {
+		slog.Error("account recovery failed", "operation", "update MFA reset decision record", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset decision is temporarily unavailable"})
 		return
 	}
@@ -491,6 +498,7 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 	event.EntityType, event.EntityID = "account_recovery", recordID
 	event.ReasonCode = "pembina_review"
 	if err := auditlog.NewWriter(tx).Write(operator.ctx, event); err != nil {
+		slog.Error("account recovery failed", "operation", "audit MFA reset decision", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset decision is temporarily unavailable"})
 		return
 	}
@@ -499,11 +507,13 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 		recovered.EntityType, recovered.EntityID = "account_recovery", recordID
 		recovered.ReasonCode = "mfa_reset_approved"
 		if err := auditlog.NewWriter(tx).Write(operator.ctx, recovered); err != nil {
+			slog.Error("account recovery failed", "operation", "audit account recovery completion", "error", err)
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset decision is temporarily unavailable"})
 			return
 		}
 	}
 	if err := tx.Commit(); err != nil {
+		slog.Error("account recovery failed", "operation", "commit MFA reset decision", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset decision is temporarily unavailable"})
 		return
 	}
