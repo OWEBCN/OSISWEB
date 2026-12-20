@@ -20,6 +20,7 @@ var (
 	ErrInvalidAssignment = errors.New("role assignment request is invalid")
 	ErrProtectedRole = errors.New("admin and pembina roles require a separate protected provisioning procedure")
 	ErrAssignmentTargetUnavailable = errors.New("target account or role is unavailable")
+	ErrAssignmentTargetScopeMismatch = errors.New("target account does not belong to the requested organization scope")
 	ErrAssignmentAlreadyExists = errors.New("an overlapping active role assignment already exists")
 	ErrAssignmentNotFound = errors.New("role assignment was not found")
 	ErrAssignmentNotActive = errors.New("role assignment is already revoked")
@@ -126,6 +127,22 @@ func (s *AssignmentService) AssignRole(
 			return "", fmt.Errorf("commit denied role assignment audit: %w", err)
 		}
 		return "", ErrAssignmentDenied
+	}
+
+	inScope, err := s.hasTargetMembershipInScope(auditCtx, tx, input.TargetUserID, input.Scope)
+	if err != nil {
+		return "", fmt.Errorf("verify target membership in assignment scope: %w", err)
+	}
+	if !inScope {
+		event := auditlog.EventFromContext(auditCtx, "authz.role_assignment.denied", auditlog.OutcomeDenied)
+		event.ReasonCode = "target_not_in_assignment_scope"
+		if err := auditlog.NewWriter(tx).Write(auditCtx, event); err != nil {
+			return "", fmt.Errorf("audit target scope mismatch: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return "", fmt.Errorf("commit denied target scope audit: %w", err)
+		}
+		return "", ErrAssignmentTargetScopeMismatch
 	}
 
 	if input.RoleCode == "ketua_osis" || input.RoleCode == "wakil_ketua_osis" {
@@ -350,6 +367,49 @@ func (s *AssignmentService) RevokeRoleAssignment(
 		return fmt.Errorf("commit role assignment revocation: %w", err)
 	}
 	return nil
+}
+
+func (s *AssignmentService) hasTargetMembershipInScope(
+	ctx context.Context,
+	queryer queryRower,
+	targetUserID string,
+	scope Scope,
+) (bool, error) {
+	var found bool
+	err := queryer.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM identity.users AS account
+			INNER JOIN organization.members AS member
+			    ON member.id = account.member_id
+			INNER JOIN organization.memberships AS membership
+			    ON membership.member_id = member.id
+			WHERE account.id = $1::uuid
+			  AND account.status = 'active'
+			  AND member.status = 'active'
+			  AND membership.period_id = $2::uuid
+			  AND membership.status = 'active'
+			  AND (membership.starts_on IS NULL OR membership.starts_on <= CURRENT_DATE)
+			  AND (membership.ends_on IS NULL OR membership.ends_on >= CURRENT_DATE)
+			  AND (
+			      $3 = 'period'
+			      OR EXISTS (
+			          SELECT 1
+			          FROM organization.member_appointments AS appointment
+			          WHERE appointment.membership_id = membership.id
+			            AND appointment.period_id = membership.period_id
+			            AND appointment.division_id = $4::uuid
+			            AND appointment.status = 'active'
+			            AND (appointment.starts_on IS NULL OR appointment.starts_on <= CURRENT_DATE)
+			            AND (appointment.ends_on IS NULL OR appointment.ends_on >= CURRENT_DATE)
+			      )
+			  )
+		)
+	`, targetUserID, scope.PeriodID, string(scope.Type), scope.DivisionID).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("lookup target organization membership: %w", err)
+	}
+	return found, nil
 }
 
 func (s *AssignmentService) hasCurrentExecutiveAppointment(
