@@ -85,6 +85,13 @@ func openSessionTestDB(t *testing.T) *sql.DB {
 	if !sessionsTable.Valid {
 		t.Fatal("identity.sessions does not exist; apply database migrations first")
 	}
+	var auditTable sql.NullString
+	if err := db.QueryRowContext(ctx, "SELECT to_regclass('audit.events')").Scan(&auditTable); err != nil {
+		t.Fatalf("check audit.events: %v", err)
+	}
+	if !auditTable.Valid {
+		t.Fatal("audit.events does not exist; apply database migrations first")
+	}
 	return db
 }
 
@@ -131,6 +138,20 @@ func TestIssueAuthenticateAndRevokeSession(t *testing.T) {
 		t.Fatalf("unexpected principal: %+v", principal)
 	}
 
+	var createdAuditCount int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM audit.events
+		WHERE action = 'auth.session.created'
+		  AND entity_type = 'session'
+		  AND entity_id = $1::uuid
+	`, principal.SessionID).Scan(&createdAuditCount); err != nil {
+		t.Fatalf("read session creation audit event: %v", err)
+	}
+	if createdAuditCount != 1 {
+		t.Fatalf("session creation audit count = %d, want 1", createdAuditCount)
+	}
+
 	var storedHash []byte
 	if err := db.QueryRowContext(ctx, "SELECT token_hash FROM identity.sessions WHERE id = $1::uuid", principal.SessionID).Scan(&storedHash); err != nil {
 		t.Fatalf("read stored token hash: %v", err)
@@ -147,6 +168,19 @@ func TestIssueAuthenticateAndRevokeSession(t *testing.T) {
 	}
 	if !revoked {
 		t.Fatal("expected the session to be revoked")
+	}
+	var revokedAuditCount int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM audit.events
+		WHERE action = 'auth.session.revoked'
+		  AND entity_type = 'session'
+		  AND entity_id = $1::uuid
+	`, principal.SessionID).Scan(&revokedAuditCount); err != nil {
+		t.Fatalf("read session revocation audit event: %v", err)
+	}
+	if revokedAuditCount != 1 {
+		t.Fatalf("session revocation audit count = %d, want 1", revokedAuditCount)
 	}
 	if _, err := service.Authenticate(ctx, token); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("Authenticate after revoke error = %v, want ErrUnauthenticated", err)
