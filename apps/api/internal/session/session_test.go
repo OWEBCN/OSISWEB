@@ -249,3 +249,65 @@ func TestRevokeAllSessionsForUser(t *testing.T) {
 		}
 	}
 }
+
+func TestAuthenticateRefreshesIdleExpiryWithoutExtendingAbsoluteExpiry(t *testing.T) {
+	db := openSessionTestDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	userID := createSessionTestUser(t, ctx, db, "active")
+	service := NewService(db)
+
+	token, err := service.Issue(ctx, userID, "")
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	hash, err := hashToken(token)
+	if err != nil {
+		t.Fatalf("hashToken: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		UPDATE identity.sessions
+		SET last_seen_at = CURRENT_TIMESTAMP - INTERVAL '10 minutes',
+		    idle_expires_at = CURRENT_TIMESTAMP + INTERVAL '1 hour'
+		WHERE token_hash = $1
+	`, hash[:])
+	if err != nil {
+		t.Fatalf("age session activity: %v", err)
+	}
+
+	var absoluteBefore time.Time
+	if err := db.QueryRowContext(ctx,
+		"SELECT absolute_expires_at FROM identity.sessions WHERE token_hash = $1", hash[:],
+	).Scan(&absoluteBefore); err != nil {
+		t.Fatalf("read absolute expiry: %v", err)
+	}
+
+	principal, err := service.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+	if principal.ExpiresAt.IsZero() {
+		t.Fatal("expected an effective expiry on the authenticated principal")
+	}
+
+	var lastSeen, idleAfter, absoluteAfter time.Time
+	if err := db.QueryRowContext(ctx, `
+		SELECT last_seen_at, idle_expires_at, absolute_expires_at
+		FROM identity.sessions
+		WHERE token_hash = $1
+	`, hash[:]).Scan(&lastSeen, &idleAfter, &absoluteAfter); err != nil {
+		t.Fatalf("read refreshed session: %v", err)
+	}
+	if lastSeen.Before(time.Now().Add(-time.Minute)) {
+		t.Fatalf("last_seen_at was not refreshed: %v", lastSeen)
+	}
+	if idleAfter.Before(time.Now().Add(23 * time.Hour)) {
+		t.Fatalf("idle expiry was not extended: %v", idleAfter)
+	}
+	if !absoluteAfter.Equal(absoluteBefore) {
+		t.Fatal("idle refresh must not extend absolute expiry")
+	}
+	if !principal.ExpiresAt.Equal(idleAfter) {
+		t.Fatal("principal expiry should match the refreshed idle expiry")
+	}
+}
