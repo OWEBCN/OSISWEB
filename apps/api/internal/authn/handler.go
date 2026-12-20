@@ -1,7 +1,6 @@
 package authn
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -533,6 +532,3 @@ func remoteIP(remoteAddr string) string {
 	return remoteAddr
 }
 
-// Keep bytes imported in this file for strict JSON decoder tests which compare
-// the one-value request boundary through the same decoder implementation.
-var _ = bytes.MinRead
