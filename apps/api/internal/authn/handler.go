@@ -64,6 +64,10 @@ func NewHandler(
 	}, nil
 }
 
+func (h *Handler) Middleware(next http.Handler) http.Handler {
+	return h.origins.CORS(next)
+}
+
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/auth/login", h.origins.Wrap(http.HandlerFunc(h.login)))
 	mux.Handle("POST /api/v1/auth/logout", h.origins.Wrap(http.HandlerFunc(h.logout)))
