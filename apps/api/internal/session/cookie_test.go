@@ -36,8 +36,8 @@ func TestSetCookieUsesSecureHostOnlyAttributes(t *testing.T) {
 	if cookie.SameSite != http.SameSiteLaxMode {
 		t.Fatalf("SameSite = %v, want Lax", cookie.SameSite)
 	}
-	if !cookie.Expires.Equal(expiresAt.UTC()) {
-		t.Fatalf("cookie expiry = %v, want %v", cookie.Expires, expiresAt.UTC())
+	if !cookie.Expires.Equal(expiresAt.UTC().Truncate(time.Second)) {
+		t.Fatalf("cookie expiry = %v, want %v", cookie.Expires, expiresAt.UTC().Truncate(time.Second))
 	}
 }
 
