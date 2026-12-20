@@ -125,7 +125,7 @@ func TestExpiredChallengeCannotBeConsumed(t *testing.T) {
 	token, err := service.Issue(ctx, userID, PurposeLoginMFA)
 	if err != nil { t.Fatal(err) }
 	hash, _ := hashToken(token)
-	if _, err := db.ExecContext(ctx, "UPDATE identity.auth_challenges SET expires_at=clock_timestamp()-INTERVAL '1 second' WHERE token_hash=$1", hash[:]); err != nil { t.Fatal(err) }
+	if _, err := db.ExecContext(ctx, "UPDATE identity.auth_challenges SET created_at=clock_timestamp()-INTERVAL '10 minutes', expires_at=clock_timestamp()-INTERVAL '1 second' WHERE token_hash=$1", hash[:]); err != nil { t.Fatal(err) }
 	if err := service.Consume(ctx, token, userID, PurposeLoginMFA); !errors.Is(err, ErrInvalidChallenge) {
 		t.Fatalf("expired challenge error = %v", err)
 	}
