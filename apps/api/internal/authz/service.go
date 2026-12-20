@@ -239,6 +239,8 @@ func (s *Service) authorizeDelegation(
 		              AND grantor_member.status = 'active'
 		              AND grantor_membership.period_id = authority_period.id
 		              AND grantor_membership.status = 'active'
+			              AND (grantor_membership.starts_on IS NULL OR grantor_membership.starts_on <= CURRENT_DATE)
+			              AND (grantor_membership.ends_on IS NULL OR grantor_membership.ends_on >= CURRENT_DATE)
 		              AND grantor_appointment.period_id = authority_period.id
 		              AND grantor_appointment.status = 'active'
 		              AND grantor_appointment.division_id IS NULL
@@ -261,6 +263,8 @@ func (s *Service) authorizeDelegation(
 		              AND delegate_member.status = 'active'
 		              AND delegate_membership.period_id = authority_period.id
 		              AND delegate_membership.status = 'active'
+			              AND (delegate_membership.starts_on IS NULL OR delegate_membership.starts_on <= CURRENT_DATE)
+			              AND (delegate_membership.ends_on IS NULL OR delegate_membership.ends_on >= CURRENT_DATE)
 		              AND delegate_appointment.period_id = authority_period.id
 		              AND delegate_appointment.status = 'active'
 		              AND delegate_appointment.division_id IS NULL
