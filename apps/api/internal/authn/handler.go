@@ -76,6 +76,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/auth/mfa/enroll/confirm", h.origins.Wrap(http.HandlerFunc(h.confirmMFAEnrollment)))
 	mux.Handle("POST /api/v1/auth/mfa/recovery-codes/rotate", h.origins.Wrap(http.HandlerFunc(h.rotateRecoveryCodes)))
 	mux.HandleFunc("GET /api/v1/auth/me", h.me)
+	h.registerRecoveryRoutes(mux)
 }
 
 type loginRequest struct {
