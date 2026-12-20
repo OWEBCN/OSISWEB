@@ -370,3 +370,41 @@ func TestDelegatedMiddlewareAddsGrantorAndDelegationToAuditActorLabel(t *testing
 		t.Fatalf("delegated audit actor label=%q, want %q", actorEvent.ActorLabel, wantLabel)
 	}
 }
+
+func TestDelegationRequiresGrantorCreationAndActiveTimeWindow(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	service := configuredDelegationService(t, f, executive)
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+	scope := Scope{Type: ScopePeriod, PeriodID: executive.periodID}
+
+	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET created_by=$2::uuid WHERE id=$1::uuid", executive.delegationID, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	decision, err := service.Authorize(ctx, f.userID, f.permissionCode, scope)
+	if err != nil {
+		t.Fatalf("Authorize delegation created by non-grantor: %v", err)
+	}
+	if decision.Allowed {
+		t.Fatal("a technical/delegate-created delegation must not grant access")
+	}
+
+	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET created_by=grantor_user_id WHERE id=$1::uuid", executive.delegationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE access.delegations
+		SET starts_at = clock_timestamp() - INTERVAL '2 hours',
+		    ends_at = clock_timestamp() - INTERVAL '1 hour'
+		WHERE id = $1::uuid
+	`, executive.delegationID); err != nil {
+		t.Fatal(err)
+	}
+	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, scope)
+	if err != nil {
+		t.Fatalf("Authorize expired delegation: %v", err)
+	}
+	if decision.Allowed {
+		t.Fatal("expired delegation must not grant access")
+	}
+}
