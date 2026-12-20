@@ -1,14 +1,12 @@
-# Authorization Service — M1.6.1
+# Authorization Service — M1.6.2
 
 **Status:** implementation baseline  
 **Package:** `apps/api/internal/authz`  
 **Database dependency:** migration `00003_create_authorization_tables.sql`
 
-## Purpose
+## Direct role authorization
 
-The service evaluates a permission against an authenticated user and a server-resolved resource scope. It follows default-deny: a request is allowed only when an active account has an active, unrevoked role assignment whose role is linked to the exact permission and whose scope contains the requested resource scope.
-
-## Scope inheritance
+The service evaluates a requested permission against an active user-role assignment and a server-resolved resource scope. It follows default-deny: the account must be active, the role must contain the exact permission, and the assignment must be active and unrevoked.
 
 | Assignment scope | Requested global | Requested period | Requested division |
 |---|---:|---:|---:|
@@ -16,26 +14,48 @@ The service evaluates a permission against an authenticated user and a server-re
 | Period A | Deny | Allow only Period A | Allow only divisions in Period A |
 | Division A in Period A | Deny | Deny | Allow only that exact division |
 
-Assignments are time-bounded. The check requires `starts_at <= clock_timestamp()`, `ends_at IS NULL OR ends_at > clock_timestamp()`, and `revoked_at IS NULL`. The user account must also be active.
+Division scope requires both `period_id` and `division_id`. Project scope remains denied until the project-domain table and FK exist.
 
-A division scope always contains both `period_id` and `division_id`; this avoids treating a division UUID as sufficient context. The scope is validated before it is evaluated.
+## Ketua-to-Wakil delegation
 
-## Project scope
+Delegation is evaluated only after direct role authorization fails. A delegation is accepted only when every condition below is true:
 
-The database schema reserves `project_id`, but the project-domain table and its foreign key do not yet exist. M1.6.1 therefore rejects project scope explicitly, including for global assignments. This is intentional fail-closed behavior; project access must not be inferred from an unverified ID.
+1. The delegation is active, not revoked, and its time window contains the current database time.
+2. The delegate is the authenticated user and their account is active.
+3. The delegation was created by its own grantor: `created_by = grantor_user_id`. A technical Admin cannot create authority on behalf of a Ketua.
+4. The exact requested permission is linked in `access.delegation_permissions` and the permission catalog still marks it `is_delegable = true`.
+5. The grantor currently has an active organization-wide Ketua appointment, and the delegate currently has an active organization-wide Wakil Ketua appointment.
+6. Both appointments, active memberships, active members, and active position records belong to the same active organization period.
+7. Delegation scope contains the resource scope: global covers supported scopes; period covers that period and its divisions; division covers only that exact division.
 
-## HTTP middleware
+The position codes are explicit configuration, not guessed constants. Construct the service with `NewServiceWithConfig`:
 
-Business handlers can use `authz.RequirePermission`:
+```go
+authorizationService, err := authz.NewServiceWithConfig(db, authz.Config{
+    KetuaPositionCode: os.Getenv("AUTHZ_KETUA_POSITION_CODE"),
+    WakilPositionCode: os.Getenv("AUTHZ_WAKIL_POSITION_CODE"),
+})
+if err != nil {
+    return fmt.Errorf("configure authorization delegation: %w", err)
+}
+```
 
-`go
+Both values must match active `organization.positions.position_code` records, be lowercase codes of at most 32 characters, and be provided together. If either value is absent, delegation is disabled and the service denies delegated-only access. `.env.example` documents the variables but no position values are assumed or seeded by this change.
+
+### Non-delegable authority
+
+The database trigger rejects insertion of any delegation permission whose `is_delegable` flag is false, and the authorization query re-checks the flag on every decision. Pembina final proposal approval and final finance approval must remain non-delegable. The approved role/permission seed must also avoid granting delegated-only stage-approval permissions directly to the Wakil role; direct role grants are evaluated independently from delegations.
+
+## Scope and HTTP middleware
+
+Business handlers use `authz.RequirePermission`. Its `ScopeResolver` must load the resource first and derive scope from database attributes, never from IDs supplied only by the caller.
+
+```go
 protected := authz.RequirePermission(
     sessionService,
     authorizationService,
     "proposal.read",
     func(r *http.Request) (authz.Scope, error) {
-        // Load the proposal using its route ID, then derive the period/division
-        // from the database row. Never trust scope IDs supplied only by client.
         proposal, err := proposals.FindByID(r.Context(), r.PathValue("proposalID"))
         if err != nil {
             return authz.Scope{}, err
@@ -50,29 +70,26 @@ protected := authz.RequirePermission(
         return authz.Scope{Type: authz.ScopePeriod, PeriodID: proposal.PeriodID}, nil
     },
 )(http.HandlerFunc(getProposal))
-`
+```
 
-The middleware authenticates the `__Host-oweb_session` cookie, verifies the permission and scope, returns 401 for missing/invalid sessions, 403 for denied access, and 503 for dependency/evaluation failures. It never calls the downstream handler after a failed check.
+Missing/invalid sessions return 401, denied access returns 403, and dependency/evaluation/audit failures return 503. The downstream handler is never called after a failed check.
 
-A scope resolver is trusted server code. It must load the target resource first and derive the scope from persisted attributes. Taking period/division/project IDs directly from query parameters or JSON bodies would allow scope spoofing and is prohibited.
+## Delegation-aware audit context
 
-## Audit behavior
+When access is delegated, the authenticated Wakil remains the audit actor. The middleware adds `actor_label` in the form `delegation:<delegation-id>;acting_for:<ketua-user-id>` so later business audit events retain both the actual operator and the authority being exercised. It never impersonates the grantor.
 
-Denied decisions append `authz.access.denied` to the append-only audit log. The permission code is recorded as the reason code. If audit persistence fails, authorization returns an error and the HTTP middleware fails closed with 503. Successful read checks are not individually logged to avoid excessive audit volume; sensitive business actions must still emit their own business audit events.
+Denied authorization decisions append `authz.access.denied`. If that audit write fails, the middleware fails closed.
 
-## Boundaries for the next authorization increments
+## Catalog and seeding boundary
 
-M1.6.1 evaluates direct role assignments only. Explicit delegation enforcement is not yet active. Until its separate implementation verifies:
-- the grantor currently holds Ketua authority,
-- the delegate currently holds Wakil Ketua authority,
-- the delegation's active time window and exact scope,
-- the requested permission is attached to that delegation and marked delegable,
-- Pembina/final finance approval permissions are non-delegable,
+This increment does not seed a production role-permission matrix. That matrix must be reviewed against OWEB's approved responsibilities before any permission is linked to a role. In particular:
+- Admin is technical and must not receive organizational approval permissions by default.
+- Pembina final proposal and finance approval permissions are non-delegable.
+- Wakil stage-approval permissions that require Ketua delegation must not also be granted directly to the Wakil role.
+- Secretary and Treasurer pairs receive equivalent role-permission mappings while retaining separate user accounts and audit identities.
 
-a delegation row does not grant access. This prevents a stored delegation record from becoming authority by itself.
-
-No role-permission seed is included in this increment. Seed catalogs and mappings must be reviewed against the approved OWEB role/permission matrix before any production assignment is made. In particular, Admin remains technical and receives no organizational approval permission by default.
+No active positions or memberships are inserted by application seed. They belong to the organization's term-by-term data management process.
 
 ## Verification
 
-PostgreSQL integration tests cover global, period, and exact-division inheritance; cross-period/division mismatch; future, expired, and revoked assignments; inactive users; unknown permissions; project-scope rejection; denial audit; and fail-closed HTTP middleware behavior.
+PostgreSQL integration tests cover delegated permission scope, same-active-period Ketua/Wakil appointments, created-by-grantor enforcement, non-delegable trigger rejection, appointment ending, delegation revocation, configuration requirements, and delegation-aware audit actor labels, in addition to direct role/scope checks from M1.6.1.
