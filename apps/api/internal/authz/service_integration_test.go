@@ -108,7 +108,7 @@ func (f *fixture) periodAndDivision(t *testing.T, label string) (string, string)
 	t.Helper()
 	ctx := context.Background()
 	var periodID string
-	periodCode := fmt.Sprintf("authz_%s_%d", label, time.Now().UnixNano())
+	periodCode := fmt.Sprintf("az_%d", time.Now().UnixNano())
 	if err := f.db.QueryRowContext(ctx, `
 		INSERT INTO organization.periods (period_code, name, starts_on, status)
 		VALUES ($1, $1, CURRENT_DATE, 'draft')
@@ -117,7 +117,7 @@ func (f *fixture) periodAndDivision(t *testing.T, label string) (string, string)
 		t.Fatalf("create test period: %v", err)
 	}
 	var divisionID string
-	divisionCode := fmt.Sprintf("division_%d", time.Now().UnixNano())
+	divisionCode := fmt.Sprintf("d_%d", time.Now().UnixNano())
 	if err := f.db.QueryRowContext(ctx, `
 		INSERT INTO organization.divisions (period_id, division_code, name, status)
 		VALUES ($1::uuid, $2, $2, 'active')
@@ -126,6 +126,20 @@ func (f *fixture) periodAndDivision(t *testing.T, label string) (string, string)
 		t.Fatalf("create test division: %v", err)
 	}
 	return periodID, divisionID
+}
+
+func (f *fixture) divisionInPeriod(t *testing.T, periodID string) string {
+	t.Helper()
+	var divisionID string
+	divisionCode := fmt.Sprintf("d_%d", time.Now().UnixNano())
+	if err := f.db.QueryRowContext(context.Background(), `
+		INSERT INTO organization.divisions (period_id, division_code, name, status)
+		VALUES ($1::uuid, $2, $2, 'active')
+		RETURNING id::text
+	`, periodID, divisionCode).Scan(&divisionID); err != nil {
+		t.Fatalf("create second test division: %v", err)
+	}
+	return divisionID
 }
 
 func (f *fixture) authorize(t *testing.T, scope Scope) Decision {
@@ -189,7 +203,7 @@ func TestPeriodAssignmentCoversOnlyThatPeriodAndItsDivisions(t *testing.T) {
 func TestDivisionAssignmentIsExactAndDoesNotExpandToPeriod(t *testing.T) {
 	f := newFixture(t)
 	periodID, divisionID := f.periodAndDivision(t, "division")
-	_, otherDivisionID := f.periodAndDivision(t, "division_other")
+	otherDivisionID := f.divisionInPeriod(t, periodID)
 	f.assign(t, ScopeDivision, periodID, divisionID)
 
 	if decision := f.authorize(t, Scope{Type: ScopeDivision, PeriodID: periodID, DivisionID: divisionID}); !decision.Allowed {
