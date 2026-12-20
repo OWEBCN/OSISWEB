@@ -482,11 +482,11 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 	}
 	_, err = tx.ExecContext(operator.ctx, `
 		UPDATE identity.account_recovery_records
-		SET status = $2,
+		SET status = $2::varchar,
 		    reviewed_by_user_id = $3::uuid,
 		    reviewed_at = clock_timestamp(),
 		    review_reason = $4,
-		    completed_at = CASE WHEN $2 = 'completed' THEN clock_timestamp() ELSE NULL END
+		    completed_at = CASE WHEN $2::varchar = 'completed' THEN clock_timestamp() ELSE NULL END
 		WHERE id = $1::uuid AND status = 'pending'
 	`, recordID, reviewStatus, operator.principal.UserID, strings.TrimSpace(request.ReviewReason))
 	if err != nil {
