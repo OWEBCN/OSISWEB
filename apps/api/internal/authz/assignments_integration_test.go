@@ -92,17 +92,41 @@ func TestRoleAssignmentCreateDuplicateAndRevokeAreAudited(t *testing.T) {
 		t.Fatalf("duplicate AssignRole error=%v, want ErrAssignmentAlreadyExists", err)
 	}
 
-	if err := service.RevokeRoleAssignment(ctx, f.userID, assignmentID, "Membership scope ended after the term review."); err != nil {
+	// The target cannot revoke their own role assignment, even if they know its ID.
+	if err := service.RevokeRoleAssignment(ctx, targetID, assignmentID, "Users cannot revoke their own role assignment."); !errors.Is(err, ErrSelfAssignment) {
+		t.Fatalf("self role revocation error=%v, want ErrSelfAssignment", err)
+	}
+	var selfRevokeAudit int
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid
+		  AND action='authz.role_assignment.denied'
+		  AND reason_code='self_role_revocation_denied'
+	`, targetID).Scan(&selfRevokeAudit); err != nil {
+		t.Fatal(err)
+	}
+	if selfRevokeAudit != 1 {
+		t.Fatalf("self role revocation audit count=%d, want 1", selfRevokeAudit)
+	}
+
+	revokeReason := "Membership scope ended after the term review."
+	if err := service.RevokeRoleAssignment(ctx, f.userID, assignmentID, revokeReason); err != nil {
 		t.Fatalf("RevokeRoleAssignment: %v", err)
 	}
 	var revokedAt sql.NullTime
-	if err := f.db.QueryRowContext(ctx,
-		"SELECT revoked_at FROM access.user_role_assignments WHERE id=$1::uuid", assignmentID,
-	).Scan(&revokedAt); err != nil {
+	var revokedBy sql.NullString
+	var storedRevocationReason sql.NullString
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT revoked_at, revoked_by::text, revocation_reason
+		FROM access.user_role_assignments
+		WHERE id=$1::uuid
+	`, assignmentID).Scan(&revokedAt, &revokedBy, &storedRevocationReason); err != nil {
 		t.Fatal(err)
 	}
-	if !revokedAt.Valid {
-		t.Fatal("revoked role assignment must retain revoked_at")
+	if !revokedAt.Valid || !revokedBy.Valid || revokedBy.String != f.userID ||
+		!storedRevocationReason.Valid || storedRevocationReason.String != revokeReason {
+		t.Fatalf("revocation metadata incomplete: revoked_at=%v revoked_by=%v reason=%v",
+			revokedAt, revokedBy, storedRevocationReason)
 	}
 	if err := service.RevokeRoleAssignment(ctx, f.userID, assignmentID, "Repeat revocation should not change history."); !errors.Is(err, ErrAssignmentNotActive) {
 		t.Fatalf("second revocation error=%v, want ErrAssignmentNotActive", err)
@@ -127,17 +151,6 @@ func TestRoleAssignmentCreateDuplicateAndRevokeAreAudited(t *testing.T) {
 	}
 	if createdAudit != 1 || revokedAudit != 1 {
 		t.Fatalf("assignment audit counts created=%d revoked=%d, want one each", createdAudit, revokedAudit)
-	}
-
-	if err := service.RevokeRoleAssignment(ctx, targetID, assignmentID, "Users cannot revoke their own role assignment."); !errors.Is(err, ErrSelfAssignment) {
-		t.Fatalf("self role revocation error=%v, want ErrSelfAssignment", err)
-	}
-	var selfRevokeAudit int
-	if err := f.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='authz.role_assignment.denied' AND reason_code='self_role_revocation_denied'", targetID).Scan(&selfRevokeAudit); err != nil {
-		t.Fatal(err)
-	}
-	if selfRevokeAudit != 1 {
-		t.Fatalf("self role revocation audit count=%d, want 1", selfRevokeAudit)
 	}
 }
 
