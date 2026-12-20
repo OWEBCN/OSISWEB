@@ -49,7 +49,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #13 — M1.5.2 Session Lifecycle:** merged. Commit squash `95fdccc96937aa506dd45d01ab488ee2180c5ecb`; seluruh CI lulus. Mencakup token 256-bit, penyimpanan SHA-256 token hash, idle 24 jam, absolute 30 hari, revocation, cookie `__Host-oweb_session`, dan audit transaksional.
 - **PR #14 — M1.5.3 MFA & Challenge:** merged. Commit squash `bf0ed954d2be9b36f720b9d737218afe586b156b`; seluruh CI lulus. TOTP, enkripsi AES-256-GCM, pencegahan replay, recovery codes sekali pakai, dan challenge lima menit.
 - **PR #15 — M1.5.4 Authentication HTTP:** merged. Commit squash `b9bb080e6341b12d40eedb2ac97754c116d727e3`; seluruh CI lulus. Login/logout, rate limiting, CSRF origin validation, explicit credentialed CORS, MFA enrollment/verification, dan recovery-code rotation.
-- **M1.5.5 Account Recovery:** implementasi sedang dikerjakan pada branch `feat/m1-5-5-account-recovery`; mencakup perubahan password, pemulihan manual oleh Admin, serta reset MFA dengan persetujuan Pembina yang berbeda.
+- **M1.5.5 Account Recovery:** implementasi sedang dikerjakan pada branch `feat/m1-5-5-account-recovery`; mencakup perubahan password mandiri, reset password manual oleh Admin, dan reset MFA dengan persetujuan Pembina yang berbeda. Audit dan revocation sesi/challenge dilakukan dalam transaksi yang sama.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
