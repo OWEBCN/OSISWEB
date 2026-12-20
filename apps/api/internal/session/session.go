@@ -30,6 +30,7 @@ var (
 type Principal struct {
 	SessionID string
 	UserID    string
+	ExpiresAt time.Time
 }
 
 // Service manages opaque, server-side PostgreSQL sessions.
@@ -140,7 +141,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 	}
 
 	if !lastSeen.After(databaseNow.Add(-touchInterval)) {
-		if _, err := tx.ExecContext(ctx, `
+		if err := tx.QueryRowContext(ctx, `
 			UPDATE identity.sessions
 			SET last_seen_at = CURRENT_TIMESTAMP,
 			    idle_expires_at = LEAST(
@@ -148,11 +149,17 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 			        absolute_expires_at
 			    )
 			WHERE id = $1::uuid
-		`, principal.SessionID); err != nil {
+			RETURNING idle_expires_at
+		`, principal.SessionID).Scan(&idleExpires); err != nil {
 			return Principal{}, fmt.Errorf("refresh session idle expiry: %w", err)
 		}
 	}
 
+	if idleExpires.Before(absoluteExpires) {
+		principal.ExpiresAt = idleExpires
+	} else {
+		principal.ExpiresAt = absoluteExpires
+	}
 	if err := tx.Commit(); err != nil {
 		return Principal{}, fmt.Errorf("commit session lookup: %w", err)
 	}
