@@ -367,3 +367,64 @@ func TestProtectedRoleRevocationRequiresSeparateProvisioning(t *testing.T) {
 		t.Fatalf("protected role revocation denial audit count=%d, want 1", protectedRevokeAudit)
 	}
 }
+
+func TestDivisionRoleAssignmentRequiresAppointmentInExactDivision(t *testing.T) {
+	f := newFixture(t)
+	periodID, divisionA := f.periodAndDivision(t, "target_division")
+	divisionB := f.divisionInPeriod(t, periodID)
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+
+	var memberID, membershipID string
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT member.id::text, membership.id::text
+		FROM identity.users AS account
+		INNER JOIN organization.members AS member ON member.id=account.member_id
+		INNER JOIN organization.memberships AS membership ON membership.member_id=member.id
+		WHERE account.id=$1::uuid AND membership.period_id=$2::uuid
+	`, targetID, periodID).Scan(&memberID, &membershipID); err != nil {
+		t.Fatalf("load target member and membership: %v", err)
+	}
+	positionCode := fmt.Sprintf("assg_%d", time.Now().UnixNano()%1000000000)
+	var positionID string
+	if err := f.db.QueryRowContext(context.Background(), `
+		INSERT INTO organization.positions (period_id, position_code, name, status)
+		VALUES ($1::uuid, $2, $2, 'active')
+		RETURNING id::text
+	`, periodID, positionCode).Scan(&positionID); err != nil {
+		t.Fatalf("create active division appointment position: %v", err)
+	}
+	if _, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO organization.member_appointments (
+			membership_id, period_id, division_id, position_id, status, starts_on
+		)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'active', CURRENT_DATE)
+	`, membershipID, periodID, divisionA, positionID); err != nil {
+		t.Fatalf("create target appointment in Division A: %v", err)
+	}
+	_ = memberID
+
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopeDivision, PeriodID: periodID, DivisionID: divisionA},
+		Reason: "Target appointment is active in this exact division.",
+	}
+	assignmentID, err := service.AssignRole(context.Background(), f.userID, input)
+	if err != nil {
+		t.Fatalf("AssignRole in target's current division: %v", err)
+	}
+	if !isUUIDLike(assignmentID) {
+		t.Fatalf("assignment ID is not UUID: %q", assignmentID)
+	}
+
+	input.Scope.DivisionID = divisionB
+	input.Reason = "Target has no appointment in the requested sibling division."
+	if _, err := service.AssignRole(context.Background(), f.userID, input); !errors.Is(err, ErrAssignmentTargetScopeMismatch) {
+		t.Fatalf("sibling division assignment error=%v, want ErrAssignmentTargetScopeMismatch", err)
+	}
+}
