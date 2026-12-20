@@ -163,6 +163,9 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	if found {
 		ok, err := password.Verify(user.passwordHash, candidatePassword)
 		verified = err == nil && ok
+		if err != nil {
+			_, _ = password.Verify(h.dummyHash, candidatePassword)
+		}
 	}
 	if !found || !verified || !validPassword || user.status != "active" {
 		if err := h.writeAuthEvent(r.Context(), "auth.login.failed", auditlog.OutcomeFailure, "invalid_credentials"); err != nil {
