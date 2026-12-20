@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4.2 Audit Log Writer dan M1.4.3 Audit Context & HTTP Integration telah digabung ke `main`. spesifikasi Authentication M1.5.1, Argon2id, lifecycle sesi, MFA, dan HTTP login/logout telah digabung; pemulihan akun manual dan perubahan password sedang dikerjakan.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4.2 Audit Log Writer dan M1.4.3 Audit Context & HTTP Integration telah digabung ke `main`. seluruh backend Authentication M1.5.1–M1.5.5 telah digabung ke `main`, termasuk Argon2id, sesi, MFA, login/logout, CSRF, dan account recovery. UI frontend dan konfigurasi production masih belum selesai.
 
 ## 2. Status milestone
 
@@ -30,7 +30,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.5.2 — Session Lifecycle | Token acak, hash token di DB, idle/absolute expiry, revocation, dan Secure HttpOnly cookie | Selesai — PR #13 merged, CI lulus |
 | M1.5.3 — MFA & Challenge | TOTP, secret encryption, replay prevention, recovery codes, short-lived challenges | Selesai — PR #14 merged, CI lulus |
 | M1.5.4 — Authentication HTTP | Login/logout, rate limit, CSRF, explicit CORS, dan audit integration | Selesai — PR #15 merged, CI lulus |
-| M1.5.5 — Account Recovery | Password change, manual password recovery, MFA reset dua pihak, dan revocation sesi/challenge | Dalam pengerjaan |
+| M1.5.5 — Account Recovery | Password change, manual password recovery, MFA reset dua pihak, dan revocation sesi/challenge | Selesai — PR #16 merged, CI lulus |
 | M1.5+ | Modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -49,24 +49,20 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #13 — M1.5.2 Session Lifecycle:** merged. Commit squash `95fdccc96937aa506dd45d01ab488ee2180c5ecb`; seluruh CI lulus. Mencakup token 256-bit, penyimpanan SHA-256 token hash, idle 24 jam, absolute 30 hari, revocation, cookie `__Host-oweb_session`, dan audit transaksional.
 - **PR #14 — M1.5.3 MFA & Challenge:** merged. Commit squash `bf0ed954d2be9b36f720b9d737218afe586b156b`; seluruh CI lulus. TOTP, enkripsi AES-256-GCM, pencegahan replay, recovery codes sekali pakai, dan challenge lima menit.
 - **PR #15 — M1.5.4 Authentication HTTP:** merged. Commit squash `b9bb080e6341b12d40eedb2ac97754c116d727e3`; seluruh CI lulus. Login/logout, rate limiting, CSRF origin validation, explicit credentialed CORS, MFA enrollment/verification, dan recovery-code rotation.
-- **M1.5.5 Account Recovery:** implementasi sedang dikerjakan pada branch `feat/m1-5-5-account-recovery`; mencakup perubahan password mandiri, reset password manual oleh Admin, dan reset MFA dengan persetujuan Pembina yang berbeda. Audit dan revocation sesi/challenge dilakukan dalam transaksi yang sama.
+- **PR #16 — M1.5.5 Account Recovery:** merged. Commit squash `7ede9528c340dd80a3063a6e8f63292937771675`; seluruh CI PR lulus. Mencakup perubahan password mandiri, reset password manual oleh Admin dengan verifikasi out-of-band yang dicatat, reset MFA dua pihak dengan persetujuan Pembina, penghapusan faktor/recovery code lama, serta audit dan revocation sesi/challenge secara transaksional.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
-## 4. Verifikasi lokal terakhir
+## 4. Verifikasi dan pengujian
 
-Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
+**CI GitHub Actions terakhir pada PR #16 lulus seluruhnya**:
 
-- Next.js development server berhasil berjalan.
-- Go API berhasil berjalan dan melaporkan `database=connected`.
-- Endpoint `/healthz` berhasil diuji.
-- Migration Goose versi 1, 2, 3, dan 4 berhasil diterapkan; status migration menunjukkan semuanya sudah applied.
-- Migration 00004 `create_audit_log_table` berhasil diterapkan pada PostgreSQL lokal.
-- Query PostgreSQL sebelumnya menemukan 10 tabel pada schema `identity` dan `organization`; M1.3 menambahkan 6 tabel authorization pada schema `access`.
-- `go test -v ./apps/api/...` berhasil setelah migration 00004.
-- `go vet ./apps/api/...` berhasil setelah migration 00004.
-- Commit lokal dan `origin/main` sama-sama berada pada `567025d`; `git status --short` kosong.
-- Docker PostgreSQL berjalan dengan port host `5433`.
+- Goose migration #6 account recovery berhasil diterapkan dan status migration diverifikasi.
+- `go test ./apps/api/...` lulus, termasuk integration tests PostgreSQL untuk perubahan password, pemulihan password Admin, larangan self-recovery/self-approval, reset MFA dua pihak, penghapusan recovery codes, dan pencabutan sesi.
+- `go vet ./apps/api/...` lulus.
+- Web type check dan production build lulus.
+
+Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Authentication M1.5) mencakup Go API, Next.js, PostgreSQL lokal pada port 5433, dan migrations 00001–00004. Verifikasi lokal perlu dijalankan ulang setelah perubahan M1.5; hasil CI tidak berarti file `.env` atau konfigurasi lokal otomatis sudah siap.
 
 ## 5. Keputusan teknis yang sudah dikunci
 
@@ -88,10 +84,16 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Selesaikan M1.5.5 Account Recovery setelah seluruh CI lulus.
-2. Setelah Authentication stabil, lanjutkan Authorization service dan seed role/permission.
-3. Sebelum production, siapkan shared rate limiter bila API memakai banyak replica, secret manager untuk `MFA_ENCRYPTION_KEY`, HTTPS/trusted origins, role/permission seed yang ditinjau, runtime DB role least-privilege, dan UI login/MFA/recovery pada frontend.
-5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
+1. Lanjutkan Authorization service: role/permission seed resmi, evaluasi RBAC + ABAC, dan middleware default-deny untuk endpoint aplikasi.
+2. Bangun UI frontend untuk login, MFA enrollment/challenge, logout, ganti password, recovery codes, dan pengalaman `must_change_password`.
+3. Sebelum production:
+   - Siapkan shared/distributed rate limiter jika API dijalankan lebih dari satu replica; limiter saat ini hanya in-memory per proses.
+   - Buat `MFA_ENCRYPTION_KEY` unik per environment, simpan di secret manager, dan siapkan backup key yang aman.
+   - Tetapkan `TRUSTED_ORIGINS` yang tepat dan HTTPS; konfigurasi cookie `SameSite` harus sesuai topologi domain web/API.
+   - Gunakan runtime PostgreSQL role least-privilege yang terpisah dari migration owner.
+   - Seed dan verifikasi akun Admin/Pembina awal dengan prosedur provisioning yang disetujui.
+   - Lakukan QA end-to-end oleh Admin serta persetujuan Pembina sesuai kewenangan sebelum rilis.
+4. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
 
 ## 7. Aturan pembaruan dokumen
 
