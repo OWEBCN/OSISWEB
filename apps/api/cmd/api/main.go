@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -12,7 +13,11 @@ import (
 	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authn"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/challenge"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/database"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/mfa"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 	"github.com/joho/godotenv"
 )
 
@@ -41,6 +46,31 @@ func run() error {
 	}
 	defer db.Close()
 
+	mfaKey, err := mfa.DecodeEncryptionKey(os.Getenv("MFA_ENCRYPTION_KEY"))
+	if err != nil {
+		return errors.New("MFA_ENCRYPTION_KEY must be set to a base64-encoded 32-byte key; generate a local value with openssl rand -base64 32")
+	}
+	mfaService, err := mfa.NewService(db, mfaKey, "OWEB")
+	if err != nil {
+		return err
+	}
+	environment := strings.TrimSpace(os.Getenv("APP_ENV"))
+	if environment == "" {
+		environment = "development"
+	}
+	trustedOrigins := strings.Split(os.Getenv("TRUSTED_ORIGINS"), ",")
+	authHandler, err := authn.NewHandler(
+		db,
+		session.NewService(db),
+		mfaService,
+		challenge.NewService(db),
+		trustedOrigins,
+		environment,
+	)
+	if err != nil {
+		return fmt.Errorf("configure authentication: %w", err)
+	}
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -48,7 +78,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           requestLogger(auditlog.HTTPMiddleware(newRouter(db))),
+		Handler:           requestLogger(auditlog.HTTPMiddleware(authHandler.Middleware(newRouter(db, authHandler)))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -87,7 +117,7 @@ type databasePinger interface {
 	PingContext(context.Context) error
 }
 
-func newRouter(db databasePinger) http.Handler {
+func newRouter(db databasePinger, authHandlers ...*authn.Handler) http.Handler {
 	mux := http.NewServeMux()
 
 	// Liveness reports whether the HTTP process is running.
@@ -120,6 +150,12 @@ func newRouter(db databasePinger) http.Handler {
 			"version": "v1",
 		})
 	})
+
+	for _, authHandler := range authHandlers {
+		if authHandler != nil {
+			authHandler.Register(mux)
+		}
+	}
 
 	return mux
 }

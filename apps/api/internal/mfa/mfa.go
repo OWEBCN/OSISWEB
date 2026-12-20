@@ -294,7 +294,7 @@ func (s *Service) VerifyTOTP(ctx context.Context, userID, code string) error {
 	}
 	step, ok := matchingStep(secret, code, time.Now(), lastStep)
 	if !ok {
-		event := auditlog.EventFromContext(ctx, "auth.mfa.challenge.failed", auditlog.OutcomeFailure)
+		event := auditlog.EventFromContext(ctx, "auth.mfa.totp.failed", auditlog.OutcomeFailure)
 		event.EntityType, event.EntityID, event.ReasonCode = "mfa_factor", factorID, "invalid_or_replayed_totp"
 		if auditErr := auditlog.NewWriter(tx).Write(ctx, event); auditErr != nil {
 			return fmt.Errorf("audit failed TOTP challenge: %w", auditErr)
@@ -314,7 +314,7 @@ func (s *Service) VerifyTOTP(ctx context.Context, userID, code string) error {
 		return fmt.Errorf("consume TOTP time step: %w", err)
 	}
 
-	event := auditlog.EventFromContext(ctx, "auth.mfa.challenge.succeeded", auditlog.OutcomeSuccess)
+	event := auditlog.EventFromContext(ctx, "auth.mfa.totp.verified", auditlog.OutcomeSuccess)
 	event.EntityType, event.EntityID = "mfa_factor", factorID
 	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil {
 		return fmt.Errorf("audit successful TOTP challenge: %w", err)
