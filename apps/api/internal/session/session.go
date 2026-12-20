@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 )
 
 const (
@@ -59,8 +61,14 @@ func (s *Service) Issue(ctx context.Context, userID, userAgent string) (string, 
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	tokenHash := sha256.Sum256(raw)
 
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", fmt.Errorf("begin session creation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	var sessionID string
-	err := s.db.QueryRowContext(ctx, `
+	err = tx.QueryRowContext(ctx, `
 		INSERT INTO identity.sessions (
 			user_id,
 			token_hash,
@@ -86,6 +94,16 @@ func (s *Service) Issue(ctx context.Context, userID, userAgent string) (string, 
 	}
 	if err != nil {
 		return "", fmt.Errorf("create session: %w", err)
+	}
+
+	event := auditlog.EventFromContext(ctx, "auth.session.created", auditlog.OutcomeSuccess)
+	event.EntityType = "session"
+	event.EntityID = sessionID
+	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil {
+		return "", fmt.Errorf("audit session creation: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return "", fmt.Errorf("commit session creation: %w", err)
 	}
 	return token, nil
 }
@@ -179,20 +197,37 @@ func (s *Service) Revoke(ctx context.Context, token string) (bool, error) {
 		return false, err
 	}
 
-	result, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin session revocation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var sessionID string
+	err = tx.QueryRowContext(ctx, `
 		UPDATE identity.sessions
 		SET revoked_at = clock_timestamp()
 		WHERE token_hash = $1
 		  AND revoked_at IS NULL
-	`, tokenHash[:])
+		RETURNING id::text
+	`, tokenHash[:]).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("revoke session: %w", err)
 	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("read revoked session count: %w", err)
+
+	event := auditlog.EventFromContext(ctx, "auth.session.revoked", auditlog.OutcomeSuccess)
+	event.EntityType = "session"
+	event.EntityID = sessionID
+	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil {
+		return false, fmt.Errorf("audit session revocation: %w", err)
 	}
-	return affected > 0, nil
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit session revocation: %w", err)
+	}
+	return true, nil
 }
 
 // RevokeAll invalidates every active session belonging to an account.
@@ -203,20 +238,54 @@ func (s *Service) RevokeAll(ctx context.Context, userID string) (int64, error) {
 	if userID == "" {
 		return 0, ErrInactiveAccount
 	}
-	result, err := s.db.ExecContext(ctx, `
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin bulk session revocation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	rows, err := tx.QueryContext(ctx, `
 		UPDATE identity.sessions
 		SET revoked_at = clock_timestamp()
 		WHERE user_id = $1::uuid
 		  AND revoked_at IS NULL
+		RETURNING id::text
 	`, userID)
 	if err != nil {
 		return 0, fmt.Errorf("revoke all user sessions: %w", err)
 	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("read revoked session count: %w", err)
+	var sessionIDs []string
+	for rows.Next() {
+		var sessionID string
+		if err := rows.Scan(&sessionID); err != nil {
+			_ = rows.Close()
+			return 0, fmt.Errorf("read revoked session ID: %w", err)
+		}
+		sessionIDs = append(sessionIDs, sessionID)
 	}
-	return affected, nil
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, fmt.Errorf("iterate revoked sessions: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, fmt.Errorf("close revoked sessions: %w", err)
+	}
+
+	writer := auditlog.NewWriter(tx)
+	for _, sessionID := range sessionIDs {
+		event := auditlog.EventFromContext(ctx, "auth.session.revoked", auditlog.OutcomeSuccess)
+		event.EntityType = "session"
+		event.EntityID = sessionID
+		event.ReasonCode = "account_sessions_revoked"
+		if err := writer.Write(ctx, event); err != nil {
+			return 0, fmt.Errorf("audit bulk session revocation: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit bulk session revocation: %w", err)
+	}
+	return int64(len(sessionIDs)), nil
 }
 
 func hashToken(token string) ([sha256.Size]byte, error) {
