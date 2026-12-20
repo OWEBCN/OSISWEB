@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4.2 Audit Log Writer dan M1.4.3 Audit Context & HTTP Integration telah digabung ke `main`. spesifikasi Authentication M1.5.1 dan implementasi Argon2id password hashing telah digabung; implementasi Argon2id dan lifecycle sesi telah digabung; MFA telah digabung; implementasi HTTP login/logout dan CSRF sedang dikerjakan.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4.2 Audit Log Writer dan M1.4.3 Audit Context & HTTP Integration telah digabung ke `main`. spesifikasi Authentication M1.5.1, Argon2id, lifecycle sesi, MFA, dan HTTP login/logout telah digabung; pemulihan akun manual dan perubahan password sedang dikerjakan.
 
 ## 2. Status milestone
 
@@ -29,8 +29,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.5.1 — Password Hashing & Verification | Argon2id hashing, verifikasi constant-time, validasi hash dan batas resource | Selesai — PR #12 merged, CI lulus |
 | M1.5.2 — Session Lifecycle | Token acak, hash token di DB, idle/absolute expiry, revocation, dan Secure HttpOnly cookie | Selesai — PR #13 merged, CI lulus |
 | M1.5.3 — MFA & Challenge | TOTP, secret encryption, replay prevention, recovery codes, short-lived challenges | Selesai — PR #14 merged, CI lulus |
-| M1.5.4 — Authentication HTTP | Login/logout, rate limit, CSRF, explicit CORS, dan audit integration | Dalam pengerjaan |
-| M1.5.5 — Account Recovery | Pemulihan manual oleh Admin berwenang, password change, dan revocation sesi | Berikutnya |
+| M1.5.4 — Authentication HTTP | Login/logout, rate limit, CSRF, explicit CORS, dan audit integration | Selesai — PR #15 merged, CI lulus |
+| M1.5.5 — Account Recovery | Password change, manual password recovery, MFA reset dua pihak, dan revocation sesi/challenge | Dalam pengerjaan |
 | M1.5+ | Modul inti, integrasi, QA, dan persiapan rilis | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -48,7 +48,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #12 — M1.5.1 Password Hashing & Verification:** merged. Commit squash `88bbbd7f240c389eb01c053f256ce6d4742b231e`; seluruh CI lulus. Argon2id memakai baseline 19 MiB, 2 iterasi, 1 lane; salt acak dan verifikasi constant-time.
 - **PR #13 — M1.5.2 Session Lifecycle:** merged. Commit squash `95fdccc96937aa506dd45d01ab488ee2180c5ecb`; seluruh CI lulus. Mencakup token 256-bit, penyimpanan SHA-256 token hash, idle 24 jam, absolute 30 hari, revocation, cookie `__Host-oweb_session`, dan audit transaksional.
 - **PR #14 — M1.5.3 MFA & Challenge:** merged. Commit squash `bf0ed954d2be9b36f720b9d737218afe586b156b`; seluruh CI lulus. TOTP, enkripsi AES-256-GCM, pencegahan replay, recovery codes sekali pakai, dan challenge lima menit.
-- **M1.5.4 Authentication HTTP:** login/logout, rate limiting, CSRF origin validation, explicit credentialed CORS, MFA enrollment/verify, dan recovery-code rotation sedang dikerjakan pada branch `feat/m1-5-4-auth-http`.
+- **PR #15 — M1.5.4 Authentication HTTP:** merged. Commit squash `b9bb080e6341b12d40eedb2ac97754c116d727e3`; seluruh CI lulus. Login/logout, rate limiting, CSRF origin validation, explicit credentialed CORS, MFA enrollment/verification, dan recovery-code rotation.
+- **M1.5.5 Account Recovery:** implementasi sedang dikerjakan pada branch `feat/m1-5-5-account-recovery`; mencakup perubahan password, pemulihan manual oleh Admin, serta reset MFA dengan persetujuan Pembina yang berbeda.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
@@ -87,9 +88,9 @@ Berdasarkan hasil yang dilaporkan dari lingkungan pengembangan Windows:
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Selesaikan M1.5.4 Authentication HTTP setelah seluruh CI lulus.
-2. Implementasikan M1.5.5 account recovery manual oleh Admin berwenang dan perubahan password oleh pengguna; setiap tindakan keamanan harus menghasilkan audit event dan mencabut sesi terkait.
-3. Setelah Authentication stabil, lanjutkan Authorization service dan seed role/permission.
+1. Selesaikan M1.5.5 Account Recovery setelah seluruh CI lulus.
+2. Setelah Authentication stabil, lanjutkan Authorization service dan seed role/permission.
+3. Sebelum production, siapkan shared rate limiter bila API memakai banyak replica, secret manager untuk `MFA_ENCRYPTION_KEY`, HTTPS/trusted origins, role/permission seed yang ditinjau, runtime DB role least-privilege, dan UI login/MFA/recovery pada frontend.
 5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
 
 ## 7. Aturan pembaruan dokumen
