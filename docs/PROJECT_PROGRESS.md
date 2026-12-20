@@ -24,7 +24,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Selesai |
 | M1.6.1 — Authorization Service | Evaluasi role-permission, pewarisan scope global/periode/divisi, default-deny, audit denial, HTTP middleware | Selesai — PR #18 merged, CI lulus |
 | M1.6.2 — Delegation Enforcement | Verifikasi Ketua/Wakil, permission delegable, batas waktu/scope, audit delegated actor | Selesai — PR #19 merged, CI lulus |
-| M1.6.3 — Role/Permission Catalog | Seed role/permission kanonis; belum membuat grant role-permission | Dalam pengerjaan |
+| M1.6.3 — Role/Permission Catalog | Seed role/permission kanonis; belum membuat grant role-permission | Selesai — PR #20 merged, CI lulus |
+| M1.6.4 — Confirmed Role-Permission Baseline | Grant minimum untuk hak yang sudah diputuskan; tanpa hak Sekretaris/Anggota yang belum dirinci | Dalam pengerjaan |
 | M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI lulus |
 | M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |
 | M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Selesai — PR #10 merged, CI lulus |
@@ -55,18 +56,20 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #16 — M1.5.5 Account Recovery:** merged. Commit squash `7ede9528c340dd80a3063a6e8f63292937771675`; seluruh CI PR lulus. Mencakup perubahan password mandiri, reset password manual oleh Admin dengan verifikasi out-of-band yang dicatat, reset MFA dua pihak dengan persetujuan Pembina, penghapusan faktor/recovery code lama, serta audit dan revocation sesi/challenge secara transaksional.
 - **PR #18 — M1.6.1 Authorization Service:** merged. Commit squash `22b58cc7dc57acb6ebeb465697b01d6173261e36`; seluruh CI PR lulus. Mencakup evaluasi active role-permission, scope inheritance global/periode/divisi, default-deny, middleware HTTP, dan audit penolakan.
 - **PR #19 — M1.6.2 Delegation Enforcement:** merged. Commit squash `5280526d5059466da7399de5454e3ed0875e82df`; seluruh CI PR dan CI push `main` lulus. Delegasi Ketua–Wakil memeriksa permission delegable, created-by-grantor, scope/time bounds, posisi aktif pada periode aktif yang sama, dan mempertahankan identitas Wakil serta Ketua yang diwakili di audit context.
+- **PR #20 — M1.6.3 Role/Permission Catalog:** merged. Commit squash `52b3760773473a4b3451a9d7867c58499fb54058`; seluruh CI PR dan CI push `main` lulus. Migration #7 menyemai 8 role sistem dan katalog permission; tidak membuat role-permission grants otomatis. Hanya `proposal.approve.stage` yang ditandai delegable, sementara persetujuan final proposal/dana non-delegable.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
 ## 4. Verifikasi dan pengujian
 
-**CI GitHub Actions terbaru pada main setelah PR #19 lulus seluruhnya**. PR #18 dan PR #19 juga lulus semua job CI:
+**CI GitHub Actions terbaru pada main setelah PR #20 lulus seluruhnya**. PR #18, #19, dan #20 juga lulus semua job CI:
 
 - Goose migration #6 account recovery berhasil diterapkan dan status migration diverifikasi.
 - `go test ./apps/api/...` lulus, termasuk integration tests PostgreSQL untuk perubahan password, pemulihan password Admin, larangan self-recovery/self-approval, reset MFA dua pihak, penghapusan recovery codes, dan pencabutan sesi.
 - `go vet ./apps/api/...` lulus.
 - Web type check dan production build lulus.
 - M1.6.2 integration tests mencakup delegasi scope/time, verifikasi Ketua/Wakil, non-delegable permission, revocation, dan audit actor label.
+- M1.6.3 PostgreSQL integration test memverifikasi role/permission catalog, flags delegability, serta tidak adanya role-permission grants yang dibuat otomatis.
 
 Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Authentication M1.5) mencakup Go API, Next.js, PostgreSQL lokal pada port 5433, dan migrations 00001–00004. Verifikasi lokal perlu dijalankan ulang setelah perubahan M1.5; hasil CI tidak berarti file `.env` atau konfigurasi lokal otomatis sudah siap.
 
@@ -90,8 +93,8 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Selesaikan M1.6.3 role/permission catalog setelah migration dan integration tests lulus. Katalog awal hanya mendefinisikan role dan permission; grant role-permission tetap kosong sampai matriks disetujui.
-2. Tinjau matriks role-permission secara eksplisit sebelum memberi akses langsung, terutama batas kewenangan Admin, Ketua/Wakil, Sekretaris, Bendahara, dan Pembina. Persetujuan akhir proposal/dana harus tetap non-delegable.
+1. Selesaikan M1.6.4 initial role-permission baseline setelah seluruh CI lulus. Grant yang masuk hanya subset keputusan yang eksplisit; hak Sekretaris/Anggota yang belum dirinci tetap default-deny.
+2. Tinjau dan lengkapi hak operasional Sekretaris, Anggota, serta izin administrasi role/delegasi sebelum menambah mapping lain. Persetujuan akhir proposal/dana harus tetap non-delegable.
 3. Hubungkan middleware authorization ke setiap business endpoint setelah modul proposal, keuangan, anggota, dan divisi dibuat. Scope harus diturunkan dari data resource di database, bukan input scope mentah dari klien.
 4. Bangun UI frontend untuk login, MFA enrollment/challenge, logout, ganti password, recovery codes, dan pengalaman `must_change_password`.
 5. Sebelum production:
