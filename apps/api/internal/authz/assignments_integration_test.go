@@ -44,11 +44,36 @@ func createAssignmentTarget(t *testing.T, db *sql.DB) string {
 	return userID
 }
 
+func createAssignmentTargetInPeriod(t *testing.T, db *sql.DB, periodID string) string {
+	t.Helper()
+	userID := createAssignmentTarget(t, db)
+	suffix := time.Now().UnixNano()
+	var memberID string
+	if err := db.QueryRowContext(context.Background(), `
+		INSERT INTO organization.members (full_name, status)
+		VALUES ($1, 'active')
+		RETURNING id::text
+	`, fmt.Sprintf("Assignment Target %d", suffix)).Scan(&memberID); err != nil {
+		t.Fatalf("create target organization member: %v", err)
+	}
+	if _, err := db.ExecContext(context.Background(),
+		"UPDATE identity.users SET member_id=$2::uuid WHERE id=$1::uuid", userID, memberID); err != nil {
+		t.Fatalf("link target user to member: %v", err)
+	}
+	if _, err := db.ExecContext(context.Background(), `
+		INSERT INTO organization.memberships (member_id, period_id, status, starts_on)
+		VALUES ($1::uuid, $2::uuid, 'active', CURRENT_DATE)
+	`, memberID, periodID); err != nil {
+		t.Fatalf("create target period membership: %v", err)
+	}
+	return userID
+}
+
 func TestRoleAssignmentCreateDuplicateAndRevokeAreAudited(t *testing.T) {
 	f := newFixture(t)
 	periodID, _ := f.periodAndDivision(t, "assignment")
 	enableRoleAssignmentManagement(t, f, periodID)
-	targetID := createAssignmentTarget(t, f.db)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
 
 	authorization := NewService(f.db)
 	service, err := NewAssignmentService(f.db, authorization)
@@ -159,7 +184,7 @@ func TestRoleAssignmentManagerCannotEscapeScopeOrSelfAssign(t *testing.T) {
 	periodA, _ := f.periodAndDivision(t, "manager_a")
 	periodB, _ := f.periodAndDivision(t, "manager_b")
 	enableRoleAssignmentManagement(t, f, periodA)
-	targetID := createAssignmentTarget(t, f.db)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodA)
 	service, err := NewAssignmentService(f.db, NewService(f.db))
 	if err != nil {
 		t.Fatal(err)
