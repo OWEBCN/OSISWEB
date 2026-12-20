@@ -72,9 +72,9 @@ func (s *Service) Issue(ctx context.Context, userID, userAgent string) (string, 
 		SELECT
 			id,
 			$2,
-			CURRENT_TIMESTAMP,
-			CURRENT_TIMESTAMP + INTERVAL '24 hours',
-			CURRENT_TIMESTAMP + INTERVAL '30 days',
+			clock_timestamp(),
+			clock_timestamp() + ($4 * INTERVAL '1 second'),
+			clock_timestamp() + ($5 * INTERVAL '1 second'),
 			NULLIF($3, '')
 		FROM identity.users
 		WHERE id = $1::uuid
@@ -116,13 +116,13 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 			s.last_seen_at,
 			s.idle_expires_at,
 			s.absolute_expires_at,
-			CURRENT_TIMESTAMP
+			clock_timestamp()
 		FROM identity.sessions AS s
 		INNER JOIN identity.users AS u ON u.id = s.user_id
 		WHERE s.token_hash = $1
 		  AND s.revoked_at IS NULL
-		  AND s.idle_expires_at > CURRENT_TIMESTAMP
-		  AND s.absolute_expires_at > CURRENT_TIMESTAMP
+		  AND s.idle_expires_at > clock_timestamp()
+		  AND s.absolute_expires_at > clock_timestamp()
 		  AND u.status = 'active'
 		FOR UPDATE OF s
 	`, tokenHash[:]).Scan(
@@ -143,14 +143,14 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 	if !lastSeen.After(databaseNow.Add(-touchInterval)) {
 		if err := tx.QueryRowContext(ctx, `
 			UPDATE identity.sessions
-			SET last_seen_at = CURRENT_TIMESTAMP,
+			SET last_seen_at = clock_timestamp(),
 			    idle_expires_at = LEAST(
-			        CURRENT_TIMESTAMP + INTERVAL '24 hours',
+			        clock_timestamp() + ($2 * INTERVAL '1 second'),
 			        absolute_expires_at
 			    )
 			WHERE id = $1::uuid
 			RETURNING idle_expires_at
-		`, principal.SessionID).Scan(&idleExpires); err != nil {
+		`, principal.SessionID, int64(idleTimeout.Seconds())).Scan(&idleExpires); err != nil {
 			return Principal{}, fmt.Errorf("refresh session idle expiry: %w", err)
 		}
 	}
@@ -181,7 +181,7 @@ func (s *Service) Revoke(ctx context.Context, token string) (bool, error) {
 
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE identity.sessions
-		SET revoked_at = CURRENT_TIMESTAMP
+		SET revoked_at = clock_timestamp()
 		WHERE token_hash = $1
 		  AND revoked_at IS NULL
 	`, tokenHash[:])
