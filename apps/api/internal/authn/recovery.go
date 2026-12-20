@@ -173,6 +173,10 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "password change is temporarily unavailable"})
 		return
 	}
+	if err := consumeUserChallengesTx(ctx, tx, principal.UserID, "password_changed"); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "password change is temporarily unavailable"})
+		return
+	}
 	event := auditlog.EventFromContext(ctx, "auth.password.changed", auditlog.OutcomeSuccess)
 	event.EntityType, event.EntityID = "user", principal.UserID
 	event.ReasonCode = "user_initiated_change"
@@ -255,6 +259,10 @@ func (h *Handler) adminRecoverPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := revokeUserSessionsTx(operator.ctx, tx, targetUserID, "administrative_password_recovery"); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "account recovery is temporarily unavailable"})
+		return
+	}
+	if err := consumeUserChallengesTx(operator.ctx, tx, targetUserID, "administrative_password_recovery"); err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "account recovery is temporarily unavailable"})
 		return
 	}
@@ -461,6 +469,10 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset is temporarily unavailable"})
 			return
 		}
+		if err := consumeUserChallengesTx(operator.ctx, tx, targetUserID, "mfa_reset"); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset is temporarily unavailable"})
+			return
+		}
 	}
 	_, err = tx.ExecContext(operator.ctx, `
 		UPDATE identity.account_recovery_records
@@ -523,6 +535,9 @@ func expirePendingMFAResetTx(ctx context.Context, tx *sql.Tx, targetUserID strin
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("iterate expired MFA reset requests: %w", err)
 	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close expired MFA reset rows: %w", err)
+	}
 	writer := auditlog.NewWriter(tx)
 	for _, id := range ids {
 		event := auditlog.EventFromContext(ctx, "auth.mfa.reset.expired", auditlog.OutcomeFailure)
@@ -557,6 +572,9 @@ func revokeUserSessionsTx(ctx context.Context, tx *sql.Tx, userID, reason string
 	if err := rows.Err(); err != nil {
 		return 0, fmt.Errorf("iterate revoked sessions: %w", err)
 	}
+	if err := rows.Close(); err != nil {
+		return 0, fmt.Errorf("close revoked session rows: %w", err)
+	}
 	writer := auditlog.NewWriter(tx)
 	for _, id := range ids {
 		event := auditlog.EventFromContext(ctx, "auth.session.revoked", auditlog.OutcomeSuccess)
@@ -567,6 +585,46 @@ func revokeUserSessionsTx(ctx context.Context, tx *sql.Tx, userID, reason string
 		}
 	}
 	return int64(len(ids)), nil
+}
+
+
+func consumeUserChallengesTx(ctx context.Context, tx *sql.Tx, userID, reason string) error {
+	rows, err := tx.QueryContext(ctx, `
+		UPDATE identity.auth_challenges
+		SET consumed_at = clock_timestamp()
+		WHERE user_id = $1::uuid
+		  AND consumed_at IS NULL
+		RETURNING id::text
+	`, userID)
+	if err != nil {
+		return fmt.Errorf("invalidate pending authentication challenges: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("read invalidated challenge: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("iterate invalidated challenges: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close invalidated challenges: %w", err)
+	}
+	writer := auditlog.NewWriter(tx)
+	for _, id := range ids {
+		event := auditlog.EventFromContext(ctx, "auth.mfa.challenge.revoked", auditlog.OutcomeSuccess)
+		event.EntityType, event.EntityID = "auth_challenge", id
+		event.ReasonCode = reason
+		if err := writer.Write(ctx, event); err != nil {
+			return fmt.Errorf("audit invalidated authentication challenge: %w", err)
+		}
+	}
+	return nil
 }
 
 func validNewPassword(value string) bool {
