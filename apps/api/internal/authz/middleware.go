@@ -48,6 +48,10 @@ func RequirePermission(
 				writeAuthorizationError(w, http.StatusServiceUnavailable, "authentication is temporarily unavailable")
 				return
 			}
+			if strings.TrimSpace(principal.UserID) == "" {
+				writeAuthorizationError(w, http.StatusUnauthorized, "authentication required")
+				return
+			}
 
 			ctx := auditlog.WithActor(r.Context(), auditlog.Actor{
 				UserID: principal.UserID,
