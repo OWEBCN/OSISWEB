@@ -115,3 +115,68 @@ func TestOriginGuardRejectsPathInAllowlist(t *testing.T) {
 		t.Fatal("origin allowlist must contain origins, not paths")
 	}
 }
+
+func TestCORSAllowsCredentialsOnlyForExactConfiguredOrigin(t *testing.T) {
+	guard, err := NewOriginGuard([]string{"https://oweb.example"}, "production")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := guard.CORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	allowed := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	allowed.Header.Set("Origin", "https://oweb.example")
+	allowedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(allowedResponse, allowed)
+	if allowedResponse.Code != http.StatusNoContent {
+		t.Fatalf("allowed CORS status = %d", allowedResponse.Code)
+	}
+	if allowedResponse.Header().Get("Access-Control-Allow-Origin") != "https://oweb.example" ||
+		allowedResponse.Header().Get("Access-Control-Allow-Credentials") != "true" {
+		t.Fatal("trusted origin must receive exact allow-origin and credentials headers")
+	}
+
+	untrusted := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	untrusted.Header.Set("Origin", "https://evil.example")
+	untrustedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(untrustedResponse, untrusted)
+	if untrustedResponse.Header().Get("Access-Control-Allow-Origin") != "" ||
+		untrustedResponse.Header().Get("Access-Control-Allow-Credentials") != "" {
+		t.Fatal("untrusted origin must not receive CORS permission headers")
+	}
+}
+
+func TestCORSPrefightValidatesOriginMethodAndHeaders(t *testing.T) {
+	guard, err := NewOriginGuard([]string{"https://oweb.example"}, "production")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := guard.CORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Fatal("preflight must not reach the downstream handler")
+	}))
+
+	request := httptest.NewRequest(http.MethodOptions, "/api/v1/auth/login", nil)
+	request.Header.Set("Origin", "https://oweb.example")
+	request.Header.Set("Access-Control-Request-Method", "POST")
+	request.Header.Set("Access-Control-Request-Headers", "content-type")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("valid preflight status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if response.Header().Get("Access-Control-Allow-Origin") != "https://oweb.example" ||
+		response.Header().Get("Access-Control-Allow-Credentials") != "true" {
+		t.Fatal("valid preflight must allow only the configured credentialed origin")
+	}
+
+	badHeader := httptest.NewRequest(http.MethodOptions, "/api/v1/auth/login", nil)
+	badHeader.Header.Set("Origin", "https://oweb.example")
+	badHeader.Header.Set("Access-Control-Request-Method", "POST")
+	badHeader.Header.Set("Access-Control-Request-Headers", "x-evil-header")
+	badResponse := httptest.NewRecorder()
+	handler.ServeHTTP(badResponse, badHeader)
+	if badResponse.Code != http.StatusForbidden {
+		t.Fatalf("unsupported preflight header status = %d, want 403", badResponse.Code)
+	}
+}
