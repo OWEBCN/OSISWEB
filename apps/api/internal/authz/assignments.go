@@ -110,7 +110,7 @@ func (s *AssignmentService) AssignRole(
 		return "", err
 	}
 	if !decision.Allowed {
-		if err := s.writeDenialTx(auditCtx, tx, "role_assignment_manage_denied"); err != nil {
+		if err := s.writeDenialTx(auditCtx, tx); err != nil {
 			return "", err
 		}
 		if err := tx.Commit(); err != nil {
@@ -227,12 +227,11 @@ func (s *AssignmentService) RevokeRoleAssignment(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var targetUserID, roleCode, scopeType string
+	var roleCode, scopeType string
 	var periodID, divisionID sql.NullString
 	var revokedAt sql.NullTime
 	err = tx.QueryRowContext(auditCtx, `
 		SELECT
-			assignment.user_id::text,
 			role.role_code,
 			assignment.scope_type,
 			assignment.period_id::text,
@@ -243,7 +242,7 @@ func (s *AssignmentService) RevokeRoleAssignment(
 		WHERE assignment.id = $1::uuid
 		FOR UPDATE OF assignment
 	`, assignmentID).Scan(
-		&targetUserID, &roleCode, &scopeType, &periodID, &divisionID, &revokedAt,
+		&roleCode, &scopeType, &periodID, &divisionID, &revokedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrAssignmentNotFound
@@ -276,7 +275,7 @@ func (s *AssignmentService) RevokeRoleAssignment(
 		return err
 	}
 	if !decision.Allowed {
-		if err := s.writeDenialTx(auditCtx, tx, "role_assignment_revoke_denied"); err != nil {
+		if err := s.writeDenialTx(auditCtx, tx); err != nil {
 			return err
 		}
 		if err := tx.Commit(); err != nil {
@@ -311,7 +310,6 @@ func (s *AssignmentService) RevokeRoleAssignment(
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit role assignment revocation: %w", err)
 	}
-	_ = targetUserID
 	return nil
 }
 
@@ -365,12 +363,9 @@ func (s *AssignmentService) hasCurrentExecutiveAppointment(
 	return found, nil
 }
 
-func (s *AssignmentService) writeDenialTx(ctx context.Context, tx *sql.Tx, reason string) error {
+func (s *AssignmentService) writeDenialTx(ctx context.Context, tx *sql.Tx) error {
 	event := auditlog.EventFromContext(ctx, "authz.access.denied", auditlog.OutcomeDenied)
 	event.ReasonCode = PermissionRoleAssignmentManage
-	event.EntityType = "authorization"
-	event.EntityID = "00000000-0000-4000-8000-000000000001"
-	_ = reason
 	return auditlog.NewWriter(tx).Write(ctx, event)
 }
 
