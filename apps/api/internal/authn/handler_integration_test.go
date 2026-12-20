@@ -5,7 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha1"
-	"crypto/subtle"
+	"database/sql"
 	"encoding/base32"
 	"encoding/binary"
 	"encoding/json"
@@ -341,4 +341,3 @@ func TestOriginGuardMiddlewareRejectsMissingOriginBeforeHandler(t *testing.T) {
 	}
 }
 
-var _ = subtle.ConstantTimeCompare
