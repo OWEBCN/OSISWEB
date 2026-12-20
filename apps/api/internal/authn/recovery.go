@@ -253,7 +253,7 @@ func (h *Handler) adminRecoverPassword(w http.ResponseWriter, r *http.Request) {
 		)
 		VALUES ($1::uuid, $2::uuid, 'password_reset', $3, $4, 'completed', clock_timestamp())
 		RETURNING id::text
-	`, operator.principal.UserID, targetUserID, request.VerificationMethod, strings.TrimSpace(request.Reason)).Scan(&recordID)
+	`, operator.principal.UserID, targetUserID, strings.TrimSpace(request.VerificationMethod), strings.TrimSpace(request.Reason)).Scan(&recordID)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "account recovery is temporarily unavailable"})
 		return
@@ -351,7 +351,7 @@ func (h *Handler) requestMFAReset(w http.ResponseWriter, r *http.Request) {
 			clock_timestamp() + ($5::double precision * INTERVAL '1 second')
 		)
 		RETURNING id::text
-	`, operator.principal.UserID, targetUserID, request.VerificationMethod,
+	`, operator.principal.UserID, targetUserID, strings.TrimSpace(request.VerificationMethod),
 		strings.TrimSpace(request.Reason), int64(mfaResetRequestLifetime.Seconds())).Scan(&recordID)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "an MFA reset request may already be pending"})
@@ -403,13 +403,13 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 	}
 	defer func() { _ = tx.Rollback() }()
 	var recordID, requesterID, targetUserID, status string
-	var expiresAt time.Time
+	var notExpired bool
 	err = tx.QueryRowContext(operator.ctx, `
-		SELECT id::text, operator_user_id::text, target_user_id::text, status, expires_at
+		SELECT id::text, operator_user_id::text, target_user_id::text, status, (expires_at > clock_timestamp())
 		FROM identity.account_recovery_records
 		WHERE id = $1::uuid AND recovery_type = 'mfa_reset'
 		FOR UPDATE
-	`, requestID).Scan(&recordID, &requesterID, &targetUserID, &status, &expiresAt)
+	`, requestID).Scan(&recordID, &requesterID, &targetUserID, &status, &notExpired)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "MFA reset request was not found"})
 		return
@@ -426,7 +426,7 @@ func (h *Handler) decideMFAReset(w http.ResponseWriter, r *http.Request, approve
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "MFA reset request is no longer pending"})
 		return
 	}
-	if !expiresAt.After(time.Now()) {
+	if !notExpired {
 		if _, err := tx.ExecContext(operator.ctx, `
 			UPDATE identity.account_recovery_records
 			SET status = 'expired'
