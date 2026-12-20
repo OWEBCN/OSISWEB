@@ -54,6 +54,36 @@ Changing a permission's delegability must be reviewed as a security-sensitive po
 
 The Wakil role must not receive a direct `proposal.approve.stage` role-permission link if the intended authority requires Ketua delegation. Otherwise direct RBAC would bypass the delegation conditions.
 
+
+## Initial direct role-permission baseline — M1.6.4
+
+Migration `00008_seed_confirmed_role_permissions.sql` adds only these direct links:
+
+| Role | Direct permissions | Explicit boundary |
+|---|---|---|
+| Pembina | `proposal.read`, `proposal.approve.final`, `finance.read`, `finance.approve.final` | Final approval remains Pembina-only and non-delegable. |
+| Ketua OSIS | `proposal.read`, `proposal.approve.stage` | May delegate the stage-approval permission subject to M1.6.2 rules. |
+| Wakil Ketua OSIS | `proposal.read` | No direct stage-approval grant. Stage approval requires a matching, active Ketua delegation. |
+| Bendahara | `finance.read`, `finance.record`, `finance.disburse` | May record/disburse only within their scope and after the separate Pembina final-approval workflow. |
+| Calon Anggota | `recruitment.apply` | Authenticated applicant may submit a recruitment application. |
+
+The following roles receive no direct role-permission links in this increment:
+- **Admin:** technical account support only. No organizational approval permissions are granted.
+- **Sekretaris:** both Secretary accounts will share the same `sekretaris` role, but the exact operational permission list has not yet been approved.
+- **Anggota:** no member directory permission is introduced; the default public/member directory remains hidden.
+
+The Secretary pair's equal-access decision is implemented by assigning both accounts the same role, not by sharing a user account. When their role-permission list is approved, one mapping set will apply identically to both.
+
+### Scope and workflow boundaries
+
+A role-permission link does not grant global access by itself. The user's `access.user_role_assignments` row must also be active and scoped to the requested global/period/division resource. Future handlers must derive resource scope from persisted records.
+
+The Treasurer `finance.disburse` permission does not replace or bypass Pembina's final finance approval. The finance workflow must separately verify that the transaction has a valid Pembina approval before disbursement.
+
+The permission catalog still marks `proposal.approve.stage` as delegable, but the Wakil role is not directly linked to it. The authorization service accepts this permission for Wakil only through an active delegation that validates the grantor/delegate appointments, exact permission, scope, and time window.
+
+The migration adds the explicit baseline links only; it does not assign roles to any user. Account provisioning and period-specific role assignments remain separate and auditable operations.
+
 ## Catalog maintenance
 
 Migration 00007 is idempotent by canonical role/permission code and updates descriptions and security flags for those codes. It does not alter role assignments or user identities.
