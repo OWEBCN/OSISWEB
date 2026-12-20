@@ -91,16 +91,15 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{db: db, service: NewService(db), userID: userID, roleID: roleID, permissionCode: permissionCode}
 }
 
-func (f *fixture) assign(t *testing.T, scopeType ScopeType, periodID, divisionID string, extraSQL string) {
+func (f *fixture) assign(t *testing.T, scopeType ScopeType, periodID, divisionID string) {
 	t.Helper()
-	query := `
+	_, err := f.db.ExecContext(context.Background(), `
 		INSERT INTO access.user_role_assignments (
 			user_id, role_id, scope_type, period_id, division_id
 		)
 		VALUES ($1::uuid, $2::uuid, $3, NULLIF($4, '')::uuid, NULLIF($5, '')::uuid)
-	` + extraSQL
-	if _, err := f.db.ExecContext(context.Background(), query,
-		f.userID, f.roleID, string(scopeType), periodID, divisionID); err != nil {
+	`, f.userID, f.roleID, string(scopeType), periodID, divisionID)
+	if err != nil {
 		t.Fatalf("create %s role assignment: %v", scopeType, err)
 	}
 }
@@ -143,7 +142,7 @@ func (f *fixture) authorize(t *testing.T, scope Scope) Decision {
 
 func TestGlobalAssignmentCoversAllSupportedScopes(t *testing.T) {
 	f := newFixture(t)
-	f.assign(t, ScopeGlobal, "", "", "")
+	f.assign(t, ScopeGlobal, "", "")
 	periodID, divisionID := f.periodAndDivision(t, "global")
 	otherPeriodID, otherDivisionID := f.periodAndDivision(t, "global_other")
 
@@ -164,7 +163,7 @@ func TestPeriodAssignmentCoversOnlyThatPeriodAndItsDivisions(t *testing.T) {
 	f := newFixture(t)
 	periodID, divisionID := f.periodAndDivision(t, "period")
 	otherPeriodID, otherDivisionID := f.periodAndDivision(t, "period_other")
-	f.assign(t, ScopePeriod, periodID, "", "")
+	f.assign(t, ScopePeriod, periodID, "")
 
 	allowedScopes := []Scope{
 		{Type: ScopePeriod, PeriodID: periodID},
@@ -191,7 +190,7 @@ func TestDivisionAssignmentIsExactAndDoesNotExpandToPeriod(t *testing.T) {
 	f := newFixture(t)
 	periodID, divisionID := f.periodAndDivision(t, "division")
 	_, otherDivisionID := f.periodAndDivision(t, "division_other")
-	f.assign(t, ScopeDivision, periodID, divisionID, "")
+	f.assign(t, ScopeDivision, periodID, divisionID)
 
 	if decision := f.authorize(t, Scope{Type: ScopeDivision, PeriodID: periodID, DivisionID: divisionID}); !decision.Allowed {
 		t.Fatalf("exact division assignment denied: %s", decision.ReasonCode)
@@ -212,7 +211,14 @@ func TestExpiredFutureRevokedAndInactiveAssignmentsAreDenied(t *testing.T) {
 	periodID, _ := f.periodAndDivision(t, "time")
 	scope := Scope{Type: ScopePeriod, PeriodID: periodID}
 
-	f.assign(t, ScopePeriod, periodID, "", ", starts_at = clock_timestamp() + INTERVAL '1 hour'")
+	f.assign(t, ScopePeriod, periodID, "")
+	if _, err := f.db.ExecContext(context.Background(), `
+		UPDATE access.user_role_assignments
+		SET starts_at = clock_timestamp() + INTERVAL '1 hour'
+		WHERE user_id = $1::uuid
+	`, f.userID); err != nil {
+		t.Fatal(err)
+	}
 	if decision := f.authorize(t, scope); decision.Allowed {
 		t.Fatal("future assignment must be denied")
 	}
@@ -220,7 +226,15 @@ func TestExpiredFutureRevokedAndInactiveAssignmentsAreDenied(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f.assign(t, ScopePeriod, periodID, "", ", starts_at = clock_timestamp() - INTERVAL '2 hours', ends_at = clock_timestamp() - INTERVAL '1 hour'")
+	f.assign(t, ScopePeriod, periodID, "")
+	if _, err := f.db.ExecContext(context.Background(), `
+		UPDATE access.user_role_assignments
+		SET starts_at = clock_timestamp() - INTERVAL '2 hours',
+		    ends_at = clock_timestamp() - INTERVAL '1 hour'
+		WHERE user_id = $1::uuid
+	`, f.userID); err != nil {
+		t.Fatal(err)
+	}
 	if decision := f.authorize(t, scope); decision.Allowed {
 		t.Fatal("expired assignment must be denied")
 	}
@@ -228,14 +242,17 @@ func TestExpiredFutureRevokedAndInactiveAssignmentsAreDenied(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f.assign(t, ScopePeriod, periodID, "", ", revoked_at = clock_timestamp()")
+	f.assign(t, ScopePeriod, periodID, "")
+	if _, err := f.db.ExecContext(context.Background(), "UPDATE access.user_role_assignments SET revoked_at=clock_timestamp() WHERE user_id=$1::uuid", f.userID); err != nil {
+		t.Fatal(err)
+	}
 	if decision := f.authorize(t, scope); decision.Allowed {
 		t.Fatal("revoked assignment must be denied")
 	}
 	if _, err := f.db.ExecContext(context.Background(), "UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", f.userID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.ExecContext(context.Background(), "UPDATE access.user_role_assignments SET revoked_at=NULL, starts_at=clock_timestamp() - INTERVAL '1 minute', ends_at=NULL WHERE user_id=$1::uuid", f.userID); err != nil {
+	if _, err := f.db.ExecContext(context.Background(), "UPDATE access.user_role_assignments SET revoked_at=NULL WHERE user_id=$1::uuid", f.userID); err != nil {
 		t.Fatal(err)
 	}
 	if decision := f.authorize(t, scope); decision.Allowed {
@@ -302,7 +319,7 @@ func (f fakeSessionAuthenticator) Authenticate(_ context.Context, _ string) (ses
 
 func TestRequirePermissionAllowsAuthorizedSessionAndRejectsMissingCookie(t *testing.T) {
 	f := newFixture(t)
-	f.assign(t, ScopeGlobal, "", "", "")
+	f.assign(t, ScopeGlobal, "", "")
 	authenticator := fakeSessionAuthenticator{principal: session.Principal{UserID: f.userID}}
 	protect := RequirePermission(authenticator, f.service, f.permissionCode, func(*http.Request) (Scope, error) {
 		return Scope{Type: ScopeGlobal}, nil
