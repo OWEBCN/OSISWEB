@@ -90,6 +90,7 @@ func (h *Handler) hasActiveRole(ctx context.Context, userID, roleCode string) (b
 			INNER JOIN identity.users AS account ON account.id = assignment.user_id
 			WHERE assignment.user_id = $1::uuid
 			  AND role.role_code = $2
+			  AND assignment.scope_type = 'global'
 			  AND assignment.revoked_at IS NULL
 			  AND assignment.starts_at <= clock_timestamp()
 			  AND (assignment.ends_at IS NULL OR assignment.ends_at > clock_timestamp())
