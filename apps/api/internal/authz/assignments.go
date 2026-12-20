@@ -323,10 +323,12 @@ func (s *AssignmentService) RevokeRoleAssignment(
 
 	result, err := tx.ExecContext(auditCtx, `
 		UPDATE access.user_role_assignments
-		SET revoked_at = clock_timestamp()
+		SET revoked_at = clock_timestamp(),
+		    revoked_by = $2::uuid,
+		    revocation_reason = $3
 		WHERE id = $1::uuid
 		  AND revoked_at IS NULL
-	`, assignmentID)
+	`, assignmentID, actorUserID, reason)
 	if err != nil {
 		return fmt.Errorf("revoke role assignment: %w", err)
 	}
