@@ -1,7 +1,6 @@
 package session
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -17,13 +16,13 @@ func TestSetCookieUsesSecureHostOnlyAttributes(t *testing.T) {
 		t.Fatalf("SetCookie returned error: %v", err)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/", nil)
-	for _, cookie := range response.Result().Cookies() {
-		request.AddCookie(cookie)
+	cookies := response.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("SetCookie emitted %d cookies, want 1", len(cookies))
 	}
-	cookie, err := request.Cookie(CookieName)
-	if err != nil {
-		t.Fatalf("read session cookie: %v", err)
+	cookie := cookies[0]
+	if cookie.Name != CookieName {
+		t.Fatalf("cookie name = %q, want %q", cookie.Name, CookieName)
 	}
 	if cookie.Value != testCookieToken {
 		t.Fatal("session cookie value did not match issued token")
