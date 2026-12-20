@@ -71,3 +71,15 @@ func (l *LoginLimiter) allowAt(ip, username string, now time.Time) bool {
 	l.entries[key] = entry
 	return true
 }
+
+func (l *LoginLimiter) Reset(ip, username string) {
+	if l == nil { return }
+	ip = strings.TrimSpace(ip)
+	if ip == "" { ip = "unknown" }
+	username = strings.ToLower(strings.TrimSpace(username))
+	if len(username) > 64 { username = "[invalid]" }
+	key := ip + "\x00" + username
+	l.mu.Lock()
+	delete(l.entries, key)
+	l.mu.Unlock()
+}
