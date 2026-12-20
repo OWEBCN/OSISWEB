@@ -73,8 +73,8 @@ func (s *Service) Issue(ctx context.Context, userID, userAgent string) (string, 
 			id,
 			$2,
 			clock_timestamp(),
-			clock_timestamp() + ($4 * INTERVAL '1 second'),
-			clock_timestamp() + ($5 * INTERVAL '1 second'),
+			clock_timestamp() + ($4::double precision * INTERVAL '1 second'),
+			clock_timestamp() + ($5::double precision * INTERVAL '1 second'),
 			NULLIF($3, '')
 		FROM identity.users
 		WHERE id = $1::uuid
@@ -145,7 +145,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 			UPDATE identity.sessions
 			SET last_seen_at = clock_timestamp(),
 			    idle_expires_at = LEAST(
-			        clock_timestamp() + ($2 * INTERVAL '1 second'),
+			        clock_timestamp() + ($2::double precision * INTERVAL '1 second'),
 			        absolute_expires_at
 			    )
 			WHERE id = $1::uuid
