@@ -23,7 +23,7 @@ func TestScopeValidation(t *testing.T) {
 		{Type: ScopePeriod, PeriodID: "not-a-uuid"},
 		{Type: ScopeDivision, PeriodID: "00000000-0000-4000-8000-000000000001"},
 		{Type: ScopeDivision, PeriodID: "not-a-uuid", DivisionID: "00000000-0000-4000-8000-000000000002"},
-		{Type: ScopeUnknown},
+		{Type: ScopeType("unknown")},
 	}
 	for _, scope := range invalid {
 		if err := scope.Validate(); !errors.Is(err, ErrInvalidScope) {
