@@ -57,6 +57,50 @@ func (g *OriginGuard) trusted(r *http.Request) bool {
 	return ok
 }
 
+func (g *OriginGuard) CORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw := strings.TrimSpace(r.Header.Get("Origin"))
+		canonical := ""
+		if raw != "" {
+			origin, err := canonicalOrigin(raw)
+			if err == nil {
+				if _, ok := g.allowed[origin]; ok {
+					canonical = origin
+					w.Header().Set("Access-Control-Allow-Origin", canonical)
+					w.Header().Set("Access-Control-Allow-Credentials", "true")
+					w.Header().Add("Vary", "Origin")
+				}
+			}
+		}
+
+		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+			if canonical == "" {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "request origin is not allowed"})
+				return
+			}
+			method := strings.ToUpper(strings.TrimSpace(r.Header.Get("Access-Control-Request-Method")))
+			if method != http.MethodGet && method != http.MethodPost {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "request method is not allowed"})
+				return
+			}
+			requestedHeaders := strings.Split(r.Header.Get("Access-Control-Request-Headers"), ",")
+			for _, header := range requestedHeaders {
+				header = strings.ToLower(strings.TrimSpace(header))
+				if header != "" && header != "content-type" {
+					writeJSON(w, http.StatusForbidden, map[string]string{"error": "request header is not allowed"})
+					return
+				}
+			}
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+			w.Header().Set("Access-Control-Max-Age", "600")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func canonicalOrigin(raw string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" || parsed.User != nil ||
