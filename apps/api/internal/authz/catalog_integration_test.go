@@ -81,21 +81,7 @@ func TestCanonicalRoleAndPermissionCatalogSeed(t *testing.T) {
 		}
 	}
 
-	var linkedCount int
-	if err := db.QueryRowContext(ctx, `
-		SELECT COUNT(*)
-		FROM access.role_permissions AS mapping
-		INNER JOIN access.roles AS role ON role.id = mapping.role_id
-		WHERE role.role_code IN (
-			'admin', 'pembina', 'ketua_osis', 'wakil_ketua_osis',
-			'sekretaris', 'bendahara', 'anggota', 'calon_anggota'
-		)
-	`).Scan(&linkedCount); err != nil {
-		t.Fatal(err)
-	}
-	if linkedCount != 0 {
-		t.Fatalf("catalog seed unexpectedly granted %d role-permission mappings; grants require a separately reviewed matrix", linkedCount)
-	}
+	// Role-permission links are asserted separately by the M1.6.4 baseline test.
 
 	var invalidDelegableCount int
 	if err := db.QueryRowContext(ctx, `
