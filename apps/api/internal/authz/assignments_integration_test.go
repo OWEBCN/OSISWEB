@@ -128,6 +128,17 @@ func TestRoleAssignmentCreateDuplicateAndRevokeAreAudited(t *testing.T) {
 	if createdAudit != 1 || revokedAudit != 1 {
 		t.Fatalf("assignment audit counts created=%d revoked=%d, want one each", createdAudit, revokedAudit)
 	}
+
+	if err := service.RevokeRoleAssignment(ctx, targetID, assignmentID, "Users cannot revoke their own role assignment."); !errors.Is(err, ErrSelfAssignment) {
+		t.Fatalf("self role revocation error=%v, want ErrSelfAssignment", err)
+	}
+	var selfRevokeAudit int
+	if err := f.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='authz.role_assignment.denied' AND reason_code='self_role_revocation_denied'", targetID).Scan(&selfRevokeAudit); err != nil {
+		t.Fatal(err)
+	}
+	if selfRevokeAudit != 1 {
+		t.Fatalf("self role revocation audit count=%d, want 1", selfRevokeAudit)
+	}
 }
 
 func TestRoleAssignmentManagerCannotEscapeScopeOrSelfAssign(t *testing.T) {
@@ -168,8 +179,8 @@ func TestRoleAssignmentManagerCannotEscapeScopeOrSelfAssign(t *testing.T) {
 		Scope: Scope{Type: ScopePeriod, PeriodID: periodA},
 		Reason: "Attempted self assignment must be blocked.",
 	})
-	if !errors.Is(err, ErrInvalidAssignment) {
-		t.Fatalf("self assignment error=%v, want ErrInvalidAssignment", err)
+	if !errors.Is(err, ErrSelfAssignment) {
+		t.Fatalf("self assignment error=%v, want ErrSelfAssignment", err)
 	}
 
 	_, err = service.AssignRole(ctx, f.userID, RoleAssignmentInput{
@@ -268,15 +279,16 @@ func TestProtectedRoleRevocationRequiresSeparateProvisioning(t *testing.T) {
 	periodID, _ := f.periodAndDivision(t, "protected_revoke")
 	enableRoleAssignmentManagement(t, f, periodID)
 	var pembinaAssignmentID string
+	protectedTargetID := createAssignmentTarget(t, f.db)
 	if err := f.db.QueryRowContext(ctx, `
 		INSERT INTO access.user_role_assignments (
 			user_id, role_id, scope_type, period_id, assigned_by, reason
 		)
-		SELECT $1::uuid, role.id, 'period', $2::uuid, $1::uuid, 'test protected assignment'
+		SELECT $1::uuid, role.id, 'period', $2::uuid, $3::uuid, 'test protected assignment'
 		FROM access.roles AS role
 		WHERE role.role_code='pembina'
 		RETURNING id::text
-	`, f.userID, periodID).Scan(&pembinaAssignmentID); err != nil {
+	`, protectedTargetID, periodID, f.userID).Scan(&pembinaAssignmentID); err != nil {
 		t.Fatal(err)
 	}
 	service, err := NewAssignmentService(f.db, NewService(f.db))
@@ -286,5 +298,12 @@ func TestProtectedRoleRevocationRequiresSeparateProvisioning(t *testing.T) {
 	err = service.RevokeRoleAssignment(ctx, f.userID, pembinaAssignmentID, "Protected provisioning path required.")
 	if !errors.Is(err, ErrProtectedRole) {
 		t.Fatalf("protected role revoke error=%v, want ErrProtectedRole", err)
+	}
+	var protectedRevokeAudit int
+	if err := f.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='authz.role_assignment.denied' AND reason_code='protected_role_requires_manual_provisioning'", f.userID).Scan(&protectedRevokeAudit); err != nil {
+		t.Fatal(err)
+	}
+	if protectedRevokeAudit != 1 {
+		t.Fatalf("protected role revocation denial audit count=%d, want 1", protectedRevokeAudit)
 	}
 }
