@@ -42,7 +42,11 @@ export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [challengeToken, setChallengeToken] = useState("");
-  const [step, setStep] = useState<"login" | "mfa" | "enroll" | "authenticated">("login");
+  const [step, setStep] = useState<"login" | "mfa" | "enroll" | "password" | "authenticated">("login");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [notice, setNotice] = useState("");
   const [code, setCode] = useState("");
   const [provisioningURI, setProvisioningURI] = useState("");
   const [secret, setSecret] = useState("");
@@ -87,7 +91,7 @@ export default function LoginPage() {
   async function loadCurrentUser() {
     const current = await request<MeResponse>("/api/v1/auth/me");
     setUser(current);
-    setStep("authenticated");
+    setStep(current.must_change_password ? "password" : "authenticated");
     setPassword("");
   }
 
@@ -128,6 +132,40 @@ export default function LoginPage() {
     }
   }
 
+  async function handlePasswordChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    if (newPassword !== confirmPassword) {
+      setError("Konfirmasi password baru tidak sama.");
+      setBusy(false);
+      return;
+    }
+    if (new TextEncoder().encode(newPassword).length < 12) {
+      setError("Password baru minimal 12 byte.");
+      setBusy(false);
+      return;
+    }
+    try {
+      await request<void>("/api/v1/auth/password/change", {
+        method: "POST",
+        body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+      });
+      setUser(null);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPassword("");
+      setStep("login");
+      setNotice("Password berhasil diganti. Silakan masuk kembali dengan password baru.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Ganti password gagal.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleLogout() {
     setBusy(true);
     setError("");
@@ -154,15 +192,18 @@ export default function LoginPage() {
           {step === "login" && "Masuk ke akun"}
           {step === "mfa" && "Verifikasi dua langkah"}
           {step === "enroll" && "Aktifkan authenticator"}
+          {step === "password" && "Ganti password"}
           {step === "authenticated" && "Berhasil masuk"}
         </h1>
         <p className="auth-description">
           {step === "login" && "Gunakan username dan password akun OWEB kamu."}
           {step === "mfa" && "Masukkan kode 6 digit dari aplikasi authenticator."}
           {step === "enroll" && "Tambahkan akun OWEB di aplikasi authenticator, lalu masukkan kode 6 digit."}
+          {step === "password" && "Buat password baru untuk melanjutkan. Minimal 12 byte dan berbeda dari password lama."}
           {step === "authenticated" && "Sesi akun kamu sudah aktif."}
         </p>
 
+        {notice && <p className="auth-note" role="status">{notice}</p>}
         {error && <p className="auth-error" role="alert">{error}</p>}
 
         {step === "login" && (
@@ -203,12 +244,34 @@ export default function LoginPage() {
           </form>
         )}
 
+        {step === "password" && (
+          <form className="auth-form" onSubmit={handlePasswordChange}>
+            <label htmlFor="current-password">Password saat ini</label>
+            <input id="current-password" type="password" autoComplete="current-password"
+              value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required />
+            <label htmlFor="new-password">Password baru</label>
+            <input id="new-password" type="password" autoComplete="new-password"
+              minLength={12} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required />
+            <label htmlFor="confirm-password">Ulangi password baru</label>
+            <input id="confirm-password" type="password" autoComplete="new-password"
+              minLength={12} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
+            <button type="submit" disabled={busy || !currentPassword || !newPassword || !confirmPassword}>
+              {busy ? "Menyimpan…" : "Ganti password"}
+            </button>
+            {user && !user.must_change_password && (
+              <button type="button" className="auth-secondary" onClick={() => { setError(""); setStep("authenticated"); }}>
+                Batal
+              </button>
+            )}
+          </form>
+        )}
+
         {step === "authenticated" && user && (
           <div className="auth-form">
             <p className="auth-note">Login sebagai <strong>{user.username}</strong>.</p>
-            {user.must_change_password && (
-              <p className="auth-warning">Password wajib diganti sebelum menggunakan fitur organisasi. Halaman ganti password belum tersedia.</p>
-            )}
+            <button type="button" className="auth-secondary" onClick={() => { setError(""); setStep("password"); }}>
+              Ganti password
+            </button>
             {recoveryCodes.length > 0 && (
               <div className="recovery-panel">
                 <h2>Simpan recovery codes</h2>
