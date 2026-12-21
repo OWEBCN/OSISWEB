@@ -96,6 +96,9 @@ test("real API Admin recovery and distinct Pembina MFA reset approval", async ({
   const targetContext = await browser.newContext({
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   });
+  const mfaTargetContext = await browser.newContext({
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
+  });
 
   try {
     const adminPage = await adminContext.newPage();
@@ -133,6 +136,11 @@ test("real API Admin recovery and distinct Pembina MFA reset approval", async ({
     });
     expect(mustChange.must_change_password).toBe(true);
 
+    const mfaTargetSetupPage = await mfaTargetContext.newPage();
+    await loginOperator(mfaTargetSetupPage, mfaTargetUsername);
+    await mfaTargetSetupPage.getByRole("button", { name: "Keluar" }).click();
+    await expect(mfaTargetSetupPage.getByRole("heading", { name: "Masuk ke akun" })).toBeVisible();
+
     await selectRecoveryTarget(adminPage, mfaTargetUsername);
     await adminPage.getByLabel("Alasan dan catatan verifikasi (10–500 byte)").fill(
       "Pengguna kehilangan perangkat authenticator dan identitas telah diverifikasi oleh sekolah.",
@@ -159,7 +167,7 @@ test("real API Admin recovery and distinct Pembina MFA reset approval", async ({
     expect((await approvalResponse).status()).toBe(200);
     await expect(pembinaPage.getByRole("status")).toContainText("disetujui");
 
-    const mfaTargetPage = await targetContext.newPage();
+    const mfaTargetPage = await mfaTargetContext.newPage();
     await mfaTargetPage.goto("/login");
     await mfaTargetPage.getByLabel("Username").fill(mfaTargetUsername);
     await mfaTargetPage.getByLabel("Password").fill(password);
@@ -169,7 +177,9 @@ test("real API Admin recovery and distinct Pembina MFA reset approval", async ({
     await mfaTargetPage.getByRole("button", { name: "Masuk" }).click();
     expect((await afterResetLogin).status()).toBe(200);
     await expect(mfaTargetPage.getByRole("heading", { name: "Berhasil masuk" })).toBeVisible();
+    await expect(mfaTargetPage.getByRole("heading", { name: "Verifikasi dua langkah" })).toHaveCount(0);
   } finally {
+    await mfaTargetContext.close();
     await targetContext.close();
     await pembinaContext.close();
     await adminContext.close();
