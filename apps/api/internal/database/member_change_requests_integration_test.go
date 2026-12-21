@@ -70,40 +70,47 @@ func TestMemberChangeRequestSchemaAndImmutableHistory(t *testing.T) {
 		t.Fatalf("insert request transition event: %v", err)
 	}
 
+	assertRejected := func(t *testing.T, query string, args ...any) {
+		t.Helper()
+		if _, err := tx.ExecContext(ctx, "SAVEPOINT member_change_constraint_test"); err != nil {
+			t.Fatalf("create savepoint: %v", err)
+		}
+		_, operationErr := tx.ExecContext(ctx, query, args...)
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT member_change_constraint_test"); err != nil {
+			t.Fatalf("rollback to savepoint after constraint check: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT member_change_constraint_test"); err != nil {
+			t.Fatalf("release savepoint: %v", err)
+		}
+		if operationErr == nil {
+			t.Fatal("expected database constraint/trigger to reject the operation")
+		}
+	}
+
 	t.Run("history_rejects_update", func(t *testing.T) {
-		if _, err := tx.ExecContext(ctx,
+		assertRejected(t,
 			"UPDATE organization.member_change_request_events SET reason = 'rewritten event' WHERE id = $1::uuid",
 			eventID,
-		); err == nil {
-			t.Fatal("expected immutable request event update to fail")
-		}
+		)
 	})
 	t.Run("history_rejects_delete", func(t *testing.T) {
-		if _, err := tx.ExecContext(ctx,
+		assertRejected(t,
 			"DELETE FROM organization.member_change_request_events WHERE id = $1::uuid",
 			eventID,
-		); err == nil {
-			t.Fatal("expected immutable request event delete to fail")
-		}
+		)
 	})
 	t.Run("request_rejects_short_reason", func(t *testing.T) {
-		_, err := tx.ExecContext(ctx, `
+		assertRejected(t, `
 			INSERT INTO organization.member_change_requests
 				(membership_id, period_id, submitted_by, requested_changes, reason)
 			VALUES ($1::uuid, $2::uuid, $3::uuid, '{"full_name":"Another Name"}'::jsonb, 'too short')
 		`, membershipID, periodID, userID)
-		if err == nil {
-			t.Fatal("expected short request reason to fail")
-		}
 	})
 	t.Run("request_rejects_empty_change_set", func(t *testing.T) {
-		_, err := tx.ExecContext(ctx, `
+		assertRejected(t, `
 			INSERT INTO organization.member_change_requests
 				(membership_id, period_id, submitted_by, requested_changes, reason)
 			VALUES ($1::uuid, $2::uuid, $3::uuid, '{}'::jsonb, 'A valid reason for this request')
 		`, membershipID, periodID, userID)
-		if err == nil {
-			t.Fatal("expected empty change set to fail")
-		}
 	})
 }
