@@ -59,7 +59,7 @@ type revokeAssignmentRequest struct {
 func (h *AssignmentHTTPHandler) create(w http.ResponseWriter, r *http.Request) {
 	principal, err := h.authenticate(r)
 	if err != nil {
-		writeAssignmentHTTPError(w, http.StatusUnauthorized, "authentication required")
+		writeAssignmentAuthenticationError(w, err)
 		return
 	}
 	var request createAssignmentRequest
@@ -113,6 +113,14 @@ func (h *AssignmentHTTPHandler) authenticate(r *http.Request) (session.Principal
 		return session.Principal{}, session.ErrUnauthenticated
 	}
 	return h.sessions.Authenticate(r.Context(), cookie.Value)
+}
+
+func writeAssignmentAuthenticationError(w http.ResponseWriter, err error) {
+	if errors.Is(err, session.ErrUnauthenticated) || errors.Is(err, session.ErrInvalidToken) {
+		writeAssignmentHTTPError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	writeAssignmentHTTPError(w, http.StatusServiceUnavailable, "authentication is temporarily unavailable")
 }
 
 func decodeAssignmentJSON(w http.ResponseWriter, r *http.Request, destination any) error {
