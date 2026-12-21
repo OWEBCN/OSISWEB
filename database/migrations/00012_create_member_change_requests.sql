@@ -83,6 +83,7 @@ CREATE TABLE organization.member_change_request_events (
             'created',
             'submitted',
             'revision_requested',
+            'changes_updated',
             'resubmitted',
             'approved',
             'rejected',
