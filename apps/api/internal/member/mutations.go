@@ -302,8 +302,12 @@ func (h *Handler) resubmitNumberChangeRequest(w http.ResponseWriter,r *http.Requ
 }
 
 func (h *Handler) resubmitChangeRequest(w http.ResponseWriter, r *http.Request, expectedField string) {
-	r, actorID, ok := h.authenticateMutationActor(w, r)
-	if !ok { return }
+	actor := auditlog.EventFromContext(r.Context(),"member.change_request.resubmitted",auditlog.OutcomeSuccess)
+	actorID := actor.ActorUserID
+	if actor.ActorType != auditlog.ActorUser || !validUUID(actorID) {
+		writeError(w,http.StatusUnauthorized)
+		return
+	}
 	var input struct { Reason string `json:"reason"` }
 	if err:=decodeMutationBody(r,&input);err!=nil || !validMutationReason(input.Reason) {
 		writeError(w,http.StatusBadRequest);return
