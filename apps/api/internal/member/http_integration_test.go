@@ -227,6 +227,15 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		{label: "Ketua OSIS", userID: f.ketuaID},
 	} {
 		userID := actor.userID
+		authorization, err := authz.NewServiceWithConfig(f.db, authz.Config{
+			KetuaPositionCode: f.ketuaPositionCode,
+			WakilPositionCode: "wakil_ketua_osis",
+		})
+		if err != nil { t.Fatal(err) }
+		decision, err := authorization.Authorize(context.Background(), userID, "member.read", authz.Scope{Type: authz.ScopePeriod, PeriodID: f.periodID})
+		if err != nil || !decision.Allowed {
+			t.Fatalf("%s direct authorization failed: decision=%+v err=%v period=%s user=%s", actor.label, decision, err, f.periodID, userID)
+		}
 		list := f.request(t, userID, "/api/v1/organization/members")
 		if list.Code != http.StatusOK {
 			t.Fatalf("%s approved role list status=%d body=%s, want 200", actor.label, list.Code, list.Body.String())
