@@ -2,12 +2,16 @@ package authz
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/database"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
 
 func TestCanonicalRoleAndPermissionCatalogSeed(t *testing.T) {
@@ -116,6 +120,7 @@ func TestCanonicalRoleAndPermissionCatalogSeed(t *testing.T) {
 func TestOrganizationCatalogIsScopedAndCandidateSearchIsEligible(t *testing.T) {
 	f := newFixture(t)
 	periodID, divisionID := f.periodAndDivision(t, "organization_catalog")
+	if _, err := f.db.ExecContext(context.Background(), "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", periodID); err != nil { t.Fatal(err) }
 	otherPeriodID, _ := f.periodAndDivision(t, "organization_catalog_other")
 	enableRoleAssignmentManagement(t, f, periodID)
 	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
