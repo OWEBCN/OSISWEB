@@ -37,9 +37,9 @@ func NewAssignmentHTTPHandler(
 	}, nil
 }
 
-// Register exposes only create and revoke operations. There is deliberately no
-// list/read endpoint until a separately reviewed read permission is defined.
+// Register exposes scoped role assignment read, create, and revoke operations.
 func (h *AssignmentHTTPHandler) Register(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/admin/role-assignments", h.originWrap(http.HandlerFunc(h.list)))
 	mux.Handle("POST /api/v1/admin/role-assignments", h.originWrap(http.HandlerFunc(h.create)))
 	mux.Handle("POST /api/v1/admin/role-assignments/{assignmentID}/revoke", h.originWrap(http.HandlerFunc(h.revoke)))
 }
