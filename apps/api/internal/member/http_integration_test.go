@@ -37,9 +37,9 @@ type memberHTTPFixture struct {
 	ketuaID     string
 	secretaryID string
 	treasurerID string
-	adminID     string
-	disabledID  string
-	handler     http.Handler
+	adminID          string
+	disabledID       string
+	ketuaPositionCode string
 }
 
 func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
@@ -65,15 +65,6 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 		t.Fatalf("refusing to run member HTTP integration tests against database %q", databaseName)
 	}
 
-	// The active-period index is global. Serialize this fixture and reuse the
-	// existing active period when the test database already has one.
-	if _, err := db.ExecContext(ctx, "SELECT pg_advisory_lock(7420192601)"); err != nil {
-		t.Fatalf("lock member HTTP fixture: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), "SELECT pg_advisory_unlock(7420192601)")
-	})
-
 	f := &memberHTTPFixture{db: db}
 	err = db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active'").Scan(&f.periodID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -88,9 +79,9 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 		t.Fatalf("resolve active test period: %v", err)
 	}
 
-	f.targetID = f.createMember(t, f.periodID, "active", nil)
-	f.expiredID = f.createMember(t, f.periodID, "active", ptrString("CURRENT_DATE - 1"))
-	f.inactiveID = f.createMember(t, f.periodID, "inactive", nil)
+	f.targetID = f.createMember(t, f.periodID, "active", false)
+	f.expiredID = f.createMember(t, f.periodID, "active", true)
+	f.inactiveID = f.createMember(t, f.periodID, "inactive", false)
 	draftCode := fmt.Sprintf("member_draft_%d", time.Now().UnixNano())
 	var draftPeriodID string
 	if err := db.QueryRowContext(ctx, `
@@ -100,15 +91,15 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 	`, draftCode).Scan(&draftPeriodID); err != nil {
 		t.Fatalf("create draft period: %v", err)
 	}
-	f.outsideID = f.createMember(t, draftPeriodID, "active", nil)
+	f.outsideID = f.createMember(t, draftPeriodID, "active", false)
 
-	ketuaPositionCode := fmt.Sprintf("ketua_test_%d", time.Now().UnixNano())
+	f.ketuaPositionCode = fmt.Sprintf("ketua_test_%d", time.Now().UnixNano())
 	var positionID string
 	if err := db.QueryRowContext(ctx, `
 		INSERT INTO organization.positions (period_id, position_code, name, status)
 		VALUES ($1::uuid, $2, 'Ketua OSIS test', 'active')
 		RETURNING id::text
-	`, f.periodID, ketuaPositionCode).Scan(&positionID); err != nil {
+	`, f.periodID, f.ketuaPositionCode).Scan(&positionID); err != nil {
 		t.Fatalf("create Ketua test position: %v", err)
 	}
 	ketuaMemberID := f.createMemberRecord(t, "active")
@@ -155,18 +146,15 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 	return f
 }
 
-func ptrString(value string) *string { return &value }
-
-// createMember creates an organization member and a membership. A non-nil
-// endsExpression is applied in SQL so date-boundary cases use PostgreSQL time.
-func (f *memberHTTPFixture) createMember(t *testing.T, periodID, membershipStatus string, endsExpression *string) string {
+// createMember creates a member with either a current or expired membership.
+func (f *memberHTTPFixture) createMember(t *testing.T, periodID, membershipStatus string, expired bool) string {
 	t.Helper()
 	memberID := f.createMemberRecord(t, "active")
 	query := `
 		INSERT INTO organization.memberships (member_id, period_id, status, starts_on)
 		VALUES ($1::uuid, $2::uuid, $3, CURRENT_DATE)
 	`
-	if endsExpression != nil {
+	if expired {
 		query = `
 			INSERT INTO organization.memberships (member_id, period_id, status, starts_on, ends_on)
 			VALUES ($1::uuid, $2::uuid, $3, CURRENT_DATE, CURRENT_DATE - 1)
@@ -221,8 +209,11 @@ func (f *memberHTTPFixture) request(t *testing.T, userID, path string) *httptest
 	request := httptest.NewRequest(http.MethodGet, path, nil)
 	request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "member-http-test-session"})
 	response := httptest.NewRecorder()
-	// The handler receives the selected test principal through its session stub.
-	authorization, err := authz.NewServiceWithConfig(f.db, authz.Config{})
+	// Use the same executive-position validation as production configuration.
+	authorization, err := authz.NewServiceWithConfig(f.db, authz.Config{
+		KetuaPositionCode: f.ketuaPositionCode,
+		WakilPositionCode: "wakil_ketua_osis",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
