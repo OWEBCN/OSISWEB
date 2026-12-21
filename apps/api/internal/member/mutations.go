@@ -173,7 +173,15 @@ func (h *Handler) authenticateMutationActor(w http.ResponseWriter, r *http.Reque
 		return r, "", false
 	}
 	principal, err := h.sessions.Authenticate(r.Context(), cookie.Value)
-	if err != nil || !validUUID(principal.UserID) {
+	if err != nil {
+		if errors.Is(err, session.ErrUnauthenticated) || errors.Is(err, session.ErrInvalidToken) {
+			writeError(w, http.StatusUnauthorized)
+		} else {
+			writeError(w, http.StatusServiceUnavailable)
+		}
+		return r, "", false
+	}
+	if !validUUID(principal.UserID) {
 		writeError(w, http.StatusUnauthorized)
 		return r, "", false
 	}
