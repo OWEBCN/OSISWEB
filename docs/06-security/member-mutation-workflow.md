@@ -38,6 +38,7 @@ Migration `00013_seed_member_mutation_roles.sql` adds role catalog entries `ketu
 | `member.number.manage` | Ketua OSIS, Sekretaris BPH | `member_number` only |
 | `member.coaching.manage` | Ketua PSDM | Concrete coaching fields only, once modeled |
 | `membership.administer` | Sekretaris BPH | Membership administration without history deletion |
+| `member.change.request` | Ketua OSIS, Ketua PSDM, Sekretaris BPH | Submit designated sensitive changes for Pembina review; submission does not execute the change |
 | `member.change.approve` | Pembina | Designated approval decisions only |
 
 These grants do not grant directory-wide read access, global scope, or authority beyond the assigned period/division. API services must validate the actual target resource, active appointment, scope, and field allowlist. No broad `member.manage` grant is introduced.
@@ -59,7 +60,7 @@ Rules:
 
 1. Every mutation records its actor, target membership, active-period scope, requested field/value, reason, timestamps, and final status.
 2. Routine administrative corrections to concrete fields already present in the schema (`full_name` and `member_number`) are directly executable by officers holding the matching field permission. They do not enter the Pembina review queue.
-3. Changes explicitly designated as approval-required (including membership status changes, division placement, and appointment/position changes) remain unapplied until a distinct authorized Pembina approves them.
+3. Changes explicitly designated as approval-required (including membership status changes, division placement, and appointment/position changes) remain unapplied until a distinct authorized Pembina approves them. Ketua OSIS, Ketua PSDM, and Sekretaris BPH may submit such requests within their assigned scope; none may self-approve.
 4. Directly executable changes require server-side authority, active appointment/scope, and field-level validation at execution time.
 5. A revision request must include a reason. Resubmission is revalidated for approval-required workflows.
 6. The submitter may cancel only while an approval-required request is in a pre-decision state. Directly applied mutations and other final states cannot be reopened or rewritten.
@@ -91,7 +92,7 @@ Migration `00012_create_member_change_requests.sql` adds:
 - `organization.member_change_request_events`, append-only transition history with actor, event type, previous/next status, optional reason, and timestamp. Database triggers reject update, delete, and truncate.
 - Indexes for membership history, period/status queues, submitter history, and request event chronology.
 
-Migration `00013_seed_member_mutation_roles.sql` adds the approved narrow role and permission catalog entries and their specific grants. Migration `00015_allow_direct_member_mutations.sql` adds the final `applied` state for directly executed administrative corrections without recording a fictitious approval.
+Migration `00013_seed_member_mutation_roles.sql` adds the approved narrow role and permission catalog entries and their specific grants. Migration `00015_allow_direct_member_mutations.sql` adds the final `applied` state for directly executed administrative corrections without recording a fictitious approval. Migration `00016_grant_membership_change_request_permission.sql` grants the separate request-submission permission to Ketua OSIS, Ketua PSDM, and Sekretaris BPH; it does not grant approval or direct-execution authority.
 
 The JSONB envelope is storage only, not an authorization boundary. The API must validate every key against the actor-specific allowlist and concrete domain model.
 
@@ -99,8 +100,8 @@ The JSONB envelope is storage only, not an authorization boundary. The API must 
 
 1. Complete CI and fix any migration, API, integration-test, or browser-test failures.
 2. Extend integration coverage for audit rollback/atomicity, inactive actors and memberships, and concurrent review/cancellation.
-3. Add concrete administrative and coaching domain fields only after their exact meaning and data types are grounded in the approved organization model; do not store arbitrary JSON.
-4. Implement appointment/division and membership-administration workflows with historical preservation and role-specific scope.
+3. Implement division placement and appointment/position requests with Pembina approval and preserved appointment history.
+4. Add concrete administrative and coaching domain fields only after their exact meaning and data types are grounded in the approved organization model; do not store arbitrary JSON.
 5. Build the UI after the API contracts and integration tests are stable.
 
 ## 9. Implemented API slice (M2.1)
@@ -112,13 +113,18 @@ The current implementation exposes only the two concrete fields already present 
 | `POST /api/v1/organization/members/{memberID}/change-requests/profile` | `member.profile.manage` | Directly apply an authorized `full_name` correction |
 | `POST /api/v1/organization/members/{memberID}/change-requests/number` | `member.number.manage` | Directly apply an authorized `member_number` correction |
 | `GET /api/v1/organization/member-change-requests/mine` | Authenticated submitter | Read the caller's own mutation history |
+| `POST /api/v1/organization/members/{memberID}/change-requests/membership` | `member.change.request` | Submit an active membership transition to `inactive` or `completed`; it remains pending until Pembina decides |
+| `PUT /api/v1/organization/member-change-requests/{requestID}/changes/membership` | `member.change.request` + submitter ownership | Revise a returned membership-status request |
+| `POST /api/v1/organization/member-change-requests/{requestID}/resubmit/membership` | `member.change.request` + submitter ownership | Resubmit a revised membership-status request |
 | `GET /api/v1/organization/member-change-requests/review-queue` | `member.change.approve` | Read only requests explicitly awaiting Pembina approval |
 
-The two POST routes validate the actor's field-specific permission and active-period target on the server, then apply the value immediately. They record `requires_approval=false`, final status `applied`, immutable before/after snapshots, a transition event, and an audit record in the same database transaction. A failure in the mutation or audit write rolls back the entire operation. The endpoints return HTTP 200 with status `applied`; they do not create fictitious approval requests.
+The profile and number POST routes validate the actor's field-specific permission and active-period target on the server, then apply the value immediately. They record `requires_approval=false`, final status `applied`, immutable before/after snapshots, a transition event, and an audit record in the same database transaction. A failure in the mutation or audit write rolls back the entire operation. The endpoints return HTTP 200 with status `applied`; they do not create fictitious approval requests.
 
 Request bodies are bounded, reject unknown fields, and require a 10–500 character reason. Obvious password/MFA/recovery/contact references, email addresses, and phone-number-like values are rejected in reasons. The decision endpoint refuses directly executable fields even if an invalid approval-required row is introduced outside the supported API. Pembina approval remains reserved for separately designated workflows.
 
-The profile route accepts only `full_name`; the number route accepts only `member_number`. Client-supplied arbitrary JSON keys are never accepted. These endpoints do not yet implement coaching fields, other administrative fields, membership status changes, appointment/division changes, or UI screens. Status changes, division placement, and appointment/position changes are approval-required categories and will be implemented in their own scoped workflow with explicit Pembina review.
+The profile route accepts only `full_name`; the number route accepts only `member_number`. Client-supplied arbitrary JSON keys are never accepted. The membership-status endpoint is a separate approval-required workflow: it accepts only `inactive` or `completed` as the requested next state for a currently active membership. Submission records `requires_approval=true` and leaves the active membership unchanged. A distinct Pembina approval applies the status transition and records before/after snapshots; rejection leaves the membership active. The submitter may revise and resubmit a request returned for revision. Membership history is retained; no row is deleted. Reactivation and historical-period changes are outside this slice.
+
+Division placement and appointment/position changes remain approval-required and will be implemented next using the existing period-bound division, position, and appointment records. Coaching fields, additional administrative fields, and UI screens remain separate slices.
 
 ## 10. Explicit non-goals
 
