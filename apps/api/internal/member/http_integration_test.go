@@ -238,6 +238,12 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		if err != nil || !decision.Allowed {
 			t.Fatalf("%s direct authorization failed: decision=%+v err=%v period=%s user=%s", actor.label, decision, err, f.periodID, userID)
 		}
+		handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID:userID}}, authorization)
+		if err != nil { t.Fatal(err) }
+		resolvedScope, scopeErr := handler.activePeriodScope(httptest.NewRequest(http.MethodGet, "/api/v1/organization/members", nil))
+		if scopeErr != nil || resolvedScope.PeriodID != f.periodID {
+			t.Fatalf("%s HTTP scope resolution mismatch: scope=%+v err=%v fixture_period=%s", actor.label, resolvedScope, scopeErr, f.periodID)
+		}
 		list := f.request(t, userID, "/api/v1/organization/members")
 		if list.Code != http.StatusOK {
 			t.Fatalf("%s approved role list status=%d body=%s, want 200", actor.label, list.Code, list.Body.String())
