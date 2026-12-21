@@ -141,3 +141,14 @@ These endpoints do not yet implement coaching fields, other administrative field
 - State history is preserved and final states are immutable.
 - PostgreSQL integration tests, Go tests/vet, web checks, production build, and relevant browser E2E pass.
 - All changes are delivered through a pull request; do not commit directly to `main`.
+
+### Read views for the request workflow
+
+The API also exposes two deliberately separate read views:
+
+| Method and route | Access | Returned records |
+|---|---|---|
+| `GET /api/v1/organization/member-change-requests/mine` | Authenticated submitter | Only the caller's own requests in the active period |
+| `GET /api/v1/organization/member-change-requests/review-queue` | `member.change.approve` in active-period scope | Requests awaiting Pembina review in the active period |
+
+Both views are paginated (maximum 100 records per page), return only the two currently supported change fields, and exclude inactive memberships or members. The review queue does not grant directory access to Ketua PSDM or Sekretaris BPH. Historical request access across archived periods remains a separate policy decision.
