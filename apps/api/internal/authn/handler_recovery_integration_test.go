@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/base32"
@@ -230,6 +231,78 @@ func TestAdminPasswordRecoveryRecordsOperatorAndRevokesTargetSessions(t *testing
 	if self.Code != http.StatusForbidden {
 		t.Fatalf("admin self-recovery status = %d, want 403", self.Code)
 	}
+}
+
+func TestPembinaCanListOnlyActivePendingMFAResetRequests(t *testing.T) {
+	db := openAuthTestDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	adminID, adminCookie := createRecoveryOperator(t, ctx, db, "admin")
+	_, pembinaCookie := createRecoveryOperator(t, ctx, db, "pembina")
+	_, nonPembinaCookie := createRecoveryOperator(t, ctx, db, "admin")
+	targetUsername := fmt.Sprintf("mfa_list_target_%d", time.Now().UnixNano())
+	targetID := createAuthTestUser(t, ctx, db, targetUsername, "target account password")
+	handler := recoveryHTTPHandler(t, db)
+
+	requestBody := fmt.Sprintf(`{"reason":%q,"verification_method":"school_admin"}`,
+		"Target lost their authenticator and identity was verified.")
+	created := authRequest(t, handler, http.MethodPost,
+		"/api/v1/admin/users/"+targetID+"/mfa-reset-requests", requestBody, adminCookie)
+	if created.Code != http.StatusAccepted {
+		t.Fatalf("create MFA reset request status = %d, body = %s", created.Code, created.Body.String())
+	}
+	var createdBody struct {
+		RequestID string `json:"request_id"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &createdBody); err != nil {
+		t.Fatal(err)
+	}
+	if createdBody.RequestID == "" {
+		t.Fatal("MFA reset request ID is empty")
+	}
+
+	forbidden := authRequest(t, handler, http.MethodGet,
+		"/api/v1/pembina/mfa-reset-requests", "", nonPembinaCookie)
+	if forbidden.Code != http.StatusForbidden {
+		t.Fatalf("non-Pembina list status = %d, want 403", forbidden.Code)
+	}
+
+	response := authRequest(t, handler, http.MethodGet,
+		"/api/v1/pembina/mfa-reset-requests", "", pembinaCookie)
+	if response.Code != http.StatusOK {
+		t.Fatalf("Pembina list status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("pending MFA reset list must not be cached")
+	}
+	var body struct {
+		Requests []pendingMFAResetItem `json:"requests"`
+		HasMore  bool                  `json:"has_more"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.HasMore || len(body.Requests) != 1 {
+		t.Fatalf("unexpected pending MFA reset list: has_more=%v requests=%+v", body.HasMore, body.Requests)
+	}
+	item := body.Requests[0]
+	if item.RequestID != createdBody.RequestID ||
+		item.RequesterUsername == "" ||
+		item.TargetUsername != targetUsername ||
+		item.Reason != "Target lost their authenticator and identity was verified." ||
+		item.VerificationMethod != "school_admin" ||
+		item.CreatedAt.IsZero() ||
+		item.ExpiresAt.IsZero() {
+		t.Fatalf("pending MFA reset item mismatch: %+v", item)
+	}
+
+	// The endpoint returns request metadata, never password, MFA secret, or recovery-code material.
+	if bytes.Contains(response.Body.Bytes(), []byte("secret_ciphertext")) ||
+		bytes.Contains(response.Body.Bytes(), []byte("recovery_code")) {
+		t.Fatal("pending MFA reset list exposed authentication secret material")
+	}
+	_ = adminID
 }
 
 func TestAdminMFAResetRequiresDistinctPembinaApproval(t *testing.T) {

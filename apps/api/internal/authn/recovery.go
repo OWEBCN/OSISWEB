@@ -52,6 +52,7 @@ type recoveryOperator struct {
 }
 
 func (h *Handler) registerRecoveryRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/pembina/mfa-reset-requests", h.listPendingMFAResets)
 	mux.Handle("POST /api/v1/auth/password/change", h.origins.Wrap(http.HandlerFunc(h.changePassword)))
 	mux.Handle("POST /api/v1/admin/users/{userID}/recover-password", h.origins.Wrap(http.HandlerFunc(h.adminRecoverPassword)))
 	mux.Handle("POST /api/v1/admin/users/{userID}/mfa-reset-requests", h.origins.Wrap(http.HandlerFunc(h.requestMFAReset)))
@@ -374,6 +375,75 @@ func (h *Handler) requestMFAReset(w http.ResponseWriter, r *http.Request) {
 		"request_id": recordID,
 		"status": "pending",
 		"expires_in_hours": 24,
+	})
+}
+
+type pendingMFAResetItem struct {
+	RequestID          string    `json:"request_id"`
+	RequesterUsername  string    `json:"requester_username"`
+	TargetUsername     string    `json:"target_username"`
+	Reason             string    `json:"reason"`
+	VerificationMethod string    `json:"verification_method"`
+	CreatedAt          time.Time `json:"created_at"`
+	ExpiresAt          time.Time `json:"expires_at"`
+}
+
+func (h *Handler) listPendingMFAResets(w http.ResponseWriter, r *http.Request) {
+	operator, err := h.requireRecoveryOperator(r, "pembina")
+	if err != nil {
+		h.writeRecoveryOperatorError(w, err)
+		return
+	}
+
+	rows, err := h.db.QueryContext(operator.ctx, `
+		SELECT record.id::text,
+		       requester.username,
+		       target.username,
+		       record.reason,
+		       record.verification_method,
+		       record.created_at,
+		       record.expires_at
+		FROM identity.account_recovery_records AS record
+		INNER JOIN identity.users AS requester ON requester.id = record.operator_user_id
+		INNER JOIN identity.users AS target ON target.id = record.target_user_id
+		WHERE record.recovery_type = 'mfa_reset'
+		  AND record.status = 'pending'
+		  AND record.expires_at > clock_timestamp()
+		ORDER BY record.created_at ASC, record.id ASC
+		LIMIT 101
+	`)
+	if err != nil {
+		slog.Error("account recovery failed", "operation", "list pending MFA reset requests", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset requests are temporarily unavailable"})
+		return
+	}
+	defer rows.Close()
+
+	requests := make([]pendingMFAResetItem, 0)
+	for rows.Next() {
+		var item pendingMFAResetItem
+		if err := rows.Scan(&item.RequestID, &item.RequesterUsername, &item.TargetUsername,
+			&item.Reason, &item.VerificationMethod, &item.CreatedAt, &item.ExpiresAt); err != nil {
+			slog.Error("account recovery failed", "operation", "read pending MFA reset requests", "error", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset requests are temporarily unavailable"})
+			return
+		}
+		requests = append(requests, item)
+	}
+	if err := rows.Err(); err != nil {
+		slog.Error("account recovery failed", "operation", "iterate pending MFA reset requests", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "MFA reset requests are temporarily unavailable"})
+		return
+	}
+
+	hasMore := len(requests) > 100
+	if hasMore {
+		requests = requests[:100]
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"requests": requests,
+		"has_more": hasMore,
 	})
 }
 
