@@ -78,7 +78,7 @@ export default function KetuaRoleManagementPage() {
   }, []);
 
   useEffect(() => {
-    if (!periodID) { setDivisions([]); setDivisionID(""); return; }
+    if (!periodID) { setDivisions([]); setDivisionID(""); setCatalogLoading(false); return; }
     let active = true;
     setCatalogLoading(true);
     setDivisionID("");
@@ -196,7 +196,7 @@ export default function KetuaRoleManagementPage() {
           <h2 id="scope-title">Pilih scope pengelolaan</h2>
           <p>Pilih periode aktif yang tersedia. Divisi bersifat opsional; tanpa divisi, daftar mencakup scope periode.</p>
           <label htmlFor="period-id">Periode</label>
-          <select id="period-id" value={periodID} onChange={(event) => { setPeriodID(event.target.value); setItems([]); setOffset(0); }}>
+          <select id="period-id" value={periodID} onChange={(event) => { setPeriodID(event.target.value); setDivisionID(""); setSelectedTarget(null); setTargetSearch(""); setCandidates([]); setItems([]); setOffset(0); setError(""); setNotice(""); }}>
             <option value="">Pilih periode…</option>
             {periods.map((period) => <option key={period.id} value={period.id}>{period.period_code} · {period.name}</option>)}
           </select>
