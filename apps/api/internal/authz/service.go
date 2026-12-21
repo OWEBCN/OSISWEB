@@ -13,12 +13,16 @@ import (
 
 var (
 	permissionCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_.:-]{0,119}$`)
-	positionCodePattern  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	positionCodePattern   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 )
 
 var (
-	ErrUnavailable = errors.New("authorization service database is required")
+	ErrUnavailable  = errors.New("authorization service database is required")
 	ErrInvalidConfig = errors.New("authorization delegation position codes are invalid")
+)
+
+const (
+	PermissionRoleAssignmentManage = "access.role_assignment.manage"
 )
 
 type Config struct {
@@ -40,13 +44,21 @@ type Service struct {
 	wakilPositionCode string
 }
 
+// queryRower is implemented by both *sql.DB and *sql.Tx. It allows callers
+// such as RoleAssignmentService to evaluate authorization inside the same
+// transaction as a protected state change.
+type queryRower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 func NewService(db *sql.DB) *Service {
 	return &Service{db: db}
 }
 
-// NewServiceWithConfig enables delegated permissions only when both canonical
-// organization position codes are explicitly configured. Empty values leave
-// delegation disabled; partial or malformed configuration is rejected.
+// NewServiceWithConfig enables executive role checks and delegated permissions
+// only when both canonical organization position codes are explicitly set.
+// Empty values keep executive direct authorization and delegation disabled;
+// partial or malformed configuration is rejected.
 func NewServiceWithConfig(db *sql.DB, config Config) (*Service, error) {
 	ketua := strings.ToLower(strings.TrimSpace(config.KetuaPositionCode))
 	wakil := strings.ToLower(strings.TrimSpace(config.WakilPositionCode))
@@ -64,27 +76,50 @@ func NewServiceWithConfig(db *sql.DB, config Config) (*Service, error) {
 }
 
 // Authorize applies default-deny RBAC + scope ABAC. Direct assignments are
-// checked first. A bounded delegation is considered only after direct access
-// fails and only when current Ketua/Wakil appointment codes are configured.
+// checked first; then a bounded delegation is checked. Executive direct roles
+// (Ketua/Wakil) are only effective when the corresponding active organization
+// appointment is verified for the resource period.
 func (s *Service) Authorize(ctx context.Context, userID, permissionCode string, scope Scope) (Decision, error) {
 	if s == nil || s.db == nil {
 		return Decision{}, ErrUnavailable
 	}
+	decision, err := s.evaluate(ctx, s.db, userID, permissionCode, scope)
+	if err != nil {
+		return Decision{}, err
+	}
+	if !decision.Allowed {
+		return s.deny(ctx, permissionCode, decision.ReasonCode)
+	}
+	return decision, nil
+}
+
+// evaluate performs the authorization query without writing an audit event.
+// Public calls use Authorize, while trusted transactional services use this
+// method with their transaction and append the denial event in that same tx.
+func (s *Service) evaluate(
+	ctx context.Context,
+	queryer queryRower,
+	userID, permissionCode string,
+	scope Scope,
+) (Decision, error) {
+	if s == nil || queryer == nil {
+		return Decision{}, ErrUnavailable
+	}
 	if strings.TrimSpace(userID) == "" {
-		return s.deny(ctx, permissionCode, "subject_missing")
+		return Decision{ReasonCode: "subject_missing"}, nil
 	}
 	if !permissionCodePattern.MatchString(permissionCode) {
-		return s.deny(ctx, "permission_code_invalid", "permission_code_invalid")
+		return Decision{ReasonCode: "permission_code_invalid"}, nil
 	}
 	if err := scope.Validate(); err != nil {
 		if errors.Is(err, ErrProjectScopeUnavailable) {
-			return s.deny(ctx, permissionCode, "project_scope_unavailable")
+			return Decision{ReasonCode: "project_scope_unavailable"}, nil
 		}
-		return s.deny(ctx, permissionCode, "invalid_scope")
+		return Decision{ReasonCode: "invalid_scope"}, nil
 	}
 
 	var permissionExists bool
-	if err := s.db.QueryRowContext(ctx, `
+	if err := queryer.QueryRowContext(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM access.permissions
 			WHERE permission_code = $1
@@ -93,17 +128,19 @@ func (s *Service) Authorize(ctx context.Context, userID, permissionCode string, 
 		return Decision{}, fmt.Errorf("lookup authorization permission: %w", err)
 	}
 	if !permissionExists {
-		return s.deny(ctx, permissionCode, "unknown_permission")
+		return Decision{ReasonCode: "unknown_permission"}, nil
 	}
 
 	periodID, divisionID := scopeParameters(scope)
 	var directlyAllowed bool
-	err := s.db.QueryRowContext(ctx, `
+	err := queryer.QueryRowContext(ctx, `
 		SELECT EXISTS (
 			SELECT 1
 			FROM identity.users AS account
 			INNER JOIN access.user_role_assignments AS assignment
 			    ON assignment.user_id = account.id
+			INNER JOIN access.roles AS role
+			    ON role.id = assignment.role_id
 			INNER JOIN access.role_permissions AS role_permission
 			    ON role_permission.role_id = assignment.role_id
 			INNER JOIN access.permissions AS permission
@@ -133,8 +170,61 @@ func (s *Service) Authorize(ctx context.Context, userID, permissionCode string, 
 			          AND assignment.division_id = $5::uuid
 			      )
 			  )
+			  AND (
+			      role.role_code NOT IN ('ketua_osis', 'wakil_ketua_osis')
+			      OR (
+			          $6 <> ''
+			          AND $7 <> ''
+			          AND EXISTS (
+			              SELECT 1
+			              FROM organization.periods AS authority_period
+			              WHERE authority_period.status = 'active'
+			                AND authority_period.id = CASE
+			                    WHEN $3 = 'global'
+			                    THEN (
+			                        SELECT active_period.id
+			                        FROM organization.periods AS active_period
+			                        WHERE active_period.status = 'active'
+			                        LIMIT 1
+			                    )
+			                    ELSE $4::uuid
+			                END
+			                AND EXISTS (
+			                    SELECT 1
+			                    FROM identity.users AS officer_account
+			                    INNER JOIN organization.members AS officer_member
+			                        ON officer_member.id = officer_account.member_id
+			                    INNER JOIN organization.memberships AS officer_membership
+			                        ON officer_membership.member_id = officer_member.id
+			                    INNER JOIN organization.member_appointments AS officer_appointment
+			                        ON officer_appointment.membership_id = officer_membership.id
+			                    INNER JOIN organization.positions AS officer_position
+			                        ON officer_position.id = officer_appointment.position_id
+			                    WHERE officer_account.id = account.id
+			                      AND officer_account.status = 'active'
+			                      AND officer_member.status = 'active'
+			                      AND officer_membership.period_id = authority_period.id
+			                      AND officer_membership.status = 'active'
+			                      AND (officer_membership.starts_on IS NULL OR officer_membership.starts_on <= CURRENT_DATE)
+			                      AND (officer_membership.ends_on IS NULL OR officer_membership.ends_on >= CURRENT_DATE)
+			                      AND officer_appointment.period_id = authority_period.id
+			                      AND officer_appointment.status = 'active'
+			                      AND officer_appointment.division_id IS NULL
+			                      AND (officer_appointment.starts_on IS NULL OR officer_appointment.starts_on <= CURRENT_DATE)
+			                      AND (officer_appointment.ends_on IS NULL OR officer_appointment.ends_on >= CURRENT_DATE)
+			                      AND officer_position.period_id = authority_period.id
+			                      AND officer_position.status = 'active'
+			                      AND officer_position.position_code = CASE
+			                          WHEN role.role_code = 'ketua_osis' THEN $6
+			                          ELSE $7
+			                      END
+			                )
+			          )
+			      )
+			  )
 		)
-	`, userID, permissionCode, string(scope.Type), periodID, divisionID).Scan(&directlyAllowed)
+	`, userID, permissionCode, string(scope.Type), periodID, divisionID,
+		s.ketuaPositionCode, s.wakilPositionCode).Scan(&directlyAllowed)
 	if err != nil {
 		return Decision{}, fmt.Errorf("evaluate direct role permission and scope: %w", err)
 	}
@@ -142,14 +232,14 @@ func (s *Service) Authorize(ctx context.Context, userID, permissionCode string, 
 		return Decision{Allowed: true, ReasonCode: "matched_active_assignment"}, nil
 	}
 
-	delegated, found, err := s.authorizeDelegation(ctx, userID, permissionCode, scope)
+	delegated, found, err := s.authorizeDelegation(ctx, queryer, userID, permissionCode, scope)
 	if err != nil {
 		return Decision{}, err
 	}
 	if found {
 		return delegated, nil
 	}
-	return s.deny(ctx, permissionCode, "no_matching_active_assignment_or_delegation")
+	return Decision{ReasonCode: "no_matching_active_assignment_or_delegation"}, nil
 }
 
 func scopeParameters(scope Scope) (any, any) {
@@ -169,6 +259,7 @@ func scopeParameters(scope Scope) (any, any) {
 // same active period. Only global/period/division scopes are supported.
 func (s *Service) authorizeDelegation(
 	ctx context.Context,
+	queryer queryRower,
 	delegateUserID, permissionCode string,
 	scope Scope,
 ) (Decision, bool, error) {
@@ -177,7 +268,7 @@ func (s *Service) authorizeDelegation(
 	}
 	periodID, divisionID := scopeParameters(scope)
 	var delegationID, grantorUserID string
-	err := s.db.QueryRowContext(ctx, `
+	err := queryer.QueryRowContext(ctx, `
 		SELECT delegation.id::text, delegation.grantor_user_id::text
 		FROM access.delegations AS delegation
 		INNER JOIN access.delegation_permissions AS delegated_permission
@@ -239,8 +330,8 @@ func (s *Service) authorizeDelegation(
 		              AND grantor_member.status = 'active'
 		              AND grantor_membership.period_id = authority_period.id
 		              AND grantor_membership.status = 'active'
-			              AND (grantor_membership.starts_on IS NULL OR grantor_membership.starts_on <= CURRENT_DATE)
-			              AND (grantor_membership.ends_on IS NULL OR grantor_membership.ends_on >= CURRENT_DATE)
+		              AND (grantor_membership.starts_on IS NULL OR grantor_membership.starts_on <= CURRENT_DATE)
+		              AND (grantor_membership.ends_on IS NULL OR grantor_membership.ends_on >= CURRENT_DATE)
 		              AND grantor_appointment.period_id = authority_period.id
 		              AND grantor_appointment.status = 'active'
 		              AND grantor_appointment.division_id IS NULL
@@ -263,8 +354,8 @@ func (s *Service) authorizeDelegation(
 		              AND delegate_member.status = 'active'
 		              AND delegate_membership.period_id = authority_period.id
 		              AND delegate_membership.status = 'active'
-			              AND (delegate_membership.starts_on IS NULL OR delegate_membership.starts_on <= CURRENT_DATE)
-			              AND (delegate_membership.ends_on IS NULL OR delegate_membership.ends_on >= CURRENT_DATE)
+		              AND (delegate_membership.starts_on IS NULL OR delegate_membership.starts_on <= CURRENT_DATE)
+		              AND (delegate_membership.ends_on IS NULL OR delegate_membership.ends_on >= CURRENT_DATE)
 		              AND delegate_appointment.period_id = authority_period.id
 		              AND delegate_appointment.status = 'active'
 		              AND delegate_appointment.division_id IS NULL

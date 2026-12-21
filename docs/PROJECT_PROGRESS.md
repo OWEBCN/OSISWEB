@@ -25,7 +25,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.6.1 — Authorization Service | Evaluasi role-permission, pewarisan scope global/periode/divisi, default-deny, audit denial, HTTP middleware | Selesai — PR #18 merged, CI lulus |
 | M1.6.2 — Delegation Enforcement | Verifikasi Ketua/Wakil, permission delegable, batas waktu/scope, audit delegated actor | Selesai — PR #19 merged, CI lulus |
 | M1.6.3 — Role/Permission Catalog | Seed role/permission kanonis; belum membuat grant role-permission | Selesai — PR #20 merged, CI lulus |
-| M1.6.4 — Confirmed Role-Permission Baseline | Grant minimum untuk hak yang sudah diputuskan; tanpa hak Sekretaris/Anggota yang belum dirinci | Dalam pengerjaan |
+| M1.6.5 — Role Assignment Lifecycle | Service pemberian/pencabutan role terikat scope, validasi membership/appointment, histori revocation, audit transaksional | Dalam pengerjaan |
+| M1.6.4 — Confirmed Role-Permission Baseline | Grant minimum untuk hak yang sudah diputuskan; tanpa hak Sekretaris/Anggota yang belum dirinci | Selesai — PR #21 merged, CI lulus |
 | M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI lulus |
 | M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |
 | M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Selesai — PR #10 merged, CI lulus |
