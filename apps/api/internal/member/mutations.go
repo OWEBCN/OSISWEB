@@ -85,31 +85,45 @@ func (h *Handler) createMemberChangeRequest(w http.ResponseWriter, r *http.Reque
 	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) { writeError(w, http.StatusServiceUnavailable); return }
 	memberID := strings.TrimSpace(r.PathValue("memberID"))
 	if !validUUID(memberID) { writeError(w, http.StatusNotFound); return }
-	actor := auditlog.EventFromContext(r.Context(), "member.change_request.submitted", auditlog.OutcomeSuccess)
+	actor := auditlog.EventFromContext(r.Context(), "member.change.applied", auditlog.OutcomeSuccess)
 	if actor.ActorType != auditlog.ActorUser || !validUUID(actor.ActorUserID) { writeError(w, http.StatusUnauthorized); return }
 
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer func() { _ = tx.Rollback() }()
-	var membershipID string
+
+	var membershipID, before string
 	err = tx.QueryRowContext(r.Context(),
-		"SELECT ms.id::text FROM organization.memberships ms JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE m.id=$1::uuid AND ms.period_id=$2::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF ms,m",
-		memberID, scope.PeriodID).Scan(&membershipID)
+		"SELECT ms.id::text, CASE WHEN $3='full_name' THEN m.full_name ELSE COALESCE(m.member_number,'') END FROM organization.memberships ms JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE m.id=$1::uuid AND ms.period_id=$2::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF ms,m",
+		memberID, scope.PeriodID, field).Scan(&membershipID, &before)
 	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 
 	var requestID string
 	err = tx.QueryRowContext(r.Context(),
-		"INSERT INTO organization.member_change_requests (membership_id,period_id,submitted_by,requested_changes,reason,requires_approval,status,submitted_at) VALUES ($1::uuid,$2::uuid,$3::uuid,jsonb_build_object($4::text,$5::text),$6,TRUE,'awaiting_approval',CURRENT_TIMESTAMP) RETURNING id::text",
+		"INSERT INTO organization.member_change_requests (membership_id,period_id,submitted_by,requested_changes,reason,requires_approval,status,submitted_at,applied_at) VALUES ($1::uuid,$2::uuid,$3::uuid,jsonb_build_object($4::text,$5::text),$6,FALSE,'applied',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING id::text",
 		membershipID, scope.PeriodID, actor.ActorUserID, field, value, reason).Scan(&requestID)
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+
+	switch field {
+	case "full_name":
+		_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET full_name=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, value)
+	case "member_number":
+		_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET member_number=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, value)
+	default:
+		writeError(w, http.StatusBadRequest); return
+	}
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+
+	beforeValues, _ := json.Marshal(map[string]string{field: before})
+	afterValues, _ := json.Marshal(map[string]string{field: value})
 	if _, err := tx.ExecContext(r.Context(),
-		"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,reason) VALUES ($1::uuid,$2::uuid,'submitted','draft','awaiting_approval',$3)",
-		requestID, actor.ActorUserID, reason); err != nil { writeError(w, http.StatusServiceUnavailable); return }
-	actor.EntityType, actor.EntityID, actor.ReasonCode = "member_change_request", requestID, "submitted_for_pembina_review"
+		"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,reason,before_values,after_values) VALUES ($1::uuid,$2::uuid,'applied',NULL,'applied',$3,$4::jsonb,$5::jsonb)",
+		requestID, actor.ActorUserID, reason, string(beforeValues), string(afterValues)); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	actor.EntityType, actor.EntityID, actor.ReasonCode = "member_change_request", requestID, "authorized_direct_mutation"
 	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	if err := tx.Commit(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
-	writeJSON(w, http.StatusAccepted, changeRequestResponse{RequestID: requestID, Status: "awaiting_approval"})
+	writeJSON(w, http.StatusOK, changeRequestResponse{RequestID: requestID, Status: "applied"})
 }
 
 func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
@@ -133,17 +147,23 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer func() { _ = tx.Rollback() }()
 	var submitterID, memberID, currentStatus string
+	var requiresApproval bool
 	var requestedChanges []byte
 	err = tx.QueryRowContext(r.Context(),
-		"SELECT cr.submitted_by::text,ms.member_id::text,cr.status,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms,m",
-		requestID).Scan(&submitterID, &memberID, &currentStatus, &requestedChanges)
+		"SELECT cr.submitted_by::text,ms.member_id::text,cr.status,cr.requires_approval,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms,m",
+		requestID).Scan(&submitterID, &memberID, &currentStatus, &requiresApproval, &requestedChanges)
 	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
-	if submitterID == actor.ActorUserID || currentStatus != "awaiting_approval" { writeError(w, http.StatusConflict); return }
+	if submitterID == actor.ActorUserID || currentStatus != "awaiting_approval" || !requiresApproval { writeError(w, http.StatusConflict); return }
 
 	var changes map[string]string
 	decoder := json.NewDecoder(bytes.NewReader(requestedChanges))
 	if err := decoder.Decode(&changes); err != nil || len(changes) != 1 { writeError(w, http.StatusConflict); return }
+	// The only fields in this API slice are routine administrative corrections.
+	// They are directly executable by their field-authorized officers and must
+	// never be routed through Pembina approval.
+	if _, ok := changes["full_name"]; ok { writeError(w, http.StatusConflict); return }
+	if _, ok := changes["member_number"]; ok { writeError(w, http.StatusConflict); return }
 	var beforeValues, afterValues []byte
 	if targetStatus == "approved" {
 		var field, value, before string
