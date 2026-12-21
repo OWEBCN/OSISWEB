@@ -111,10 +111,13 @@ The current implementation exposes only the two concrete fields already present 
 | `POST /api/v1/organization/members/{memberID}/change-requests/profile` | `member.profile.manage` | Submit a `full_name` change request |
 | `POST /api/v1/organization/members/{memberID}/change-requests/number` | `member.number.manage` | Submit a `member_number` change request |
 | `POST /api/v1/organization/member-change-requests/{requestID}/decision` | `member.change.approve` | Pembina approves, rejects, or requests revision |
+| `PUT /api/v1/organization/member-change-requests/{requestID}/changes/profile` | `member.profile.manage` + submitter ownership | Revise a returned `full_name` change |
+| `PUT /api/v1/organization/member-change-requests/{requestID}/changes/number` | `member.number.manage` + submitter ownership | Revise a returned `member_number` change |
+| `POST /api/v1/organization/member-change-requests/{requestID}/resubmit/profile` | `member.profile.manage` + submitter ownership | Resubmit a revised profile request |
+| `POST /api/v1/organization/member-change-requests/{requestID}/resubmit/number` | `member.number.manage` + submitter ownership | Resubmit a revised number request |
 | `POST /api/v1/organization/member-change-requests/{requestID}/cancel` | Authenticated submitter only | Cancel a request before final decision |
-| `POST /api/v1/organization/member-change-requests/{requestID}/resubmit` | Authenticated submitter only | Resubmit a request after revision |
 
-Request bodies are bounded, reject unknown fields, and require a 10–500 character reason. Obvious password/MFA/recovery/contact references, email addresses, and phone-number-like values are rejected in reasons. Each new change request enters `awaiting_approval`; the member record is not changed until a distinct authorized Pembina approves it. Approval, member update, request status, transition events, and audit record commit in one database transaction.
+Request bodies are bounded, reject unknown fields, and require a 10–500 character reason. Obvious password/MFA/recovery/contact references, email addresses, and phone-number-like values are rejected in reasons. Each new change request enters `awaiting_approval`; the member record is not changed until a distinct authorized Pembina approves it. Approval, member update, request status, immutable before/after snapshots, transition events, and audit record commit in one database transaction. A Pembina revision can be edited only by the original submitter, through the matching field-specific permission route, before resubmission.
 
 The route-level permission is field-specific. The profile route accepts only `full_name`; the number route accepts only `member_number`. Client-supplied arbitrary JSON keys are never accepted. The submitter cannot approve their own request. Cancellation is limited to the submitter and pre-decision states; resubmission is limited to the submitter after `needs_revision`, with active-period/member checks.
 
