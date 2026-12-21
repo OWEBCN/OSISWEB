@@ -2,6 +2,7 @@ package authz
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -120,7 +121,18 @@ func TestCanonicalRoleAndPermissionCatalogSeed(t *testing.T) {
 func TestOrganizationCatalogIsScopedAndCandidateSearchIsEligible(t *testing.T) {
 	f := newFixture(t)
 	periodID, divisionID := f.periodAndDivision(t, "organization_catalog")
+	var previousActivePeriod sql.NullString
+	if err := f.db.QueryRowContext(context.Background(), "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&previousActivePeriod); err != nil { t.Fatal(err) }
+	if previousActivePeriod.Valid {
+		if _, err := f.db.ExecContext(context.Background(), "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", previousActivePeriod.String); err != nil { t.Fatal(err) }
+	}
 	if _, err := f.db.ExecContext(context.Background(), "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", periodID); err != nil { t.Fatal(err) }
+	t.Cleanup(func() {
+		_, _ = f.db.ExecContext(context.Background(), "UPDATE organization.periods SET status='draft' WHERE id=$1::uuid", periodID)
+		if previousActivePeriod.Valid {
+			_, _ = f.db.ExecContext(context.Background(), "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", previousActivePeriod.String)
+		}
+	})
 	otherPeriodID, _ := f.periodAndDivision(t, "organization_catalog_other")
 	enableRoleAssignmentManagement(t, f, periodID)
 	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
