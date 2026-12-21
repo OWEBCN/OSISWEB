@@ -82,9 +82,13 @@ func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, per
 		  AND ($2::uuid IS NULL OR cr.submitted_by=$2::uuid)
 		  AND ($3::text='' OR cr.status=$3)
 	`
+	var submitterFilter any
+	if submitterID != "" {
+		submitterFilter = submitterID
+	}
 	var total int
 	if err := h.db.QueryRowContext(r.Context(), "SELECT COUNT(*) "+base,
-		periodID, nullableUUID(submitterID), status).Scan(&total); err != nil {
+		periodID, submitterFilter, status).Scan(&total); err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -94,7 +98,7 @@ func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, per
 	`+base+`
 		ORDER BY cr.created_at DESC, cr.id DESC
 		LIMIT $4 OFFSET $5
-	`, periodID, nullableUUID(submitterID), status, limit, offset)
+	`, periodID, submitterFilter, status, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
