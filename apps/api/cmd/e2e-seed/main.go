@@ -26,14 +26,23 @@ func run() error {
 		strings.TrimSpace(os.Getenv("E2E_TEST_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_MFA_TEST_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_PASSWORD_CHANGE_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_ADMIN_RECOVERY_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_PEMBINA_REVIEW_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_MFA_RESET_TARGET_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_LOGIN_TEST_USERNAME")),
 	}
-	if databaseURL == "" || plainPassword == "" || usernames[0] == "" || usernames[1] == "" || usernames[2] == "" {
-		return errors.New("DATABASE_URL, E2E_TEST_USERNAME, E2E_MFA_TEST_USERNAME, E2E_PASSWORD_CHANGE_USERNAME, and E2E_TEST_PASSWORD are required")
+	if databaseURL == "" || plainPassword == "" {
+		return errors.New("DATABASE_URL and E2E_TEST_PASSWORD are required")
+	}
+	for _, username := range usernames {
+		if username == "" {
+			return errors.New("all seven E2E usernames are required")
+		}
 	}
 	seen := make(map[string]struct{}, len(usernames))
 	for _, username := range usernames {
 		if _, exists := seen[username]; exists {
-			return errors.New("real API, MFA, and password-change browser test accounts must be distinct")
+			return errors.New("all real API browser test accounts must be distinct")
 		}
 		seen[username] = struct{}{}
 	}
@@ -58,8 +67,9 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("hash test password: %w", err)
 	}
-	for _, username := range usernames {
-		_, err = db.ExecContext(ctx, `
+	for index, username := range usernames {
+		var userID string
+		err = db.QueryRowContext(ctx, `
 			INSERT INTO identity.users (username, password_hash, status)
 			VALUES ($1, $2, 'active')
 			ON CONFLICT (username) DO UPDATE
@@ -67,11 +77,37 @@ func run() error {
 			    status = 'active',
 			    must_change_password = FALSE,
 			    updated_at = clock_timestamp()
-		`, username, hash)
+			RETURNING id::text
+		`, username, hash).Scan(&userID)
 		if err != nil {
 			return fmt.Errorf("create isolated browser test account: %w", err)
 		}
+
+		// Only the three dedicated recovery actors receive privileged roles.
+		// The standalone login account at index 6 must remain a regular user.
+		if index >= 3 && index <= 5 {
+			roleCode := "admin"
+			if index == 4 {
+				roleCode = "pembina"
+			}
+			_, err = db.ExecContext(ctx, `
+				INSERT INTO access.user_role_assignments (user_id, role_id, scope_type, reason)
+				SELECT $1::uuid, role.id, 'global', 'Isolated role fixture for ephemeral browser E2E'
+				FROM access.roles AS role
+				WHERE role.role_code = $2
+				  AND NOT EXISTS (
+				    SELECT 1 FROM access.user_role_assignments AS assignment
+				    WHERE assignment.user_id = $1::uuid
+				      AND assignment.role_id = role.id
+				      AND assignment.scope_type = 'global'
+				      AND assignment.revoked_at IS NULL
+				  )
+			`, userID, roleCode)
+			if err != nil {
+				return fmt.Errorf("assign isolated %s test role: %w", roleCode, err)
+			}
+		}
 	}
-	fmt.Println("isolated browser test accounts prepared")
+	fmt.Println("isolated browser test accounts and recovery operator roles prepared")
 	return nil
 }
