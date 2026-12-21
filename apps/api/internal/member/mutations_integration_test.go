@@ -145,7 +145,7 @@ func TestMemberChangeRequestRevisionResubmissionAndCancellation(t *testing.T) {
 		`{"member_number":"REV-2026-02-UPDATED","reason":"Correcting the number as requested by Pembina"}`)
 	if edit.Code!=http.StatusOK {t.Fatalf("revision edit status=%d body=%s",edit.Code,edit.Body.String())}
 	resubmit:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
-		"/api/v1/organization/member-change-requests/"+request.RequestID+"/resubmit",
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/resubmit/number",
 		`{"reason":"The supporting membership record has now been checked"}`)
 	if resubmit.Code!=http.StatusAccepted {t.Fatalf("resubmit status=%d body=%s",resubmit.Code,resubmit.Body.String())}
 	cancel:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
