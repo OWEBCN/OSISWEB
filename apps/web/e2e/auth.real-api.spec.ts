@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+test.use({ trace: "off", screenshot: "off" });
+
 const username = process.env.E2E_TEST_USERNAME ?? "oweb-e2e-user";
 const password = process.env.E2E_TEST_PASSWORD ?? "only-for-ephemeral-test-database";
 
