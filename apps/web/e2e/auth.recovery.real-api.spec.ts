@@ -175,9 +175,8 @@ test("real API Admin recovery and distinct Pembina MFA reset approval", async ({
       response.url().includes("/api/v1/auth/login"),
     );
     await mfaTargetPage.getByRole("button", { name: "Masuk" }).click();
-    expect((await afterResetLogin).status()).toBe(200);
-    await expect(mfaTargetPage.getByRole("heading", { name: "Berhasil masuk" })).toBeVisible();
-    await expect(mfaTargetPage.getByRole("heading", { name: "Verifikasi dua langkah" })).toHaveCount(0);
+    expect((await afterResetLogin).status()).toBe(202);
+    await expect(mfaTargetPage.getByRole("heading", { name: "Aktifkan authenticator" })).toBeVisible();
   } finally {
     await mfaTargetContext.close();
     await targetContext.close();
