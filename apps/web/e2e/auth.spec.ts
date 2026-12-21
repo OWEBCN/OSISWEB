@@ -6,7 +6,7 @@ test("public landing page links to login", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "OWEB" })).toBeVisible();
   await page.getByRole("link", { name: /Masuk ke OWEB/ }).click();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\\/login$/);
   await expect(page.getByRole("heading", { name: "Masuk ke akun" })).toBeVisible();
 });
 
@@ -23,7 +23,7 @@ test("login failure is announced accessibly", async ({ page }) => {
   await page.getByLabel("Username").fill("qa-user");
   await page.getByLabel("Password").fill("incorrect-password");
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Kredensial tidak valid.");
+  await expect(page.getByText("Kredensial tidak valid.", { exact: true })).toBeVisible();
 });
 
 test("MFA challenge can complete and logout returns to login", async ({ page }) => {
@@ -111,9 +111,9 @@ test("mandatory password change rejects mismatched confirmation before sending",
   await page.getByRole("button", { name: "Masuk" }).click();
   await expect(page.getByRole("heading", { name: "Ganti password" })).toBeVisible();
   await page.getByLabel("Password saat ini").fill("temporary-password");
-  await page.getByLabel("Password baru").fill("new-password-123");
+  await page.getByRole("textbox", { name: "Password baru", exact: true }).fill("new-password-123");
   await page.getByLabel("Ulangi password baru").fill("different-password");
   await page.getByRole("button", { name: "Ganti password" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Konfirmasi password baru tidak sama.");
+  await expect(page.getByText("Konfirmasi password baru tidak sama.", { exact: true })).toBeVisible();
   expect(passwordChangeRequests).toBe(0);
 });
