@@ -271,7 +271,7 @@ func decodeMutationBody(r *http.Request, target any) error {
 }
 
 var mutationEmailPattern = regexp.MustCompile(`(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}`)
-var mutationPhonePattern = regexp.MustCompile(`(\\+?\\d[\\d\\s().-]{7,}\\d)`)
+var mutationPhonePattern = regexp.MustCompile(`(\+?\d[\d\s().-]{7,}\d)`)
 
 func validMutationReason(reason string) bool {
 	reason = strings.TrimSpace(reason)
