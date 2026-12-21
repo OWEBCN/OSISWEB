@@ -91,7 +91,7 @@ Migration `00012_create_member_change_requests.sql` adds:
 - `organization.member_change_request_events`, append-only transition history with actor, event type, previous/next status, optional reason, and timestamp. Database triggers reject update, delete, and truncate.
 - Indexes for membership history, period/status queues, submitter history, and request event chronology.
 
-Migration `00013_seed_member_mutation_roles.sql` adds the approved narrow role and permission catalog entries and their specific grants.
+Migration `00013_seed_member_mutation_roles.sql` adds the approved narrow role and permission catalog entries and their specific grants. Migration `00015_allow_direct_member_mutations.sql` adds the final `applied` state for directly executed administrative corrections without recording a fictitious approval.
 
 The JSONB envelope is storage only, not an authorization boundary. The API must validate every key against the actor-specific allowlist and concrete domain model.
 
