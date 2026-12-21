@@ -224,3 +224,50 @@ func TestMemberChangeRequestRejectsCrossPeriodTargetsAndNonOwnerCancellation(t *
 		t.Fatalf("non-owner cancellation status=%d body=%s, want 403",nonOwner.Code,nonOwner.Body.String())
 	}
 }
+
+
+func TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	submit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/profile",
+		`{"full_name":"Read Queue Test Member","reason":"Testing private request history"}`)
+	if submit.Code != http.StatusAccepted {
+		t.Fatalf("submit status=%d body=%s", submit.Code, submit.Body.String())
+	}
+	var request changeRequestResponse
+	if err := json.Unmarshal(submit.Body.Bytes(), &request); err != nil {
+		t.Fatal(err)
+	}
+
+	mine := mutationRequest(t, f, f.ketuaID, http.MethodGet,
+		"/api/v1/organization/member-change-requests/mine", "")
+	if mine.Code != http.StatusOK {
+		t.Fatalf("submitter history status=%d body=%s", mine.Code, mine.Body.String())
+	}
+	var mineResult changeRequestListResponse
+	if err := json.Unmarshal(mine.Body.Bytes(), &mineResult); err != nil {
+		t.Fatal(err)
+	}
+	if mineResult.Total != 1 || len(mineResult.Items) != 1 || mineResult.Items[0].RequestID != request.RequestID {
+		t.Fatalf("unexpected submitter history: %+v", mineResult)
+	}
+
+	queue := mutationRequest(t, f, f.pembinaID, http.MethodGet,
+		"/api/v1/organization/member-change-requests/review-queue", "")
+	if queue.Code != http.StatusOK {
+		t.Fatalf("Pembina review queue status=%d body=%s", queue.Code, queue.Body.String())
+	}
+	var queueResult changeRequestListResponse
+	if err := json.Unmarshal(queue.Body.Bytes(), &queueResult); err != nil {
+		t.Fatal(err)
+	}
+	if queueResult.Total != 1 || len(queueResult.Items) != 1 || queueResult.Items[0].RequestID != request.RequestID {
+		t.Fatalf("unexpected Pembina queue: %+v", queueResult)
+	}
+
+	denied := mutationRequest(t, f, f.ketuaID, http.MethodGet,
+		"/api/v1/organization/member-change-requests/review-queue", "")
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("non-Pembina review queue status=%d body=%s, want 403", denied.Code, denied.Body.String())
+	}
+}
