@@ -29,10 +29,42 @@ func run() error {
 		strings.TrimSpace(os.Getenv("E2E_ADMIN_RECOVERY_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_PEMBINA_REVIEW_USERNAME")),
 	}
-	if databaseURL == "" || plainPassword == "" || usernames[0] == "" || usernames[1] == "" || usernames[2] == "" || usernames[3] == "" || usernames[4] == "" {
-		return errors.New("DATABASE_URL, all five E2E usernames, and E2E_TEST_PASSWORD are required")
+	if databaseURL == "" || plainPassword == "" {
+		return errors.New("DATABASE_URL and E2E_TEST_PASSWORD are required")
+	}
+	for _, username := range usernames {
+		if username == "" {
+			return errors.New("all five E2E usernames are required")
+		}
 	}
 	seen := make(map[string]struct{}, len(usernames))
+	for _, username := range usernames {
+		if _, exists := seen[username]; exists {
+			return errors.New("all real API browser test accounts must be distinct")
+		}
+		seen[username] = struct{}{}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, databaseURL)
+	if err != nil {
+		return fmt.Errorf("connect to test database: %w", err)
+	}
+	defer db.Close()
+
+	var databaseName string
+	if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&databaseName); err != nil {
+		return fmt.Errorf("verify test database: %w", err)
+	}
+	if !strings.HasSuffix(databaseName, "_test") {
+		return fmt.Errorf("refusing to seed database %q: test database name must end in _test", databaseName)
+	}
+
+	hash, err := password.Hash(plainPassword)
+	if err != nil {
+		return fmt.Errorf("hash test password: %w", err)
+	}
 	for index, username := range usernames {
 		var userID string
 		err = db.QueryRowContext(ctx, `
@@ -54,8 +86,8 @@ func run() error {
 				roleCode = "pembina"
 			}
 			_, err = db.ExecContext(ctx, `
-				INSERT INTO access.user_role_assignments (user_id, role_id, scope_type)
-				SELECT $1::uuid, role.id, 'global'
+				INSERT INTO access.user_role_assignments (user_id, role_id, scope_type, reason)
+				SELECT $1::uuid, role.id, 'global', 'Isolated role fixture for ephemeral browser E2E'
 				FROM access.roles AS role
 				WHERE role.role_code = $2
 				  AND NOT EXISTS (
