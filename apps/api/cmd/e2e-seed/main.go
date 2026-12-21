@@ -28,13 +28,14 @@ func run() error {
 		strings.TrimSpace(os.Getenv("E2E_PASSWORD_CHANGE_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_ADMIN_RECOVERY_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_PEMBINA_REVIEW_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_MFA_RESET_TARGET_USERNAME")),
 	}
 	if databaseURL == "" || plainPassword == "" {
 		return errors.New("DATABASE_URL and E2E_TEST_PASSWORD are required")
 	}
 	for _, username := range usernames {
 		if username == "" {
-			return errors.New("all five E2E usernames are required")
+			return errors.New("all six E2E usernames are required")
 		}
 	}
 	seen := make(map[string]struct{}, len(usernames))
