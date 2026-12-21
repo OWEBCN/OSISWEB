@@ -52,6 +52,7 @@ type recoveryOperator struct {
 }
 
 func (h *Handler) registerRecoveryRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/admin/users", h.origins.Wrap(http.HandlerFunc(h.searchAdminRecoveryUsers)))
 	mux.HandleFunc("GET /api/v1/pembina/mfa-reset-requests", h.listPendingMFAResets)
 	mux.Handle("POST /api/v1/auth/password/change", h.origins.Wrap(http.HandlerFunc(h.changePassword)))
 	mux.Handle("POST /api/v1/admin/users/{userID}/recover-password", h.origins.Wrap(http.HandlerFunc(h.adminRecoverPassword)))
