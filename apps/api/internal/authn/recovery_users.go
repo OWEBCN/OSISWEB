@@ -36,7 +36,7 @@ func (h *Handler) searchAdminRecoveryUsers(w http.ResponseWriter, r *http.Reques
 		       OR member.full_name ILIKE '%' || $1 || '%' ESCAPE '\\')
 		ORDER BY account.username ASC
 		LIMIT 21
-	`, escaped)
+	`, escaped, operator.principal.UserID)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "account search is temporarily unavailable"})
 		return
@@ -48,9 +48,6 @@ func (h *Handler) searchAdminRecoveryUsers(w http.ResponseWriter, r *http.Reques
 		if err := rows.Scan(&item.UserID, &item.Username, &item.FullName, &item.Status); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "account search is temporarily unavailable"})
 			return
-		}
-		if item.UserID == operator.principal.UserID {
-			continue
 		}
 		users = append(users, item)
 	}
