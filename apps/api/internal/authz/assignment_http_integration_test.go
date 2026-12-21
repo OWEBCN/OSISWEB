@@ -108,3 +108,37 @@ func TestAssignmentHTTPRejectsMissingSessionAndInvalidJSON(t *testing.T) {
 		t.Fatalf("invalid JSON status=%d, want %d", invalidJSONResponse.Code, http.StatusBadRequest)
 	}
 }
+
+func TestAssignmentHTTPRequiresPasswordChangeBeforeRoleAdministration(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.db.ExecContext(context.Background(),
+		"UPDATE identity.users SET must_change_password=TRUE WHERE id=$1::uuid", f.userID); err != nil {
+		t.Fatal(err)
+	}
+	assignments, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewAssignmentHTTPHandler(
+		assignments,
+		assignmentSessionStub{principal: session.Principal{UserID: f.userID}},
+		func(next http.Handler) http.Handler { return next },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v1/admin/role-assignments",
+		strings.NewReader(`{"target_user_id":"00000000-0000-4000-8000-000000000001","role_code":"anggota","scope_type":"period","period_id":"00000000-0000-4000-8000-000000000002","reason":"A sufficiently detailed reason for this assignment."}`),
+	)
+	request.Header.Set("Content-Type", "application/json")
+	request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "valid-session-token"})
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("must-change-password status=%d body=%s, want %d", response.Code, response.Body.String(), http.StatusForbidden)
+	}
+}
