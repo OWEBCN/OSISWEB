@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This increment implements the application service for creating and revoking scoped user-role assignments. It does not expose a public HTTP endpoint yet; a later administrative UI/API must authenticate the actor and call this service.
+This increment implements the application service for creating and revoking scoped user-role assignments. M1.6.6 exposes authenticated HTTP create/revoke endpoints; an administrative UI is still pending.
 
 ## Assignment rules
 
@@ -21,12 +21,13 @@ Successful creation and revocation write audit events in the same transaction as
 
 ## API integration boundary
 
-The service is not yet wired to HTTP routes or a UI. Any future endpoint must:
-1. Obtain the actor user ID from the authenticated server-side session, never from request JSON.
-2. Validate CSRF/origin protections using the existing authentication middleware.
-3. Derive the requested scope from trusted organization/resource context, not blindly trust a client-provided scope.
-4. Map service errors to safe HTTP responses without leaking account existence.
-5. Require explicit permission checks for listing or reading assignment history; this increment does not add a listing endpoint.
+M1.6.6 exposes the following authenticated HTTP operations:
+- POST /api/v1/admin/role-assignments
+- POST /api/v1/admin/role-assignments/{assignmentID}/revoke
+
+The actor ID is derived from the authenticated server-side session, and the existing exact-origin guard is applied. Requests use strict JSON parsing and the API blocks accounts that must change their password. The service validates scope, target membership/appointment, management permission, and audit behavior transactionally.
+
+The administrative UI remains pending. The permission `authz.role_assignment.manage` is not granted to any role in the current baseline, so the endpoints remain default-deny until an explicit role-permission grant is reviewed and approved. No listing endpoint exists; read access to assignment history requires a separately reviewed permission.
 
 ## Verification
 
