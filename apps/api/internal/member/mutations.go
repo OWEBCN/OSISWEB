@@ -51,7 +51,7 @@ func (h *Handler) changeRequestScope(r *http.Request) (authz.Scope, error) {
 	if !validUUID(requestID) { return authz.Scope{}, errors.New("invalid change request id") }
 	var periodID string
 	err := h.db.QueryRowContext(r.Context(),
-		"SELECT p.id::text FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)",
+		"SELECT p.id::text FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)",
 		requestID).Scan(&periodID)
 	if err != nil { return authz.Scope{}, err }
 	return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
@@ -128,7 +128,7 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 	var submitterID, memberID, currentStatus string
 	var requestedChanges []byte
 	err = tx.QueryRowContext(r.Context(),
-		"SELECT cr.submitted_by::text,ms.member_id::text,cr.status,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms",
+		"SELECT cr.submitted_by::text,ms.member_id::text,cr.status,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms",
 		requestID).Scan(&submitterID, &memberID, &currentStatus, &requestedChanges)
 	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
