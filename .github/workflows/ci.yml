@@ -26,6 +26,12 @@ jobs:
         run: npm run typecheck:web
       - name: Production build
         run: npm run build:web
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save @playwright/test@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Browser end-to-end tests
+        run: npx playwright test
 
   api:
     name: Go API and database checks
