@@ -66,14 +66,13 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 	}
 
 	f := &memberHTTPFixture{db: db}
-	err = db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active'").Scan(&f.periodID)
+	err = db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&f.periodID)
 	if errors.Is(err, sql.ErrNoRows) {
 		code := fmt.Sprintf("member_test_%d", time.Now().UnixNano())
-		err = db.QueryRowContext(ctx, `
-			INSERT INTO organization.periods (period_code, name, starts_on, status)
-			VALUES ($1, 'Member HTTP integration test period', CURRENT_DATE, 'active')
-			RETURNING id::text
-		`, code).Scan(&f.periodID)
+		_, err = db.ExecContext(ctx, "INSERT INTO organization.periods (period_code,name,starts_on,status) VALUES ($1,'Member HTTP integration test period',CURRENT_DATE,'active') ON CONFLICT (status) WHERE status='active' DO NOTHING", code)
+		if err == nil {
+			err = db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&f.periodID)
+		}
 	}
 	if err != nil {
 		t.Fatalf("resolve active test period: %v", err)
