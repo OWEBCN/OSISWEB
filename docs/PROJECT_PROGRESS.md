@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi, audit log, Authentication M1.5, dan Authorization M1.6.1–M1.6.13 telah digabung ke `main`. UI login/MFA, perubahan password, rotasi recovery code, review reset MFA oleh Pembina, pemulihan akun oleh Admin, serta pengelolaan role Ketua sudah tersedia. PR #46 telah menambahkan dan meluluskan baseline browser E2E terhadap Go API dan PostgreSQL nyata untuk login password, cookie sesi, `/auth/me`, dan logout. QA browser nyata untuk alur MFA lanjutan, recovery, perubahan password, dan role management masih berlanjut melalui issue #47; integrasi modul bisnis dan konfigurasi production juga belum selesai.
+- **Status saat ini:** Fondasi, audit log, Authentication M1.5, dan Authorization M1.6.1–M1.6.13 telah digabung ke `main`. UI login/MFA, perubahan password, rotasi recovery code, review reset MFA oleh Pembina, pemulihan akun oleh Admin, serta pengelolaan role Ketua sudah tersedia. PR #46 telah meluluskan baseline browser E2E terhadap Go API dan PostgreSQL nyata untuk login password, cookie sesi, `/auth/me`, dan logout. PR #49 juga telah lulus dan di-merge, memverifikasi enrollment TOTP, login dengan TOTP, pencegahan replay TOTP, login dengan recovery code, dan penggunaan recovery code sekali pakai. QA browser nyata untuk rotasi recovery code, perubahan password, pemulihan akun Admin, review reset MFA Pembina, dan role management masih berlanjut melalui issue #47; integrasi modul bisnis dan konfigurasi production juga belum selesai.
 
 ## 2. Status milestone
 
@@ -46,7 +46,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.6.13 — Catalog Search Boundary Tests | Validasi panjang query pencarian kandidat dan batas pagination serta parameter HTTP malformed | Selesai — PR #41 merged, CI lulus |
 | M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
-| M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata, integrasi modul bisnis, dan persiapan rilis | Berjalan — baseline login/session/logout selesai di PR #46; cakupan lanjutan dilacak di issue #47 |
+| M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata, integrasi modul bisnis, dan persiapan rilis | Berjalan — baseline login/session/logout selesai di PR #46; MFA TOTP dan recovery code sekali pakai selesai di PR #49; cakupan tersisa dilacak di issue #47 |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
@@ -91,13 +91,13 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #42 — Project Progress Update:** merged. Commit `38723004171a03ba92adfafa85e4fd178209db06`; memperbarui dokumentasi progres sampai PR #40.
 - **PR #43 — Playwright Authentication Smoke Coverage:** merged. Commit `6448423d303e269661c068fb8a526a2fe7d66c8b`; menambahkan lima browser smoke tests Chromium untuk navigasi login, kegagalan login, MFA/logout, enrollment MFA/recovery codes, dan validasi konfirmasi password. Seluruh CI lulus.
 - **PR #46 — Real API Browser Auth Smoke Tests:** merged. Commit squash `f79dd4c33703fead7f1cb5216367cd529239bb5a`; menjalankan browser login password terhadap Go API dan PostgreSQL nyata, memverifikasi cookie `__Host-oweb_session` (HttpOnly, Secure, SameSite=Lax, Path=/), `/auth/me`, dan logout/revocation. Seluruh job CI — Web checks, Go API/database, dan Browser E2E real API — lulus.
-- **Issue #47 — Extended Real API Browser QA:** terbuka. Melacak E2E nyata untuk MFA TOTP/enrollment, recovery code rotation, password change, Admin account recovery, Pembina MFA review, dan Ketua role management.
+- **PR #49 — Real API MFA Browser Tests:** merged. Commit squash `2678fe2e26203114772c7304ec04454ad865749c`; browser E2E terhadap Go API dan PostgreSQL nyata memverifikasi enrollment/konfirmasi TOTP, login dengan TOTP, penolakan replay TOTP, login dengan recovery code, dan penolakan pemakaian ulang recovery code. Akun pengujian MFA dipisahkan dari akun login dasar agar state enrollment tidak saling mengganggu. Seluruh CI — Web checks, Go API/database, dan Browser E2E — lulus.\n- **Issue #47 — Extended Real API Browser QA:** tetap terbuka untuk cakupan tersisa: rotasi recovery code, password change/session behavior, Admin account recovery, Pembina MFA reset review, dan Ketua role management.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
 ## 4. Verifikasi dan pengujian
 
-**CI GitHub Actions PR #46 lulus seluruhnya**: Web TypeScript, production build, browser smoke tests, migrasi PostgreSQL, Go integration tests, `go vet`, serta browser E2E melalui Next.js same-origin proxy ke Go API dan PostgreSQL. Tes real API memverifikasi login password, atribut cookie sesi aman, `/auth/me`, dan logout yang membuat sesi tidak lagi terautentikasi. PR #43 tetap menjadi cakupan UI smoke tests dengan API mock; cakupan real API untuk MFA dan recovery belum diklaim selesai dan dilacak pada issue #47. PR #18–#22, #24, dan rangkaian berikutnya telah melewati pemeriksaan CI yang tercatat:
+**CI GitHub Actions PR #46 dan PR #49 lulus seluruhnya.** PR #46 memverifikasi login password, atribut cookie sesi aman, `/auth/me`, dan logout yang membuat sesi tidak lagi terautentikasi melalui Next.js same-origin proxy ke Go API dan PostgreSQL. PR #49 memverifikasi enrollment/konfirmasi TOTP, login TOTP, penolakan replay TOTP, login recovery code, serta penolakan pemakaian ulang recovery code. Kedua PR menjalankan Web checks, Go API/database checks, dan Browser E2E real API hingga sukses. PR #43 tetap menjadi cakupan UI smoke tests dengan API mock; cakupan real API yang masih tersisa dilacak pada issue #47. PR #18–#22, #24, dan rangkaian berikutnya telah melewati pemeriksaan CI yang tercatat:
 
 - Goose migration #6 account recovery berhasil diterapkan dan status migration diverifikasi.
 - `go test ./apps/api/...` lulus, termasuk integration tests PostgreSQL untuk perubahan password, pemulihan password Admin, larangan self-recovery/self-approval, reset MFA dua pihak, penghapusan recovery codes, dan pencabutan sesi.
@@ -128,7 +128,7 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Lanjutkan QA browser end-to-end dengan backend dan PostgreSQL nyata sesuai issue #47: MFA TOTP/enrollment, password change, recovery code rotation, account recovery Admin, review reset MFA Pembina, dan role management Ketua. Baseline login password, cookie/session, `/auth/me`, dan logout telah diverifikasi melalui PR #46; smoke tests UI pada PR #43 tetap menggunakan API mock.
+1. Lanjutkan QA browser end-to-end dengan backend dan PostgreSQL nyata sesuai issue #47: recovery code rotation, password change/session behavior, account recovery Admin, review reset MFA Pembina, dan role management Ketua. Baseline login password/cookie/session/logout telah diverifikasi melalui PR #46; enrollment TOTP, TOTP challenge/replay prevention, dan recovery code single-use telah diverifikasi melalui PR #49. Smoke tests UI pada PR #43 tetap menggunakan API mock.
 2. Tinjau dan lengkapi hak operasional Sekretaris dan Anggota sebelum menambah mapping role-permission lain. Jangan memberikan kewenangan administratif teknis melalui permission organisasi. Persetujuan akhir proposal/dana harus tetap non-delegable.
 3. Hubungkan middleware authorization ke setiap business endpoint setelah modul proposal, keuangan, anggota, dan divisi dibuat. Scope harus diturunkan dari data resource di database, bukan input scope mentah dari klien.
 4. UI login/MFA, logout, ganti password, recovery code rotation, UI pemulihan akun Admin, dan review reset MFA Pembina telah tersedia; lanjutkan integrasi dan E2E.
