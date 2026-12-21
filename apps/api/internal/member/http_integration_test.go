@@ -128,6 +128,12 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 	if _, err := db.ExecContext(ctx, "UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", f.disabledID); err != nil {
 		t.Fatalf("disable test account: %v", err)
 	}
+	userIDs := []string{f.pembinaID, f.ketuaID, f.secretaryID, f.treasurerID, f.adminID, f.disabledID}
+	t.Cleanup(func() {
+		for _, userID := range userIDs {
+			_, _ = db.ExecContext(context.Background(), "UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", userID)
+		}
+	})
 
 	return f
 
@@ -224,6 +230,11 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		if !strings.Contains(list.Body.String(), f.targetID) {
 			t.Fatalf("active member missing from list: %s", list.Body.String())
 		}
+		for _, hiddenID := range []string{f.expiredID, f.inactiveID, f.outsideID} {
+			if strings.Contains(list.Body.String(), hiddenID) {
+				t.Errorf("list disclosed non-current member %s: %s", hiddenID, list.Body.String())
+			}
+		}
 		detail := f.request(t, userID, "/api/v1/organization/members/"+f.targetID)
 		if detail.Code != http.StatusOK {
 			t.Fatalf("approved role detail status=%d body=%s, want 200", detail.Code, detail.Body.String())
@@ -239,6 +250,10 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		response := f.request(t, userID, "/api/v1/organization/members")
 		if response.Code != http.StatusForbidden {
 			t.Errorf("%s list status=%d body=%s, want 403", role, response.Code, response.Body.String())
+		}
+		detail := f.request(t, userID, "/api/v1/organization/members/"+f.targetID)
+		if detail.Code != http.StatusForbidden {
+			t.Errorf("%s detail status=%d body=%s, want 403", role, detail.Code, detail.Body.String())
 		}
 	}
 
