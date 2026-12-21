@@ -439,3 +439,66 @@ func TestMemberChangeDecisionAndCancellationSerializeOnRequestRow(t *testing.T) 
 		t.Fatalf("unexpected final status after concurrent transition: %q", status)
 	}
 }
+
+
+func TestMemberChangeRequestCanBeApprovedAfterRevisionAndResubmission(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	submit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/number",
+		`{"member_number":"REV-APPROVE-01","reason":"Correcting the official member number"}`)
+	if submit.Code != http.StatusAccepted {
+		t.Fatalf("submit status=%d body=%s", submit.Code, submit.Body.String())
+	}
+	var request changeRequestResponse
+	if err := json.Unmarshal(submit.Body.Bytes(), &request); err != nil {
+		t.Fatal(err)
+	}
+
+	revision := mutationRequest(t, f, f.pembinaID, http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+		`{"decision":"needs_revision","reason":"Please verify the supporting member register"}`)
+	if revision.Code != http.StatusOK {
+		t.Fatalf("revision status=%d body=%s", revision.Code, revision.Body.String())
+	}
+	edit := mutationRequest(t, f, f.ketuaID, http.MethodPut,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/changes/number",
+		`{"member_number":"REV-APPROVE-02","reason":"Updated the number after checking the register"}`)
+	if edit.Code != http.StatusOK {
+		t.Fatalf("revision edit status=%d body=%s", edit.Code, edit.Body.String())
+	}
+	resubmit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/resubmit/number",
+		`{"reason":"The corrected number now matches the member register"}`)
+	if resubmit.Code != http.StatusAccepted {
+		t.Fatalf("resubmit status=%d body=%s", resubmit.Code, resubmit.Body.String())
+	}
+
+	approve := mutationRequest(t, f, f.pembinaID, http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+		`{"decision":"approve","reason":"The revised member number is verified and approved"}`)
+	if approve.Code != http.StatusOK {
+		t.Fatalf("approval after resubmission status=%d body=%s", approve.Code, approve.Body.String())
+	}
+
+	var memberNumber, status string
+	var appliedAt bool
+	if err := f.db.QueryRow("SELECT member_number FROM organization.members WHERE id=$1::uuid", f.targetID).Scan(&memberNumber); err != nil {
+		t.Fatal(err)
+	}
+	if memberNumber != "REV-APPROVE-02" {
+		t.Fatalf("member_number=%q, want revised value to be applied", memberNumber)
+	}
+	if err := f.db.QueryRow("SELECT status, applied_at IS NOT NULL FROM organization.member_change_requests WHERE id=$1::uuid", request.RequestID).Scan(&status, &appliedAt); err != nil {
+		t.Fatal(err)
+	}
+	if status != "approved" || !appliedAt {
+		t.Fatalf("request status=%s applied=%v, want approved/applied", status, appliedAt)
+	}
+	var appliedEvents int
+	if err := f.db.QueryRow("SELECT COUNT(*) FROM organization.member_change_request_events WHERE request_id=$1::uuid AND event_type='applied'", request.RequestID).Scan(&appliedEvents); err != nil {
+		t.Fatal(err)
+	}
+	if appliedEvents != 1 {
+		t.Fatalf("applied event count=%d, want exactly one", appliedEvents)
+	}
+}
