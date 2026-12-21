@@ -143,7 +143,7 @@ func (f *memberHTTPFixture) createMember(t *testing.T, periodID, membershipStatu
 	if expired {
 		query = `
 			INSERT INTO organization.memberships (member_id, period_id, status, starts_on, ends_on)
-			VALUES ($1::uuid, $2::uuid, $3, CURRENT_DATE, CURRENT_DATE - 1)
+			VALUES ($1::uuid, $2::uuid, $3, CURRENT_DATE - 10, CURRENT_DATE - 1)
 		`
 	}
 	if _, err := f.db.ExecContext(context.Background(), query, memberID, periodID, membershipStatus); err != nil {
