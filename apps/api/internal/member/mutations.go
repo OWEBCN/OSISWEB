@@ -30,6 +30,10 @@ type reviewChangeInput struct {
 	Decision string `json:"decision"`
 	Reason string `json:"reason"`
 }
+type membershipStatusChangeInput struct {
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}
 type changeRequestResponse struct {
 	RequestID string `json:"request_id"`
 	Status string `json:"status"`
@@ -40,6 +44,12 @@ func (h *Handler) registerMutationRoutes(mux *http.ServeMux) {
 		authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitProfileChange)))
 	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/number",
 		authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitNumberChange)))
+	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/membership",
+		authz.RequirePermission(h.sessions, h.authorization, "member.change.request", h.memberPeriodScope)(http.HandlerFunc(h.submitMembershipStatusChange)))
+	mux.Handle("PUT /api/v1/organization/member-change-requests/{requestID}/changes/membership",
+		authz.RequirePermission(h.sessions, h.authorization, "member.change.request", h.changeRequestScope)(http.HandlerFunc(h.reviseMembershipStatusChange)))
+	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/resubmit/membership",
+		authz.RequirePermission(h.sessions, h.authorization, "member.change.request", h.changeRequestScope)(http.HandlerFunc(h.resubmitMembershipStatusChange)))
 	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/decision",
 		authz.RequirePermission(h.sessions, h.authorization, "member.change.approve", h.changeRequestScope)(http.HandlerFunc(h.decideChangeRequest)))
 	mux.HandleFunc("POST /api/v1/organization/member-change-requests/{requestID}/cancel", h.cancelChangeRequest)
@@ -78,6 +88,43 @@ func (h *Handler) submitNumberChange(w http.ResponseWriter, r *http.Request) {
 	value := strings.TrimSpace(input.MemberNumber)
 	if value == "" || len([]rune(value)) > 50 || !validMutationReason(input.Reason) { writeError(w, http.StatusBadRequest); return }
 	h.createMemberChangeRequest(w, r, "member_number", value, strings.TrimSpace(input.Reason))
+}
+
+func (h *Handler) submitMembershipStatusChange(w http.ResponseWriter, r *http.Request) {
+	var input membershipStatusChangeInput
+	if err := decodeMutationBody(r, &input); err != nil { writeError(w, http.StatusBadRequest); return }
+	value := strings.TrimSpace(input.Status)
+	if (value != "inactive" && value != "completed") || !validMutationReason(input.Reason) {
+		writeError(w, http.StatusBadRequest); return
+	}
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) { writeError(w, http.StatusServiceUnavailable); return }
+	memberID := strings.TrimSpace(r.PathValue("memberID"))
+	if !validUUID(memberID) { writeError(w, http.StatusNotFound); return }
+	actor := auditlog.EventFromContext(r.Context(), "member.change_request.submitted", auditlog.OutcomeSuccess)
+	if actor.ActorType != auditlog.ActorUser || !validUUID(actor.ActorUserID) { writeError(w, http.StatusUnauthorized); return }
+	tx, err := h.db.BeginTx(r.Context(), nil)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	defer func() { _ = tx.Rollback() }()
+	var membershipID, currentStatus string
+	err = tx.QueryRowContext(r.Context(),
+		"SELECT ms.id::text,ms.status FROM organization.memberships ms JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE m.id=$1::uuid AND ms.period_id=$2::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF ms,m",
+		memberID, scope.PeriodID).Scan(&membershipID, &currentStatus)
+	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if currentStatus == value { writeError(w, http.StatusConflict); return }
+	var requestID string
+	err = tx.QueryRowContext(r.Context(),
+		"INSERT INTO organization.member_change_requests (membership_id,period_id,submitted_by,requested_changes,reason,requires_approval,status,submitted_at) VALUES ($1::uuid,$2::uuid,$3::uuid,jsonb_build_object('membership_status',$4::text),$5,TRUE,'awaiting_approval',CURRENT_TIMESTAMP) RETURNING id::text",
+		membershipID, scope.PeriodID, actor.ActorUserID, value, strings.TrimSpace(input.Reason)).Scan(&requestID)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if _, err := tx.ExecContext(r.Context(),
+		"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,reason) VALUES ($1::uuid,$2::uuid,'submitted',NULL,'awaiting_approval',$3)",
+		requestID, actor.ActorUserID, strings.TrimSpace(input.Reason)); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	actor.EntityType, actor.EntityID, actor.ReasonCode = "member_change_request", requestID, "membership_status_requires_pembina_approval"
+	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if err := tx.Commit(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	writeJSON(w, http.StatusAccepted, changeRequestResponse{RequestID: requestID, Status: "awaiting_approval"})
 }
 
 func (h *Handler) createMemberChangeRequest(w http.ResponseWriter, r *http.Request, field, value, reason string) {
@@ -159,30 +206,23 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 	var changes map[string]string
 	decoder := json.NewDecoder(bytes.NewReader(requestedChanges))
 	if err := decoder.Decode(&changes); err != nil || len(changes) != 1 { writeError(w, http.StatusConflict); return }
-	// The only fields in this API slice are routine administrative corrections.
-	// They are directly executable by their field-authorized officers and must
-	// never be routed through Pembina approval.
-	if _, ok := changes["full_name"]; ok { writeError(w, http.StatusConflict); return }
-	if _, ok := changes["member_number"]; ok { writeError(w, http.StatusConflict); return }
+	// Only explicitly designated approval-required fields may be decided here.
+	if _, ok := changes["membership_status"]; !ok || len(changes) != 1 {
+		writeError(w, http.StatusConflict); return
+	}
 	var beforeValues, afterValues []byte
 	if targetStatus == "approved" {
-		var field, value, before string
-		switch candidate, exists := changes["full_name"]; {
-		case exists && strings.TrimSpace(candidate) != "":
-			field, value = "full_name", strings.TrimSpace(candidate)
-			err = tx.QueryRowContext(r.Context(), "SELECT full_name FROM organization.members WHERE id=$1::uuid FOR UPDATE", memberID).Scan(&before)
-			if err == nil {
-				_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET full_name=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, value)
-			}
-		case changes["member_number"] != "":
-			field, value = "member_number", strings.TrimSpace(changes["member_number"])
-			err = tx.QueryRowContext(r.Context(), "SELECT COALESCE(member_number,'') FROM organization.members WHERE id=$1::uuid FOR UPDATE", memberID).Scan(&before)
-			if err == nil {
-				_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET member_number=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, value)
-			}
-		default:
+		value, exists := changes["membership_status"]
+		if !exists || (value != "inactive" && value != "completed") {
 			writeError(w, http.StatusConflict); return
 		}
+		var before string
+		err = tx.QueryRowContext(r.Context(), "SELECT status FROM organization.memberships WHERE member_id=$1::uuid AND period_id=(SELECT period_id FROM organization.member_change_requests WHERE id=$2::uuid) FOR UPDATE", memberID, requestID).Scan(&before)
+		if err == nil {
+			_, err = tx.ExecContext(r.Context(), "UPDATE organization.memberships SET status=$2,updated_at=CURRENT_TIMESTAMP WHERE member_id=$1::uuid AND period_id=(SELECT period_id FROM organization.member_change_requests WHERE id=$3::uuid)", memberID, value, requestID)
+		}
+		if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+		field := "membership_status"
 		if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 		beforeValues, _ = json.Marshal(map[string]string{field: before})
 		afterValues, _ = json.Marshal(map[string]string{field: value})
@@ -319,6 +359,16 @@ func (h *Handler) resubmitProfileChangeRequest(w http.ResponseWriter,r *http.Req
 
 func (h *Handler) resubmitNumberChangeRequest(w http.ResponseWriter,r *http.Request) {
 	h.resubmitChangeRequest(w,r,"member_number")
+}
+func (h *Handler) reviseMembershipStatusChange(w http.ResponseWriter, r *http.Request) {
+	var input membershipStatusChangeInput
+	if err := decodeMutationBody(r, &input); err != nil { writeError(w, http.StatusBadRequest); return }
+	value := strings.TrimSpace(input.Status)
+	if (value != "inactive" && value != "completed") || !validMutationReason(input.Reason) { writeError(w, http.StatusBadRequest); return }
+	h.reviseMemberChangeRequest(w, r, "membership_status", value, strings.TrimSpace(input.Reason))
+}
+func (h *Handler) resubmitMembershipStatusChange(w http.ResponseWriter, r *http.Request) {
+	h.resubmitChangeRequest(w, r, "membership_status")
 }
 
 func (h *Handler) resubmitChangeRequest(w http.ResponseWriter, r *http.Request, expectedField string) {
