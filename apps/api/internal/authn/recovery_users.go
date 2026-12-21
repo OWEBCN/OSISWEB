@@ -6,10 +6,10 @@ import (
 )
 
 type adminRecoveryUser struct {
-	UserID   string \`json:"user_id"\`
-	Username string \`json:"username"\`
-	FullName string \`json:"full_name"\`
-	Status   string \`json:"status"\`
+	UserID   string `json:"user_id"`
+	Username string `json:"username"`
+	FullName string `json:"full_name"`
+	Status   string `json:"status"`
 }
 
 // searchAdminRecoveryUsers exposes only the minimum account identifiers needed
@@ -26,18 +26,18 @@ func (h *Handler) searchAdminRecoveryUsers(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	escaped := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(query)
-	rows, err := h.db.QueryContext(operator.ctx, \`
+	rows, err := h.db.QueryContext(operator.ctx, `
 		SELECT account.id::text, account.username,
 		       COALESCE(member.full_name, ''), account.status
 		FROM identity.users AS account
 		LEFT JOIN organization.members AS member ON member.id = account.member_id
 		WHERE account.status IN ('active', 'locked')
 		  AND account.id <> $2::uuid
-		  AND (account.username ILIKE '%' || $1 || '%' ESCAPE E'\\\\'
-		       OR member.full_name ILIKE '%' || $1 || '%' ESCAPE E'\\\\')
+		  AND (account.username ILIKE '%' || $1 || '%' ESCAPE E'\\'
+		       OR member.full_name ILIKE '%' || $1 || '%' ESCAPE E'\\')
 		ORDER BY account.username ASC
 		LIMIT 21
-	\`, escaped, operator.principal.UserID)
+	`, escaped, operator.principal.UserID)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "account search is temporarily unavailable"})
 		return
