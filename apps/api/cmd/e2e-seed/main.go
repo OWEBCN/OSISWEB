@@ -82,7 +82,10 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("create isolated browser test account: %w", err)
 		}
-		if index >= 3 {
+
+		// Only the three dedicated recovery actors receive privileged roles.
+		// The standalone login account at index 6 must remain a regular user.
+		if index >= 3 && index <= 5 {
 			roleCode := "admin"
 			if index == 4 {
 				roleCode = "pembina"
