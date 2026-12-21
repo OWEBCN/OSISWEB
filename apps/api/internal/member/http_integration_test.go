@@ -93,7 +93,9 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 	}
 	f.outsideID = f.createMember(t, draftPeriodID, "active", false)
 
-	f.ketuaPositionCode = fmt.Sprintf("ketua_test_%d", time.Now().UnixNano())
+	positionSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	if len(positionSuffix) > 8 { positionSuffix = positionSuffix[len(positionSuffix)-8:] }
+	f.ketuaPositionCode = "ketua_test_" + positionSuffix
 	var positionID string
 	if err := db.QueryRowContext(ctx, `
 		INSERT INTO organization.positions (period_id, position_code, name, status)
