@@ -7,7 +7,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
@@ -39,6 +42,8 @@ func (h *Handler) registerMutationRoutes(mux *http.ServeMux) {
 		authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitNumberChange)))
 	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/decision",
 		authz.RequirePermission(h.sessions, h.authorization, "member.change.approve", h.changeRequestScope)(http.HandlerFunc(h.decideChangeRequest)))
+	mux.HandleFunc("POST /api/v1/organization/member-change-requests/{requestID}/cancel", h.cancelChangeRequest)
+	mux.HandleFunc("POST /api/v1/organization/member-change-requests/{requestID}/resubmit", h.resubmitChangeRequest)
 }
 
 func (h *Handler) changeRequestScope(r *http.Request) (authz.Scope, error) {
@@ -160,6 +165,92 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, changeRequestResponse{RequestID: requestID, Status: targetStatus})
 }
 
+
+func (h *Handler) authenticateMutationActor(w http.ResponseWriter, r *http.Request) (*http.Request, string, bool) {
+	cookie, err := r.Cookie(session.CookieName)
+	if err != nil || strings.TrimSpace(cookie.Value) == "" {
+		writeError(w, http.StatusUnauthorized)
+		return r, "", false
+	}
+	principal, err := h.sessions.Authenticate(r.Context(), cookie.Value)
+	if err != nil || !validUUID(principal.UserID) {
+		writeError(w, http.StatusUnauthorized)
+		return r, "", false
+	}
+	ctx := auditlog.WithActor(r.Context(), auditlog.Actor{UserID: principal.UserID, Type: auditlog.ActorUser})
+	return r.WithContext(ctx), principal.UserID, true
+}
+
+func (h *Handler) cancelChangeRequest(w http.ResponseWriter, r *http.Request) {
+	r, actorID, ok := h.authenticateMutationActor(w, r)
+	if !ok { return }
+	var input struct { Reason string `json:"reason"` }
+	if err := decodeMutationBody(r, &input); err != nil || !validMutationReason(input.Reason) {
+		writeError(w, http.StatusBadRequest); return
+	}
+	requestID := strings.TrimSpace(r.PathValue("requestID"))
+	if !validUUID(requestID) { writeError(w, http.StatusNotFound); return }
+	tx, err := h.db.BeginTx(r.Context(), nil)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	defer func() { _ = tx.Rollback() }()
+	var submitterID, currentStatus string
+	err = tx.QueryRowContext(r.Context(),
+		"SELECT submitted_by::text,status FROM organization.member_change_requests WHERE id=$1::uuid FOR UPDATE",
+		requestID).Scan(&submitterID,&currentStatus)
+	if errors.Is(err,sql.ErrNoRows) { writeError(w,http.StatusNotFound); return }
+	if err != nil { writeError(w,http.StatusServiceUnavailable); return }
+	if submitterID != actorID { writeError(w,http.StatusForbidden); return }
+	switch currentStatus {
+	case "draft","submitted","needs_revision","awaiting_approval":
+	default: writeError(w,http.StatusConflict); return
+	}
+	if _,err:=tx.ExecContext(r.Context(),
+		"UPDATE organization.member_change_requests SET status='cancelled',cancelled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
+		requestID); err!=nil { writeError(w,http.StatusServiceUnavailable); return }
+	if _,err:=tx.ExecContext(r.Context(),
+		"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,reason) VALUES ($1::uuid,$2::uuid,'cancelled',$3,'cancelled',$4)",
+		requestID,actorID,currentStatus,strings.TrimSpace(input.Reason)); err!=nil { writeError(w,http.StatusServiceUnavailable); return }
+	event:=auditlog.EventFromContext(r.Context(),"member.change_request.cancelled",auditlog.OutcomeSuccess)
+	event.EntityType,event.EntityID,event.ReasonCode="member_change_request",requestID,"submitter_cancelled"
+	if err:=auditlog.NewWriter(tx).Write(r.Context(),event);err!=nil { writeError(w,http.StatusServiceUnavailable); return }
+	if err:=tx.Commit();err!=nil { writeError(w,http.StatusServiceUnavailable); return }
+	writeJSON(w,http.StatusOK,changeRequestResponse{RequestID:requestID,Status:"cancelled"})
+}
+
+func (h *Handler) resubmitChangeRequest(w http.ResponseWriter, r *http.Request) {
+	r, actorID, ok := h.authenticateMutationActor(w, r)
+	if !ok { return }
+	var input struct { Reason string `json:"reason"` }
+	if err:=decodeMutationBody(r,&input);err!=nil || !validMutationReason(input.Reason) {
+		writeError(w,http.StatusBadRequest);return
+	}
+	requestID:=strings.TrimSpace(r.PathValue("requestID"))
+	if !validUUID(requestID) { writeError(w,http.StatusNotFound);return }
+	tx,err:=h.db.BeginTx(r.Context(),nil)
+	if err!=nil { writeError(w,http.StatusServiceUnavailable);return }
+	defer func(){_ = tx.Rollback()}()
+	var submitterID,currentStatus string
+	err=tx.QueryRowContext(r.Context(),
+		"SELECT submitted_by::text,status FROM organization.member_change_requests WHERE id=$1::uuid FOR UPDATE",
+		requestID).Scan(&submitterID,&currentStatus)
+	if errors.Is(err,sql.ErrNoRows) {writeError(w,http.StatusNotFound);return}
+	if err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	if submitterID!=actorID {writeError(w,http.StatusForbidden);return}
+	if currentStatus!="needs_revision" {writeError(w,http.StatusConflict);return}
+	reason:=strings.TrimSpace(input.Reason)
+	if _,err:=tx.ExecContext(r.Context(),
+		"UPDATE organization.member_change_requests SET status='awaiting_approval',reason=$2,submitted_at=CURRENT_TIMESTAMP,decision_by=NULL,decision_reason=NULL,decided_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
+		requestID,reason);err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	if _,err:=tx.ExecContext(r.Context(),
+		"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,reason) VALUES ($1::uuid,$2::uuid,'resubmitted','needs_revision','awaiting_approval',$3)",
+		requestID,actorID,reason);err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	event:=auditlog.EventFromContext(r.Context(),"member.change_request.resubmitted",auditlog.OutcomeSuccess)
+	event.EntityType,event.EntityID,event.ReasonCode="member_change_request",requestID,"submitter_resubmitted"
+	if err:=auditlog.NewWriter(tx).Write(r.Context(),event);err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	if err:=tx.Commit();err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	writeJSON(w,http.StatusAccepted,changeRequestResponse{RequestID:requestID,Status:"awaiting_approval"})
+}
+
 func decodeMutationBody(r *http.Request, target any) error {
 	if r.Body == nil { return errors.New("request body is required") }
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxMutationBody+1))
@@ -171,10 +262,14 @@ func decodeMutationBody(r *http.Request, target any) error {
 	return nil
 }
 
+var mutationEmailPattern = regexp.MustCompile(`(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}`)
+var mutationPhonePattern = regexp.MustCompile(`(?:\\+?\\d[\\d\\s().-]{7,}\\d)`)
+
 func validMutationReason(reason string) bool {
 	reason = strings.TrimSpace(reason)
 	if len([]rune(reason)) < 10 || len([]rune(reason)) > 500 { return false }
 	lower := strings.ToLower(reason)
+	if mutationEmailPattern.MatchString(reason) || mutationPhonePattern.MatchString(reason) { return false }
 	for _, forbidden := range []string{"password","kata sandi","mfa","recovery code","kode pemulihan","nomor telepon","no. hp","email","alamat"} {
 		if strings.Contains(lower, forbidden) { return false }
 	}
