@@ -1,0 +1,283 @@
+package member
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/database"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
+)
+
+type memberSessionStub struct {
+	principal session.Principal
+	err       error
+}
+
+func (s memberSessionStub) Authenticate(context.Context, string) (session.Principal, error) {
+	return s.principal, s.err
+}
+
+type memberHTTPFixture struct {
+	db          *sql.DB
+	periodID    string
+	targetID    string
+	expiredID   string
+	inactiveID  string
+	outsideID   string
+	pembinaID   string
+	ketuaID     string
+	secretaryID string
+	treasurerID string
+	adminID          string
+	disabledID       string
+	ketuaPositionCode string
+}
+
+func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
+	t.Helper()
+	databaseURL := strings.TrimSpace(os.Getenv("OWEB_TEST_DATABASE_URL"))
+	if databaseURL == "" {
+		t.Skip("set OWEB_TEST_DATABASE_URL to a dedicated PostgreSQL database ending in _test")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("open member HTTP test database: %v", err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+
+	var databaseName string
+	if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&databaseName); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(databaseName, "_test") {
+		t.Fatalf("refusing to run member HTTP integration tests against database %q", databaseName)
+	}
+
+	f := &memberHTTPFixture{db: db}
+	err = db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active'").Scan(&f.periodID)
+	if errors.Is(err, sql.ErrNoRows) {
+		code := fmt.Sprintf("member_test_%d", time.Now().UnixNano())
+		err = db.QueryRowContext(ctx, `
+			INSERT INTO organization.periods (period_code, name, starts_on, status)
+			VALUES ($1, 'Member HTTP integration test period', CURRENT_DATE, 'active')
+			RETURNING id::text
+		`, code).Scan(&f.periodID)
+	}
+	if err != nil {
+		t.Fatalf("resolve active test period: %v", err)
+	}
+
+	f.targetID = f.createMember(t, f.periodID, "active", false)
+	f.expiredID = f.createMember(t, f.periodID, "active", true)
+	f.inactiveID = f.createMember(t, f.periodID, "inactive", false)
+	draftCode := fmt.Sprintf("member_draft_%d", time.Now().UnixNano())
+	var draftPeriodID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO organization.periods (period_code, name, starts_on, status)
+		VALUES ($1, 'Member HTTP draft period', CURRENT_DATE, 'draft')
+		RETURNING id::text
+	`, draftCode).Scan(&draftPeriodID); err != nil {
+		t.Fatalf("create draft period: %v", err)
+	}
+	f.outsideID = f.createMember(t, draftPeriodID, "active", false)
+
+	f.ketuaPositionCode = fmt.Sprintf("ketua_test_%d", time.Now().UnixNano())
+	var positionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO organization.positions (period_id, position_code, name, status)
+		VALUES ($1::uuid, $2, 'Ketua OSIS test', 'active')
+		RETURNING id::text
+	`, f.periodID, f.ketuaPositionCode).Scan(&positionID); err != nil {
+		t.Fatalf("create Ketua test position: %v", err)
+	}
+	ketuaMemberID := f.createMemberRecord(t, "active")
+	var ketuaMembershipID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO organization.memberships (member_id, period_id, status, starts_on)
+		VALUES ($1::uuid, $2::uuid, 'active', CURRENT_DATE)
+		RETURNING id::text
+	`, ketuaMemberID, f.periodID).Scan(&ketuaMembershipID); err != nil {
+		t.Fatalf("create Ketua membership: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO organization.member_appointments
+			(membership_id, period_id, position_id, status, starts_on)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'active', CURRENT_DATE)
+	`, ketuaMembershipID, f.periodID, positionID); err != nil {
+		t.Fatalf("create Ketua appointment: %v", err)
+	}
+
+	f.pembinaID = f.createRoleUser(t, "pembina", "")
+	f.ketuaID = f.createRoleUser(t, "ketua_osis", ketuaMemberID)
+	f.secretaryID = f.createRoleUser(t, "sekretaris", "")
+	f.treasurerID = f.createRoleUser(t, "bendahara", "")
+	f.adminID = f.createRoleUser(t, "admin", "")
+	f.disabledID = f.createRoleUser(t, "pembina", "")
+	if _, err := db.ExecContext(ctx, "UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", f.disabledID); err != nil {
+		t.Fatalf("disable test account: %v", err)
+	}
+	userIDs := []string{f.pembinaID, f.ketuaID, f.secretaryID, f.treasurerID, f.adminID, f.disabledID}
+	t.Cleanup(func() {
+		for _, userID := range userIDs {
+			_, _ = db.ExecContext(context.Background(), "UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", userID)
+		}
+	})
+
+	return f
+}
+
+// createMember creates a member with either a current or expired membership.
+func (f *memberHTTPFixture) createMember(t *testing.T, periodID, membershipStatus string, expired bool) string {
+	t.Helper()
+	memberID := f.createMemberRecord(t, "active")
+	query := `
+		INSERT INTO organization.memberships (member_id, period_id, status, starts_on)
+		VALUES ($1::uuid, $2::uuid, $3, CURRENT_DATE)
+	`
+	if expired {
+		query = `
+			INSERT INTO organization.memberships (member_id, period_id, status, starts_on, ends_on)
+			VALUES ($1::uuid, $2::uuid, $3, CURRENT_DATE - 10, CURRENT_DATE - 1)
+		`
+	}
+	if _, err := f.db.ExecContext(context.Background(), query, memberID, periodID, membershipStatus); err != nil {
+		t.Fatalf("create test membership: %v", err)
+	}
+	return memberID
+}
+
+func (f *memberHTTPFixture) createMemberRecord(t *testing.T, status string) string {
+	t.Helper()
+	var memberID string
+	code := fmt.Sprintf("member_http_%d", time.Now().UnixNano())
+	if err := f.db.QueryRowContext(context.Background(), `
+		INSERT INTO organization.members (member_number, full_name, status)
+		VALUES ($1, $1, $2)
+		RETURNING id::text
+	`, code, status).Scan(&memberID); err != nil {
+		t.Fatalf("create test member: %v", err)
+	}
+	return memberID
+}
+
+func (f *memberHTTPFixture) createRoleUser(t *testing.T, roleCode, memberID string) string {
+	t.Helper()
+	ctx := context.Background()
+	username := fmt.Sprintf("member_http_%s_%d", roleCode, time.Now().UnixNano())
+	var userID, roleID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO identity.users (member_id, username, password_hash, status)
+		VALUES (NULLIF($1, '')::uuid, $2, 'integration-test-placeholder', 'active')
+		RETURNING id::text
+	`, memberID, username).Scan(&userID); err != nil {
+		t.Fatalf("create %s test user: %v", roleCode, err)
+	}
+	if err := f.db.QueryRowContext(ctx, "SELECT id::text FROM access.roles WHERE role_code=$1", roleCode).Scan(&roleID); err != nil {
+		t.Fatalf("lookup %s role: %v", roleCode, err)
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments (user_id, role_id, scope_type, period_id)
+		VALUES ($1::uuid, $2::uuid, 'period', $3::uuid)
+	`, userID, roleID, f.periodID); err != nil {
+		t.Fatalf("assign %s role: %v", roleCode, err)
+	}
+	return userID
+}
+
+func (f *memberHTTPFixture) request(t *testing.T, userID, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "member-http-test-session"})
+	response := httptest.NewRecorder()
+	// Use the same executive-position validation as production configuration.
+	authorization, err := authz.NewServiceWithConfig(f.db, authz.Config{
+		KetuaPositionCode: f.ketuaPositionCode,
+		WakilPositionCode: "wakil_ketua_osis",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID: userID}}, authorization)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	mux.ServeHTTP(response, request)
+	return response
+}
+
+func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+
+	for _, userID := range []string{f.pembinaID, f.ketuaID} {
+		list := f.request(t, userID, "/api/v1/organization/members")
+		if list.Code != http.StatusOK {
+			t.Fatalf("approved role list status=%d body=%s, want 200", list.Code, list.Body.String())
+		}
+		if !strings.Contains(list.Body.String(), f.targetID) {
+			t.Fatalf("active member missing from list: %s", list.Body.String())
+		}
+		for _, hiddenID := range []string{f.expiredID, f.inactiveID, f.outsideID} {
+			if strings.Contains(list.Body.String(), hiddenID) {
+				t.Errorf("list disclosed non-current member %s: %s", hiddenID, list.Body.String())
+			}
+		}
+		detail := f.request(t, userID, "/api/v1/organization/members/"+f.targetID)
+		if detail.Code != http.StatusOK {
+			t.Fatalf("approved role detail status=%d body=%s, want 200", detail.Code, detail.Body.String())
+		}
+	}
+
+	for role, userID := range map[string]string{
+		"sekretaris": f.secretaryID,
+		"bendahara": f.treasurerID,
+		"technical admin": f.adminID,
+		"inactive account": f.disabledID,
+	} {
+		response := f.request(t, userID, "/api/v1/organization/members")
+		if response.Code != http.StatusForbidden {
+			t.Errorf("%s list status=%d body=%s, want 403", role, response.Code, response.Body.String())
+		}
+		detail := f.request(t, userID, "/api/v1/organization/members/"+f.targetID)
+		if detail.Code != http.StatusForbidden {
+			t.Errorf("%s detail status=%d body=%s, want 403", role, detail.Code, detail.Body.String())
+		}
+	}
+
+	for _, memberID := range []string{f.expiredID, f.inactiveID, f.outsideID} {
+		response := f.request(t, f.pembinaID, "/api/v1/organization/members/"+memberID)
+		if response.Code == http.StatusOK || strings.Contains(response.Body.String(), memberID) {
+			t.Errorf("non-current member %s was disclosed: status=%d body=%s", memberID, response.Code, response.Body.String())
+		}
+	}
+}
+
+func TestMemberDirectoryHTTPRequiresSession(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	authorization := authz.NewService(f.db)
+	handler, err := NewHandler(f.db, memberSessionStub{err: session.ErrUnauthenticated}, authorization)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/organization/members", nil)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("missing session status=%d body=%s, want 401", response.Code, response.Body.String())
+	}
+}
