@@ -114,13 +114,13 @@ func TestAppliedAdministrativeMutationCannotEnterApprovalWorkflow(t *testing.T) 
 	if submit.Code != http.StatusOK { t.Fatalf("mutation status=%d body=%s", submit.Code, submit.Body.String()) }
 	var request changeRequestResponse
 	if err := json.Unmarshal(submit.Body.Bytes(), &request); err != nil { t.Fatal(err) }
-	for _, attempt := range []struct{ method, path, body string }{
-		{http.MethodPost, "/api/v1/organization/member-change-requests/"+request.RequestID+"/decision", `{"decision":"approve","reason":"Reviewing a directly applied correction"}`},
-		{http.MethodPut, "/api/v1/organization/member-change-requests/"+request.RequestID+"/changes/number", `{"member_number":"REV-2026-02-UPDATED","reason":"Attempting to revise an applied mutation"}`},
-		{http.MethodPost, "/api/v1/organization/member-change-requests/"+request.RequestID+"/resubmit/number", `{"reason":"Attempting to resubmit an applied mutation"}`},
-		{http.MethodPost, "/api/v1/organization/member-change-requests/"+request.RequestID+"/cancel", `{"reason":"Attempting to cancel an applied mutation"}`},
+	for _, attempt := range []struct{ actor, method, path, body string }{
+		{f.pembinaID, http.MethodPost, "/api/v1/organization/member-change-requests/"+request.RequestID+"/decision", `{"decision":"approve","reason":"Reviewing a directly applied correction"}`},
+		{f.ketuaID, http.MethodPut, "/api/v1/organization/member-change-requests/"+request.RequestID+"/changes/number", `{"member_number":"REV-2026-02-UPDATED","reason":"Attempting to revise an applied mutation"}`},
+		{f.ketuaID, http.MethodPost, "/api/v1/organization/member-change-requests/"+request.RequestID+"/resubmit/number", `{"reason":"Attempting to resubmit an applied mutation"}`},
+		{f.ketuaID, http.MethodPost, "/api/v1/organization/member-change-requests/"+request.RequestID+"/cancel", `{"reason":"Attempting to cancel an applied mutation"}`},
 	} {
-		response := mutationRequest(t, f, f.pembinaID, attempt.method, attempt.path, attempt.body)
+		response := mutationRequest(t, f, attempt.actor, attempt.method, attempt.path, attempt.body)
 		if response.Code != http.StatusConflict { t.Fatalf("terminal mutation transition %s %s status=%d body=%s, want 409", attempt.method, attempt.path, response.Code, response.Body.String()) }
 	}
 	var status string
