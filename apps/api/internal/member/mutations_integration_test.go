@@ -182,3 +182,26 @@ func TestValidMutationReasonRejectsSecretsAndContactData(t *testing.T) {
 		t.Fatal("ordinary administrative reason was rejected")
 	}
 }
+
+
+func TestMemberChangeRequestRejectsCrossPeriodTargetsAndNonOwnerCancellation(t *testing.T) {
+	f:=newMemberHTTPFixture(t)
+	outside:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/members/"+f.outsideID+"/change-requests/profile",
+		`{"full_name":"Cross Period Attempt","reason":"Attempting a cross period update"}`)
+	if outside.Code!=http.StatusForbidden {
+		t.Fatalf("cross-period submission status=%d body=%s, want 403",outside.Code,outside.Body.String())
+	}
+	submit:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/profile",
+		`{"full_name":"Owner Cancellation Test","reason":"Testing cancellation ownership"}`)
+	if submit.Code!=http.StatusAccepted {t.Fatalf("submit status=%d body=%s",submit.Code,submit.Body.String())}
+	var request changeRequestResponse
+	if err:=json.Unmarshal(submit.Body.Bytes(),&request);err!=nil {t.Fatal(err)}
+	nonOwner:=mutationRequest(t,f,f.pembinaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/cancel",
+		`{"reason":"Trying to cancel another user's request"}`)
+	if nonOwner.Code!=http.StatusForbidden {
+		t.Fatalf("non-owner cancellation status=%d body=%s, want 403",nonOwner.Code,nonOwner.Body.String())
+	}
+}
