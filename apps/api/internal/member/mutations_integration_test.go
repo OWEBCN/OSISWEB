@@ -288,3 +288,72 @@ func TestMemberNumberMutationIsDirectAndAudited(t *testing.T) {
 		t.Fatalf("number=%q status=%q requires_approval=%v applied=%v has_decision=%v", number,status,requiresApproval,appliedAt,hasDecision)
 	}
 }
+
+
+func TestMembershipStatusChangeWaitsForPembinaApprovalAndPreservesAudit(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	var membershipID, originalStatus string
+	if err := f.db.QueryRow("SELECT id::text,status FROM organization.memberships WHERE member_id=$1::uuid AND period_id=$2::uuid", f.targetID, f.periodID).Scan(&membershipID, &originalStatus); err != nil { t.Fatal(err) }
+	if originalStatus != "active" { t.Fatalf("fixture membership status=%q, want active", originalStatus) }
+
+	submit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+		`{"status":"inactive","reason":"Proposing a membership status transition"}`)
+	if submit.Code != http.StatusAccepted { t.Fatalf("submission status=%d body=%s, want 202", submit.Code, submit.Body.String()) }
+	var request changeRequestResponse
+	if err := json.Unmarshal(submit.Body.Bytes(), &request); err != nil { t.Fatal(err) }
+	if request.Status != "awaiting_approval" || !validUUID(request.RequestID) { t.Fatalf("unexpected submission response: %+v", request) }
+
+	var currentStatus, requestStatus string
+	var requiresApproval, applied bool
+	if err := f.db.QueryRow("SELECT ms.status,cr.status,cr.requires_approval,cr.applied_at IS NOT NULL FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id WHERE cr.id=$1::uuid", request.RequestID).Scan(&currentStatus,&requestStatus,&requiresApproval,&applied); err != nil { t.Fatal(err) }
+	if currentStatus != "active" || requestStatus != "awaiting_approval" || !requiresApproval || applied {
+		t.Fatalf("pending request changed active membership: membership=%q request=%q requires_approval=%v applied=%v", currentStatus,requestStatus,requiresApproval,applied)
+	}
+
+	approve := mutationRequest(t, f, f.pembinaID, http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+		`{"decision":"approve","reason":"Pembina approves the membership status change"}`)
+	if approve.Code != http.StatusOK { t.Fatalf("approval status=%d body=%s", approve.Code, approve.Body.String()) }
+	if err := f.db.QueryRow("SELECT ms.status,cr.status,cr.applied_at IS NOT NULL FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id WHERE cr.id=$1::uuid", request.RequestID).Scan(&currentStatus,&requestStatus,&applied); err != nil { t.Fatal(err) }
+	if currentStatus != "inactive" || requestStatus != "approved" || !applied {
+		t.Fatalf("approved membership state=%q request=%q applied=%v", currentStatus,requestStatus,applied)
+	}
+	var beforeRaw, afterRaw []byte
+	if err := f.db.QueryRow("SELECT before_values,after_values FROM organization.member_change_request_events WHERE request_id=$1::uuid AND event_type='applied'", request.RequestID).Scan(&beforeRaw,&afterRaw); err != nil { t.Fatal(err) }
+	var before, after map[string]string
+	if err := json.Unmarshal(beforeRaw,&before); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(afterRaw,&after); err != nil { t.Fatal(err) }
+	if before["membership_status"] != "active" || after["membership_status"] != "inactive" {
+		t.Fatalf("membership status snapshots before=%v after=%v",before,after)
+	}
+}
+
+func TestMembershipStatusRequestPermissionAndRejectionBoundaries(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	for _, userID := range []string{f.ketuaID, f.pembinaID} {
+		_ = userID
+	}
+	secretaryID := f.createRoleUser(t,"sekretaris_bph","")
+	psdmID := f.createRoleUser(t,"ketua_psdm","")
+	for _, userID := range []string{f.ketuaID,psdmID,secretaryID} {
+		response := mutationRequest(t,f,userID,http.MethodPost,
+			"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+			`{"status":"completed","reason":"Requesting membership completion"}`)
+		if response.Code != http.StatusAccepted { t.Fatalf("authorized requester %s status=%d body=%s, want 202",userID,response.Code,response.Body.String()) }
+	}
+	denied := mutationRequest(t,f,f.treasurerID,http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+		`{"status":"inactive","reason":"Unauthorized membership status change"}`)
+	if denied.Code != http.StatusForbidden { t.Fatalf("unauthorized requester status=%d body=%s, want 403",denied.Code,denied.Body.String()) }
+
+	var requestID string
+	if err := f.db.QueryRow("SELECT id::text FROM organization.member_change_requests WHERE submitted_by=$1::uuid ORDER BY created_at DESC LIMIT 1", secretaryID).Scan(&requestID); err != nil { t.Fatal(err) }
+	reject := mutationRequest(t,f,f.pembinaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+requestID+"/decision",
+		`{"decision":"reject","reason":"The submitted status change is not approved"}`)
+	if reject.Code != http.StatusOK { t.Fatalf("rejection status=%d body=%s",reject.Code,reject.Body.String()) }
+	var membershipStatus, requestStatus string
+	if err := f.db.QueryRow("SELECT ms.status,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id WHERE cr.id=$1::uuid",requestID).Scan(&membershipStatus,&requestStatus); err != nil { t.Fatal(err) }
+	if membershipStatus != "active" || requestStatus != "rejected" { t.Fatalf("rejected request changed active data: membership=%q request=%q",membershipStatus,requestStatus) }
+}
