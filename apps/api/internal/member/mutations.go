@@ -149,7 +149,7 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 		if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	}
 	if _, err := tx.ExecContext(r.Context(),
-		"UPDATE organization.member_change_requests SET status=$2,decision_by=$3::uuid,decision_reason=$4,decided_at=CURRENT_TIMESTAMP,applied_at=CASE WHEN $2='approved' THEN CURRENT_TIMESTAMP ELSE NULL END,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
+		"UPDATE organization.member_change_requests SET status=$2::varchar,decision_by=$3::uuid,decision_reason=$4,decided_at=CURRENT_TIMESTAMP,applied_at=CASE WHEN $2::varchar='approved' THEN CURRENT_TIMESTAMP ELSE NULL END,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
 		requestID, targetStatus, actor.ActorUserID, input.Reason); err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	if _, err := tx.ExecContext(r.Context(),
 		"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,reason) VALUES ($1::uuid,$2::uuid,$3,'awaiting_approval',$4,$5)",
