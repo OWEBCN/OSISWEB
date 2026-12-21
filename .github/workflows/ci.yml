@@ -93,6 +93,7 @@ jobs:
     env:
       DATABASE_URL: postgres://oweb_test:oweb_test@postgres:5432/oweb_e2e_test?sslmode=disable
       E2E_TEST_USERNAME: oweb-e2e-user
+      E2E_MFA_TEST_USERNAME: oweb-e2e-mfa-user
       E2E_TEST_PASSWORD: only-for-ephemeral-test-database
       APP_ENV: development
       TRUSTED_ORIGINS: http://localhost:3000
