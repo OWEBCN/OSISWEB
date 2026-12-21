@@ -8,7 +8,7 @@ const password = process.env.E2E_TEST_PASSWORD ?? "only-for-ephemeral-test-datab
 const adminUsername = process.env.E2E_ADMIN_RECOVERY_USERNAME ?? "oweb-e2e-admin-recovery-user";
 const pembinaUsername = process.env.E2E_PEMBINA_REVIEW_USERNAME ?? "oweb-e2e-pembina-review-user";
 const targetUsername = process.env.E2E_TEST_USERNAME ?? "oweb-e2e-user";
-const mfaTargetUsername = process.env.E2E_MFA_TEST_USERNAME ?? "oweb-e2e-mfa-user";
+const mfaTargetUsername = process.env.E2E_MFA_RESET_TARGET_USERNAME ?? "oweb-e2e-mfa-reset-target-user";
 const temporaryPassword = "temporary-password-for-admin-recovery-e2e";
 const totpSecretByUser = new Map<string, Buffer>();
 
