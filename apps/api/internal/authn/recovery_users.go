@@ -3,8 +3,6 @@ package authn
 import (
 	"net/http"
 	"strings"
-
-	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
 
 type adminRecoveryUser struct {
@@ -67,6 +65,3 @@ func (h *Handler) searchAdminRecoveryUsers(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"users": users, "has_more": hasMore})
 }
-
-// Keep this compile-time assertion close to the endpoint's authentication contract.
-var _ = session.ErrUnauthenticated
