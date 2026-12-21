@@ -47,17 +47,22 @@ async function loginOperator(page: Page, username: string): Promise<void> {
 
   const enrollmentHeading = page.getByRole("heading", { name: "Aktifkan authenticator" });
   const mfaHeading = page.getByRole("heading", { name: "Verifikasi dua langkah" });
-  if (await enrollmentHeading.isVisible().catch(() => false)) {
+  await expect(page.getByRole("heading", { name: /Aktifkan authenticator|Verifikasi dua langkah/ })).toBeVisible();
+  if (await enrollmentHeading.isVisible()) {
     const uri = await page.getByLabel("Provisioning URI").inputValue();
     const secretValue = new URL(uri).searchParams.get("secret");
     expect(secretValue).toBeTruthy();
     const secret = decodeBase32(secretValue!);
     totpSecretByUser.set(username, secret);
+    const enrollmentStep = Math.floor(Date.now() / 30_000);
     await page.getByLabel("Kode 6 digit").fill(totp(secret));
     await page.getByRole("button", { name: "Aktifkan MFA" }).click();
     await expect(page.getByRole("heading", { name: "Berhasil masuk" })).toBeVisible();
     await page.getByRole("button", { name: "Keluar" }).click();
     await expect(page.getByRole("heading", { name: "Masuk ke akun" })).toBeVisible();
+    while (Math.floor(Date.now() / 30_000) <= enrollmentStep) {
+      await page.waitForTimeout(250);
+    }
 
     await page.getByLabel("Username").fill(username);
     await page.getByLabel("Password").fill(password);
@@ -129,7 +134,7 @@ test("real API Admin recovery and distinct Pembina MFA reset approval", async ({
     expect(mustChange.must_change_password).toBe(true);
 
     await selectRecoveryTarget(adminPage, mfaTargetUsername);
-    await adminPage.getByLabel("Alasan reset MFA harus terdiri dari 10–500 byte").fill(
+    await adminPage.getByLabel("Alasan dan catatan verifikasi (10–500 byte)").fill(
       "Pengguna kehilangan perangkat authenticator dan identitas telah diverifikasi oleh sekolah.",
     );
     const requestResponse = adminPage.waitForResponse((response) =>
