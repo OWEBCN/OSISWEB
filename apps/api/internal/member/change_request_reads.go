@@ -3,7 +3,6 @@ package member
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
@@ -132,4 +131,3 @@ func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, per
 	})
 }
 
-var _ = strings.TrimSpace
