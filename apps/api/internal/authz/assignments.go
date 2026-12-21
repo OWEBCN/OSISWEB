@@ -399,7 +399,7 @@ func (s *AssignmentService) hasTargetMembershipInScope(
 			          INNER JOIN organization.positions AS position ON position.id = appointment.position_id
 			          WHERE appointment.membership_id = membership.id
 			            AND appointment.period_id = membership.period_id
-			            AND appointment.division_id = $4::uuid
+			            AND appointment.division_id = NULLIF($4, '')::uuid
 			            AND appointment.status = 'active'
 			            AND position.status = 'active'
 			            AND position.period_id = appointment.period_id
