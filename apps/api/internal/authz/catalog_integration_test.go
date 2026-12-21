@@ -111,3 +111,76 @@ func TestCanonicalRoleAndPermissionCatalogSeed(t *testing.T) {
 		t.Fatalf("core permission catalog entries = %d, want 5", permissionCount)
 	}
 }
+
+
+func TestOrganizationCatalogIsScopedAndCandidateSearchIsEligible(t *testing.T) {
+	f := newFixture(t)
+	periodID, divisionID := f.periodAndDivision(t, "organization_catalog")
+	otherPeriodID, _ := f.periodAndDivision(t, "organization_catalog_other")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil { t.Fatal(err) }
+	ctx := context.Background()
+
+	periods, err := service.ListManageablePeriods(ctx, f.userID)
+	if err != nil { t.Fatalf("ListManageablePeriods: %v", err) }
+	if len(periods) != 1 || periods[0].ID != periodID {
+		t.Fatalf("period catalog leaked or omitted periods: %+v", periods)
+	}
+	divisions, err := service.ListManageableDivisions(ctx, f.userID, periodID)
+	if err != nil { t.Fatalf("ListManageableDivisions: %v", err) }
+	if len(divisions) != 1 || divisions[0].ID != divisionID {
+		t.Fatalf("unexpected division catalog: %+v", divisions)
+	}
+	candidates, err := service.SearchAssignmentCandidates(ctx, f.userID,
+		Scope{Type: ScopePeriod, PeriodID: periodID}, "Assignment Target", 10, 0)
+	if err != nil { t.Fatalf("SearchAssignmentCandidates: %v", err) }
+	if len(candidates.Items) != 1 || candidates.Items[0].UserID != targetID {
+		t.Fatalf("unexpected candidate search result: %+v", candidates)
+	}
+	if _, err := service.ListManageableDivisions(ctx, f.userID, otherPeriodID); !errors.Is(err, ErrAssignmentDenied) {
+		t.Fatalf("out-of-scope division catalog error=%v, want ErrAssignmentDenied", err)
+	}
+	if _, err := service.SearchAssignmentCandidates(ctx, f.userID,
+		Scope{Type: ScopePeriod, PeriodID: otherPeriodID}, "Assignment", 10, 0); !errors.Is(err, ErrAssignmentDenied) {
+		t.Fatalf("out-of-scope candidate search error=%v, want ErrAssignmentDenied", err)
+	}
+	if _, err := service.SearchAssignmentCandidates(ctx, f.userID,
+		Scope{Type: ScopePeriod, PeriodID: periodID}, "x", 10, 0); !errors.Is(err, ErrInvalidAssignment) {
+		t.Fatalf("short candidate search query error=%v, want ErrInvalidAssignment", err)
+	}
+}
+
+func TestOrganizationCatalogHTTPRequiresSessionAndUsesNoStore(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "organization_catalog_http")
+	enableRoleAssignmentManagement(t, f, periodID)
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil { t.Fatal(err) }
+	handler, err := NewAssignmentHTTPHandler(service,
+		assignmentSessionStub{principal: session.Principal{UserID: f.userID}},
+		func(next http.Handler) http.Handler { return next })
+	if err != nil { t.Fatal(err) }
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	missing := httptest.NewRequest(http.MethodGet, "/api/v1/admin/catalog/periods", nil)
+	missingResponse := httptest.NewRecorder()
+	mux.ServeHTTP(missingResponse, missing)
+	if missingResponse.Code != http.StatusUnauthorized {
+		t.Fatalf("missing session status=%d, want %d", missingResponse.Code, http.StatusUnauthorized)
+	}
+	request := httptest.NewRequest(http.MethodGet,
+		"/api/v1/admin/catalog/assignment-candidates?period_id="+periodID+"&q=Assignment", nil)
+	request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "valid-session-token"})
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("candidate catalog status=%d body=%s, want %d", response.Code, response.Body.String(), http.StatusOK)
+	}
+	if !strings.Contains(response.Header().Get("Cache-Control"), "no-store") {
+		t.Fatalf("catalog cache policy=%q, want no-store", response.Header().Get("Cache-Control"))
+	}
+}
