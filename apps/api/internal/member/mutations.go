@@ -195,7 +195,7 @@ func (h *Handler) cancelChangeRequest(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback() }()
 	var submitterID, currentStatus string
 	err = tx.QueryRowContext(r.Context(),
-		"SELECT cr.submitted_by::text,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms",
+		"SELECT cr.submitted_by::text,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms",
 		requestID).Scan(&submitterID,&currentStatus)
 	if errors.Is(err,sql.ErrNoRows) { writeError(w,http.StatusNotFound); return }
 	if err != nil { writeError(w,http.StatusServiceUnavailable); return }
@@ -263,7 +263,7 @@ func decodeMutationBody(r *http.Request, target any) error {
 }
 
 var mutationEmailPattern = regexp.MustCompile(`(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}`)
-var mutationPhonePattern = regexp.MustCompile(`(?:\+?\d[\d\s().-]{7,}\d)`)
+var mutationPhonePattern = regexp.MustCompile(`(\\+?\\d[\\d\\s().-]{7,}\\d)`)
 
 func validMutationReason(reason string) bool {
 	reason = strings.TrimSpace(reason)
