@@ -95,6 +95,8 @@ jobs:
       E2E_TEST_USERNAME: oweb-e2e-user
       E2E_MFA_TEST_USERNAME: oweb-e2e-mfa-user
       E2E_PASSWORD_CHANGE_USERNAME: oweb-e2e-password-user
+      E2E_ADMIN_RECOVERY_USERNAME: oweb-e2e-admin-recovery-user
+      E2E_PEMBINA_REVIEW_USERNAME: oweb-e2e-pembina-review-user
       E2E_TEST_PASSWORD: only-for-ephemeral-test-database
       APP_ENV: development
       TRUSTED_ORIGINS: http://localhost:3000
@@ -140,4 +142,4 @@ jobs:
           cat /tmp/oweb-e2e-api.log
           exit 1
       - name: Run real API browser tests
-        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts apps/web/e2e/auth.password-change.real-api.spec.ts
+        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts apps/web/e2e/auth.password-change.real-api.spec.ts apps/web/e2e/auth.recovery.real-api.spec.ts
