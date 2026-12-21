@@ -13,7 +13,13 @@ test("real Go API login creates a session cookie and logout revokes it", async (
   await expect(page.locator("p.auth-error")).toContainText("invalid username or password");
 
   await page.getByLabel("Password").fill(password);
+  const loginResponsePromise = page.waitForResponse((response) => response.url().includes("/api/v1/auth/login"));
+  const meResponsePromise = page.waitForResponse((response) => response.url().includes("/api/v1/auth/me"));
   await page.getByRole("button", { name: "Masuk" }).click();
+  const loginResponse = await loginResponsePromise;
+  expect(loginResponse.status(), "login endpoint status").toBe(200);
+  const meResponse = await meResponsePromise;
+  expect(meResponse.status(), "authenticated session endpoint status").toBe(200);
   await expect(page.getByRole("heading", { name: "Berhasil masuk" })).toBeVisible();
   await expect(page.getByText(`Login sebagai ${username}.`)).toBeVisible();
 
