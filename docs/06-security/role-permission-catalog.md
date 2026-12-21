@@ -84,6 +84,21 @@ The permission catalog still marks `proposal.approve.stage` as delegable, but th
 
 The migration adds the explicit baseline links only; it does not assign roles to any user. Account provisioning and period-specific role assignments remain separate and auditable operations.
 
+## M1.6.7 — Role assignment management grant
+
+Migration `00010_grant_ketua_role_assignment_management.sql` grants
+`access.role_assignment.manage` directly to `ketua_osis` only.
+
+The grant is still bounded by the actor's active role assignment scope and the
+requested resource scope. The ordinary assignment service accepts period and
+division scopes only; it rejects global assignments and protected
+`admin`/`pembina` roles. Ketua cannot assign or revoke their own role.
+
+No grant is made to `admin`, `wakil_ketua_osis`, `pembina`, `sekretaris`,
+`bendahara`, or `anggota`. Wakil does not inherit role-assignment authority
+through Ketua delegation. Technical Admin provisioning remains a separate,
+not-yet-implemented workflow and must not use this organizational permission.
+
 ## Catalog maintenance
 
 Migration 00007 is idempotent by canonical role/permission code and updates descriptions and security flags for those codes. It does not alter role assignments or user identities.
