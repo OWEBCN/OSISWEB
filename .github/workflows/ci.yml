@@ -13,6 +13,7 @@ jobs:
   web:
     name: Web checks
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -26,7 +27,13 @@ jobs:
         run: npm run typecheck:web
       - name: Production build
         run: npm run build:web
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-1.56.1
       - name: Install Playwright and Chromium
+        timeout-minutes: 10
         run: |
           npm install --no-save @playwright/test@1.56.1
           npx playwright install chromium --only-shell
