@@ -223,7 +223,6 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 		field := "membership_status"
-		if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 		beforeValues, _ = json.Marshal(map[string]string{field: before})
 		afterValues, _ = json.Marshal(map[string]string{field: value})
 	}
