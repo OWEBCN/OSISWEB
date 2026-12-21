@@ -66,6 +66,14 @@ func TestMemberChangeRequestSubmissionAndPembinaApproval(t *testing.T) {
 	if eventCount != 3 {
 		t.Fatalf("request event count=%d, want submitted+approved+applied",eventCount)
 	}
+	var beforeRaw, afterRaw []byte
+	if err := f.db.QueryRow("SELECT before_values,after_values FROM organization.member_change_request_events WHERE request_id=$1::uuid AND event_type='applied'", submitted.RequestID).Scan(&beforeRaw,&afterRaw); err != nil { t.Fatal(err) }
+	var before, after map[string]string
+	if err := json.Unmarshal(beforeRaw,&before); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(afterRaw,&after); err != nil { t.Fatal(err) }
+	if before["full_name"] != "Integration Test Member" || after["full_name"] != "Updated Integration Member" {
+		t.Fatalf("applied snapshots before=%v after=%v",before,after)
+	}
 }
 
 func TestMemberMutationRoleFieldAllowlist(t *testing.T) {
@@ -132,6 +140,10 @@ func TestMemberChangeRequestRevisionResubmissionAndCancellation(t *testing.T) {
 		"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
 		`{"decision":"needs_revision","reason":"Please provide the supporting membership record"}`)
 	if revision.Code!=http.StatusOK {t.Fatalf("revision status=%d body=%s",revision.Code,revision.Body.String())}
+	edit:=mutationRequest(t,f,f.ketuaID,http.MethodPut,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/changes/number",
+		`{"member_number":"REV-2026-02-UPDATED","reason":"Correcting the number as requested by Pembina"}`)
+	if edit.Code!=http.StatusOK {t.Fatalf("revision edit status=%d body=%s",edit.Code,edit.Body.String())}
 	resubmit:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
 		"/api/v1/organization/member-change-requests/"+request.RequestID+"/resubmit",
 		`{"reason":"The supporting membership record has now been checked"}`)
@@ -147,6 +159,11 @@ func TestMemberChangeRequestRevisionResubmissionAndCancellation(t *testing.T) {
 	var status string
 	if err:=f.db.QueryRow("SELECT status FROM organization.member_change_requests WHERE id=$1::uuid",request.RequestID).Scan(&status);err!=nil {t.Fatal(err)}
 	if status!="cancelled" {t.Fatalf("final request status=%s, want cancelled",status)}
+	var requested []byte
+	if err:=f.db.QueryRow("SELECT requested_changes FROM organization.member_change_requests WHERE id=$1::uuid",request.RequestID).Scan(&requested);err!=nil {t.Fatal(err)}
+	var revised map[string]string
+	if err:=json.Unmarshal(requested,&revised);err!=nil {t.Fatal(err)}
+	if revised["member_number"]!="REV-2026-02-UPDATED" {t.Fatalf("revised request values=%v",revised)}
 }
 
 func TestMemberChangeRequestSubmitterCannotApproveOwnRequest(t *testing.T) {
