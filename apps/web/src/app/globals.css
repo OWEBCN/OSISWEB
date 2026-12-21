@@ -107,3 +107,119 @@ h1 {
     }
   }
 }
+
+
+.auth-page {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px 20px;
+}
+.auth-card {
+  width: min(100%, 480px);
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 16px 48px rgb(16 24 40 / 6%);
+}
+.auth-brand {
+  color: var(--foreground);
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.08em;
+  text-decoration: none;
+}
+.auth-eyebrow {
+  margin: 24px 0 10px;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.auth-card h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 6vw, 2.35rem);
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+}
+.auth-description, .auth-note {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.auth-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 26px;
+}
+.auth-form label {
+  margin-top: 6px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.auth-form input, .auth-form textarea {
+  width: 100%;
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  color: var(--foreground);
+  font: inherit;
+}
+.auth-form input:focus-visible, .auth-form textarea:focus-visible, .auth-form button:focus-visible, .auth-brand:focus-visible {
+  outline: 3px solid rgb(23 92 211 / 25%);
+  outline-offset: 2px;
+}
+.auth-form button {
+  min-height: 46px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: white;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.auth-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.auth-error, .auth-warning {
+  padding: 12px 14px;
+  border: 1px solid #fecdca;
+  border-radius: 10px;
+  background: #fffbfa;
+  color: #b42318;
+  line-height: 1.5;
+}
+.recovery-panel {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f9fafb;
+}
+.recovery-panel h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.recovery-panel p {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.recovery-panel ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-left: 20px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.auth-footer {
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
