@@ -1,6 +1,6 @@
 # M2.1 — Member Mutation Workflow
 
-**Status:** Approved business rules; database request foundation and narrow role capabilities implemented; mutation API remains in progress.  
+**Status:** Approved business rules; narrow role capabilities and direct administrative mutation API implemented; designated approval workflows remain a separate implementation slice.  
 **Base:** `main` after PR #54  
 **Scope:** Member profile and period-membership administration.
 
@@ -53,15 +53,16 @@ Supported states:
 - `approved`
 - `rejected`
 - `cancelled`
+- `applied`
 
 Rules:
 
-1. A request records its submitter, target member, active-period scope, requested change, reason, timestamps, and current status.
-2. The submitter cannot approve their own request.
-3. Requests requiring Pembina approval remain unapplied until a distinct authorized Pembina approves them.
-4. Directly executable requests may be applied only after server-side authority and field-level validation at execution time.
-5. A revision request must include a reason. Resubmission is revalidated.
-6. The submitter may cancel only while the request is draft, submitted, needs revision, or awaiting approval. Final states cannot be reopened or rewritten.
+1. Every mutation records its actor, target membership, active-period scope, requested field/value, reason, timestamps, and final status.
+2. Routine administrative corrections to concrete fields already present in the schema (`full_name` and `member_number`) are directly executable by officers holding the matching field permission. They do not enter the Pembina review queue.
+3. Changes explicitly designated as approval-required (including membership status changes, division placement, and appointment/position changes) remain unapplied until a distinct authorized Pembina approves them.
+4. Directly executable changes require server-side authority, active appointment/scope, and field-level validation at execution time.
+5. A revision request must include a reason. Resubmission is revalidated for approval-required workflows.
+6. The submitter may cancel only while an approval-required request is in a pre-decision state. Directly applied mutations and other final states cannot be reopened or rewritten.
 7. Approval/rejection records the acting Pembina and decision reason. Every state transition is auditable.
 8. The final mutation and its audit event are atomic. Failed writes must not leave a partially applied change.
 
@@ -108,20 +109,16 @@ The current implementation exposes only the two concrete fields already present 
 
 | Method and route | Permission / ownership | Behavior |
 |---|---|---|
-| `POST /api/v1/organization/members/{memberID}/change-requests/profile` | `member.profile.manage` | Submit a `full_name` change request |
-| `POST /api/v1/organization/members/{memberID}/change-requests/number` | `member.number.manage` | Submit a `member_number` change request |
-| `POST /api/v1/organization/member-change-requests/{requestID}/decision` | `member.change.approve` | Pembina approves, rejects, or requests revision |
-| `PUT /api/v1/organization/member-change-requests/{requestID}/changes/profile` | `member.profile.manage` + submitter ownership | Revise a returned `full_name` change |
-| `PUT /api/v1/organization/member-change-requests/{requestID}/changes/number` | `member.number.manage` + submitter ownership | Revise a returned `member_number` change |
-| `POST /api/v1/organization/member-change-requests/{requestID}/resubmit/profile` | `member.profile.manage` + submitter ownership | Resubmit a revised profile request |
-| `POST /api/v1/organization/member-change-requests/{requestID}/resubmit/number` | `member.number.manage` + submitter ownership | Resubmit a revised number request |
-| `POST /api/v1/organization/member-change-requests/{requestID}/cancel` | Authenticated submitter only | Cancel a request before final decision |
+| `POST /api/v1/organization/members/{memberID}/change-requests/profile` | `member.profile.manage` | Directly apply an authorized `full_name` correction |
+| `POST /api/v1/organization/members/{memberID}/change-requests/number` | `member.number.manage` | Directly apply an authorized `member_number` correction |
+| `GET /api/v1/organization/member-change-requests/mine` | Authenticated submitter | Read the caller's own mutation history |
+| `GET /api/v1/organization/member-change-requests/review-queue` | `member.change.approve` | Read only requests explicitly awaiting Pembina approval |
 
-Request bodies are bounded, reject unknown fields, and require a 10–500 character reason. Obvious password/MFA/recovery/contact references, email addresses, and phone-number-like values are rejected in reasons. Each new change request enters `awaiting_approval`; the member record is not changed until a distinct authorized Pembina approves it. Approval, member update, request status, immutable before/after snapshots, transition events, and audit record commit in one database transaction. A Pembina revision can be edited only by the original submitter, through the matching field-specific permission route, before resubmission.
+The two POST routes validate the actor's field-specific permission and active-period target on the server, then apply the value immediately. They record `requires_approval=false`, final status `applied`, immutable before/after snapshots, a transition event, and an audit record in the same database transaction. A failure in the mutation or audit write rolls back the entire operation. The endpoints return HTTP 200 with status `applied`; they do not create fictitious approval requests.
 
-The route-level permission is field-specific. The profile route accepts only `full_name`; the number route accepts only `member_number`. Client-supplied arbitrary JSON keys are never accepted. The submitter cannot approve their own request. Cancellation is limited to the submitter and pre-decision states; resubmission is limited to the submitter after `needs_revision`, with active-period/member checks.
+Request bodies are bounded, reject unknown fields, and require a 10–500 character reason. Obvious password/MFA/recovery/contact references, email addresses, and phone-number-like values are rejected in reasons. The decision endpoint refuses directly executable fields even if an invalid approval-required row is introduced outside the supported API. Pembina approval remains reserved for separately designated workflows.
 
-These endpoints do not yet implement coaching fields, other administrative fields, membership status changes, appointment/division changes, or UI screens. Those remain separate implementation slices and require concrete domain fields and dedicated tests.
+The profile route accepts only `full_name`; the number route accepts only `member_number`. Client-supplied arbitrary JSON keys are never accepted. These endpoints do not yet implement coaching fields, other administrative fields, membership status changes, appointment/division changes, or UI screens. Status changes, division placement, and appointment/position changes are approval-required categories and will be implemented in their own scoped workflow with explicit Pembina review.
 
 ## 10. Explicit non-goals
 
