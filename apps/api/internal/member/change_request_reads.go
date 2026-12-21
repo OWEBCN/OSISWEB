@@ -76,9 +76,7 @@ func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, per
 		JOIN organization.members m ON m.id=ms.member_id
 		JOIN organization.periods p ON p.id=ms.period_id
 		WHERE cr.period_id=$1::uuid AND p.status='active'
-		  AND ms.status='active' AND m.status='active'
-		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
-		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
+		  AND m.status='active'
 		  AND ($2::uuid IS NULL OR cr.submitted_by=$2::uuid)
 		  AND ($3::text='' OR cr.status=$3)
 	`
@@ -118,11 +116,16 @@ func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, per
 			writeError(w, http.StatusServiceUnavailable)
 			return
 		}
-		if _, allowed := item.Changes["full_name"]; !allowed {
-			if _, allowed = item.Changes["member_number"]; !allowed {
-				writeError(w, http.StatusServiceUnavailable)
-				return
-			}
+		allowed := len(item.Changes) == 1
+		if allowed {
+			_, fullName := item.Changes["full_name"]
+			_, memberNumber := item.Changes["member_number"]
+			_, membershipStatus := item.Changes["membership_status"]
+			allowed = fullName || memberNumber || membershipStatus
+		}
+		if !allowed {
+			writeError(w, http.StatusServiceUnavailable)
+			return
 		}
 		items = append(items, item)
 	}
