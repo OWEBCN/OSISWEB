@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi, audit log, Authentication M1.5, dan Authorization M1.6.1–M1.6.12 telah digabung ke `main`. UI login/MFA, perubahan password, rotasi recovery code, review reset MFA oleh Pembina, pemulihan akun oleh Admin, serta pengelolaan role Ketua sudah tersedia. Role management kini memakai katalog periode/divisi dan pencarian kandidat. QA browser end-to-end, integrasi modul bisnis, dan konfigurasi production masih menjadi pekerjaan berikutnya.
+- **Status saat ini:** Fondasi, audit log, Authentication M1.5, dan Authorization M1.6.1–M1.6.13 telah digabung ke `main`. UI login/MFA, perubahan password, rotasi recovery code, review reset MFA oleh Pembina, pemulihan akun oleh Admin, serta pengelolaan role Ketua sudah tersedia. Role management memakai katalog periode/divisi dan pencarian kandidat. Smoke test browser Playwright untuk alur autentikasi dasar telah lulus, tetapi memakai API mock; QA browser dengan backend/PostgreSQL nyata, integrasi modul bisnis, dan konfigurasi production masih menjadi pekerjaan berikutnya.
 
 ## 2. Status milestone
 
@@ -43,8 +43,10 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.6.10 — Organization & Account Catalog | API katalog periode/divisi dan pencarian kandidat assignment sesuai scope | Selesai — PR #37 merged, CI lulus |
 | M1.6.11 — Role Management Catalog Integration | Integrasi katalog organisasi dan kandidat ke UI Ketua | Selesai — PR #38 merged, CI lulus |
 | M1.6.12 — Role Management QA Hardening | Sinkronisasi state UI dan pengujian batas filter/pagination API | Selesai — PR #39–#40 merged, CI lulus |
+| M1.6.13 — Catalog Search Boundary Tests | Validasi panjang query pencarian kandidat dan batas pagination serta parameter HTTP malformed | Selesai — PR #41 merged, CI lulus |
 | M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
-| M1.5+ | Integrasi modul inti, QA browser end-to-end, dan persiapan rilis | Belum selesai |
+| M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
+| M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata, integrasi modul bisnis, dan persiapan rilis | Belum selesai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
@@ -85,12 +87,15 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #38 — M1.6.11 Role Management Catalog Integration:** merged. Commit `e5b4671f651abfc67ec7293536774585f61c8768`; UI menggunakan selector katalog dan pencarian kandidat.
 - **PR #39 — M1.6.12 UI State Hardening:** merged. Commit `625c113536fe63c6063b6a68be91d23ebba805bd`; reset state UI saat periode berubah dan perbaikan indikator loading.
 - **PR #40 — M1.6.12 API Boundary Tests:** merged. Commit `ec18c3456732c6818acc82d0532c404029eb2d48`; integration tests untuk status tidak valid serta limit/offset di luar batas. Seluruh CI PR lulus.
+- **PR #41 — M1.6.13 Catalog Search Boundary Tests:** merged. Commit `0fa808f711c415224f659ed85b3e9dfbff08f02c`; integration tests untuk panjang query pencarian kandidat, batas pagination, dan parameter pagination HTTP yang malformed. CI Web dan Go/database lulus.
+- **PR #42 — Project Progress Update:** merged. Commit `38723004171a03ba92adfafa85e4fd178209db06`; memperbarui dokumentasi progres sampai PR #40.
+- **PR #43 — Playwright Authentication Smoke Coverage:** merged. Commit `6448423d303e269661c068fb8a526a2fe7d66c8b`; menambahkan lima browser smoke tests Chromium untuk navigasi login, kegagalan login, MFA/logout, enrollment MFA/recovery codes, dan validasi konfirmasi password. Seluruh CI lulus.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
 ## 4. Verifikasi dan pengujian
 
-**CI GitHub Actions PR #40 lulus seluruhnya**: PostgreSQL migrations, Go integration tests, `go vet`, web type check, dan production build. PR #38–#40 juga telah melewati pemeriksaan CI terkait perubahan masing-masing. Browser E2E belum dijalankan pada rangkaian ini. PR #18–#22, #24, dan rangkaian berikutnya telah melewati pemeriksaan CI yang tercatat:
+**CI GitHub Actions PR #43 lulus seluruhnya**: Web TypeScript, production build, verifikasi Chromium, lima Playwright browser smoke tests, migrasi PostgreSQL, Go integration tests, dan `go vet`. PR #41 juga lulus CI Web dan Go/database. Playwright pada PR #43 menggunakan route interception untuk memalsukan API; hasil ini memverifikasi perilaku browser/UI dasar, bukan integrasi backend, PostgreSQL, cookie, atau session produksi. PR #18–#22, #24, dan rangkaian berikutnya telah melewati pemeriksaan CI yang tercatat:
 
 - Goose migration #6 account recovery berhasil diterapkan dan status migration diverifikasi.
 - `go test ./apps/api/...` lulus, termasuk integration tests PostgreSQL untuk perubahan password, pemulihan password Admin, larangan self-recovery/self-approval, reset MFA dua pihak, penghapusan recovery codes, dan pencabutan sesi.
@@ -121,7 +126,7 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Lakukan browser E2E untuk alur login/MFA, password change, recovery code rotation, account recovery Admin, review reset MFA Pembina, dan role management Ketua. Verifikasi dengan API dan PostgreSQL terkonfigurasi; CI build/test belum menggantikan pengujian browser.
+1. Lanjutkan QA browser end-to-end dengan backend dan PostgreSQL nyata untuk login/MFA, password change, recovery code rotation, account recovery Admin, review reset MFA Pembina, dan role management Ketua. Lima smoke tests Playwright saat ini hanya memakai API mock dan belum membuktikan integrasi session/cookie produksi.
 2. Tinjau dan lengkapi hak operasional Sekretaris dan Anggota sebelum menambah mapping role-permission lain. Jangan memberikan kewenangan administratif teknis melalui permission organisasi. Persetujuan akhir proposal/dana harus tetap non-delegable.
 3. Hubungkan middleware authorization ke setiap business endpoint setelah modul proposal, keuangan, anggota, dan divisi dibuat. Scope harus diturunkan dari data resource di database, bukan input scope mentah dari klien.
 4. UI login/MFA, logout, ganti password, recovery code rotation, UI pemulihan akun Admin, dan review reset MFA Pembina telah tersedia; lanjutkan integrasi dan E2E.
