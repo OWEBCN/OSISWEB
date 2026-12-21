@@ -97,7 +97,9 @@ export default function LoginPage() {
     try {
       await request<LoginResponse>("/api/v1/auth/mfa/verify", {
         method: "POST",
-        body: JSON.stringify(code.trim().length === 6\n          ? { challenge_token: challengeToken, code: code.trim() }\n          : { challenge_token: challengeToken, recovery_code: code.trim() }),
+        body: JSON.stringify(code.trim().length === 6
+          ? { challenge_token: challengeToken, code: code.trim() }
+          : { challenge_token: challengeToken, recovery_code: code.trim() }),
       });
       await loadCurrentUser();
     } catch (cause) {
