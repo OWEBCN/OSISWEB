@@ -34,7 +34,7 @@ jobs:
       - name: Verify preinstalled Playwright browsers
         run: npx playwright install --list
       - name: Browser end-to-end tests
-        run: npx playwright test
+        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it"
 
   api:
     name: Go API and database checks
@@ -71,3 +71,71 @@ jobs:
         run: go test ./apps/api/...
       - name: Vet
         run: go vet ./apps/api/...
+
+  browser-real-api:
+    name: Browser E2E with Go API and PostgreSQL
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: oweb_test
+          POSTGRES_PASSWORD: oweb_test
+          POSTGRES_DB: oweb_e2e_test
+        options: >-
+          --health-cmd "pg_isready -U oweb_test -d oweb_e2e_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://oweb_test:oweb_test@postgres:5432/oweb_e2e_test?sslmode=disable
+      E2E_TEST_USERNAME: oweb-e2e-user
+      E2E_TEST_PASSWORD: only-for-ephemeral-test-database
+      APP_ENV: development
+      TRUSTED_ORIGINS: http://localhost:3000
+      PLAYWRIGHT_BASE_URL: http://localhost:3000
+      OWEB_API_INTERNAL_URL: http://127.0.0.1:8080
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/api/go.mod
+      - name: Install dependencies
+        run: npm install
+      - name: Install Playwright test runner
+        run: npm install --no-save @playwright/test@1.56.1
+      - name: Create ephemeral MFA encryption key
+        shell: bash
+        run: echo "MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Apply database migrations
+        run: go run ./apps/api/cmd/migrate up
+      - name: Seed isolated browser test account
+        run: go run ./apps/api/cmd/e2e-seed
+      - name: Build web application
+        run: npm run build:web
+      - name: Start Go API
+        shell: bash
+        run: |
+          go run ./apps/api/cmd/api > /tmp/oweb-e2e-api.log 2>&1 &
+          echo $! > /tmp/oweb-e2e-api.pid
+      - name: Wait for Go API readiness
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/readyz >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/oweb-e2e-api.log
+          exit 1
+      - name: Run real API browser tests
+        run: npx playwright test apps/web/e2e/auth.real-api.spec.ts
