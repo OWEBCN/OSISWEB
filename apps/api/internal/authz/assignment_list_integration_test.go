@@ -114,3 +114,40 @@ func TestAssignmentHTTPListRequiresSessionAndValidScope(t *testing.T) {
 		t.Fatalf("list response cache policy=%q, want no-store", validResponse.Header().Get("Cache-Control"))
 	}
 }
+
+
+func TestListRoleAssignmentsRejectsInvalidFiltersAndPagination(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "assignment_list_boundaries")
+	enableRoleAssignmentManagement(t, f, periodID)
+
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := RoleAssignmentListFilter{
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+		Status: "active",
+		Limit: defaultAssignmentListLimit,
+	}
+
+	cases := []struct {
+		name string
+		mutate func(*RoleAssignmentListFilter)
+	}{
+		{name: "unknown status", mutate: func(filter *RoleAssignmentListFilter) { filter.Status = "pending" }},
+		{name: "negative limit", mutate: func(filter *RoleAssignmentListFilter) { filter.Limit = -1 }},
+		{name: "limit above maximum", mutate: func(filter *RoleAssignmentListFilter) { filter.Limit = maxAssignmentListLimit + 1 }},
+		{name: "negative offset", mutate: func(filter *RoleAssignmentListFilter) { filter.Offset = -1 }},
+		{name: "offset above maximum", mutate: func(filter *RoleAssignmentListFilter) { filter.Offset = 10001 }},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			filter := base
+			testCase.mutate(&filter)
+			if _, err := service.ListRoleAssignments(context.Background(), f.userID, filter); !errors.Is(err, ErrInvalidAssignment) {
+				t.Fatalf("ListRoleAssignments error=%v, want ErrInvalidAssignment", err)
+			}
+		})
+	}
+}
