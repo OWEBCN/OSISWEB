@@ -70,7 +70,7 @@ Rules:
 
 - Every submitted change requires a reason of at least 10 characters.
 - Reject reasons containing password, MFA, recovery-code, or personal-contact secrets.
-- Preserve before/after values for approved, allowlisted fields only; do not include contact data or authentication secrets.
+- Preserve before/after values for applied or approved, allowlisted fields only; do not include contact data or authentication secrets.
 - Audit submitter, executor, approver (when applicable), timestamps, reason, entity, outcome, and request context.
 - Audit history is append-only and cannot be edited or deleted through the application.
 
