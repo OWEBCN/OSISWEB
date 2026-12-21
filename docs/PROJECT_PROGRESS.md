@@ -46,7 +46,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.6.13 — Catalog Search Boundary Tests | Validasi panjang query pencarian kandidat dan batas pagination serta parameter HTTP malformed | Selesai — PR #41 merged, CI lulus |
 | M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
-| M1.8+ | QA browser dengan backend/PostgreSQL nyata, integrasi modul bisnis, dan persiapan rilis | Belum selesai |
+| M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata, integrasi modul bisnis, dan persiapan rilis | Belum selesai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
