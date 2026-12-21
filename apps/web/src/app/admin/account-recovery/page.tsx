@@ -9,6 +9,7 @@ type MeResponse = {
 };
 
 type VerificationMethod = "in_person" | "phone" | "school_admin" | "other";
+type RecoveryUser = { user_id: string; username: string; full_name: string; status: "active" | "locked" };
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
 const verificationOptions: { value: VerificationMethod; label: string }[] = [
@@ -39,6 +40,11 @@ export default function AdminAccountRecoveryPage() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [targetUserID, setTargetUserID] = useState("");
+  const [targetUser, setTargetUser] = useState<RecoveryUser | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<RecoveryUser[]>([]);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchHasMore, setSearchHasMore] = useState(false);
   const [verificationMethod, setVerificationMethod] = useState<VerificationMethod>("in_person");
   const [mfaReason, setMfaReason] = useState("");
   const [passwordReason, setPasswordReason] = useState("");
@@ -55,6 +61,34 @@ export default function AdminAccountRecoveryPage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+
+  async function searchAccounts() {
+    const query = searchQuery.trim();
+    if (new TextEncoder().encode(query).length < 3 || new TextEncoder().encode(query).length > 64) {
+      setError("Pencarian harus terdiri dari 3–64 byte.");
+      return;
+    }
+    setSearchBusy(true); setError(""); setSearchResults([]); setSearchHasMore(false);
+    try {
+      const result = await apiRequest<{ users: RecoveryUser[]; has_more: boolean }>(
+        `/api/v1/admin/users?q=${encodeURIComponent(query)}`,
+      );
+      setSearchResults(result.users ?? []);
+      setSearchHasMore(Boolean(result.has_more));
+      if (!result.users?.length) setNotice("Tidak ditemukan akun aktif atau terkunci yang cocok.");
+      else setNotice("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Pencarian akun gagal.");
+    } finally { setSearchBusy(false); }
+  }
+
+  function selectTarget(user: RecoveryUser) {
+    setTargetUser(user);
+    setTargetUserID(user.user_id);
+    setSearchResults([]);
+    setNotice(`Akun target dipilih: ${user.username}.`);
+    setError("");
+  }
 
   function validateTarget(): string | null {
     const target = targetUserID.trim();
@@ -151,9 +185,34 @@ export default function AdminAccountRecoveryPage() {
         </div>
 
         <div className="auth-form">
-          <label htmlFor="target-user-id">ID akun target (UUID)</label>
-          <input id="target-user-id" value={targetUserID} onChange={(event) => setTargetUserID(event.target.value)}
-            placeholder="Masukkan ID akun pengguna" autoComplete="off" spellCheck={false} />
+          <label htmlFor="account-search">Cari akun berdasarkan username atau nama anggota</label>
+          <div className="admin-account-search">
+            <input id="account-search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void searchAccounts(); } }}
+              placeholder="Ketik minimal 3 karakter" autoComplete="off" />
+            <button type="button" onClick={() => void searchAccounts()} disabled={searchBusy || searchQuery.trim().length < 3}>
+              {searchBusy ? "Mencari…" : "Cari akun"}
+            </button>
+          </div>
+          {searchResults.length > 0 && (
+            <div className="admin-account-results" aria-label="Hasil pencarian akun">
+              {searchResults.map((user) => (
+                <button type="button" key={user.user_id} onClick={() => selectTarget(user)}>
+                  <span><strong>{user.username}</strong>{user.full_name ? ` · ${user.full_name}` : ""}</span>
+                  <small>{user.status === "active" ? "Aktif" : "Terkunci"}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {searchHasMore && <p className="review-footnote">Hasil dibatasi 20 akun. Persempit kata pencarian.</p>}
+          {targetUser && (
+            <div className="admin-selected-target">
+              <span>Akun target terpilih</span>
+              <strong>{targetUser.username}{targetUser.full_name ? ` · ${targetUser.full_name}` : ""}</strong>
+              <small>{targetUser.status === "active" ? "Aktif" : "Terkunci"} · ID: {targetUser.user_id}</small>
+              <button type="button" onClick={() => { setTargetUser(null); setTargetUserID(""); }}>Ganti akun</button>
+            </div>
+          )}
           <label htmlFor="verification-method">Metode verifikasi identitas</label>
           <select id="verification-method" value={verificationMethod}
             onChange={(event) => setVerificationMethod(event.target.value as VerificationMethod)}>
