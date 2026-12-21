@@ -14,6 +14,7 @@ import (
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authn"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/challenge"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/database"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/mfa"
@@ -59,9 +60,10 @@ func run() error {
 		environment = "development"
 	}
 	trustedOrigins := strings.Split(os.Getenv("TRUSTED_ORIGINS"), ",")
+	sessionService := session.NewService(db)
 	authHandler, err := authn.NewHandler(
 		db,
-		session.NewService(db),
+		sessionService,
 		mfaService,
 		challenge.NewService(db),
 		trustedOrigins,
@@ -71,6 +73,28 @@ func run() error {
 		return fmt.Errorf("configure authentication: %w", err)
 	}
 
+	authorizationService, err := authz.NewServiceWithConfig(db, authz.Config{
+		KetuaPositionCode: os.Getenv("AUTHZ_KETUA_POSITION_CODE"),
+		WakilPositionCode: os.Getenv("AUTHZ_WAKIL_POSITION_CODE"),
+	})
+	if err != nil {
+		return fmt.Errorf("configure authorization: %w", err)
+	}
+	assignmentService, err := authz.NewAssignmentService(db, authorizationService)
+	if err != nil {
+		return fmt.Errorf("configure role assignment service: %w", err)
+	}
+	originGuard, err := authn.NewOriginGuard(trustedOrigins, environment)
+	if err != nil {
+		return fmt.Errorf("configure role assignment origin guard: %w", err)
+	}
+	assignmentHandler, err := authz.NewAssignmentHTTPHandler(
+		assignmentService, sessionService, originGuard.Wrap,
+	)
+	if err != nil {
+		return fmt.Errorf("configure role assignment HTTP handler: %w", err)
+	}
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -78,7 +102,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           requestLogger(auditlog.HTTPMiddleware(authHandler.Middleware(newRouter(db, authHandler)))),
+		Handler:           requestLogger(auditlog.HTTPMiddleware(authHandler.Middleware(newRouter(db, authHandler, assignmentHandler)))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -117,7 +141,11 @@ type databasePinger interface {
 	PingContext(context.Context) error
 }
 
-func newRouter(db databasePinger, authHandlers ...*authn.Handler) http.Handler {
+type routeRegistrar interface {
+	Register(*http.ServeMux)
+}
+
+func newRouter(db databasePinger, handlers ...routeRegistrar) http.Handler {
 	mux := http.NewServeMux()
 
 	// Liveness reports whether the HTTP process is running.
@@ -151,9 +179,9 @@ func newRouter(db databasePinger, authHandlers ...*authn.Handler) http.Handler {
 		})
 	})
 
-	for _, authHandler := range authHandlers {
-		if authHandler != nil {
-			authHandler.Register(mux)
+	for _, handler := range handlers {
+		if handler != nil {
+			handler.Register(mux)
 		}
 	}
 
