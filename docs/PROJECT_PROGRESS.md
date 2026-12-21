@@ -27,7 +27,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.6.3 — Role/Permission Catalog | Seed role/permission kanonis; belum membuat grant role-permission | Selesai — PR #20 merged, CI lulus |
 | M1.6.4 — Confirmed Role-Permission Baseline | Grant minimum untuk hak yang sudah diputuskan; tanpa hak Sekretaris/Anggota yang belum dirinci | Selesai — PR #21 merged, CI lulus |
 | M1.6.5 — Role Assignment Lifecycle | Service pemberian/pencabutan role terikat scope, validasi membership/appointment, histori revocation, audit transaksional | Selesai — PR #22 merged, CI lulus |
-| M1.6.6 — Role Assignment HTTP API | Endpoint create/revoke role assignment dengan session, origin guard, validasi JSON, password-change gate, dan audit melalui service | Selesai — PR #24 merged, CI PR lulus |\n| M1.6.7 — Role Assignment Authority & Ketua Grant | Kebijakan kewenangan Ketua vs Admin teknis dan grant scoped `access.role_assignment.manage` hanya kepada Ketua OSIS | Selesai — PR #26 dan #27 merged, CI lulus |
+| M1.6.6 — Role Assignment HTTP API | Endpoint create/revoke role assignment dengan session, origin guard, validasi JSON, password-change gate, dan audit melalui service | Selesai — PR #24 merged, CI PR lulus |
+| M1.6.7 — Role Assignment Authority & Ketua Grant | Kebijakan kewenangan Ketua vs Admin teknis dan grant scoped `access.role_assignment.manage` hanya kepada Ketua OSIS | Selesai — PR #26 dan #27 merged, CI lulus |
 | M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI lulus |
 | M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |
 | M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Selesai — PR #10 merged, CI lulus |
@@ -37,7 +38,13 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.5.3 — MFA & Challenge | TOTP, secret encryption, replay prevention, recovery codes, short-lived challenges | Selesai — PR #14 merged, CI lulus |
 | M1.5.4 — Authentication HTTP | Login/logout, rate limit, CSRF, explicit CORS, dan audit integration | Selesai — PR #15 merged, CI lulus |
 | M1.5.5 — Account Recovery | Password change, manual password recovery, MFA reset dua pihak, dan revocation sesi/challenge | Selesai — PR #16 merged, CI lulus |
-| M1.6.8 — Role Assignment Read API | Daftar assignment scoped, histori, filter status, pagination, no-store, audit denial | Selesai — PR #35 dan #40 merged, CI lulus |\n| M1.6.9 — Ketua Role Management UI | UI daftar, tambah, cabut, dan histori role assignment | Selesai — PR #36 dan #38–#39 merged, CI lulus |\n| M1.6.10 — Organization & Account Catalog | API katalog periode/divisi dan pencarian kandidat assignment sesuai scope | Selesai — PR #37 merged, CI lulus |\n| M1.6.11 — Role Management Catalog Integration | Integrasi katalog organisasi dan kandidat ke UI Ketua | Selesai — PR #38 merged, CI lulus |\n| M1.6.12 — Role Management QA Hardening | Sinkronisasi state UI dan pengujian batas filter/pagination API | Selesai — PR #39–#40 merged, CI lulus |\n| M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |\n| M1.5+ | Integrasi modul inti, QA browser end-to-end, dan persiapan rilis | Belum selesai |
+| M1.6.8 — Role Assignment Read API | Daftar assignment scoped, histori, filter status, pagination, no-store, audit denial | Selesai — PR #35 dan #40 merged, CI lulus |
+| M1.6.9 — Ketua Role Management UI | UI daftar, tambah, cabut, dan histori role assignment | Selesai — PR #36 dan #38–#39 merged, CI lulus |
+| M1.6.10 — Organization & Account Catalog | API katalog periode/divisi dan pencarian kandidat assignment sesuai scope | Selesai — PR #37 merged, CI lulus |
+| M1.6.11 — Role Management Catalog Integration | Integrasi katalog organisasi dan kandidat ke UI Ketua | Selesai — PR #38 merged, CI lulus |
+| M1.6.12 — Role Management QA Hardening | Sinkronisasi state UI dan pengujian batas filter/pagination API | Selesai — PR #39–#40 merged, CI lulus |
+| M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
+| M1.5+ | Integrasi modul inti, QA browser end-to-end, dan persiapan rilis | Belum selesai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
@@ -60,7 +67,10 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #19 — M1.6.2 Delegation Enforcement:** merged. Commit squash `5280526d5059466da7399de5454e3ed0875e82df`; seluruh CI PR dan CI push `main` lulus. Delegasi Ketua–Wakil memeriksa permission delegable, created-by-grantor, scope/time bounds, posisi aktif pada periode aktif yang sama, dan mempertahankan identitas Wakil serta Ketua yang diwakili di audit context.
 - **PR #20 — M1.6.3 Role/Permission Catalog:** merged. Commit squash `52b3760773473a4b3451a9d7867c58499fb54058`; seluruh CI PR dan CI push `main` lulus. Migration #7 menyemai 8 role sistem dan katalog permission; tidak membuat role-permission grants otomatis. Hanya `proposal.approve.stage` yang ditandai delegable, sementara persetujuan final proposal/dana non-delegable.
 - **PR #22 — M1.6.5 Role Assignment Lifecycle:** merged. Commit squash `dc1597c9721cc956a1ad0a9f3e1c586a1dee1cc4`; seluruh CI PR lulus. Service membuat/mencabut assignment role berbasis scope, memvalidasi membership periode dan appointment divisi, menjaga histori revocation, melarang self-assignment/self-revocation, memisahkan provisioning Admin/Pembina, serta mencatat audit transaksional.
-- **PR #24 — M1.6.6 Role Assignment HTTP API:** merged. Commit squash `0300a7db0425cf3e7500f0b415a41ad8c3867d70`; seluruh CI PR lulus. Endpoint create/revoke memakai session server-side, exact-origin guard, strict JSON parser, mandatory password-change gate, dan service authorization dengan audit transaksional. Belum ada endpoint read/list.\n- **PR #25 — Progress update:** merged. Commit squash `2a10eb99c13b6cbc85bbac16da5061645784911c`.\n- **PR #26 — M1.6.7 Role Assignment Authority Policy:** merged. Commit squash `bd62780a65cdf3efc38ee9bc9e4408b9829a8c81`. Menetapkan kewenangan pengelolaan role organisasi oleh Ketua OSIS, memisahkan provisioning Admin teknis, dan menjaga role eksekutif/Pembina tetap terlindungi.\n- **PR #27 — M1.6.7 Ketua Role Assignment Permission:** merged. Commit squash `4d475cf56711944259f67f5f9325183fcf498d3f`. Migration `00010` memberi `access.role_assignment.manage` hanya kepada `ketua_osis`; integration tests membuktikan akses dalam scope aktif dan penolakan di luar scope serta untuk Admin/Wakil. Seluruh CI lulus.
+- **PR #24 — M1.6.6 Role Assignment HTTP API:** merged. Commit squash `0300a7db0425cf3e7500f0b415a41ad8c3867d70`; seluruh CI PR lulus. Endpoint create/revoke memakai session server-side, exact-origin guard, strict JSON parser, mandatory password-change gate, dan service authorization dengan audit transaksional. Belum ada endpoint read/list.
+- **PR #25 — Progress update:** merged. Commit squash `2a10eb99c13b6cbc85bbac16da5061645784911c`.
+- **PR #26 — M1.6.7 Role Assignment Authority Policy:** merged. Commit squash `bd62780a65cdf3efc38ee9bc9e4408b9829a8c81`. Menetapkan kewenangan pengelolaan role organisasi oleh Ketua OSIS, memisahkan provisioning Admin teknis, dan menjaga role eksekutif/Pembina tetap terlindungi.
+- **PR #27 — M1.6.7 Ketua Role Assignment Permission:** merged. Commit squash `4d475cf56711944259f67f5f9325183fcf498d3f`. Migration `00010` memberi `access.role_assignment.manage` hanya kepada `ketua_osis`; integration tests membuktikan akses dalam scope aktif dan penolakan di luar scope serta untuk Admin/Wakil. Seluruh CI lulus.
 
 - **PR #28 — M1.6.7 Progress Update:** merged. Commit `f8f5daf0f87b06be664e8bb7052495daff5467f4`.
 - **PR #29 — Authentication & MFA UI:** merged. Commit `342254df1abc5c0758c18805b6249c2f95b1870f`; halaman login, TOTP challenge/enrollment, recovery-code sign-in, tampilan akun, dan logout.
@@ -114,7 +124,7 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 1. Lakukan browser E2E untuk alur login/MFA, password change, recovery code rotation, account recovery Admin, review reset MFA Pembina, dan role management Ketua. Verifikasi dengan API dan PostgreSQL terkonfigurasi; CI build/test belum menggantikan pengujian browser.
 2. Tinjau dan lengkapi hak operasional Sekretaris dan Anggota sebelum menambah mapping role-permission lain. Jangan memberikan kewenangan administratif teknis melalui permission organisasi. Persetujuan akhir proposal/dana harus tetap non-delegable.
 3. Hubungkan middleware authorization ke setiap business endpoint setelah modul proposal, keuangan, anggota, dan divisi dibuat. Scope harus diturunkan dari data resource di database, bukan input scope mentah dari klien.
-3. UI login/MFA, logout, ganti password, recovery code rotation, UI pemulihan akun Admin, dan review reset MFA Pembina telah tersedia; lanjutkan integrasi dan E2E.
+4. UI login/MFA, logout, ganti password, recovery code rotation, UI pemulihan akun Admin, dan review reset MFA Pembina telah tersedia; lanjutkan integrasi dan E2E.
 5. Sebelum production:
    - Siapkan shared/distributed rate limiter jika API dijalankan lebih dari satu replica; limiter saat ini hanya in-memory per proses.
    - Buat `MFA_ENCRYPTION_KEY` unik per environment, simpan di secret manager, dan siapkan backup key yang aman.
@@ -122,7 +132,7 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
    - Gunakan runtime PostgreSQL role least-privilege yang terpisah dari migration owner.
    - Seed dan verifikasi akun Admin/Pembina awal dengan prosedur provisioning yang disetujui.
    - Lakukan QA end-to-end oleh Admin serta persetujuan Pembina sesuai kewenangan sebelum rilis.
-5. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
+6. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
 
 ## 7. Aturan pembaruan dokumen
 
