@@ -302,3 +302,73 @@ func TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope(t *testing
 		t.Fatalf("non-Pembina review queue status=%d body=%s, want 403", denied.Code, denied.Body.String())
 	}
 }
+
+
+func TestMemberChangeApprovalRollsBackWhenAuditWriteFails(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	var originalName string
+	if err := f.db.QueryRow("SELECT full_name FROM organization.members WHERE id=$1::uuid", f.targetID).Scan(&originalName); err != nil {
+		t.Fatal(err)
+	}
+
+	submit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/profile",
+		`{"full_name":"Must Not Be Applied","reason":"Testing rollback after audit failure"}`)
+	if submit.Code != http.StatusAccepted {
+		t.Fatalf("submit status=%d body=%s", submit.Code, submit.Body.String())
+	}
+	var request changeRequestResponse
+	if err := json.Unmarshal(submit.Body.Bytes(), &request); err != nil {
+		t.Fatal(err)
+	}
+
+	// Force the final audit insert to fail after the service has attempted
+	// the member update, request decision, and immutable event writes.
+	_, err := f.db.Exec(`
+		CREATE OR REPLACE FUNCTION public.reject_member_audit_for_test()
+		RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			RAISE EXCEPTION 'forced audit failure for atomicity test';
+		END;
+		$$;
+		CREATE TRIGGER reject_member_audit_for_test
+		BEFORE INSERT ON audit.events
+		FOR EACH ROW EXECUTE FUNCTION public.reject_member_audit_for_test();
+	`)
+	if err != nil {
+		t.Fatalf("install audit failure trigger: %v", err)
+	}
+	defer func() {
+		_, _ = f.db.Exec("DROP TRIGGER IF EXISTS reject_member_audit_for_test ON audit.events")
+		_, _ = f.db.Exec("DROP FUNCTION IF EXISTS public.reject_member_audit_for_test()")
+	}()
+
+	approve := mutationRequest(t, f, f.pembinaID, http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+		`{"decision":"approve","reason":"Approving after review of supporting records"}`)
+	if approve.Code != http.StatusServiceUnavailable {
+		t.Fatalf("approval status=%d body=%s, want 503 when audit storage fails", approve.Code, approve.Body.String())
+	}
+
+	var currentName, status string
+	if err := f.db.QueryRow("SELECT full_name FROM organization.members WHERE id=$1::uuid", f.targetID).Scan(&currentName); err != nil {
+		t.Fatal(err)
+	}
+	if currentName != originalName {
+		t.Fatalf("member update escaped failed transaction: got %q want %q", currentName, originalName)
+	}
+	var appliedAt bool
+	if err := f.db.QueryRow("SELECT status, applied_at IS NOT NULL FROM organization.member_change_requests WHERE id=$1::uuid", request.RequestID).Scan(&status, &appliedAt); err != nil {
+		t.Fatal(err)
+	}
+	if status != "awaiting_approval" || appliedAt {
+		t.Fatalf("request decision escaped failed transaction: status=%s applied=%v", status, appliedAt)
+	}
+	var eventCount int
+	if err := f.db.QueryRow("SELECT COUNT(*) FROM organization.member_change_request_events WHERE request_id=$1::uuid", request.RequestID).Scan(&eventCount); err != nil {
+		t.Fatal(err)
+	}
+	if eventCount != 1 {
+		t.Fatalf("partial decision events escaped failed transaction: got %d want only the original submitted event", eventCount)
+	}
+}
