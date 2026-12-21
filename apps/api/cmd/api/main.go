@@ -141,7 +141,11 @@ type databasePinger interface {
 	PingContext(context.Context) error
 }
 
-type routeRegistrar interface {\n\tRegister(*http.ServeMux)\n}\n\nfunc newRouter(db databasePinger, handlers ...routeRegistrar) http.Handler {
+type routeRegistrar interface {
+	Register(*http.ServeMux)
+}
+
+func newRouter(db databasePinger, handlers ...routeRegistrar) http.Handler {
 	mux := http.NewServeMux()
 
 	// Liveness reports whether the HTTP process is running.
@@ -175,9 +179,9 @@ type routeRegistrar interface {\n\tRegister(*http.ServeMux)\n}\n\nfunc newRouter
 		})
 	})
 
-	for _, authHandler := range authHandlers {
-		if authHandler != nil {
-			authHandler.Register(mux)
+	for _, handler := range handlers {
+		if handler != nil {
+			handler.Register(mux)
 		}
 	}
 
