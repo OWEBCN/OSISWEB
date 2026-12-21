@@ -27,6 +27,7 @@ func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/organization/members", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.activePeriodScope)(http.HandlerFunc(h.list)))
 	mux.Handle("GET /api/v1/organization/members/{memberID}", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.memberPeriodScope)(http.HandlerFunc(h.detail)))
+	h.registerMutationRoutes(mux)
 }
 
 func (h *Handler) activePeriodScope(_ *http.Request) (authz.Scope, error) {
