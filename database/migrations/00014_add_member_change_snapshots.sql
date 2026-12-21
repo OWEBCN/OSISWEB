@@ -33,19 +33,8 @@ ALTER TABLE organization.member_change_request_events
 -- +goose Down
 ALTER TABLE organization.member_change_request_events
     DROP CONSTRAINT member_change_request_events_snapshot_pair_check,
-    DROP CONSTRAINT member_change_request_events_type_check,
-    ADD CONSTRAINT member_change_request_events_type_check
-        CHECK (event_type IN (
-            'created',
-            'submitted',
-            'revision_requested',
-            'resubmitted',
-            'approved',
-            'rejected',
-            'cancelled',
-            'applied'
-        ));
-
-ALTER TABLE organization.member_change_request_events
     DROP COLUMN after_values,
     DROP COLUMN before_values;
+
+-- Keep the expanded event_type check: immutable history may already contain
+-- 'changes_updated' events, and rollback must not invalidate retained history.
