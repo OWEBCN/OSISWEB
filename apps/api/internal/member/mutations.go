@@ -43,7 +43,10 @@ func (h *Handler) registerMutationRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/decision",
 		authz.RequirePermission(h.sessions, h.authorization, "member.change.approve", h.changeRequestScope)(http.HandlerFunc(h.decideChangeRequest)))
 	mux.HandleFunc("POST /api/v1/organization/member-change-requests/{requestID}/cancel", h.cancelChangeRequest)
-	mux.HandleFunc("POST /api/v1/organization/member-change-requests/{requestID}/resubmit", h.resubmitChangeRequest)
+	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/resubmit/profile",
+		authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.changeRequestScope)(http.HandlerFunc(h.resubmitProfileChangeRequest)))
+	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/resubmit/number",
+		authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.changeRequestScope)(http.HandlerFunc(h.resubmitNumberChangeRequest)))
 	mux.Handle("PUT /api/v1/organization/member-change-requests/{requestID}/changes/profile",
 		authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.changeRequestScope)(http.HandlerFunc(h.reviseProfileChange)))
 	mux.Handle("PUT /api/v1/organization/member-change-requests/{requestID}/changes/number",
@@ -173,7 +176,7 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 	if targetStatus == "approved" {
 		if _, err := tx.ExecContext(r.Context(),
 			"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,before_values,after_values) VALUES ($1::uuid,$2::uuid,'applied','approved','approved',$3::jsonb,$4::jsonb)",
-			requestID, actor.ActorUserID, beforeValues, afterValues); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+			requestID, actor.ActorUserID, string(beforeValues), string(afterValues)); err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	}
 	actor.EntityType, actor.EntityID, actor.ReasonCode = "member_change_request", requestID, "pembina_"+input.Decision
 	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil { writeError(w, http.StatusServiceUnavailable); return }
@@ -290,7 +293,15 @@ func (h *Handler) cancelChangeRequest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w,http.StatusOK,changeRequestResponse{RequestID:requestID,Status:"cancelled"})
 }
 
-func (h *Handler) resubmitChangeRequest(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) resubmitProfileChangeRequest(w http.ResponseWriter,r *http.Request) {
+	h.resubmitChangeRequest(w,r,"full_name")
+}
+
+func (h *Handler) resubmitNumberChangeRequest(w http.ResponseWriter,r *http.Request) {
+	h.resubmitChangeRequest(w,r,"member_number")
+}
+
+func (h *Handler) resubmitChangeRequest(w http.ResponseWriter, r *http.Request, expectedField string) {
 	r, actorID, ok := h.authenticateMutationActor(w, r)
 	if !ok { return }
 	var input struct { Reason string `json:"reason"` }
@@ -310,6 +321,11 @@ func (h *Handler) resubmitChangeRequest(w http.ResponseWriter, r *http.Request) 
 	if err!=nil {writeError(w,http.StatusServiceUnavailable);return}
 	if submitterID!=actorID {writeError(w,http.StatusForbidden);return}
 	if currentStatus!="needs_revision" {writeError(w,http.StatusConflict);return}
+	var requestedChanges []byte
+	if err:=tx.QueryRowContext(r.Context(),"SELECT requested_changes FROM organization.member_change_requests WHERE id=$1::uuid",requestID).Scan(&requestedChanges);err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	var changes map[string]string
+	if err:=json.Unmarshal(requestedChanges,&changes);err!=nil || len(changes)!=1 {writeError(w,http.StatusConflict);return}
+	if _,ok:=changes[expectedField];!ok {writeError(w,http.StatusConflict);return}
 	reason:=strings.TrimSpace(input.Reason)
 	if _,err:=tx.ExecContext(r.Context(),
 		"UPDATE organization.member_change_requests SET status='awaiting_approval',reason=$2,submitted_at=CURRENT_TIMESTAMP,decision_by=NULL,decision_reason=NULL,decided_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
