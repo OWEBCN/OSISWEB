@@ -77,7 +77,17 @@ Rules:
 5. Add PostgreSQL integration tests for each authorized actor, out-of-scope and cross-period targets, inactive accounts/periods/appointments, self-approval, unauthorized roles, invalid fields, invalid state transitions, reason validation, audit atomicity, and historical preservation.
 6. Build the UI only after the API contract and integration tests are stable.
 
-## 7. Explicit non-goals
+## 7. Database foundation now present
+
+Migration `00012_create_member_change_requests.sql` adds:
+
+- `organization.member_change_requests`, scoped by the composite membership/period foreign key, with bounded JSONB change-set envelope, required reason, request status, approval metadata, and lifecycle timestamps.
+- `organization.member_change_request_events`, an append-only transition history with actor, event type, previous/next status, optional reason, and timestamp. Database triggers reject update, delete, and truncate.
+- Indexes for membership history, period/status queues, submitter history, and request event chronology.
+
+The JSONB envelope is storage only, not an authorization boundary. The API must validate every key against the actor-specific allowlist and the approved concrete field model. The migration grants no new permission and does not itself expose mutation endpoints.
+
+## 8. Explicit non-goals
 
 - No contact-data changes.
 - No deletion of memberships, appointments, or audit history.
@@ -86,7 +96,7 @@ Rules:
 - No use of AI or mascot chat as an authorization or approval channel.
 - No UI implementation before the API is stable.
 
-## 8. Acceptance gates
+## 9. Acceptance gates
 
 - All authority and field checks execute server-side.
 - Every mutation is scoped to the actual active-period resource.
