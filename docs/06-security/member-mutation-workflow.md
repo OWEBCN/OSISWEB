@@ -1,19 +1,19 @@
 # M2.1 — Member Mutation Workflow
 
-**Status:** Approved business rules; implementation contract for the next API slice  
+**Status:** Approved business rules; database request foundation and narrow role capabilities implemented; mutation API remains in progress.  
 **Base:** `main` after PR #54  
-**Scope:** Member profile and period-membership administration. This document does not grant permissions by itself.
+**Scope:** Member profile and period-membership administration.
 
 ## 1. Existing baseline
 
 - The read-only member directory is implemented by PR #54.
-- `organization.members`, `organization.memberships`, `organization.member_appointments`, and period-bound `organization.positions` are the existing source of truth.
-- `member.read` is granted only to Ketua OSIS and Pembina for the validated active-period scope.
-- `member.manage` exists in the permission catalog but has no operational grants.
-- The existing audit writer supports writing through a SQL transaction. Business mutations and their audit events must commit or roll back together.
-- Do not modify historical migrations. Add forward-only migrations.
+- `organization.members`, `memberships`, `divisions`, `positions`, and `member_appointments` are the source of truth.
+- `member.read` remains granted only to Ketua OSIS and Pembina for validated active-period scope.
+- The legacy broad `member.manage` permission remains ungranted. M2.1 uses narrower capabilities described below.
+- The audit writer accepts a SQL transaction handle. Business mutations and audit events must commit or roll back atomically.
+- Historical migrations are immutable; schema changes use forward-only migrations.
 
-## 2. Authority rules already approved
+## 2. Approved authority matrix
 
 | Actor / appointment | Permitted mutation domain |
 |---|---|
@@ -24,11 +24,25 @@
 | Bendahara | No member mutation authority from this policy |
 | Technical Admin | No organizational mutation authority by virtue of technical administration |
 
-The exact physical fields for “administrative profile” and “coaching information” must map to approved domain fields before implementation. Do not invent fields or store arbitrary user-supplied JSON as a substitute for a domain model.
-
 Personal contact information is excluded pending a separate access policy. No role may delete membership or appointment history.
 
-## 3. Request lifecycle
+The approved policy defines the business categories. It does not authorize inventing arbitrary profile fields. The initial API slice must operate only on concrete fields already present in the schema (`full_name` and `member_number`). Additional administrative and coaching fields require explicit domain definitions and a forward-only schema migration before they can be exposed.
+
+## 3. Narrow role and permission catalog
+
+Migration `00013_seed_member_mutation_roles.sql` adds role catalog entries `ketua_psdm` and `sekretaris_bph`, and these narrowly scoped permissions:
+
+| Permission | Role grant | API field/domain restriction |
+|---|---|---|
+| `member.profile.manage` | Ketua OSIS, Ketua PSDM | Concrete approved administrative profile fields only |
+| `member.number.manage` | Ketua OSIS, Sekretaris BPH | `member_number` only |
+| `member.coaching.manage` | Ketua PSDM | Concrete coaching fields only, once modeled |
+| `membership.administer` | Sekretaris BPH | Membership administration without history deletion |
+| `member.change.approve` | Pembina | Designated approval decisions only |
+
+These grants do not grant directory-wide read access, global scope, or authority beyond the assigned period/division. API services must validate the actual target resource, active appointment, scope, and field allowlist. No broad `member.manage` grant is introduced.
+
+## 4. Request lifecycle
 
 Supported states:
 
@@ -51,7 +65,7 @@ Rules:
 7. Approval/rejection records the acting Pembina and decision reason. Every state transition is auditable.
 8. The final mutation and its audit event are atomic. Failed writes must not leave a partially applied change.
 
-## 4. Reason and audit requirements
+## 5. Reason and audit requirements
 
 - Every submitted change requires a reason of at least 10 characters.
 - Reject reasons containing password, MFA, recovery-code, or personal-contact secrets.
@@ -59,44 +73,45 @@ Rules:
 - Audit submitter, executor, approver (when applicable), timestamps, reason, entity, outcome, and request context.
 - Audit history is append-only and cannot be edited or deleted through the application.
 
-## 5. Scope and authorization
+## 6. Scope and authorization
 
 - Resolve the active period and target membership from PostgreSQL; never trust a client-supplied period or division identifier as authorization proof.
-- Load the target resource and its actual period/division scope before calling `authz.RequirePermission` / authorization service.
-- Validate every requested field against the actor's current appointment and scope, not merely a role label supplied by the client.
+- Load the target resource and its actual period/division scope before authorization.
+- Validate every requested field against the actor's current role assignment, appointment, and scope, not merely a role label supplied by the client.
 - Recheck account status, active period, membership, appointment, scope, and authority when executing an approval or applying a mutation.
-- Default deny. No grants are implied by this document.
+- Default deny. Narrow grants above do not imply other capabilities.
 - No cross-period mutation, no IDOR, and no privilege escalation through request IDs.
 
-## 6. API implementation sequence
-
-1. Reconcile the concrete field model against existing schema and approved field categories.
-2. Add a forward-only migration for request records and immutable transition/decision history, with constraints and indexes.
-3. Add service methods that accept a transaction handle, enforce state transitions, field allowlists, and current authorization, and write audit events in the same transaction.
-4. Add authenticated endpoints for create/submit, read own or authorized-scope requests, request revision, approve/reject, and cancel. Endpoint names and payloads must follow the repository's existing API conventions.
-5. Add PostgreSQL integration tests for each authorized actor, out-of-scope and cross-period targets, inactive accounts/periods/appointments, self-approval, unauthorized roles, invalid fields, invalid state transitions, reason validation, audit atomicity, and historical preservation.
-6. Build the UI only after the API contract and integration tests are stable.
-
-## 7. Database foundation now present
+## 7. Database foundation
 
 Migration `00012_create_member_change_requests.sql` adds:
 
 - `organization.member_change_requests`, scoped by the composite membership/period foreign key, with bounded JSONB change-set envelope, required reason, request status, approval metadata, and lifecycle timestamps.
-- `organization.member_change_request_events`, an append-only transition history with actor, event type, previous/next status, optional reason, and timestamp. Database triggers reject update, delete, and truncate.
+- `organization.member_change_request_events`, append-only transition history with actor, event type, previous/next status, optional reason, and timestamp. Database triggers reject update, delete, and truncate.
 - Indexes for membership history, period/status queues, submitter history, and request event chronology.
 
-The JSONB envelope is storage only, not an authorization boundary. The API must validate every key against the actor-specific allowlist and the approved concrete field model. The migration grants no new permission and does not itself expose mutation endpoints.
+Migration `00013_seed_member_mutation_roles.sql` adds the approved narrow role and permission catalog entries and their specific grants.
 
-## 8. Explicit non-goals
+The JSONB envelope is storage only, not an authorization boundary. The API must validate every key against the actor-specific allowlist and concrete domain model.
+
+## 8. Remaining implementation sequence
+
+1. Implement authenticated mutation-request services and endpoints.
+2. Enforce field allowlists, current resource scope, valid state transitions, separation of submitter/approver, and transactionally coupled audit events.
+3. Add PostgreSQL integration tests for authorized actors, out-of-scope and cross-period targets, inactive accounts/periods/appointments, self-approval, unauthorized roles, invalid fields, invalid transitions, reason validation, audit atomicity, and historical preservation.
+4. Add concrete administrative/coaching domain fields only after defining their exact meaning and data type; do not store arbitrary JSON.
+5. Build the UI after the API contract and integration tests are stable.
+
+## 9. Explicit non-goals
 
 - No contact-data changes.
 - No deletion of memberships, appointments, or audit history.
-- No automatic grant of `member.manage`.
-- No assumption that all requests require Pembina approval; use the already-approved designated approval rules.
+- No broad `member.manage` grant.
+- No assumption that all requests require Pembina approval; use the approved designated approval rules.
 - No use of AI or mascot chat as an authorization or approval channel.
 - No UI implementation before the API is stable.
 
-## 9. Acceptance gates
+## 10. Acceptance gates
 
 - All authority and field checks execute server-side.
 - Every mutation is scoped to the actual active-period resource.
