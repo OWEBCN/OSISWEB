@@ -129,22 +129,8 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 		t.Fatalf("disable test account: %v", err)
 	}
 
-	authorization, err := authz.NewServiceWithConfig(db, authz.Config{
-		KetuaPositionCode: f.ketuaPositionCode,
-		WakilPositionCode: "wakil_ketua_osis",
-	})
-	if err != nil {
-		t.Fatalf("configure test authorization: %v", err)
-	}
-	handler, err := NewHandler(db, memberSessionStub{}, authorization)
-	if err != nil {
-		t.Fatalf("create member handler: %v", err)
-	}
-	mux := http.NewServeMux()
-	handler.Register(mux)
-	f.handler = mux
 	return f
-}
+
 
 // createMember creates a member with either a current or expired membership.
 func (f *memberHTTPFixture) createMember(t *testing.T, periodID, membershipStatus string, expired bool) string {
