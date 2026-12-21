@@ -32,6 +32,8 @@ func mutationRequest(t *testing.T, f *memberHTTPFixture, userID, method, path, b
 
 func TestMemberChangeRequestSubmissionAndPembinaApproval(t *testing.T) {
 	f := newMemberHTTPFixture(t)
+	var originalName string
+	if err:=f.db.QueryRow("SELECT full_name FROM organization.members WHERE id=$1::uuid",f.targetID).Scan(&originalName);err!=nil {t.Fatal(err)}
 	submit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
 		"/api/v1/organization/members/"+f.targetID+"/change-requests/profile",
 		`{"full_name":"Updated Integration Member","reason":"Correcting the official member name"}`)
@@ -71,7 +73,7 @@ func TestMemberChangeRequestSubmissionAndPembinaApproval(t *testing.T) {
 	var before, after map[string]string
 	if err := json.Unmarshal(beforeRaw,&before); err != nil { t.Fatal(err) }
 	if err := json.Unmarshal(afterRaw,&after); err != nil { t.Fatal(err) }
-	if before["full_name"] != "Integration Test Member" || after["full_name"] != "Updated Integration Member" {
+	if before["full_name"] != originalName || after["full_name"] != "Updated Integration Member" {
 		t.Fatalf("applied snapshots before=%v after=%v",before,after)
 	}
 }
