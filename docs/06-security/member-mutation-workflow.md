@@ -96,11 +96,11 @@ The JSONB envelope is storage only, not an authorization boundary. The API must 
 
 ## 8. Remaining implementation sequence
 
-1. Implement authenticated mutation-request services and endpoints.
-2. Enforce field allowlists, current resource scope, valid state transitions, separation of submitter/approver, and transactionally coupled audit events.
-3. Add PostgreSQL integration tests for authorized actors, out-of-scope and cross-period targets, inactive accounts/periods/appointments, self-approval, unauthorized roles, invalid fields, invalid transitions, reason validation, audit atomicity, and historical preservation.
-4. Add concrete administrative/coaching domain fields only after defining their exact meaning and data type; do not store arbitrary JSON.
-5. Build the UI after the API contract and integration tests are stable.
+1. Complete CI and fix any migration, API, integration-test, or browser-test failures.
+2. Extend integration coverage for audit rollback/atomicity, inactive actors and memberships, and concurrent review/cancellation.
+3. Add concrete administrative and coaching domain fields only after their exact meaning and data types are grounded in the approved organization model; do not store arbitrary JSON.
+4. Implement appointment/division and membership-administration workflows with historical preservation and role-specific scope.
+5. Build the UI after the API contracts and integration tests are stable.
 
 ## 9. Implemented API slice (M2.1)
 
