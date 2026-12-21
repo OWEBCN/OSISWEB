@@ -34,7 +34,7 @@ jobs:
       - name: Verify preinstalled Playwright browsers
         run: npx playwright install --list
       - name: Browser end-to-end tests
-        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it"
+        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it|real API MFA enrollment, TOTP replay protection, and single-use recovery codes"
 
   api:
     name: Go API and database checks
@@ -138,4 +138,4 @@ jobs:
           cat /tmp/oweb-e2e-api.log
           exit 1
       - name: Run real API browser tests
-        run: npx playwright test apps/web/e2e/auth.real-api.spec.ts
+        run: npx playwright test apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts
