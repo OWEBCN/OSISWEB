@@ -6,7 +6,7 @@ test("public landing page links to login", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "OWEB" })).toBeVisible();
   await page.getByRole("link", { name: /Masuk ke OWEB/ }).click();
-  await expect(page).toHaveURL(/\\/login$/);
+  await expect(page).toHaveURL(new RegExp("/login$"));
   await expect(page.getByRole("heading", { name: "Masuk ke akun" })).toBeVisible();
 });
 
