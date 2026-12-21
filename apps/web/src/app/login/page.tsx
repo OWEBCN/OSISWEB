@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useState } from "react";
+import type { FormEvent } from "react";
 
 type LoginResponse = {
   authenticated?: boolean;
@@ -178,11 +179,10 @@ export default function LoginPage() {
 
         {step === "mfa" && (
           <form className="auth-form" onSubmit={handleMFA}>
-            <label htmlFor="totp">Kode authenticator</label>
-            <input id="totp" inputMode="numeric" autoComplete="one-time-code"
-              pattern="[0-9]{6}" maxLength={6} value={code}
+            <label htmlFor="totp">Kode authenticator atau recovery code</label>
+            <input id="totp" autoComplete="one-time-code" value={code}
               onChange={(event) => setCode(event.target.value)} required />
-            <button type="submit" disabled={busy || code.length !== 6}>
+            <button type="submit" disabled={busy || code.trim().length < 6}>
               {busy ? "Memverifikasi…" : "Verifikasi"}
             </button>
           </form>
