@@ -354,3 +354,33 @@ func TestMembershipStatusRequestPermissionAndRejectionBoundaries(t *testing.T) {
 	if err := f.db.QueryRow("SELECT ms.status,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id WHERE cr.id=$1::uuid",requestID).Scan(&membershipStatus,&requestStatus); err != nil { t.Fatal(err) }
 	if membershipStatus != "active" || requestStatus != "rejected" { t.Fatalf("rejected request changed active data: membership=%q request=%q",membershipStatus,requestStatus) }
 }
+
+
+func TestMembershipStatusRequestCanBeRevisedAndApproved(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	submit := mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+		`{"status":"inactive","reason":"Requesting a temporary inactive status"}`)
+	if submit.Code != http.StatusAccepted { t.Fatalf("submit status=%d body=%s",submit.Code,submit.Body.String()) }
+	var request changeRequestResponse
+	if err := json.Unmarshal(submit.Body.Bytes(),&request); err != nil { t.Fatal(err) }
+	revision := mutationRequest(t,f,f.pembinaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+		`{"decision":"needs_revision","reason":"Please clarify the intended membership end state"}`)
+	if revision.Code != http.StatusOK { t.Fatalf("revision decision status=%d body=%s",revision.Code,revision.Body.String()) }
+	edit := mutationRequest(t,f,f.ketuaID,http.MethodPut,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/changes/membership",
+		`{"status":"completed","reason":"Clarifying that the membership period is complete"}`)
+	if edit.Code != http.StatusOK { t.Fatalf("revision edit status=%d body=%s",edit.Code,edit.Body.String()) }
+	resubmit := mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/resubmit/membership",
+		`{"reason":"Resubmitting the clarified membership completion request"}`)
+	if resubmit.Code != http.StatusAccepted { t.Fatalf("resubmit status=%d body=%s",resubmit.Code,resubmit.Body.String()) }
+	approve := mutationRequest(t,f,f.pembinaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+		`{"decision":"approve","reason":"Pembina approves the clarified completion request"}`)
+	if approve.Code != http.StatusOK { t.Fatalf("approval status=%d body=%s",approve.Code,approve.Body.String()) }
+	var membershipStatus, requestStatus string
+	if err := f.db.QueryRow("SELECT ms.status,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id WHERE cr.id=$1::uuid",request.RequestID).Scan(&membershipStatus,&requestStatus); err != nil { t.Fatal(err) }
+	if membershipStatus != "completed" || requestStatus != "approved" { t.Fatalf("final membership=%q request=%q",membershipStatus,requestStatus) }
+}
