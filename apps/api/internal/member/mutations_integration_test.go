@@ -239,6 +239,20 @@ func TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope(t *testing
 		t.Fatal(err)
 	}
 
+	// A second officer can submit an independent request, but it must not
+	// appear in the first officer's private history.
+	psdmID := f.createRoleUser(t, "ketua_psdm", "")
+	secondSubmit := mutationRequest(t, f, psdmID, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/profile",
+		`{"full_name":"Second Officer Request","reason":"Testing submitter history isolation"}`)
+	if secondSubmit.Code != http.StatusAccepted {
+		t.Fatalf("second submit status=%d body=%s", secondSubmit.Code, secondSubmit.Body.String())
+	}
+	var secondRequest changeRequestResponse
+	if err := json.Unmarshal(secondSubmit.Body.Bytes(), &secondRequest); err != nil {
+		t.Fatal(err)
+	}
+
 	mine := mutationRequest(t, f, f.ketuaID, http.MethodGet,
 		"/api/v1/organization/member-change-requests/mine", "")
 	if mine.Code != http.StatusOK {
@@ -270,6 +284,16 @@ func TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope(t *testing
 	}
 	if !foundInQueue {
 		t.Fatalf("submitted request missing from Pembina queue: %+v", queueResult)
+	}
+	foundSecondInQueue := false
+	for _, item := range queueResult.Items {
+		if item.RequestID == secondRequest.RequestID {
+			foundSecondInQueue = true
+			break
+		}
+	}
+	if !foundSecondInQueue {
+		t.Fatalf("second officer request missing from Pembina queue: %+v", queueResult)
 	}
 
 	denied := mutationRequest(t, f, f.ketuaID, http.MethodGet,
