@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
-const username = process.env.E2E_TEST_USERNAME ?? "oweb-e2e-user";
+const username = process.env.E2E_MFA_TEST_USERNAME ?? "oweb-e2e-mfa-user";
 const password = process.env.E2E_TEST_PASSWORD ?? "only-for-ephemeral-test-database";
 
 async function postJSON<T>(page: Page, path: string, body: unknown): Promise<{ status: number; body: T }> {
