@@ -136,10 +136,10 @@ test("real API Admin recovery and distinct Pembina MFA reset approval", async ({
     });
     expect(mustChange.must_change_password).toBe(true);
 
+    // Keep this authenticated session alive so the approval flow proves it is revoked.
     const mfaTargetSetupPage = await mfaTargetContext.newPage();
     await loginOperator(mfaTargetSetupPage, mfaTargetUsername);
-    await mfaTargetSetupPage.getByRole("button", { name: "Keluar" }).click();
-    await expect(mfaTargetSetupPage.getByRole("heading", { name: "Masuk ke akun" })).toBeVisible();
+    await expect(mfaTargetSetupPage.getByRole("heading", { name: "Berhasil masuk" })).toBeVisible();
 
     await selectRecoveryTarget(adminPage, mfaTargetUsername);
     await adminPage.getByLabel("Alasan dan catatan verifikasi (10–500 byte)").fill(
@@ -166,6 +166,12 @@ test("real API Admin recovery and distinct Pembina MFA reset approval", async ({
     await pembinaPage.getByRole("button", { name: "Setujui reset" }).click();
     expect((await approvalResponse).status()).toBe(200);
     await expect(pembinaPage.getByRole("status")).toContainText("disetujui");
+
+    // The target's pre-existing authenticated session must be invalid after approval.
+    const staleSessionResponse = await mfaTargetSetupPage.evaluate(async () => {
+      return fetch("/api/v1/auth/me", { credentials: "include" });
+    });
+    expect(staleSessionResponse.status).toBe(401);
 
     const mfaTargetPage = await mfaTargetContext.newPage();
     await mfaTargetPage.goto("/login");
