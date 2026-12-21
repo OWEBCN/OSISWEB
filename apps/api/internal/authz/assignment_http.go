@@ -93,7 +93,7 @@ func (h *AssignmentHTTPHandler) create(w http.ResponseWriter, r *http.Request) {
 func (h *AssignmentHTTPHandler) revoke(w http.ResponseWriter, r *http.Request) {
 	principal, err := h.authenticate(r)
 	if err != nil {
-		writeAssignmentHTTPError(w, http.StatusUnauthorized, "authentication required")
+		writeAssignmentAuthenticationError(w, err)
 		return
 	}
 	var request revokeAssignmentRequest
