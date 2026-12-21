@@ -11,6 +11,7 @@ export default function HomePage() {
           <span className="status-dot" aria-hidden="true" />
           Fondasi aplikasi berhasil disiapkan
         </p>
+        <p><a className="home-login-link" href="/login">Masuk ke OWEB →</a></p>
       </section>
       <footer className="footer">OWEB · Versi pengembangan</footer>
     </main>
