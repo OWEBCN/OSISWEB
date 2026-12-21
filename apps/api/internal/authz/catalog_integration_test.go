@@ -201,3 +201,67 @@ func TestOrganizationCatalogHTTPRequiresSessionAndUsesNoStore(t *testing.T) {
 		t.Fatalf("catalog cache policy=%q, want no-store", response.Header().Get("Cache-Control"))
 	}
 }
+
+func TestSearchAssignmentCandidatesRejectsInvalidPaginationAndQuery(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "catalog_search_boundaries")
+	enableRoleAssignmentManagement(t, f, periodID)
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name string
+		query string
+		limit int
+		offset int
+	}{
+		{name: "short query", query: "x", limit: defaultCatalogLimit},
+		{name: "query too long", query: strings.Repeat("a", 81), limit: defaultCatalogLimit},
+		{name: "negative limit", query: "member", limit: -1},
+		{name: "limit above maximum", query: "member", limit: maxCatalogLimit + 1},
+		{name: "negative offset", query: "member", limit: defaultCatalogLimit, offset: -1},
+		{name: "offset above maximum", query: "member", limit: defaultCatalogLimit, offset: 10001},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := service.SearchAssignmentCandidates(context.Background(), f.userID,
+				Scope{Type: ScopePeriod, PeriodID: periodID}, testCase.query, testCase.limit, testCase.offset)
+			if !errors.Is(err, ErrInvalidAssignment) {
+				t.Fatalf("SearchAssignmentCandidates error=%v, want ErrInvalidAssignment", err)
+			}
+		})
+	}
+}
+
+func TestOrganizationCatalogHTTPRejectsMalformedPagination(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "organization_catalog_http_pagination")
+	enableRoleAssignmentManagement(t, f, periodID)
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewAssignmentHTTPHandler(service,
+		assignmentSessionStub{principal: session.Principal{UserID: f.userID}},
+		func(next http.Handler) http.Handler { return next })
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	for _, raw := range []string{"abc", "1.5", "--1"} {
+		t.Run(raw, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet,
+				"/api/v1/admin/catalog/assignment-candidates?period_id="+periodID+"&q=member&limit="+raw, nil)
+			request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "valid-session-token"})
+			response := httptest.NewRecorder()
+			mux.ServeHTTP(response, request)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("pagination status=%d body=%s, want %d", response.Code, response.Body.String(), http.StatusBadRequest)
+			}
+		})
+	}
+}
