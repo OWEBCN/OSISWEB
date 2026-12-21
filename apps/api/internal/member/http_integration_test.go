@@ -222,10 +222,14 @@ func (f *memberHTTPFixture) request(t *testing.T, userID, path string) *httptest
 func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) {
 	f := newMemberHTTPFixture(t)
 
-	for _, userID := range []string{f.pembinaID, f.ketuaID} {
+	for _, actor := range []struct { label, userID string }{
+		{label: "Pembina", userID: f.pembinaID},
+		{label: "Ketua OSIS", userID: f.ketuaID},
+	} {
+		userID := actor.userID
 		list := f.request(t, userID, "/api/v1/organization/members")
 		if list.Code != http.StatusOK {
-			t.Fatalf("approved role list status=%d body=%s, want 200", list.Code, list.Body.String())
+			t.Fatalf("%s approved role list status=%d body=%s, want 200", actor.label, list.Code, list.Body.String())
 		}
 		if !strings.Contains(list.Body.String(), f.targetID) {
 			t.Fatalf("active member missing from list: %s", list.Body.String())
