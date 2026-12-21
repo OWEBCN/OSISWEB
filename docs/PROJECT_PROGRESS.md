@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4.2 Audit Log Writer dan M1.4.3 Audit Context & HTTP Integration telah digabung ke `main`. seluruh backend Authentication M1.5.1–M1.5.5 telah digabung ke `main`, termasuk Argon2id, sesi, MFA, login/logout, CSRF, dan account recovery. Authorization M1.6.1–M1.6.6 juga telah digabung, termasuk role assignment lifecycle dan HTTP API create/revoke. UI frontend dan konfigurasi production masih belum selesai.
+- **Status saat ini:** M0, M1.1, M1.2, dan M1.3 telah selesai dan digabung ke `main`. M1.4.2 Audit Log Writer dan M1.4.3 Audit Context & HTTP Integration telah digabung ke `main`. seluruh backend Authentication M1.5.1–M1.5.5 telah digabung ke `main`, termasuk Argon2id, sesi, MFA, login/logout, CSRF, dan account recovery. Authorization M1.6.1–M1.6.7 juga telah digabung, termasuk role assignment lifecycle, HTTP API create/revoke, kebijakan kewenangan, dan grant `access.role_assignment.manage` khusus Ketua OSIS. UI frontend dan konfigurasi production masih belum selesai.
 
 ## 2. Status milestone
 
@@ -27,7 +27,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.6.3 — Role/Permission Catalog | Seed role/permission kanonis; belum membuat grant role-permission | Selesai — PR #20 merged, CI lulus |
 | M1.6.4 — Confirmed Role-Permission Baseline | Grant minimum untuk hak yang sudah diputuskan; tanpa hak Sekretaris/Anggota yang belum dirinci | Selesai — PR #21 merged, CI lulus |
 | M1.6.5 — Role Assignment Lifecycle | Service pemberian/pencabutan role terikat scope, validasi membership/appointment, histori revocation, audit transaksional | Selesai — PR #22 merged, CI lulus |
-| M1.6.6 — Role Assignment HTTP API | Endpoint create/revoke role assignment dengan session, origin guard, validasi JSON, password-change gate, dan audit melalui service | Selesai — PR #24 merged, CI PR lulus |
+| M1.6.6 — Role Assignment HTTP API | Endpoint create/revoke role assignment dengan session, origin guard, validasi JSON, password-change gate, dan audit melalui service | Selesai — PR #24 merged, CI PR lulus |\n| M1.6.7 — Role Assignment Authority & Ketua Grant | Kebijakan kewenangan Ketua vs Admin teknis dan grant scoped `access.role_assignment.manage` hanya kepada Ketua OSIS | Selesai — PR #26 dan #27 merged, CI lulus |
 | M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI lulus |
 | M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |
 | M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Selesai — PR #10 merged, CI lulus |
@@ -60,13 +60,13 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #19 — M1.6.2 Delegation Enforcement:** merged. Commit squash `5280526d5059466da7399de5454e3ed0875e82df`; seluruh CI PR dan CI push `main` lulus. Delegasi Ketua–Wakil memeriksa permission delegable, created-by-grantor, scope/time bounds, posisi aktif pada periode aktif yang sama, dan mempertahankan identitas Wakil serta Ketua yang diwakili di audit context.
 - **PR #20 — M1.6.3 Role/Permission Catalog:** merged. Commit squash `52b3760773473a4b3451a9d7867c58499fb54058`; seluruh CI PR dan CI push `main` lulus. Migration #7 menyemai 8 role sistem dan katalog permission; tidak membuat role-permission grants otomatis. Hanya `proposal.approve.stage` yang ditandai delegable, sementara persetujuan final proposal/dana non-delegable.
 - **PR #22 — M1.6.5 Role Assignment Lifecycle:** merged. Commit squash `dc1597c9721cc956a1ad0a9f3e1c586a1dee1cc4`; seluruh CI PR lulus. Service membuat/mencabut assignment role berbasis scope, memvalidasi membership periode dan appointment divisi, menjaga histori revocation, melarang self-assignment/self-revocation, memisahkan provisioning Admin/Pembina, serta mencatat audit transaksional.
-- **PR #24 — M1.6.6 Role Assignment HTTP API:** merged. Commit squash `0300a7db0425cf3e7500f0b415a41ad8c3867d70`; seluruh CI PR lulus. Endpoint create/revoke memakai session server-side, exact-origin guard, strict JSON parser, mandatory password-change gate, dan service authorization dengan audit transaksional. Belum ada endpoint read/list.
+- **PR #24 — M1.6.6 Role Assignment HTTP API:** merged. Commit squash `0300a7db0425cf3e7500f0b415a41ad8c3867d70`; seluruh CI PR lulus. Endpoint create/revoke memakai session server-side, exact-origin guard, strict JSON parser, mandatory password-change gate, dan service authorization dengan audit transaksional. Belum ada endpoint read/list.\n- **PR #25 — Progress update:** merged. Commit squash `2a10eb99c13b6cbc85bbac16da5061645784911c`.\n- **PR #26 — M1.6.7 Role Assignment Authority Policy:** merged. Commit squash `bd62780a65cdf3efc38ee9bc9e4408b9829a8c81`. Menetapkan kewenangan pengelolaan role organisasi oleh Ketua OSIS, memisahkan provisioning Admin teknis, dan menjaga role eksekutif/Pembina tetap terlindungi.\n- **PR #27 — M1.6.7 Ketua Role Assignment Permission:** merged. Commit squash `4d475cf56711944259f67f5f9325183fcf498d3f`. Migration `00010` memberi `access.role_assignment.manage` hanya kepada `ketua_osis`; integration tests membuktikan akses dalam scope aktif dan penolakan di luar scope serta untuk Admin/Wakil. Seluruh CI lulus.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
 ## 4. Verifikasi dan pengujian
 
-**CI GitHub Actions PR #24 lulus seluruhnya**: PostgreSQL migrations, Go integration tests, `go vet`, web type check, dan production build. CI push `main` setelah merge PR #23 dan #24 sedang berjalan pada saat pembaruan ini. PR #18–#22 dan #24 masing-masing telah lulus seluruh job CI PR:
+**CI GitHub Actions PR #27 lulus seluruhnya**: PostgreSQL migrations, Go integration tests, `go vet`, web type check, dan production build. CI push `main` setelah merge PR #27 sedang berjalan pada saat pembaruan ini. PR #18–#22 dan #24 masing-masing telah lulus seluruh job CI PR:
 
 - Goose migration #6 account recovery berhasil diterapkan dan status migration diverifikasi.
 - `go test ./apps/api/...` lulus, termasuk integration tests PostgreSQL untuk perubahan password, pemulihan password Admin, larangan self-recovery/self-approval, reset MFA dua pihak, penghapusan recovery codes, dan pencabutan sesi.
@@ -97,8 +97,8 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Rencanakan UI administratif untuk pengelolaan role assignment. Endpoint create/revoke sudah tersedia, tetapi permission `access.role_assignment.manage` belum diberikan ke role mana pun dalam baseline saat ini; operasi tetap default-deny sampai grant eksplisit disetujui. Hak Sekretaris/Anggota yang belum dirinci juga tetap default-deny.
-2. Tinjau dan lengkapi hak operasional Sekretaris, Anggota, serta izin administrasi role/delegasi sebelum menambah mapping lain. Persetujuan akhir proposal/dana harus tetap non-delegable.
+1. Rencanakan UI pengelolaan role assignment untuk Ketua OSIS. Endpoint create/revoke dan grant scoped Ketua sudah tersedia; UI harus menampilkan hanya scope yang dapat dikelola dan tetap menangani penolakan authorization dengan aman. Hak Sekretaris/Anggota yang belum dirinci juga tetap default-deny.
+2. Tinjau dan lengkapi hak operasional Sekretaris dan Anggota sebelum menambah mapping role-permission lain. Jangan memberikan kewenangan administratif teknis melalui permission organisasi. Persetujuan akhir proposal/dana harus tetap non-delegable.
 3. Hubungkan middleware authorization ke setiap business endpoint setelah modul proposal, keuangan, anggota, dan divisi dibuat. Scope harus diturunkan dari data resource di database, bukan input scope mentah dari klien.
 4. Bangun UI frontend untuk login, MFA enrollment/challenge, logout, ganti password, recovery codes, dan pengalaman `must_change_password`.
 5. Sebelum production:
