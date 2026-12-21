@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi, audit log, Authentication M1.5, dan Authorization M1.6.1–M1.6.13 telah digabung ke `main`. UI login/MFA, perubahan password, rotasi recovery code, review reset MFA oleh Pembina, pemulihan akun oleh Admin, serta pengelolaan role Ketua sudah tersedia. PR #46 telah meluluskan baseline browser E2E terhadap Go API dan PostgreSQL nyata untuk login password, cookie sesi, `/auth/me`, dan logout. PR #49 juga telah lulus dan di-merge, memverifikasi enrollment TOTP, login dengan TOTP, pencegahan replay TOTP, login dengan recovery code, dan penggunaan recovery code sekali pakai. QA browser nyata untuk rotasi recovery code, perubahan password, pemulihan akun Admin, review reset MFA Pembina, dan role management masih berlanjut melalui issue #47; integrasi modul bisnis dan konfigurasi production juga belum selesai.
+- **Status saat ini:** Fondasi, audit log, Authentication M1.5, Authorization M1.6.1–M1.6.13, serta QA browser autentikasi nyata telah digabung ke `main`. PR #46, #49, #50, #51, dan #52 seluruhnya merged dengan CI lulus. Cakupan real API E2E kini mencakup login/session/logout, TOTP enrollment/challenge dan replay prevention, recovery code single-use/rotation, password change dan session revocation, serta pemulihan akun Admin dan review reset MFA oleh Pembina. Issue #47 telah ditutup setelah cakupan QA tersebut selesai. Pekerjaan berikutnya beralih ke integrasi modul bisnis dan penyelesaian kesiapan production; BUMF tetap setelah sistem inti stabil.
 
 ## 2. Status milestone
 
@@ -46,7 +46,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.6.13 — Catalog Search Boundary Tests | Validasi panjang query pencarian kandidat dan batas pagination serta parameter HTTP malformed | Selesai — PR #41 merged, CI lulus |
 | M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
-| M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata, integrasi modul bisnis, dan persiapan rilis | Berjalan — baseline login/session/logout selesai di PR #46; MFA TOTP dan recovery code sekali pakai selesai di PR #49; cakupan tersisa dilacak di issue #47 |
+| M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata | Selesai — PR #46 dan #49–#52 merged; seluruh CI lulus; issue #47 ditutup |
+| M2 — Business Module Integration | Integrasi modul proposal, keuangan, anggota, dan divisi dengan authorization, scope, dan audit log | Berikutnya — belum dimulai dalam rangkaian PR #46–#52 |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
@@ -97,7 +98,7 @@ Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
 
 ## 4. Verifikasi dan pengujian
 
-**CI GitHub Actions PR #46 dan PR #49 lulus seluruhnya.** PR #46 memverifikasi login password, atribut cookie sesi aman, `/auth/me`, dan logout yang membuat sesi tidak lagi terautentikasi melalui Next.js same-origin proxy ke Go API dan PostgreSQL. PR #49 memverifikasi enrollment/konfirmasi TOTP, login TOTP, penolakan replay TOTP, login recovery code, serta penolakan pemakaian ulang recovery code. Kedua PR menjalankan Web checks, Go API/database checks, dan Browser E2E real API hingga sukses. PR #43 tetap menjadi cakupan UI smoke tests dengan API mock; cakupan real API yang masih tersisa dilacak pada issue #47. PR #18–#22, #24, dan rangkaian berikutnya telah melewati pemeriksaan CI yang tercatat:
+**CI GitHub Actions PR #46 dan #49–#52 lulus seluruhnya.** PR #46 memverifikasi login/session/logout; PR #49 enrollment TOTP, login TOTP, replay prevention dan recovery code sekali pakai; PR #50 rotasi recovery code; PR #51 perubahan password dan pencabutan sesi; PR #52 pemulihan password Admin dan review reset MFA oleh Pembina. Setiap PR menjalankan Web checks, Go API/database checks, dan Browser E2E real API hingga sukses. PR #43 tetap menjadi UI smoke tests dengan API mock. Issue #47 ditutup setelah semua cakupan QA real API terselesaikan. PR #18–#22, #24, dan rangkaian berikutnya telah melewati pemeriksaan CI yang tercatat:
 
 - Goose migration #6 account recovery berhasil diterapkan dan status migration diverifikasi.
 - `go test ./apps/api/...` lulus, termasuk integration tests PostgreSQL untuk perubahan password, pemulihan password Admin, larangan self-recovery/self-approval, reset MFA dua pihak, penghapusan recovery codes, dan pencabutan sesi.
@@ -128,10 +129,10 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 
 ## 6. Pekerjaan aktif dan catatan
 
-1. Lanjutkan QA browser end-to-end dengan backend dan PostgreSQL nyata sesuai issue #47: recovery code rotation, password change/session behavior, account recovery Admin, review reset MFA Pembina, dan role management Ketua. Baseline login password/cookie/session/logout telah diverifikasi melalui PR #46; enrollment TOTP, TOTP challenge/replay prevention, dan recovery code single-use telah diverifikasi melalui PR #49. Smoke tests UI pada PR #43 tetap menggunakan API mock.
+1. QA browser real API untuk autentikasi, MFA, recovery, dan administrasi akun selesai melalui PR #46 dan #49–#52. Pertahankan seluruh tes sebagai gerbang regresi; jangan menonaktifkan pemeriksaan keamanan atau artefak sensitif.
 2. Tinjau dan lengkapi hak operasional Sekretaris dan Anggota sebelum menambah mapping role-permission lain. Jangan memberikan kewenangan administratif teknis melalui permission organisasi. Persetujuan akhir proposal/dana harus tetap non-delegable.
 3. Hubungkan middleware authorization ke setiap business endpoint setelah modul proposal, keuangan, anggota, dan divisi dibuat. Scope harus diturunkan dari data resource di database, bukan input scope mentah dari klien.
-4. UI login/MFA, logout, ganti password, recovery code rotation, UI pemulihan akun Admin, dan review reset MFA Pembina telah tersedia; lanjutkan integrasi dan E2E.
+4. Berikutnya mulai integrasi modul bisnis (proposal, keuangan, anggota, dan divisi) dengan authorization berdasarkan resource di database serta audit log. BUMF dikerjakan setelah sistem inti stabil.
 5. Sebelum production:
    - Siapkan shared/distributed rate limiter jika API dijalankan lebih dari satu replica; limiter saat ini hanya in-memory per proses.
    - Buat `MFA_ENCRYPTION_KEY` unik per environment, simpan di secret manager, dan siapkan backup key yang aman.
