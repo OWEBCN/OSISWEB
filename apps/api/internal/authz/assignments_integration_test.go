@@ -428,3 +428,99 @@ func TestDivisionRoleAssignmentRequiresAppointmentInExactDivision(t *testing.T) 
 		t.Fatalf("sibling division assignment error=%v, want ErrAssignmentTargetScopeMismatch", err)
 	}
 }
+
+func TestKetuaAloneCanManageRoleAssignmentsWithinActivePeriodScope(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	targetID := createAssignmentTargetInPeriod(t, f.db, executive.periodID)
+
+	// The actor's Ketua role assignment is established by the test fixture;
+	// production provisioning must use the protected appointment workflow.
+	if _, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO access.user_role_assignments (
+			user_id, role_id, scope_type, period_id, reason
+		)
+		SELECT $1::uuid, role.id, 'period', $2::uuid, 'integration test current Ketua'
+		FROM access.roles AS role
+		WHERE role.role_code = 'ketua_osis'
+	`, executive.grantorID, executive.periodID); err != nil {
+		t.Fatalf("assign Ketua role to current appointed chair: %v", err)
+	}
+
+	authorization, err := NewServiceWithConfig(f.db, executive.config)
+	if err != nil {
+		t.Fatalf("NewServiceWithConfig: %v", err)
+	}
+	service, err := NewAssignmentService(f.db, authorization)
+	if err != nil {
+		t.Fatalf("NewAssignmentService: %v", err)
+	}
+
+	assignmentID, err := service.AssignRole(context.Background(), executive.grantorID, RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID},
+		Reason: "Current Ketua manages an ordinary member role within the active period.",
+	})
+	if err != nil {
+		t.Fatalf("current Ketua should manage role in assigned period: %v", err)
+	}
+	if !isUUIDLike(assignmentID) {
+		t.Fatalf("assignment ID is not UUID: %q", assignmentID)
+	}
+
+	otherPeriodID, _ := f.periodAndDivision(t, "ketua_manager_other")
+	_, err = service.AssignRole(context.Background(), executive.grantorID, RoleAssignmentInput{
+		TargetUserID: createAssignmentTargetInPeriod(t, f.db, otherPeriodID),
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: otherPeriodID},
+		Reason: "Attempt to manage a role outside the Ketua's assigned period.",
+	})
+	if !errors.Is(err, ErrAssignmentDenied) {
+		t.Fatalf("Ketua out-of-period assignment error=%v, want ErrAssignmentDenied", err)
+	}
+
+	// Wakil's appointment and role do not grant role-assignment
+	// management, and this permission is not delegated from Ketua.
+	if _, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO access.user_role_assignments (
+			user_id, role_id, scope_type, period_id, reason
+		)
+		SELECT $1::uuid, role.id, 'period', $2::uuid, 'integration test Wakil'
+		FROM access.roles AS role
+		WHERE role.role_code = 'wakil_ketua_osis'
+	`, f.userID, executive.periodID); err != nil {
+		t.Fatalf("assign Wakil role to appointed deputy: %v", err)
+	}
+	_, err = service.AssignRole(context.Background(), f.userID, RoleAssignmentInput{
+		TargetUserID: createAssignmentTargetInPeriod(t, f.db, executive.periodID),
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID},
+		Reason: "Wakil cannot manage role assignments without a separate grant.",
+	})
+	if !errors.Is(err, ErrAssignmentDenied) {
+		t.Fatalf("Wakil assignment error=%v, want ErrAssignmentDenied", err)
+	}
+
+	// Technical Admin is deliberately not granted the organizational
+	// role-assignment permission, even when assigned a global admin role.
+	adminID := createAssignmentTarget(t, f.db)
+	if _, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO access.user_role_assignments (user_id, role_id, scope_type, reason)
+		SELECT $1::uuid, role.id, 'global', 'integration test technical Admin'
+		FROM access.roles AS role
+		WHERE role.role_code = 'admin'
+	`, adminID); err != nil {
+		t.Fatalf("assign technical Admin test role: %v", err)
+	}
+	_, err = service.AssignRole(context.Background(), adminID, RoleAssignmentInput{
+		TargetUserID: createAssignmentTargetInPeriod(t, f.db, executive.periodID),
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID},
+		Reason: "Technical Admin must not manage organizational role assignments.",
+	})
+	if !errors.Is(err, ErrAssignmentDenied) {
+		t.Fatalf("technical Admin assignment error=%v, want ErrAssignmentDenied", err)
+	}
+}
+

@@ -38,6 +38,7 @@ func TestConfirmedRolePermissionGrantsMatchApprovedBaseline(t *testing.T) {
 		{"pembina", "finance.approve.final"},
 		{"ketua_osis", "proposal.read"},
 		{"ketua_osis", "proposal.approve.stage"},
+		{"ketua_osis", PermissionRoleAssignmentManage},
 		{"wakil_ketua_osis", "proposal.read"},
 		{"bendahara", "finance.read"},
 		{"bendahara", "finance.record"},
@@ -65,6 +66,12 @@ func TestConfirmedRolePermissionGrantsMatchApprovedBaseline(t *testing.T) {
 
 	forbidden := [][2]string{
 		{"admin", "proposal.approve.final"},
+		{"admin", PermissionRoleAssignmentManage},
+		{"wakil_ketua_osis", PermissionRoleAssignmentManage},
+		{"pembina", PermissionRoleAssignmentManage},
+		{"sekretaris", PermissionRoleAssignmentManage},
+		{"bendahara", PermissionRoleAssignmentManage},
+		{"anggota", PermissionRoleAssignmentManage},
 		{"admin", "finance.approve.final"},
 		{"wakil_ketua_osis", "proposal.approve.stage"},
 		{"ketua_osis", "proposal.approve.final"},

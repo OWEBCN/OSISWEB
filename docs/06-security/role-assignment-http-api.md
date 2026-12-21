@@ -42,7 +42,7 @@ Successful revocation returns 204 No Content. The actor and reason are retained 
 - The exact-origin guard rejects untrusted browser origins. The API uses the existing CORS policy.
 - Requests require application/json, reject unknown JSON fields, reject trailing JSON values, and are capped at 16 KiB.
 - Accounts with must_change_password set are blocked until they change their password.
-- The service checks access.role_assignment.manage in the requested scope inside its transaction. Revocation loads the assignment's persisted scope before checking permission. The current M1.6.4 baseline does not grant this permission to any role, so the endpoints remain default-deny until an explicitly reviewed grant/provisioning step is approved.
+- The service checks `access.role_assignment.manage` in the requested scope inside its transaction. Revocation loads the assignment's persisted scope before checking permission. Migration `00010` grants this permission only to `ketua_osis`; the actor's active role assignment must cover the exact requested period/division scope. Admin and Wakil Ketua do not receive this permission. Technical Admin provisioning remains a separate workflow.
 - The service validates target membership/appointment, rejects self-assignment/self-revocation, rejects overlapping active assignments, and blocks Admin/Pembina provisioning.
 - Error messages do not reveal target account existence. No read/list endpoint is provided.
 
