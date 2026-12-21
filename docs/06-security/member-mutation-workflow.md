@@ -102,7 +102,7 @@ The JSONB envelope is storage only, not an authorization boundary. The API must 
 4. Add concrete administrative/coaching domain fields only after defining their exact meaning and data type; do not store arbitrary JSON.
 5. Build the UI after the API contract and integration tests are stable.
 
-## 9. Explicit non-goals
+## 10. Explicit non-goals
 
 - No contact-data changes.
 - No deletion of memberships, appointments, or audit history.
@@ -111,7 +111,7 @@ The JSONB envelope is storage only, not an authorization boundary. The API must 
 - No use of AI or mascot chat as an authorization or approval channel.
 - No UI implementation before the API is stable.
 
-## 10. Acceptance gates
+## 11. Acceptance gates
 
 - All authority and field checks execute server-side.
 - Every mutation is scoped to the actual active-period resource.
@@ -120,3 +120,21 @@ The JSONB envelope is storage only, not an authorization boundary. The API must 
 - State history is preserved and final states are immutable.
 - PostgreSQL integration tests, Go tests/vet, web checks, production build, and relevant browser E2E pass.
 - All changes are delivered through a pull request; do not commit directly to `main`.
+
+## 9. Implemented API slice (M2.1)
+
+The current implementation exposes only the two concrete fields already present in `organization.members`:
+
+| Method and route | Permission / ownership | Behavior |
+|---|---|---|
+| `POST /api/v1/organization/members/{memberID}/change-requests/profile` | `member.profile.manage` | Submit a `full_name` change request |
+| `POST /api/v1/organization/members/{memberID}/change-requests/number` | `member.number.manage` | Submit a `member_number` change request |
+| `POST /api/v1/organization/member-change-requests/{requestID}/decision` | `member.change.approve` | Pembina approves, rejects, or requests revision |
+| `POST /api/v1/organization/member-change-requests/{requestID}/cancel` | Authenticated submitter only | Cancel a request before final decision |
+| `POST /api/v1/organization/member-change-requests/{requestID}/resubmit` | Authenticated submitter only | Resubmit a request after revision |
+
+Request bodies are bounded, reject unknown fields, and require a 10–500 character reason. Obvious password/MFA/recovery/contact references, email addresses, and phone-number-like values are rejected in reasons. Each new change request enters `awaiting_approval`; the member record is not changed until a distinct authorized Pembina approves it. Approval, member update, request status, transition events, and audit record commit in one database transaction.
+
+The route-level permission is field-specific. The profile route accepts only `full_name`; the number route accepts only `member_number`. Client-supplied arbitrary JSON keys are never accepted. The submitter cannot approve their own request. Cancellation is limited to the submitter and pre-decision states; resubmission is limited to the submitter after `needs_revision`, with active-period/member checks.
+
+These endpoints do not yet implement coaching fields, other administrative fields, membership status changes, appointment/division changes, or UI screens. Those remain separate implementation slices and require concrete domain fields and dedicated tests.
