@@ -374,3 +374,68 @@ func TestMemberChangeApprovalRollsBackWhenAuditWriteFails(t *testing.T) {
 		t.Fatalf("partial decision events escaped failed transaction: got %d want only the original submitted event", eventCount)
 	}
 }
+
+
+func TestMemberChangeDecisionAndCancellationSerializeOnRequestRow(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	submit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/profile",
+		`{"full_name":"Concurrent Transition Member","reason":"Testing concurrent request transitions"}`)
+	if submit.Code != http.StatusAccepted {
+		t.Fatalf("submit status=%d body=%s", submit.Code, submit.Body.String())
+	}
+	var request changeRequestResponse
+	if err := json.Unmarshal(submit.Body.Bytes(), &request); err != nil {
+		t.Fatal(err)
+	}
+
+	start := make(chan struct{})
+	type result struct {
+		name string
+		code int
+		body string
+	}
+	results := make(chan result, 2)
+	go func() {
+		<-start
+		response := mutationRequest(t, f, f.pembinaID, http.MethodPost,
+			"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+			`{"decision":"approve","reason":"Pembina reviewed the concurrent request"}`)
+		results <- result{name: "approval", code: response.Code, body: response.Body.String()}
+	}()
+	go func() {
+		<-start
+		response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+			"/api/v1/organization/member-change-requests/"+request.RequestID+"/cancel",
+			`{"reason":"Submitter attempted concurrent cancellation"}`)
+		results <- result{name: "cancellation", code: response.Code, body: response.Body.String()}
+	}()
+	close(start)
+
+	first, second := <-results, <-results
+	codes := map[string]int{first.name: first.code, second.name: second.code}
+	if !((codes["approval"] == http.StatusOK && codes["cancellation"] == http.StatusConflict) ||
+		(codes["approval"] == http.StatusConflict && codes["cancellation"] == http.StatusOK)) {
+		t.Fatalf("expected exactly one transition to win and the other to conflict; approval=%d (%s), cancellation=%d (%s)",
+			codes["approval"], first.body, codes["cancellation"], second.body)
+	}
+
+	var status string
+	var decisionCount, cancellationCount int
+	if err := f.db.QueryRow("SELECT status FROM organization.member_change_requests WHERE id=$1::uuid", request.RequestID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.QueryRow("SELECT COUNT(*) FILTER (WHERE event_type IN ('approved','rejected','revision_requested')), COUNT(*) FILTER (WHERE event_type='cancelled') FROM organization.member_change_request_events WHERE request_id=$1::uuid", request.RequestID).Scan(&decisionCount, &cancellationCount); err != nil {
+		t.Fatal(err)
+	}
+	if decisionCount+cancellationCount != 1 {
+		t.Fatalf("expected exactly one terminal transition event, got decisions=%d cancellations=%d", decisionCount, cancellationCount)
+	}
+	if (status == "approved" && (decisionCount != 1 || cancellationCount != 0)) ||
+		(status == "cancelled" && (decisionCount != 0 || cancellationCount != 1)) {
+		t.Fatalf("final status %q does not match terminal event counts: decisions=%d cancellations=%d", status, decisionCount, cancellationCount)
+	}
+	if status != "approved" && status != "cancelled" {
+		t.Fatalf("unexpected final status after concurrent transition: %q", status)
+	}
+}
