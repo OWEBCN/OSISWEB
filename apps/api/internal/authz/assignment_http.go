@@ -2,6 +2,7 @@ package authz
 
 import (
 	"encoding/json"
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 )
 
 const maxAssignmentRequestBody = 16 << 10
+
+var ErrAssignmentPasswordChangeRequired = errors.New("account must change its password before managing roles")
 
 type AssignmentHTTPHandler struct {
 	assignments *AssignmentService
@@ -112,10 +115,33 @@ func (h *AssignmentHTTPHandler) authenticate(r *http.Request) (session.Principal
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
 		return session.Principal{}, session.ErrUnauthenticated
 	}
-	return h.sessions.Authenticate(r.Context(), cookie.Value)
+	principal, err := h.sessions.Authenticate(r.Context(), cookie.Value)
+	if err != nil {
+		return session.Principal{}, err
+	}
+	var mustChangePassword bool
+	err = h.assignments.db.QueryRowContext(r.Context(), `
+		SELECT must_change_password
+		FROM identity.users
+		WHERE id=$1::uuid AND status='active'
+	`, principal.UserID).Scan(&mustChangePassword)
+	if errors.Is(err, sql.ErrNoRows) {
+		return session.Principal{}, session.ErrUnauthenticated
+	}
+	if err != nil {
+		return session.Principal{}, err
+	}
+	if mustChangePassword {
+		return session.Principal{}, ErrAssignmentPasswordChangeRequired
+	}
+	return principal, nil
 }
 
 func writeAssignmentAuthenticationError(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrAssignmentPasswordChangeRequired) {
+		writeAssignmentHTTPError(w, http.StatusForbidden, "password change is required before this operation")
+		return
+	}
 	if errors.Is(err, session.ErrUnauthenticated) || errors.Is(err, session.ErrInvalidToken) {
 		writeAssignmentHTTPError(w, http.StatusUnauthorized, "authentication required")
 		return
