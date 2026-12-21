@@ -136,7 +136,7 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 	})
 
 	return f
-
+}
 
 // createMember creates a member with either a current or expired membership.
 func (f *memberHTTPFixture) createMember(t *testing.T, periodID, membershipStatus string, expired bool) string {
