@@ -1,0 +1,182 @@
+package member
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+)
+
+const maxMutationBody = 4096
+
+type profileChangeInput struct {
+	FullName string `json:"full_name"`
+	Reason string `json:"reason"`
+}
+type numberChangeInput struct {
+	MemberNumber string `json:"member_number"`
+	Reason string `json:"reason"`
+}
+type reviewChangeInput struct {
+	Decision string `json:"decision"`
+	Reason string `json:"reason"`
+}
+type changeRequestResponse struct {
+	RequestID string `json:"request_id"`
+	Status string `json:"status"`
+}
+
+func (h *Handler) registerMutationRoutes(mux *http.ServeMux) {
+	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/profile",
+		authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitProfileChange)))
+	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/number",
+		authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitNumberChange)))
+	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/decision",
+		authz.RequirePermission(h.sessions, h.authorization, "member.change.approve", h.changeRequestScope)(http.HandlerFunc(h.decideChangeRequest)))
+}
+
+func (h *Handler) changeRequestScope(r *http.Request) (authz.Scope, error) {
+	requestID := strings.TrimSpace(r.PathValue("requestID"))
+	if !validUUID(requestID) { return authz.Scope{}, errors.New("invalid change request id") }
+	var periodID string
+	err := h.db.QueryRowContext(r.Context(),
+		"SELECT p.id::text FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)",
+		requestID).Scan(&periodID)
+	if err != nil { return authz.Scope{}, err }
+	return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
+}
+
+func (h *Handler) submitProfileChange(w http.ResponseWriter, r *http.Request) {
+	var input profileChangeInput
+	if err := decodeMutationBody(r, &input); err != nil { writeError(w, http.StatusBadRequest); return }
+	value := strings.TrimSpace(input.FullName)
+	if value == "" || len([]rune(value)) > 160 || !validMutationReason(input.Reason) { writeError(w, http.StatusBadRequest); return }
+	h.createMemberChangeRequest(w, r, "full_name", value, strings.TrimSpace(input.Reason))
+}
+
+func (h *Handler) submitNumberChange(w http.ResponseWriter, r *http.Request) {
+	var input numberChangeInput
+	if err := decodeMutationBody(r, &input); err != nil { writeError(w, http.StatusBadRequest); return }
+	value := strings.TrimSpace(input.MemberNumber)
+	if value == "" || len([]rune(value)) > 50 || !validMutationReason(input.Reason) { writeError(w, http.StatusBadRequest); return }
+	h.createMemberChangeRequest(w, r, "member_number", value, strings.TrimSpace(input.Reason))
+}
+
+func (h *Handler) createMemberChangeRequest(w http.ResponseWriter, r *http.Request, field, value, reason string) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) { writeError(w, http.StatusServiceUnavailable); return }
+	memberID := strings.TrimSpace(r.PathValue("memberID"))
+	if !validUUID(memberID) { writeError(w, http.StatusNotFound); return }
+	actor := auditlog.EventFromContext(r.Context(), "member.change_request.submitted", auditlog.OutcomeSuccess)
+	if actor.ActorType != auditlog.ActorUser || !validUUID(actor.ActorUserID) { writeError(w, http.StatusUnauthorized); return }
+
+	tx, err := h.db.BeginTx(r.Context(), nil)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	defer func() { _ = tx.Rollback() }()
+	var membershipID string
+	err = tx.QueryRowContext(r.Context(),
+		"SELECT ms.id::text FROM organization.memberships ms JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE m.id=$1::uuid AND ms.period_id=$2::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF ms,m",
+		memberID, scope.PeriodID).Scan(&membershipID)
+	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+
+	var requestID string
+	err = tx.QueryRowContext(r.Context(),
+		"INSERT INTO organization.member_change_requests (membership_id,period_id,submitted_by,requested_changes,reason,requires_approval,status,submitted_at) VALUES ($1::uuid,$2::uuid,$3::uuid,jsonb_build_object($4::text,$5::text),$6,TRUE,'awaiting_approval',CURRENT_TIMESTAMP) RETURNING id::text",
+		membershipID, scope.PeriodID, actor.ActorUserID, field, value, reason).Scan(&requestID)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if _, err := tx.ExecContext(r.Context(),
+		"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,reason) VALUES ($1::uuid,$2::uuid,'submitted','draft','awaiting_approval',$3)",
+		requestID, actor.ActorUserID, reason); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	actor.EntityType, actor.EntityID, actor.ReasonCode = "member_change_request", requestID, "submitted_for_pembina_review"
+	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if err := tx.Commit(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	writeJSON(w, http.StatusAccepted, changeRequestResponse{RequestID: requestID, Status: "awaiting_approval"})
+}
+
+func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
+	var input reviewChangeInput
+	if err := decodeMutationBody(r, &input); err != nil { writeError(w, http.StatusBadRequest); return }
+	input.Decision, input.Reason = strings.TrimSpace(input.Decision), strings.TrimSpace(input.Reason)
+	if !validMutationReason(input.Reason) { writeError(w, http.StatusBadRequest); return }
+	targetStatus, eventType, action := "", "", ""
+	switch input.Decision {
+	case "approve": targetStatus, eventType, action = "approved", "approved", "member.change_request.approved"
+	case "reject": targetStatus, eventType, action = "rejected", "rejected", "member.change_request.rejected"
+	case "needs_revision": targetStatus, eventType, action = "needs_revision", "revision_requested", "member.change_request.revision_requested"
+	default: writeError(w, http.StatusBadRequest); return
+	}
+	requestID := strings.TrimSpace(r.PathValue("requestID"))
+	if !validUUID(requestID) { writeError(w, http.StatusNotFound); return }
+	actor := auditlog.EventFromContext(r.Context(), action, auditlog.OutcomeSuccess)
+	if actor.ActorType != auditlog.ActorUser || !validUUID(actor.ActorUserID) { writeError(w, http.StatusUnauthorized); return }
+
+	tx, err := h.db.BeginTx(r.Context(), nil)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	defer func() { _ = tx.Rollback() }()
+	var submitterID, memberID, currentStatus string
+	var requestedChanges []byte
+	err = tx.QueryRowContext(r.Context(),
+		"SELECT cr.submitted_by::text,ms.member_id::text,cr.status,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms",
+		requestID).Scan(&submitterID, &memberID, &currentStatus, &requestedChanges)
+	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if submitterID == actor.ActorUserID || currentStatus != "awaiting_approval" { writeError(w, http.StatusConflict); return }
+
+	var changes map[string]string
+	decoder := json.NewDecoder(bytes.NewReader(requestedChanges))
+	if err := decoder.Decode(&changes); err != nil || len(changes) != 1 { writeError(w, http.StatusConflict); return }
+	if targetStatus == "approved" {
+		switch value, exists := changes["full_name"]; {
+		case exists && strings.TrimSpace(value) != "":
+			_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET full_name=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, strings.TrimSpace(value))
+		case changes["member_number"] != "":
+			_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET member_number=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, strings.TrimSpace(changes["member_number"]))
+		default:
+			writeError(w, http.StatusConflict); return
+		}
+		if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	}
+	if _, err := tx.ExecContext(r.Context(),
+		"UPDATE organization.member_change_requests SET status=$2,decision_by=$3::uuid,decision_reason=$4,decided_at=CURRENT_TIMESTAMP,applied_at=CASE WHEN $2='approved' THEN CURRENT_TIMESTAMP ELSE NULL END,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
+		requestID, targetStatus, actor.ActorUserID, input.Reason); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if _, err := tx.ExecContext(r.Context(),
+		"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,reason) VALUES ($1::uuid,$2::uuid,$3,'awaiting_approval',$4,$5)",
+		requestID, actor.ActorUserID, eventType, targetStatus, input.Reason); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if targetStatus == "approved" {
+		if _, err := tx.ExecContext(r.Context(),
+			"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status) VALUES ($1::uuid,$2::uuid,'applied','approved','approved')",
+			requestID, actor.ActorUserID); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	}
+	actor.EntityType, actor.EntityID, actor.ReasonCode = "member_change_request", requestID, "pembina_"+input.Decision
+	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if err := tx.Commit(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	writeJSON(w, http.StatusOK, changeRequestResponse{RequestID: requestID, Status: targetStatus})
+}
+
+func decodeMutationBody(r *http.Request, target any) error {
+	if r.Body == nil { return errors.New("request body is required") }
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxMutationBody+1))
+	if err != nil || len(body) == 0 || len(body) > maxMutationBody { return errors.New("request body is invalid") }
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil { return err }
+	if decoder.Decode(new(any)) != io.EOF { return errors.New("request body must contain one JSON object") }
+	return nil
+}
+
+func validMutationReason(reason string) bool {
+	reason = strings.TrimSpace(reason)
+	if len([]rune(reason)) < 10 || len([]rune(reason)) > 500 { return false }
+	lower := strings.ToLower(reason)
+	for _, forbidden := range []string{"password","kata sandi","mfa","recovery code","kode pemulihan","nomor telepon","no. hp","email","alamat"} {
+		if strings.Contains(lower, forbidden) { return false }
+	}
+	return true
+}
