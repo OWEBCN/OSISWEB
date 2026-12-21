@@ -223,3 +223,6 @@ h1 {
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+.home-login-link { display: inline-flex; margin-top: 10px; color: var(--accent); font-weight: 700; text-decoration: none; }
+.home-login-link:hover { text-decoration: underline; }
