@@ -165,3 +165,20 @@ func TestMemberChangeRequestSubmitterCannotApproveOwnRequest(t *testing.T) {
 		`{"decision":"approve","reason":"Trying to approve my own submitted change"}`)
 	if approve.Code!=http.StatusConflict {t.Fatalf("self approval status=%d body=%s, want 409",approve.Code,approve.Body.String())}
 }
+
+
+func TestValidMutationReasonRejectsSecretsAndContactData(t *testing.T) {
+	for _, reason := range []string{
+		"Please include password reset details",
+		"Contact at person@example.org for the update",
+		"Call 081234567890 for confirmation",
+		"Please include the MFA recovery code",
+	} {
+		if validMutationReason(reason) {
+			t.Errorf("sensitive reason %q was accepted", reason)
+		}
+	}
+	if !validMutationReason("Correcting the official membership record") {
+		t.Fatal("ordinary administrative reason was rejected")
+	}
+}
