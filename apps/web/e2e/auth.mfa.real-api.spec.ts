@@ -99,9 +99,30 @@ test("real API MFA enrollment, TOTP replay protection, and single-use recovery c
   await page.getByRole("button", { name: "Verifikasi" }).click();
   await expect(page.getByRole("heading", { name: "Berhasil masuk" })).toBeVisible();
 
+  // Rotation requires a fresh TOTP step, not the step already consumed at login.
+  const lastAcceptedStep = acceptedStep;
+  while (Math.floor(Date.now() / 30_000) <= lastAcceptedStep) {
+    await page.waitForTimeout(250);
+  }
+  const rotationStep = Math.floor(Date.now() / 30_000);
+  await page.getByLabel("Kode authenticator").fill(totp(secret, rotationStep));
+  await page.getByRole("button", { name: "Rotasi recovery codes" }).click();
+  await expect(page.getByRole("status")).toContainText("Previous recovery codes are invalid");
+  const rotatedCodes = await page.locator(".recovery-panel li").allTextContents();
+  expect(rotatedCodes).toHaveLength(10);
+  expect(rotatedCodes).not.toContain(recoveryCode);
+  const replacementCode = rotatedCodes[0];
+  expect(replacementCode).toBeTruthy();
+
   await postJSON<null>(page, "/api/v1/auth/logout", {});
   await loginAndReachMFA(page);
   await page.getByLabel("Kode authenticator atau recovery code").fill(recoveryCode);
   await page.getByRole("button", { name: "Verifikasi" }).click();
   await expect(page.locator("p.auth-error")).toContainText("MFA verification failed");
+
+  await postJSON<null>(page, "/api/v1/auth/logout", {});
+  await loginAndReachMFA(page);
+  await page.getByLabel("Kode authenticator atau recovery code").fill(replacementCode);
+  await page.getByRole("button", { name: "Verifikasi" }).click();
+  await expect(page.getByRole("heading", { name: "Berhasil masuk" })).toBeVisible();
 });
