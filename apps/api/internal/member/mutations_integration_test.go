@@ -333,7 +333,9 @@ func TestMemberChangeApprovalRollsBackWhenAuditWriteFails(t *testing.T) {
 		$$;
 		CREATE TRIGGER reject_member_audit_for_test
 		BEFORE INSERT ON audit.events
-		FOR EACH ROW EXECUTE FUNCTION public.reject_member_audit_for_test();
+		FOR EACH ROW
+		WHEN (NEW.action = 'member.change_request.approved')
+		EXECUTE FUNCTION public.reject_member_audit_for_test();
 	`)
 	if err != nil {
 		t.Fatalf("install audit failure trigger: %v", err)
