@@ -7,7 +7,7 @@ const password = process.env.E2E_TEST_PASSWORD ?? "only-for-ephemeral-test-datab
 
 test("real Go API login creates a session cookie and logout revokes it", async ({ page, context }) => {
   await page.goto("/login");
-  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Username").fill(`${username}-invalid`);
   await page.getByLabel("Password").fill("definitely-the-wrong-password");
   await page.getByRole("button", { name: "Masuk" }).click();
   await expect(page.locator("p.auth-error")).toContainText("invalid username or password");
