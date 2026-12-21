@@ -168,10 +168,11 @@ test("real API Admin recovery and distinct Pembina MFA reset approval", async ({
     await expect(pembinaPage.getByRole("status")).toContainText("disetujui");
 
     // The target's pre-existing authenticated session must be invalid after approval.
-    const staleSessionResponse = await mfaTargetSetupPage.evaluate(async () => {
-      return fetch("/api/v1/auth/me", { credentials: "include" });
+    const staleSessionStatus = await mfaTargetSetupPage.evaluate(async () => {
+      const response = await fetch("/api/v1/auth/me", { credentials: "include" });
+      return response.status;
     });
-    expect(staleSessionResponse.status).toBe(401);
+    expect(staleSessionStatus).toBe(401);
 
     const mfaTargetPage = await mfaTargetContext.newPage();
     await mfaTargetPage.goto("/login");
