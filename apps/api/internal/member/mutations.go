@@ -141,16 +141,28 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 	var changes map[string]string
 	decoder := json.NewDecoder(bytes.NewReader(requestedChanges))
 	if err := decoder.Decode(&changes); err != nil || len(changes) != 1 { writeError(w, http.StatusConflict); return }
+	var beforeValues, afterValues []byte
 	if targetStatus == "approved" {
-		switch value, exists := changes["full_name"]; {
-		case exists && strings.TrimSpace(value) != "":
-			_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET full_name=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, strings.TrimSpace(value))
+		var field, value, before string
+		switch candidate, exists := changes["full_name"]; {
+		case exists && strings.TrimSpace(candidate) != "":
+			field, value = "full_name", strings.TrimSpace(candidate)
+			err = tx.QueryRowContext(r.Context(), "SELECT full_name FROM organization.members WHERE id=$1::uuid FOR UPDATE", memberID).Scan(&before)
+			if err == nil {
+				_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET full_name=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, value)
+			}
 		case changes["member_number"] != "":
-			_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET member_number=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, strings.TrimSpace(changes["member_number"]))
+			field, value = "member_number", strings.TrimSpace(changes["member_number"])
+			err = tx.QueryRowContext(r.Context(), "SELECT COALESCE(member_number,'') FROM organization.members WHERE id=$1::uuid FOR UPDATE", memberID).Scan(&before)
+			if err == nil {
+				_, err = tx.ExecContext(r.Context(), "UPDATE organization.members SET member_number=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", memberID, value)
+			}
 		default:
 			writeError(w, http.StatusConflict); return
 		}
 		if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+		beforeValues, _ = json.Marshal(map[string]string{field: before})
+		afterValues, _ = json.Marshal(map[string]string{field: value})
 	}
 	if _, err := tx.ExecContext(r.Context(),
 		"UPDATE organization.member_change_requests SET status=$2::varchar,decision_by=$3::uuid,decision_reason=$4,decided_at=CURRENT_TIMESTAMP,applied_at=CASE WHEN $2::varchar='approved' THEN CURRENT_TIMESTAMP ELSE NULL END,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
@@ -160,8 +172,8 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 		requestID, actor.ActorUserID, eventType, targetStatus, input.Reason); err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	if targetStatus == "approved" {
 		if _, err := tx.ExecContext(r.Context(),
-			"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status) VALUES ($1::uuid,$2::uuid,'applied','approved','approved')",
-			requestID, actor.ActorUserID); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+			"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,before_values,after_values) VALUES ($1::uuid,$2::uuid,'applied','approved','approved',$3::jsonb,$4::jsonb)",
+			requestID, actor.ActorUserID, beforeValues, afterValues); err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	}
 	actor.EntityType, actor.EntityID, actor.ReasonCode = "member_change_request", requestID, "pembina_"+input.Decision
 	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil { writeError(w, http.StatusServiceUnavailable); return }
