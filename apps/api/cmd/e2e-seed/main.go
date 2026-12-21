@@ -25,12 +25,17 @@ func run() error {
 	usernames := []string{
 		strings.TrimSpace(os.Getenv("E2E_TEST_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_MFA_TEST_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_PASSWORD_CHANGE_USERNAME")),
 	}
-	if databaseURL == "" || plainPassword == "" || usernames[0] == "" || usernames[1] == "" {
-		return errors.New("DATABASE_URL, E2E_TEST_USERNAME, E2E_MFA_TEST_USERNAME, and E2E_TEST_PASSWORD are required")
+	if databaseURL == "" || plainPassword == "" || usernames[0] == "" || usernames[1] == "" || usernames[2] == "" {
+		return errors.New("DATABASE_URL, E2E_TEST_USERNAME, E2E_MFA_TEST_USERNAME, E2E_PASSWORD_CHANGE_USERNAME, and E2E_TEST_PASSWORD are required")
 	}
-	if usernames[0] == usernames[1] {
-		return errors.New("real API and MFA browser test accounts must be distinct")
+	seen := make(map[string]struct{}, len(usernames))
+	for _, username := range usernames {
+		if _, exists := seen[username]; exists {
+			return errors.New("real API, MFA, and password-change browser test accounts must be distinct")
+		}
+		seen[username] = struct{}{}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
