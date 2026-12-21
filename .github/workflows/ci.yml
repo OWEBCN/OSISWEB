@@ -12,7 +12,10 @@ permissions:
 jobs:
   web:
     name: Web checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -26,6 +29,12 @@ jobs:
         run: npm run typecheck:web
       - name: Production build
         run: npm run build:web
+      - name: Install Playwright test runner
+        run: npm install --no-save @playwright/test@1.56.1
+      - name: Verify preinstalled Playwright browsers
+        run: npx playwright install --list
+      - name: Browser end-to-end tests
+        run: npx playwright test
 
   api:
     name: Go API and database checks
