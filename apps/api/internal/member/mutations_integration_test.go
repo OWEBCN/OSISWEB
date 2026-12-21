@@ -117,3 +117,51 @@ func TestMemberChangeRequestRejectsInvalidReasonsAndUnknownFields(t *testing.T) 
 		t.Fatal("error response leaked submitted contact data")
 	}
 }
+
+
+func TestMemberChangeRequestRevisionResubmissionAndCancellation(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	submit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/number",
+		`{"member_number":"REV-2026-02","reason":"Correcting the member number"}`)
+	if submit.Code != http.StatusAccepted { t.Fatalf("submit status=%d body=%s",submit.Code,submit.Body.String()) }
+	var request changeRequestResponse
+	if err:=json.Unmarshal(submit.Body.Bytes(),&request);err!=nil {t.Fatal(err)}
+
+	revision:=mutationRequest(t,f,f.pembinaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+		`{"decision":"needs_revision","reason":"Please provide the supporting membership record"}`)
+	if revision.Code!=http.StatusOK {t.Fatalf("revision status=%d body=%s",revision.Code,revision.Body.String())}
+	resubmit:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/resubmit",
+		`{"reason":"The supporting membership record has now been checked"}`)
+	if resubmit.Code!=http.StatusAccepted {t.Fatalf("resubmit status=%d body=%s",resubmit.Code,resubmit.Body.String())}
+	cancel:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/cancel",
+		`{"reason":"The correction is no longer required"}`)
+	if cancel.Code!=http.StatusOK {t.Fatalf("cancel status=%d body=%s",cancel.Code,cancel.Body.String())}
+	cancelAgain:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/cancel",
+		`{"reason":"Trying to cancel the final request again"}`)
+	if cancelAgain.Code!=http.StatusConflict {t.Fatalf("second cancel status=%d body=%s, want 409",cancelAgain.Code,cancelAgain.Body.String())}
+	var status string
+	if err:=f.db.QueryRow("SELECT status FROM organization.member_change_requests WHERE id=$1::uuid",request.RequestID).Scan(&status);err!=nil {t.Fatal(err)}
+	if status!="cancelled" {t.Fatalf("final request status=%s, want cancelled",status)}
+}
+
+func TestMemberChangeRequestSubmitterCannotApproveOwnRequest(t *testing.T) {
+	f:=newMemberHTTPFixture(t)
+	var pembinaRoleID string
+	if err:=f.db.QueryRow("SELECT id::text FROM access.roles WHERE role_code='pembina'").Scan(&pembinaRoleID);err!=nil {t.Fatal(err)}
+	if _,err:=f.db.Exec("INSERT INTO access.user_role_assignments (user_id,role_id,scope_type,period_id) VALUES ($1::uuid,$2::uuid,'period',$3::uuid)",f.ketuaID,pembinaRoleID,f.periodID);err!=nil {t.Fatal(err)}
+	submit:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/profile",
+		`{"full_name":"Self Approval Attempt","reason":"Testing separation of duties"}`)
+	if submit.Code!=http.StatusAccepted {t.Fatalf("submit status=%d body=%s",submit.Code,submit.Body.String())}
+	var request changeRequestResponse
+	if err:=json.Unmarshal(submit.Body.Bytes(),&request);err!=nil {t.Fatal(err)}
+	approve:=mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+		`{"decision":"approve","reason":"Trying to approve my own submitted change"}`)
+	if approve.Code!=http.StatusConflict {t.Fatalf("self approval status=%d body=%s, want 409",approve.Code,approve.Body.String())}
+}
