@@ -24,7 +24,7 @@ test("real API password update rejects invalid current credential and revokes al
   await login(page, initialPassword);
   await expect(page.getByRole("heading", { name: "Berhasil masuk" })).toBeVisible();
 
-  const secondContext = await browser.newContext();
+  const secondContext = await browser.newContext({ baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" });
   try {
     const secondPage = await secondContext.newPage();
     await login(secondPage, initialPassword);
