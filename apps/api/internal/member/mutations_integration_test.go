@@ -331,9 +331,6 @@ func TestMembershipStatusChangeWaitsForPembinaApprovalAndPreservesAudit(t *testi
 
 func TestMembershipStatusRequestPermissionAndRejectionBoundaries(t *testing.T) {
 	f := newMemberHTTPFixture(t)
-	for _, userID := range []string{f.ketuaID, f.pembinaID} {
-		_ = userID
-	}
 	secretaryID := f.createRoleUser(t,"sekretaris_bph","")
 	psdmID := f.createRoleUser(t,"ketua_psdm","")
 	for _, userID := range []string{f.ketuaID,psdmID,secretaryID} {
