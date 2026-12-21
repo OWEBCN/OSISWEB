@@ -480,6 +480,28 @@ func TestKetuaAloneCanManageRoleAssignmentsWithinActivePeriodScope(t *testing.T)
 		t.Fatalf("Ketua out-of-period assignment error=%v, want ErrAssignmentDenied", err)
 	}
 
+	// Wakil's appointment and role do not grant role-assignment
+	// management, and this permission is not delegated from Ketua.
+	if _, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO access.user_role_assignments (
+			user_id, role_id, scope_type, period_id, reason
+		)
+		SELECT $1::uuid, role.id, 'period', $2::uuid, 'integration test Wakil'
+		FROM access.roles AS role
+		WHERE role.role_code = 'wakil_ketua_osis'
+	`, f.userID, executive.periodID); err != nil {
+		t.Fatalf("assign Wakil role to appointed deputy: %v", err)
+	}
+	_, err = service.AssignRole(context.Background(), f.userID, RoleAssignmentInput{
+		TargetUserID: createAssignmentTargetInPeriod(t, f.db, executive.periodID),
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID},
+		Reason: "Wakil cannot manage role assignments without a separate grant.",
+	})
+	if !errors.Is(err, ErrAssignmentDenied) {
+		t.Fatalf("Wakil assignment error=%v, want ErrAssignmentDenied", err)
+	}
+
 	// Technical Admin is deliberately not granted the organizational
 	// role-assignment permission, even when assigned a global admin role.
 	adminID := createAssignmentTarget(t, f.db)
