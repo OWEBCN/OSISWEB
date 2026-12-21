@@ -26,40 +26,16 @@ func run() error {
 		strings.TrimSpace(os.Getenv("E2E_TEST_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_MFA_TEST_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_PASSWORD_CHANGE_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_ADMIN_RECOVERY_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_PEMBINA_REVIEW_USERNAME")),
 	}
-	if databaseURL == "" || plainPassword == "" || usernames[0] == "" || usernames[1] == "" || usernames[2] == "" {
-		return errors.New("DATABASE_URL, E2E_TEST_USERNAME, E2E_MFA_TEST_USERNAME, E2E_PASSWORD_CHANGE_USERNAME, and E2E_TEST_PASSWORD are required")
+	if databaseURL == "" || plainPassword == "" || usernames[0] == "" || usernames[1] == "" || usernames[2] == "" || usernames[3] == "" || usernames[4] == "" {
+		return errors.New("DATABASE_URL, all five E2E usernames, and E2E_TEST_PASSWORD are required")
 	}
 	seen := make(map[string]struct{}, len(usernames))
-	for _, username := range usernames {
-		if _, exists := seen[username]; exists {
-			return errors.New("real API, MFA, and password-change browser test accounts must be distinct")
-		}
-		seen[username] = struct{}{}
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	db, err := database.Open(ctx, databaseURL)
-	if err != nil {
-		return fmt.Errorf("connect to test database: %w", err)
-	}
-	defer db.Close()
-
-	var databaseName string
-	if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&databaseName); err != nil {
-		return fmt.Errorf("verify test database: %w", err)
-	}
-	if !strings.HasSuffix(databaseName, "_test") {
-		return fmt.Errorf("refusing to seed database %q: test database name must end in _test", databaseName)
-	}
-
-	hash, err := password.Hash(plainPassword)
-	if err != nil {
-		return fmt.Errorf("hash test password: %w", err)
-	}
-	for _, username := range usernames {
-		_, err = db.ExecContext(ctx, `
+	for index, username := range usernames {
+		var userID string
+		err = db.QueryRowContext(ctx, `
 			INSERT INTO identity.users (username, password_hash, status)
 			VALUES ($1, $2, 'active')
 			ON CONFLICT (username) DO UPDATE
@@ -67,11 +43,34 @@ func run() error {
 			    status = 'active',
 			    must_change_password = FALSE,
 			    updated_at = clock_timestamp()
-		`, username, hash)
+			RETURNING id::text
+		`, username, hash).Scan(&userID)
 		if err != nil {
 			return fmt.Errorf("create isolated browser test account: %w", err)
 		}
+		if index >= 3 {
+			roleCode := "admin"
+			if index == 4 {
+				roleCode = "pembina"
+			}
+			_, err = db.ExecContext(ctx, `
+				INSERT INTO access.user_role_assignments (user_id, role_id, scope_type)
+				SELECT $1::uuid, role.id, 'global'
+				FROM access.roles AS role
+				WHERE role.role_code = $2
+				  AND NOT EXISTS (
+				    SELECT 1 FROM access.user_role_assignments AS assignment
+				    WHERE assignment.user_id = $1::uuid
+				      AND assignment.role_id = role.id
+				      AND assignment.scope_type = 'global'
+				      AND assignment.revoked_at IS NULL
+				  )
+			`, userID, roleCode)
+			if err != nil {
+				return fmt.Errorf("assign isolated %s test role: %w", roleCode, err)
+			}
+		}
 	}
-	fmt.Println("isolated browser test accounts prepared")
+	fmt.Println("isolated browser test accounts and recovery operator roles prepared")
 	return nil
 }
