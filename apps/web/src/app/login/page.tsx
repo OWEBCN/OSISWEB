@@ -51,6 +51,7 @@ export default function LoginPage() {
   const [provisioningURI, setProvisioningURI] = useState("");
   const [secret, setSecret] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [rotationCode, setRotationCode] = useState("");
   const [user, setUser] = useState<MeResponse | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -161,6 +162,29 @@ export default function LoginPage() {
       setNotice("Password berhasil diganti. Silakan masuk kembali dengan password baru.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Ganti password gagal.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRecoveryCodeRotation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await request<{ recovery_codes: string[]; warning: string }>(
+        "/api/v1/auth/mfa/recovery-codes/rotate",
+        {
+          method: "POST",
+          body: JSON.stringify({ totp_code: rotationCode.trim() }),
+        },
+      );
+      setRecoveryCodes(result.recovery_codes);
+      setRotationCode("");
+      setNotice(result.warning);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Rotasi recovery code gagal.");
     } finally {
       setBusy(false);
     }
@@ -279,6 +303,17 @@ export default function LoginPage() {
                 <ul>{recoveryCodes.map((item) => <li key={item}>{item}</li>)}</ul>
               </div>
             )}
+            <form className="auth-form" onSubmit={handleRecoveryCodeRotation}>
+              <h2>Perbarui recovery codes</h2>
+              <p className="auth-note">Masukkan kode 6 digit dari aplikasi authenticator. Semua recovery code lama akan langsung tidak berlaku.</p>
+              <label htmlFor="rotation-totp">Kode authenticator</label>
+              <input id="rotation-totp" inputMode="numeric" autoComplete="one-time-code"
+                pattern="[0-9]{6}" maxLength={6} value={rotationCode}
+                onChange={(event) => setRotationCode(event.target.value)} required />
+              <button type="submit" className="auth-secondary" disabled={busy || rotationCode.length !== 6}>
+                {busy ? "Memproses…" : "Rotasi recovery codes"}
+              </button>
+            </form>
             <button type="button" onClick={handleLogout} disabled={busy}>
               {busy ? "Memproses…" : "Keluar"}
             </button>
