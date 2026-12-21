@@ -34,7 +34,7 @@ jobs:
       - name: Verify preinstalled Playwright browsers
         run: npx playwright install --list
       - name: Browser end-to-end tests
-        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it"
+        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it|real API MFA enrollment, TOTP replay protection, and single-use recovery codes"
 
   api:
     name: Go API and database checks
@@ -93,6 +93,7 @@ jobs:
     env:
       DATABASE_URL: postgres://oweb_test:oweb_test@postgres:5432/oweb_e2e_test?sslmode=disable
       E2E_TEST_USERNAME: oweb-e2e-user
+      E2E_MFA_TEST_USERNAME: oweb-e2e-mfa-user
       E2E_TEST_PASSWORD: only-for-ephemeral-test-database
       APP_ENV: development
       TRUSTED_ORIGINS: http://localhost:3000
@@ -138,4 +139,4 @@ jobs:
           cat /tmp/oweb-e2e-api.log
           exit 1
       - name: Run real API browser tests
-        run: npx playwright test apps/web/e2e/auth.real-api.spec.ts
+        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts

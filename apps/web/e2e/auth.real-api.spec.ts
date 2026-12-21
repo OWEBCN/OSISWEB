@@ -8,12 +8,14 @@ const password = process.env.E2E_TEST_PASSWORD ?? "only-for-ephemeral-test-datab
 test("real Go API login creates a session cookie and logout revokes it", async ({ page, context }) => {
   await page.goto("/login");
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill("definitely-the-wrong-password");
-  await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.locator("p.auth-error")).toContainText("invalid username or password");
-
   await page.getByLabel("Password").fill(password);
+  const loginResponsePromise = page.waitForResponse((response) => response.url().includes("/api/v1/auth/login"));
+  const meResponsePromise = page.waitForResponse((response) => response.url().includes("/api/v1/auth/me"));
   await page.getByRole("button", { name: "Masuk" }).click();
+  const loginResponse = await loginResponsePromise;
+  expect(loginResponse.status(), "login endpoint status").toBe(200);
+  const meResponse = await meResponsePromise;
+  expect(meResponse.status(), "authenticated session endpoint status").toBe(200);
   await expect(page.getByRole("heading", { name: "Berhasil masuk" })).toBeVisible();
   await expect(page.getByText(`Login sebagai ${username}.`)).toBeVisible();
 
@@ -40,4 +42,9 @@ test("real Go API login creates a session cookie and logout revokes it", async (
     return response.status;
   });
   expect(afterLogout).toBe(401);
+
+  await page.getByLabel("Username").fill(`${username}-invalid`);
+  await page.getByLabel("Password").fill("definitely-the-wrong-password");
+  await page.getByRole("button", { name: "Masuk" }).click();
+  await expect(page.locator("p.auth-error")).toContainText("invalid username or password");
 });

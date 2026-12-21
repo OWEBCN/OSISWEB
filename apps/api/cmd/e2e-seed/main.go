@@ -21,10 +21,16 @@ func main() {
 
 func run() error {
 	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
-	username := strings.TrimSpace(os.Getenv("E2E_TEST_USERNAME"))
 	plainPassword := os.Getenv("E2E_TEST_PASSWORD")
-	if databaseURL == "" || username == "" || plainPassword == "" {
-		return errors.New("DATABASE_URL, E2E_TEST_USERNAME, and E2E_TEST_PASSWORD are required")
+	usernames := []string{
+		strings.TrimSpace(os.Getenv("E2E_TEST_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_MFA_TEST_USERNAME")),
+	}
+	if databaseURL == "" || plainPassword == "" || usernames[0] == "" || usernames[1] == "" {
+		return errors.New("DATABASE_URL, E2E_TEST_USERNAME, E2E_MFA_TEST_USERNAME, and E2E_TEST_PASSWORD are required")
+	}
+	if usernames[0] == usernames[1] {
+		return errors.New("real API and MFA browser test accounts must be distinct")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -47,18 +53,20 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("hash test password: %w", err)
 	}
-	_, err = db.ExecContext(ctx, `
-		INSERT INTO identity.users (username, password_hash, status)
-		VALUES ($1, $2, 'active')
-		ON CONFLICT (username) DO UPDATE
-		SET password_hash = EXCLUDED.password_hash,
-		    status = 'active',
-		    must_change_password = FALSE,
-		    updated_at = clock_timestamp()
-	`, username, hash)
-	if err != nil {
-		return fmt.Errorf("create isolated browser test account: %w", err)
+	for _, username := range usernames {
+		_, err = db.ExecContext(ctx, `
+			INSERT INTO identity.users (username, password_hash, status)
+			VALUES ($1, $2, 'active')
+			ON CONFLICT (username) DO UPDATE
+			SET password_hash = EXCLUDED.password_hash,
+			    status = 'active',
+			    must_change_password = FALSE,
+			    updated_at = clock_timestamp()
+		`, username, hash)
+		if err != nil {
+			return fmt.Errorf("create isolated browser test account: %w", err)
+		}
 	}
-	fmt.Println("isolated browser test account prepared")
+	fmt.Println("isolated browser test accounts prepared")
 	return nil
 }
