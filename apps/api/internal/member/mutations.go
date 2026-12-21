@@ -44,6 +44,10 @@ func (h *Handler) registerMutationRoutes(mux *http.ServeMux) {
 		authz.RequirePermission(h.sessions, h.authorization, "member.change.approve", h.changeRequestScope)(http.HandlerFunc(h.decideChangeRequest)))
 	mux.HandleFunc("POST /api/v1/organization/member-change-requests/{requestID}/cancel", h.cancelChangeRequest)
 	mux.HandleFunc("POST /api/v1/organization/member-change-requests/{requestID}/resubmit", h.resubmitChangeRequest)
+	mux.Handle("PUT /api/v1/organization/member-change-requests/{requestID}/changes/profile",
+		authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.changeRequestScope)(http.HandlerFunc(h.reviseProfileChange)))
+	mux.Handle("PUT /api/v1/organization/member-change-requests/{requestID}/changes/number",
+		authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.changeRequestScope)(http.HandlerFunc(h.reviseNumberChange)))
 }
 
 func (h *Handler) changeRequestScope(r *http.Request) (authz.Scope, error) {
@@ -187,6 +191,55 @@ func (h *Handler) authenticateMutationActor(w http.ResponseWriter, r *http.Reque
 	}
 	ctx := auditlog.WithActor(r.Context(), auditlog.Actor{UserID: principal.UserID, Type: auditlog.ActorUser})
 	return r.WithContext(ctx), principal.UserID, true
+}
+
+ 
+func (h *Handler) reviseProfileChange(w http.ResponseWriter, r *http.Request) {
+	var input profileChangeInput
+	if err := decodeMutationBody(r, &input); err != nil { writeError(w,http.StatusBadRequest); return }
+	value:=strings.TrimSpace(input.FullName)
+	if value=="" || len([]rune(value))>160 || !validMutationReason(input.Reason) {writeError(w,http.StatusBadRequest);return}
+	h.reviseMemberChangeRequest(w,r,"full_name",value,strings.TrimSpace(input.Reason))
+}
+
+func (h *Handler) reviseNumberChange(w http.ResponseWriter, r *http.Request) {
+	var input numberChangeInput
+	if err := decodeMutationBody(r, &input); err != nil { writeError(w,http.StatusBadRequest); return }
+	value:=strings.TrimSpace(input.MemberNumber)
+	if value=="" || len([]rune(value))>50 || !validMutationReason(input.Reason) {writeError(w,http.StatusBadRequest);return}
+	h.reviseMemberChangeRequest(w,r,"member_number",value,strings.TrimSpace(input.Reason))
+}
+
+func (h *Handler) reviseMemberChangeRequest(w http.ResponseWriter,r *http.Request,field,value,reason string) {
+	requestID:=strings.TrimSpace(r.PathValue("requestID"))
+	if !validUUID(requestID) {writeError(w,http.StatusNotFound);return}
+	actor:=auditlog.EventFromContext(r.Context(),"member.change_request.changes_updated",auditlog.OutcomeSuccess)
+	if actor.ActorType!=auditlog.ActorUser || !validUUID(actor.ActorUserID) {writeError(w,http.StatusUnauthorized);return}
+	tx,err:=h.db.BeginTx(r.Context(),nil)
+	if err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	defer func(){_ = tx.Rollback()}()
+	var submitterID,currentStatus string
+	var requestedChanges []byte
+	err=tx.QueryRowContext(r.Context(),
+		"SELECT cr.submitted_by::text,cr.status,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms,m",
+		requestID).Scan(&submitterID,&currentStatus,&requestedChanges)
+	if errors.Is(err,sql.ErrNoRows) {writeError(w,http.StatusNotFound);return}
+	if err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	if submitterID!=actor.ActorUserID {writeError(w,http.StatusForbidden);return}
+	if currentStatus!="needs_revision" {writeError(w,http.StatusConflict);return}
+	var changes map[string]string
+	if err:=json.Unmarshal(requestedChanges,&changes);err!=nil || len(changes)!=1 {writeError(w,http.StatusConflict);return}
+	if _,ok:=changes[field];!ok {writeError(w,http.StatusConflict);return}
+	if _,err:=tx.ExecContext(r.Context(),
+		"UPDATE organization.member_change_requests SET requested_changes=jsonb_build_object($2::text,$3::text),reason=$4,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
+		requestID,field,value,reason);err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	if _,err:=tx.ExecContext(r.Context(),
+		"INSERT INTO organization.member_change_request_events (request_id,actor_user_id,event_type,from_status,to_status,reason) VALUES ($1::uuid,$2::uuid,'changes_updated','needs_revision','needs_revision',$3)",
+		requestID,actor.ActorUserID,reason);err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	actor.EntityType,actor.EntityID,actor.ReasonCode="member_change_request",requestID,"submitter_updated_revised_values"
+	if err:=auditlog.NewWriter(tx).Write(r.Context(),actor);err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	if err:=tx.Commit();err!=nil {writeError(w,http.StatusServiceUnavailable);return}
+	writeJSON(w,http.StatusOK,changeRequestResponse{RequestID:requestID,Status:"needs_revision"})
 }
 
 func (h *Handler) cancelChangeRequest(w http.ResponseWriter, r *http.Request) {
