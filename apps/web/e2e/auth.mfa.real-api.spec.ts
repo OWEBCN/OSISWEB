@@ -2,6 +2,10 @@ import { createHmac } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
+// This flow intentionally waits for a new 30-second TOTP step and mutates the
+// dedicated MFA account. Give it enough time and avoid retrying against state
+// left behind by a partially completed enrollment.
+test.describe.configure({ retries: 0, timeout: 90_000 });
 
 const username = process.env.E2E_MFA_TEST_USERNAME ?? "oweb-e2e-mfa-user";
 const password = process.env.E2E_TEST_PASSWORD ?? "only-for-ephemeral-test-database";
