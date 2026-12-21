@@ -130,7 +130,7 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 	}
 
 	authorization, err := authz.NewServiceWithConfig(db, authz.Config{
-		KetuaPositionCode: ketuaPositionCode,
+		KetuaPositionCode: f.ketuaPositionCode,
 		WakilPositionCode: "wakil_ketua_osis",
 	})
 	if err != nil {
