@@ -263,3 +263,52 @@ If any item is unknown, mark **NOT VERIFIED** and keep delegation routes and `ac
 ## Completion record
 
 Record the reviewer, date, deployment revision, database identity fingerprint, evidence location, findings, exceptions, and explicit PASS/NOT VERIFIED decision. Do not include passwords, connection strings, access tokens, or raw personal data.
+
+
+## 10. Repository-side runtime identity findings
+
+Reviewed against the repository source on the branch used for this inspection:
+
+- `apps/api/cmd/api/main.go` loads one `DATABASE_URL` from the process environment and passes it to `database.Open`. The API does not select a named database runtime role in application code, and startup does not record `session_user` or `current_user`.
+- `apps/api/internal/database/postgres.go` opens a pgx `database/sql` pool with up to 20 open and 5 idle connections. The pool uses the supplied connection URL; this source alone does not reveal the actual database principal, inherited memberships, object ownership, grants, pooler behavior, or deployment secret value.
+- The API startup path shown in `main.go` does not run database migrations. This is useful separation at the process-code level, but it does not prove that the deployed migration runner uses a distinct identity or that operators cannot assume the runtime identity.
+- The delegation mutation and read/export handlers are not passed to `newRouter` in the current API startup path. The history/export endpoints therefore remain unregistered by default; this source review does not authorize registering them.
+- The current code does not provide evidence of the production database role, so the production trust-boundary gate remains **NOT VERIFIED** until the read-only catalog inspection and writer inventory in this runbook are completed against the actual target database.
+
+### What this source review establishes — and does not establish
+
+| Finding | Evidence status |
+|---|---|
+| API obtains its database connection string from `DATABASE_URL` | Verified in repository source |
+| API uses pgx through `database/sql` | Verified in repository source |
+| API startup path does not invoke migrations | Verified in repository source |
+| Delegation read/export handlers are not registered by current startup path | Verified in repository source |
+| Actual production `session_user` / `current_user` | Not verified |
+| Effective production role memberships and grants | Not verified |
+| Production object ownership and trigger ownership/enablement | Not verified |
+| Migration/admin/runtime identity separation in deployment | Not verified |
+| Complete external/manual writer inventory | Not verified |
+
+Do not add a role name, grant statement, credential, startup identity assertion, or deployment configuration based on this source review. Once a deployment target exists, the operator can supply sanitized read-only catalog evidence and the deployment revision; the review can then be completed without exposing credentials.
+
+
+### Additional local and CI identity observations
+
+A follow-up inspection of the migration runner, local Compose file, environment template, and CI workflow adds important context:
+
+- The API and migration runner both read the same `DATABASE_URL` variable. The repository does not currently expose distinct `API_DATABASE_URL` and `MIGRATION_DATABASE_URL` settings or enforce separate principals in code.
+- The local Compose defaults create `oweb_dev` as `POSTGRES_USER`; the local `.env.example` uses that same account in `DATABASE_URL`. This is explicitly local-development configuration and must not be copied into production.
+- CI uses one ephemeral PostgreSQL account/URL for applying migrations and running API tests. The real-API browser workflow likewise applies migrations and starts the API with the same ephemeral test database URL. This is acceptable as isolated test infrastructure but is not evidence of production least privilege.
+- The migration runner accepts `up`, `status`, `version`, and `down`, all through the same `DATABASE_URL`. The production operational procedure must therefore ensure the migration command receives a separately controlled migration identity, while the long-running API receives a restricted runtime identity. The current source does not yet implement or enforce that separation.
+- `AUTHZ_KETUA_POSITION_CODE` and `AUTHZ_WAKIL_POSITION_CODE` are optional API configuration values; their presence does not establish DB privilege boundaries or enable delegation HTTP routes.
+
+| Environment/source | Database identity behavior | Security interpretation |
+|---|---|---|
+| Local Compose + `.env.example` | Same local account used to create DB and connect | Development convenience only; not a production template |
+| Go API source | Reads `DATABASE_URL` | Principal is deployment-supplied and currently unverified |
+| Migration runner source | Also reads `DATABASE_URL` | No source-enforced separation from API identity |
+| CI API tests | One ephemeral test account applies migrations and runs tests | Test-only; cannot prove production least privilege |
+| CI browser-real-API | One ephemeral test account applies migrations and runs API | Test-only; cannot prove production least privilege |
+| Actual production deployment | No target/principal evidence in repository | **NOT VERIFIED** |
+
+Do not solve this by silently changing the shared local/CI connection behavior or by inventing production variable names and role grants. A production identity split must be designed against the selected deployment and reviewed migration ownership model before implementation. Until then, retain the **NOT VERIFIED** status.
