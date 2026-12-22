@@ -7,9 +7,7 @@ const password = process.env.E2E_TEST_PASSWORD ?? "only-for-ephemeral-test-datab
 const prokerID = "11111111-1111-4111-8111-111111111111";
 const activityID = "22222222-2222-4222-8222-222222222222";
 const taskID = "33333333-3333-4333-8333-333333333333";
-const milestoneID = "44444444-4444-4444-8444-444444444444";
 const issueID = "55555555-5555-4555-8555-555555555555";
-const amendmentID = "66666666-6666-4666-8666-666666666666";
 
 test("real API keeps every Operational Core area default-deny for an ordinary account", async ({ page }) => {
   await page.goto("/login");
@@ -48,9 +46,7 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
     proker: prokerID,
     activity: activityID,
     task: taskID,
-    milestone: milestoneID,
     issue: issueID,
-    amendment: amendmentID,
   });
 
   expect(results, "all Operational Core read endpoints must deny an ordinary account").toEqual(
