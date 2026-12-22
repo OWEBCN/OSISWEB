@@ -73,7 +73,8 @@ The sequence may be delivered in a small number of cohesive PRs, but each PR mus
 ## Validation
 
 - Earlier baseline commit `7ea7a8c` passed all three CI jobs: Web checks, Go API/database checks, and browser E2E against the real Go API and PostgreSQL.
-- Newer scoped task/activity member-picker and cache-isolation changes require the current head CI run to pass before this increment is considered validated. Do not treat the earlier green run as validation of later commits.
+- Commit `2f8da8d` also completed all three CI jobs successfully (run `51000700319`), including browser E2E against the real Go API and PostgreSQL. This run predates the later inline rundown editor, inline milestone editor, and documentation-only updates.
+- The current head must receive its own CI run before the latest UI changes are considered validated. Do not treat earlier green runs as validation of later commits.
 
 ## Deferred authority decisions
 
