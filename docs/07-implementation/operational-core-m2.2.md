@@ -1,7 +1,7 @@
 # M2.2 — Operational Core Foundation
 
-**Status:** schema, persisted Proker authorization-scope resolution, default-deny Proker read API, permission-gated create/update, proposal/review/rejection/cancellation lifecycle, staged amendment re-approval, workflow/history UI, and input primitive tests implemented. Task lifecycle API and initial task UI are implemented with immutable task-event history. Committee, timeline, activity, needs, issue services, role-position mapping, and production role grants remain pending.  
-**Migrations:** `00019_create_operational_core.sql`, `00020_proker_proposal_workflow.sql`, `00021_proker_approved_amendments.sql`
+**Status:** M2.2 operational slices implemented: Proker proposal and amendment workflow; task lifecycle and history; committee roster; milestone/dependency lifecycle; activity, needs and rundown; project roles; issue follow-up and immutable history. Scoped member selectors are implemented for project roles, committee, issues, tasks and activity needs. Remaining work is focused on broader operational E2E coverage, a richer visual Gantt/reordering experience, and separately approved role-to-position grants. All operational permissions remain default-deny until grants are explicitly approved.  
+**Migrations:** `00019` through `00027` (operational core, workflow, amendments, task/committee/milestone/activity/project-role/issue history).
 
 ## Purpose
 
@@ -70,11 +70,10 @@ Implementation status: API kini mendukung pengajuan draft, pemeriksaan administr
 
 The sequence may be delivered in a small number of cohesive PRs, but each PR must leave `main` deployable and all CI checks green.
 
-## Validation completed
+## Validation
 
-- GitHub Actions run #331 passed all three jobs: Web checks, Go API/database checks, and browser E2E against the real Go API and PostgreSQL.
-- The Proker list/detail endpoints and persisted project-scope authorization changes passed CI run #331.
-- Proker create/update workflows, active-division scope binding, trusted-Origin protection, initial UI, and primitive validation tests were added after run #331. CI for the current branch commit is running and must pass before this increment is considered validated.
+- Earlier baseline commit `7ea7a8c` passed all three CI jobs: Web checks, Go API/database checks, and browser E2E against the real Go API and PostgreSQL.
+- Newer scoped task/activity member-picker and cache-isolation changes require the current head CI run to pass before this increment is considered validated. Do not treat the earlier green run as validation of later commits.
 
 ## Deferred authority decisions
 
@@ -122,7 +121,7 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - `POST /api/v1/operations/prokers/{prokerID}/committee/members` assigns an active membership from the same Proker period, optionally to a section and PIC role.
 - `POST /api/v1/operations/prokers/{prokerID}/committee/members/{committeeMemberID}/end` ends an active assignment without deleting history.
 - All writes require an approved Proker, serializable transaction, audit event, trusted-origin guard and `committee.manage`; reads use `proker.read`. No role grants are seeded.
-- Initial UI supports section creation, member assignment, viewing active/past assignments and ending an assignment. The membership UUID is entered manually pending a scoped membership picker.
+- Initial UI supports section creation, member assignment, viewing active/past assignments and ending an assignment. The membership selector is scoped to active memberships in the Proker period and displays only full name and membership ID.
 
 
 ## Milestone and timeline slice
@@ -131,7 +130,7 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - `GET /api/v1/operations/prokers/{prokerID}/milestones`, `POST .../milestones`, and `PUT .../milestones/{milestoneID}` support list/create/update/status with optimistic concurrency.
 - Dependency endpoints add/remove edges only within the same Proker. A recursive graph check rejects cycles; a milestone cannot be marked done while any active dependency is unfinished.
 - All writes require an approved Proker, serializable transaction, audit event, trusted-origin guard and `milestone.manage`; reads use `milestone.read`.
-- Initial UI supports timeline listing, milestone creation and status progression. The UI now supports adding and retiring dependencies; a visual timeline/Gantt presentation and drag-to-reorder remain pending.
+- Initial UI supports timeline listing, milestone creation and status progression. The UI supports adding and retiring dependencies; a richer visual Gantt presentation and drag-to-reorder remain pending.
 
 
 ## Activity, needs and rundown slice
@@ -140,7 +139,7 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - Activity endpoints list, create and update activities inside an approved Proker. Updates use optimistic concurrency and all writes emit audit plus append-only activity events.
 - Activity needs can be listed and created with optional quantity, unit and same-period responsible membership validation through existing foreign keys.
 - Rundown items can be listed, created, and edited with ordered agenda entries, optional start/end timestamps and location. Edits use optimistic concurrency and append before/after event history; source records are not deleted.
-- The first UI supports activity creation, needs capture/status progression, rundown creation/editing, and activity status changes. Rundown edits preserve timestamps, use the item's updated_at concurrency token, and are audited with append-only before/after history. Need creation and status updates recompute readiness from non-cancelled needs; activities cannot be marked ready/running/completed until readiness reaches 100%, and adding a new unmet need automatically moves a ready activity back to preparation. Richer needs owner selection and full operational E2E coverage remain to be completed.
+- The first UI supports activity creation, needs capture/status progression, rundown creation/editing, and activity status changes. Rundown edits preserve timestamps, use the item's updated_at concurrency token, and are audited with append-only before/after history. Need creation and status updates recompute readiness from non-cancelled needs; activities cannot be marked ready/running/completed until readiness reaches 100%, and adding a new unmet need automatically moves a ready activity back to preparation. Needs owner selection now uses a scoped active-membership picker; full operational E2E coverage remains to be completed.
 
 
 ## Project roles and issue follow-up slice
@@ -154,7 +153,7 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 ## Minimal membership picker and issue history
 
 - Scoped `eligible-members/roles` and `eligible-members/committee` endpoints return only membership UUID and full name for active memberships in the Proker's period (maximum 500); no member number, contact data, or profile details are returned.
-- The UI now uses member selectors instead of requiring users to type raw membership UUIDs for Proker roles and committee assignments.
+- The UI now uses member selectors instead of requiring users to type raw membership UUIDs for Proker roles and committee assignments. Each selector cache is isolated by its permission scope so a member list loaded through one management permission cannot silently enable another module’s assignment controls.
 - Issue history is exposed as a read-only event timeline with actor, event type, before/after state and timestamp.
 
 
