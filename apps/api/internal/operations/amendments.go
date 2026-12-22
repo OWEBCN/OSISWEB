@@ -114,8 +114,12 @@ func (h *Handler) createProkerAmendment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	var divisionValue *string
+	if divisionID != "" {
+		divisionValue = &divisionID
+	}
 	snapshot, err := json.Marshal(prokerAmendmentSnapshot{
-		Code: code, DivisionID: nullableStringValue(divisionID), Title: request.Title,
+		Code: code, DivisionID: divisionValue, Title: request.Title,
 		Purpose: request.Purpose, Description: request.Description,
 		StartsOn: request.StartsOn, EndsOn: request.EndsOn,
 	})
