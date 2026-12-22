@@ -30,6 +30,9 @@ func TestParseDelegationReadFilter(t *testing.T) {
 		{name: "inverted date range", target: "/history?created_from=2026-02-01T00%3A00%3A00Z&created_until=2026-01-01T00%3A00%3A00Z", allowCursor: true, wantErr: true},
 		{name: "export rejects cursor", target: "/export?grant_period_id=00000000-0000-4000-8000-000000000001&limit=10", requirePeriod: true, wantErr: true},
 		{name: "unknown status", target: "/history?status=everything", allowCursor: true, wantErr: true},
+		{name: "empty status", target: "/history?status=", allowCursor: true, wantErr: true},
+		{name: "empty period", target: "/export?grant_period_id=", requirePeriod: true, wantErr: true},
+		{name: "malformed query encoding", target: "/history?status=%zz", allowCursor: true, wantErr: true},
 		{name: "malformed period ID", target: "/export?grant_period_id=not-a-uuid", requirePeriod: true, wantErr: true},
 	}
 	for _, test := range tests {
