@@ -492,3 +492,52 @@ The following route families were extracted from the actual Go `ServeMux` regist
 3. Finance and Secretariat use explicit period scope and many GETs intentionally remain queryable after closure. Keep those reads; period lifecycle checks belong on writes, not indiscriminately in shared scope middleware.
 4. Do not apply one global archived-period denial to all routes. It would break required historical reads. Conversely, do not rely on current accidental read availability as a substitute for a documented archive contract.
 5. All registered write route families must be included in the final test matrix, including less obvious nested writes (rundown, needs, dependencies, committee end, role end, template versions, upload-session transitions).
+
+
+## Database-level lifecycle and direct-writer audit
+
+This pass inspected migrations `00019`, `00020–00035`, and evidence lifecycle migrations `00036–00040`, plus representative application write paths. It is a targeted audit of known period-bound families, not a claim that every database object in the repository has been exhaustively reviewed.
+
+### Database constraints and trigger findings
+| Database object | Existing protection | Period-close gap |
+|---|---|---|
+| `organization.periods` (migration `00002`) | Status CHECK and partial unique index allowing at most one active period | No dedicated `closed_at`/`closed_by`, one-way transition trigger, or universal guard against archiving/reopening. |
+| Proker operational history (migrations `00019–00029`) | Workflow state, version/event immutability, child-period consistency, role/committee/task/checklist history protections | Inspected triggers primarily protect document workflow/history. They do not consistently lock and validate the owning `organization.periods` row before child writes. |
+| Checklist template instantiation (migration `00030`) | SQL function locks template and Proker, inserts checklist items/events atomically | It does not lock/check the parent period first. Direct SQL invocation can bypass any handler-only period guard. |
+| Secretariat registry (migration `00031`) | Immutable correspondence events and document versions | No parent-period lifecycle guard was found in the inspected triggers. |
+| Finance budget (migration `00032`) | Budget identity, revision-state and line-editability guards; immutable event history | Guards document state, not parent period status or a common period lock. |
+| Fund requests (migration `00033`) | Request workflow, revision, actor-separation, immutable events | Guards fund-request state and related rows, not parent period lifecycle. |
+| Cashbook (migration `00034`) | Append-only ledger insert; validates/locks source fund request and reversal source | Does not lock/check parent period. A direct insert may satisfy source consistency while period is archived. |
+| Cashbook events (migration `00035`) | Automatic immutable event capture | Event immutability is not a period lifecycle guard. |
+| Evidence metadata (migration `00038`) | Locks owning fund request and checks request editability before evidence/version insert | Does not lock/check `organization.periods`; period closure can race with insert unless both paths share the period-row lock. |
+| Evidence upload sessions (migration `00040`) | Locks owning fund request for session creation; constrains identity/state and prohibits delete/truncate | Does not lock/check parent period. Some in-flight session transitions must be reconciled against closure. |
+
+### Application write-path examples
+- `operations/activities.go`, `committee.go`, and `milestones.go` begin transactions and lock the parent Proker row before child mutations. This protects the Proker workflow but does not serialize with closure if closure locks the period row first. The lock order must become period -> Proker -> child.
+- `operations/checklist_templates_admin.go` has a particularly important exception: template creation and some item create/update paths execute writes using the pool/database handle, while audit is written separately. These paths are not one atomic period-lock + data + audit transaction. They must be refactored to a single transaction and period-first lock before closure can be considered race-safe.
+- `operations/create.go` creates a Proker within the request transaction, but its lifecycle synchronization must lock the selected parent period before inserting.
+- `operations/project_roles.go` locks Proker before membership and child writes; change to period-first ordering and ensure end/revoke transitions use the same protocol.
+- `operations/finance_budget.go` and `finance_fund_request.go` rely on document-state guards and period-scoped authorization; transaction-level parent period locking is still required.
+- `authz/assignments.go` role assignment creation validates an active authority period but must lock it in the write transaction. Post-close revocation remains a separate unresolved security policy question.
+
+### Important exclusions and system operations
+- `apps/api/cmd/e2e-seed/main.go` inserts synthetic periods and operational fixtures for E2E test setup. It is test infrastructure, not a production business writer; it must remain isolated from production credentials and deployment.
+- Evidence scanner terminal processing (`pending -> clean/rejected`) is an approved narrow system-security completion after closure. Do not add a blanket active-period constraint that strands pending scans. Keep the dedicated scanner actor and immutable audit event.
+- Evidence object upload, uploaded confirmation, finalization, and session expiration/reconciliation are distinct transitions. User-initiated creation/finalization must be period synchronized; a storage object written before closure wins but whose DB transition loses must remain untrusted and be safely reconciled. Scanner terminal completion remains the explicit exception.
+- Append-only audit/history tables must remain append-only. Do not weaken their triggers to implement retention or period closure.
+
+### Required database enforcement architecture
+1. Closure transaction locks the authoritative `organization.periods` row, verifies `active`, records server-generated `closed_at` and authenticated `closed_by`, changes status to `archived`, appends immutable audit, and commits atomically.
+2. Every period-bound user mutation locks the same period row first and verifies `active` before locking its Proker/request/membership/child rows. The common lock order is period -> parent resource -> child rows -> event/audit append.
+3. All direct database functions/triggers that can create or mutate period-bound business records must either participate in this protocol or be reachable only through a narrowly controlled transaction that has already acquired the period lock. Handler checks alone are not sufficient.
+4. System-owned post-close exceptions must be explicit, narrowly scoped, and actor-attributed (for example scanner terminal verdict). They must not reopen the period or permit new user work.
+5. Keep historical SELECT paths available under existing resource permissions. Do not add active-period predicates to read scopes globally.
+6. Test close-vs-write races with two real PostgreSQL transactions, including direct invocation of SQL functions and direct DML for each guarded table family. Verify exactly one outcome wins, with no partial data/event/audit and no deadlock caused by inconsistent lock order.
+7. Production DB role privileges and object ownership remain unverified from repository source. A source-level trigger audit cannot prove that the runtime role cannot disable triggers, alter tables, or bypass controls. Require read-only production inspection before release.
+
+### Newly identified implementation blockers
+- No period lifecycle trigger/guard currently provides a universal database-level backstop.
+- The SQL checklist-template instantiation function lacks parent-period synchronization.
+- Checklist template create/item mutations have non-atomic write/audit paths and must be repaired before period closure implementation.
+- Several handlers lock Proker or request rows before parent period; they must be refactored together to a consistent period-first order to avoid close/write races and deadlocks.
+- The exact list of all database routines, external writers, and production runtime privileges remains open; do not label this audit exhaustive.
