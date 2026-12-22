@@ -70,6 +70,10 @@ func InspectContent(body []byte, allowedMediaTypes []string) (InspectedContent, 
 // identical across API instances and independent of locale/UI formatting.
 const MaxEvidenceFileBytes int64 = 5_000_000
 
+// MaxEvidenceImagePixels bounds decoded image memory even when a small
+// compressed upload expands to an unusually large bitmap.
+const MaxEvidenceImagePixels int64 = 40_000_000
+
 var AllowedEvidenceMediaTypes = []string{
 	"application/pdf",
 	"image/jpeg",
@@ -121,6 +125,9 @@ func validateEvidenceImage(body []byte, mediaType string) error {
 	}
 	if config.Width <= 0 || config.Height <= 0 {
 		return errors.New("invalid image dimensions")
+	}
+	if int64(config.Width)*int64(config.Height) > MaxEvidenceImagePixels {
+		return errors.New("image dimensions exceed the safe decode limit")
 	}
 	expected := map[string]string{"image/jpeg": "jpeg", "image/png": "png"}[mediaType]
 	if format != expected {
