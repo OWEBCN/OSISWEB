@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0–M1.7, M2.1, M2.2 (PR #57), M2.3 (PR #58), dan fondasi anggaran M2.4 (PR #59) telah digabung ke `main`. Tahap berikutnya M2.4 — fund request workflow — sedang dikembangkan pada branch `feat/m2.4-fund-request-workflow`: migration 00033, API permintaan dana, reservasi pagu anggaran, pemisahan aktor review/keputusan/verifikasi/pencairan, serta audit append-only. Permission baru tetap catalog-only/default-deny; tidak ada production role grants. CI untuk tahap ini belum dijalankan.
+- **Status saat ini:** M0–M1.7 dan M2.1–M2.3 telah digabung ke `main`. M2.4 telah menyelesaikan fondasi anggaran, fund request workflow, cashbook read/history, serta fondasi evidence privat dan verifikasi R2 sampai migration `00038`. PR #66–#81 telah merged dengan CI lulus pada head yang divalidasi. Namun M2.4 belum operasional penuh: belum ada endpoint upload/download terautentikasi, sesi upload, integrasi scanner produksi, provisioning bucket privat, maupun kebijakan operasional ukuran/MIME/CORS/retensi. Tidak ada production role grants finance; pencairan tetap terkunci sampai alur evidence aman dan teruji.
 
 ## 2. Status milestone
 
@@ -50,7 +50,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |
 | M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Selesai — PR #57 merged; CI 3/3 lulus |
 | M2.3 — Proposal, dokumen & sekretariat | Checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, riwayat surat, metadata dan versi dokumen; binary upload/download ditunda menunggu kebijakan | Selesai — PR #58 merged; binary upload/download tetap ditunda menunggu kebijakan storage |
-| M2.4 — Finance Core | Anggaran dan revisi berversi, pengajuan dana, persetujuan Pembina, pencairan Bendahara, buku kas digital, realisasi, laporan, penutupan buku, serah-terima, arsip dan dashboard | Tahap 1 anggaran selesai — PR #59 merged. Tahap 2 fund request workflow sedang dikerjakan; belum tervalidasi CI |
+| M2.4 — Finance Core | Anggaran dan revisi berversi, pengajuan dana, persetujuan Pembina, pencairan Bendahara, buku kas digital, realisasi, laporan, penutupan buku, serah-terima, arsip dan dashboard | Fondasi budget, fund request, cashbook read/history, serta evidence metadata/R2 verification primitives selesai di `main` (PR #59–#81). Upload/download privat dan operasional scanner belum tersedia; pencairan tetap terkunci |
 | M2.5–M2.6 | Operasi bersama dan ekstensi divisi | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -328,3 +328,23 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Slice ini tetap hanya fondasi metadata. Belum ada binary upload/download, storage adapter, API evidence, malware scanner, backup/restore, atau production role grants. Pencairan tetap terkunci.
 - Cloudflare R2 adalah provider object storage yang telah dipilih pada keputusan arsitektur sebelumnya. Bucket privat, konfigurasi akses, batas ukuran, MIME allowlist, scanner, backup/restore, serta kontrol retensi/penghapusan tetap menjadi gerbang operasional yang harus diselesaikan; jangan mengasumsikan nilai atau konfigurasi yang belum ditetapkan.
 - Tahap berikutnya: implementasikan private storage adapter Cloudflare R2, authenticated upload/download dengan presigned URL berumur pendek, verifikasi upload sisi server, content sniffing, checksum sisi server, malware scanning, dan audit akses. Selesaikan konfigurasi bucket privat, kebijakan ukuran/MIME, backup/restore, retensi, serta dual approval penghapusan sebelum produksi. Pencairan tetap terkunci sampai seluruh alur aman dan teruji.
+
+
+## M2.4 — Evidence security foundation sampai PR #81 (22 Desember 2026)
+
+- PR #66–#78 membangun dan memvalidasi fondasi object storage R2, presigned PUT/GET/HEAD, UUID object identity, bounded GET, byte-derived content inspection, fail-closed scanner contract, pipeline verifikasi, dan persistence hasil scan dengan audit immutable.
+- PR #79 mengunci presigned PUT dengan header wajib `If-None-Match: *`. URL PUT hanya dapat menulis ketika object key belum ada; key baru harus dibuat untuk setiap versi. Jangan menghapus atau memakai ulang key selama URL lama mungkin masih berlaku.
+- PR #80 menambahkan migration `00038_finance_evidence_insert_lifecycle.sql`. PostgreSQL hanya menerima item/versi evidence saat fund request berstatus `draft` atau `revision_required` dan `evidence_status='waiting_for_evidence'`; row lock menyerialisasi insert dengan transisi status request.
+- PR #81 mendokumentasikan lifecycle guard tersebut dan batas keamanannya.
+- PR #79, #80, dan #81 telah merged setelah seluruh checks pada SHA head masing-masing lulus. Main saat sinkronisasi ini: `1e69776482cc1d4ca47cea351b3ceff175983779`.
+- Scanner dicatat sebagai actor sistem `finance-evidence-scanner`, bukan akun pengguna palsu. Terminal scan result dan audit event ditulis dalam transaksi yang sama. Ini tidak menambah permission organisasi.
+- **Batas yang belum selesai:** belum ada route/API upload session atau download; belum ada otorisasi actor/period untuk issuance URL yang terintegrasi ke endpoint; belum ada bucket privat dan credential provisioning, scanner provider produksi, CORS origins, max size, MIME allowlist, backup/restore, maupun konfigurasi retensi/penghapusan operasional. Helper internal bukan alur upload produksi.
+- Tidak ada production role grants baru. Jangan membuka disbursement sampai upload completion diverifikasi dari bytes, scanner produksi memberi verdict, download selalu melakukan fresh authorization, dan end-to-end security tests lulus.
+
+## Gerbang kerja M2.4 berikutnya
+
+1. Selesaikan desain dan implementasi authorization boundary untuk evidence per request/periode menggunakan permission catalog yang sudah ada; jangan menambahkan role grants.
+2. Rancang upload-session dan finalization sebagai state machine, dengan object key baru per versi, signed conditional PUT, server-side bounded GET, content sniffing, SHA-256, dan scan bytes yang sama.
+3. Tambahkan private download issuance dengan pemeriksaan otorisasi ulang dan URL GET singkat.
+4. Implementasikan dan uji integrasi audit, kegagalan storage/scanner, replay/expiry, cross-period access, guessed IDs, oversized files, MIME spoofing, dan checksum mismatch.
+5. Jangan hardcode batas ukuran, MIME allowlist, CORS origins, provider scanner, atau detail deployment yang belum disetujui. Jangan membuka disbursement atau memberi production role grants sebelum semua prasyarat lolos.
