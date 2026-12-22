@@ -144,6 +144,14 @@ func parseDelegationReadFilter(r *http.Request, allowCursor bool, requirePeriod 
 	if filter.Status == "" {
 		filter.Status = "all"
 	}
+	switch filter.Status {
+	case "all", "active", "scheduled", "expired", "revoked", "period_closed":
+	default:
+		return filter, ErrInvalidDelegationHistoryFilter
+	}
+	if filter.GrantPeriodID != "" && !isUUIDLike(filter.GrantPeriodID) {
+		return filter, ErrInvalidDelegationHistoryFilter
+	}
 	var err error
 	if filter.CreatedFrom, err = parseOptionalDelegationTime(query.Get("created_from")); err != nil {
 		return filter, ErrInvalidDelegationHistoryFilter
@@ -176,7 +184,7 @@ func parseDelegationReadFilter(r *http.Request, allowCursor bool, requirePeriod 
 			return filter, ErrInvalidDelegationHistoryFilter
 		}
 	}
-	if requirePeriod && filter.GrantPeriodID == "" {
+	if requirePeriod && !isUUIDLike(filter.GrantPeriodID) {
 		return filter, ErrInvalidDelegationHistoryFilter
 	}
 	return filter, nil
