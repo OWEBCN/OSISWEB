@@ -219,6 +219,23 @@ func (h *Handler) transitionProkerAmendment(w http.ResponseWriter, r *http.Reque
 	}
 	defer tx.Rollback()
 
+	var parentWorkflowStatus string
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT workflow_status FROM operations.prokers WHERE id=$1::uuid FOR UPDATE
+	`, scope.ProjectID).Scan(&parentWorkflowStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if parentWorkflowStatus != "approved" {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+
 	var currentVersionID, amendmentStatus string
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT id::text FROM operations.proker_versions
