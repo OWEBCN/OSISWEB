@@ -178,7 +178,7 @@ func (h *Handler) rejectProkerAmendment(w http.ResponseWriter, r *http.Request) 
 	h.transitionProkerAmendment(w, r, "rejected", "amendment_rejected", "proker.approve", []string{"admin_reviewed"}, true)
 }
 
-func (h *Handler) transitionProkerAmendment(w http.ResponseWriter, r *http.Request, nextStatus, action string, allowedStates []string, reasonRequired bool) {
+func (h *Handler) transitionProkerAmendment(w http.ResponseWriter, r *http.Request, nextStatus, action, _ string, allowedStates []string, reasonRequired bool) {
 	scope, ok := authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type != authz.ScopeProject || !validOperationsUUID(scope.ProjectID) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
