@@ -44,6 +44,7 @@ func (h *DelegationReadHTTPHandler) ExportHandler() http.Handler {
 }
 
 func (h *DelegationReadHTTPHandler) historyPage(w http.ResponseWriter, r *http.Request) {
+	setDelegationPrivateResponseHeaders(w)
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
 		writeDelegationHTTPError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -73,9 +74,6 @@ func (h *DelegationReadHTTPHandler) historyPage(w http.ResponseWriter, r *http.R
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Pragma", "no-cache")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(page); err != nil {
 		// Headers are already committed; do not expose internal database details.
@@ -84,6 +82,7 @@ func (h *DelegationReadHTTPHandler) historyPage(w http.ResponseWriter, r *http.R
 }
 
 func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Request) {
+	setDelegationPrivateResponseHeaders(w)
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
 		writeDelegationHTTPError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -129,6 +128,12 @@ func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Req
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(result.PDF)
+}
+
+func setDelegationPrivateResponseHeaders(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 }
 
 func parseDelegationReadFilter(r *http.Request, allowCursor bool, requirePeriod bool) (DelegationHistoryFilter, error) {
