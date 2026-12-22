@@ -827,3 +827,14 @@ This resolves the edit-versus-recreate decision. Revoke-and-recreate remains req
 - Notification retries, if implemented, must not duplicate or mutate the underlying delegation or its audit history.
 - This decision does not select a delivery channel, notification provider, queue infrastructure, or retry schedule. Those are implementation details to be designed against the selected platform and existing notification architecture; do not assume a production provider.
 - No runtime notification integration, endpoint, schema change, permission grant, or provider configuration is authorized by recording this policy alone.
+
+
+## Governance decision recorded — delegable permission catalog
+
+**Approved rule:** retain the currently approved delegable-permission catalog without expansion. The only currently approved delegable permission remains `proposal.approve.stage`.
+
+- Do not add permissions to the delegable catalog without a separate explicit governance decision.
+- Final Pembina approvals and finance approvals remain non-delegable.
+- Delegation creation and amendment must validate the permission against the authoritative catalog at transaction time; a client-supplied permission name is never sufficient.
+- The delegation-management feature does not itself make `access.delegation.manage` delegable.
+- This decision does not grant any role additional permissions or authorize a runtime catalog change.
