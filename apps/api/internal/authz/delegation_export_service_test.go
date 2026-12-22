@@ -157,7 +157,7 @@ func TestDelegationExportAuditsHistoryFailureAndRejectsOversizedPDF(t *testing.T
 	history.err = nil
 	history.page = DelegationHistoryPage{}
 	audit.records = nil
-	renderer.pdf = make([]byte, MaxDelegationPDFOutputBytes+1)
+	renderer.pdf = make([]byte, (8 << 20)+1)
 	_, err = service.Export(context.Background(), exportActorID, DelegationHistoryFilter{
 		GrantPeriodID: exportPeriodID,
 		Status: "all",
