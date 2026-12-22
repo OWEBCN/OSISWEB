@@ -187,6 +187,7 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 
 - Migration `00031` menambahkan register surat masuk/keluar period-scoped dan metadata register dokumen beserta versi immutable.
 - API baca/buat register surat tersedia dengan permission katalog baru; nomor surat tidak digenerate dan nomor referensi duplikat per arah/periode ditolak.
+- API metadata dokumen tersedia untuk membuat record logis dan mencatat versi metadata immutable dengan penomoran versi transaksional. Belum ada binary upload/download.
 - Belum ada upload/download file atau penyimpanan binary. Storage ditahan sampai kebijakan provider, scanning, batas file, retensi, dan penghapusan diputuskan.
 - Tidak ada grant role produksi; E2E memakai grant sintetis hanya pada database disposable.
 - Real-API E2E mencakup surat masuk/keluar, konflik nomor duplikat, dan default-deny. CI commit terbaru masih berjalan.
