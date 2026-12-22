@@ -120,7 +120,7 @@ export default function ProkerPage() {
   const [milestonesOpen, setMilestonesOpen] = useState<Record<string, boolean>>({});
   const [milestonesByProker, setMilestonesByProker] = useState<Record<string, Milestone[]>>({});
   const [milestoneDrafts, setMilestoneDrafts] = useState<Record<string, { title: string; description: string; starts_on: string; due_on: string }>>({});
-  const [milestoneEditDrafts, setMilestoneEditDrafts] = useState<Record<string, { title: string; description: string; due_on: string }>>({});
+  const [milestoneEditDrafts, setMilestoneEditDrafts] = useState<Record<string, { title: string; description: string; starts_on: string; due_on: string }>>({});
   const [milestoneBusy, setMilestoneBusy] = useState<string | null>(null);
   const [draggedMilestoneID, setDraggedMilestoneID] = useState<string | null>(null);
   const [dependencyDrafts, setDependencyDrafts] = useState<Record<string, string>>({});
