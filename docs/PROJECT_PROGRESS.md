@@ -283,3 +283,14 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Posting pencairan hanya dapat merujuk ke fund request yang sudah `disbursed` dan nominal harus sama; reversal wajib membalik arah dengan nominal dan mata uang yang sama. Income dan adjustment memiliki tipe eksplisit.
 - Permission cashbook read/post/adjust hanya masuk katalog; tidak ada production role grants. Belum ada API, UI, saldo read model, atau audit writer integration pada slice fondasi ini. Jangan anggap cashbook operasional sebelum API menulis ledger + audit dalam satu transaksi dan E2E memvalidasinya.
 - CI dan pemeriksaan migration pada branch cashbook masih harus dijalankan sebelum PR dianggap siap.
+
+
+## M2.4 — Cashbook read API (22 Desember 2026)
+
+- PR #62 — Cashbook database foundation — telah merged ke `main` setelah seluruh CI lulus (Web checks, Go API/database, dan Browser E2E real API + PostgreSQL). Merge commit: `f184ea6ac5327df120fc8969df4f7e0883c48e4b`.
+- Branch lanjutan: `feat/m2.4-cashbook-read-api`.
+- Endpoint `GET /api/v1/operations/periods/{periodID}/cashbook` menampilkan maksimal 300 transaksi dalam periode yang diminta, dengan respons no-store.
+- Running balance dihitung kronologis dan dipisahkan per account serta currency; saldo tidak mencampur rekening atau mata uang. Nilai saldo dikirim sebagai string numerik agar presisi tidak hilang.
+- Endpoint hanya memakai permission `finance.cashbook.read`; tidak ada production role grants. Pengujian browser default-deny diperluas untuk memastikan akun biasa tetap menerima 403.
+- PostgreSQL integration test mencakup saldo setelah pencairan dan reversal. Endpoint posting, pencatatan income/adjustment, integrasi posting otomatis ke alur pencairan, UI, dan rekonsiliasi belum dibuka. Kode akun dan kebijakan rekening belum diasumsikan.
+- PR ini belum dinyatakan selesai sebelum seluruh CI pada head terbaru lulus.
