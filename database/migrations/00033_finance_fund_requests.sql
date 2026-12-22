@@ -67,6 +67,26 @@ CREATE TABLE finance.fund_request_events (
 );
 CREATE INDEX fund_request_events_history_idx ON finance.fund_request_events(fund_request_id,created_at,id);
 
+-- Prevent direct insertion of a pre-approved budget revision. Every revision
+-- must begin as a draft and pass the recorded submit/review/decision workflow.
+-- +goose StatementBegin
+CREATE FUNCTION finance.guard_budget_revision_insert()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.status<>'draft'
+     OR NEW.submitted_by IS NOT NULL OR NEW.submitted_at IS NOT NULL
+     OR NEW.reviewed_by IS NOT NULL OR NEW.reviewed_at IS NOT NULL
+     OR NEW.decided_by IS NOT NULL OR NEW.decided_at IS NOT NULL THEN
+    RAISE EXCEPTION 'budget revisions must be created as clean drafts';
+  END IF;
+  RETURN NEW;
+END;
+$;
+-- +goose StatementEnd
+CREATE TRIGGER budget_revisions_insert_guard
+BEFORE INSERT ON finance.budget_revisions
+FOR EACH ROW EXECUTE FUNCTION finance.guard_budget_revision_insert();
+
 -- Request content can change only while editable. State transitions, actor separation,
 -- and budget-line reservations are enforced in the database as well as in the API.
 -- +goose StatementBegin
@@ -81,6 +101,15 @@ BEGIN
   END IF;
 
   IF TG_OP='INSERT' THEN
+    IF NEW.status<>'draft' OR NEW.evidence_status<>'waiting_for_evidence'
+       OR NEW.submitted_by IS NOT NULL OR NEW.submitted_at IS NOT NULL
+       OR NEW.reviewed_by IS NOT NULL OR NEW.reviewed_at IS NOT NULL
+       OR NEW.decided_by IS NOT NULL OR NEW.decided_at IS NOT NULL
+       OR NEW.verified_by IS NOT NULL OR NEW.verified_at IS NOT NULL
+       OR NEW.disbursed_by IS NOT NULL OR NEW.disbursed_at IS NOT NULL
+       OR NEW.disbursement_reference IS NOT NULL THEN
+      RAISE EXCEPTION 'fund requests must be created as clean drafts waiting for evidence';
+    END IF;
     SELECT planned_amount INTO line_amount
       FROM finance.budget_lines
       WHERE id=NEW.budget_line_id
@@ -255,6 +284,8 @@ AND NOT EXISTS (SELECT 1 FROM access.role_permissions rp WHERE rp.permission_id=
 AND NOT EXISTS (SELECT 1 FROM access.delegation_permissions dp WHERE dp.permission_id=p.id);
 
 DROP TRIGGER IF EXISTS fund_request_events_no_truncate ON finance.fund_request_events;
+DROP TRIGGER IF EXISTS budget_revisions_insert_guard ON finance.budget_revisions;
+DROP FUNCTION IF EXISTS finance.guard_budget_revision_insert();
 DROP TRIGGER IF EXISTS fund_request_events_immutable ON finance.fund_request_events;
 DROP TRIGGER IF EXISTS fund_requests_state_guard ON finance.fund_requests;
 DROP FUNCTION IF EXISTS finance.reject_fund_request_event_mutation();
