@@ -76,6 +76,7 @@ export default function MemberDirectoryPage() {
         <a className="auth-brand" href="/">OWEB</a>
         <p className="auth-eyebrow">Organisasi · Keanggotaan</p>
         <h1 id="directory-title">Direktori anggota</h1>
+        <a className="directory-back-link" href="/organization/structure">Lihat struktur organisasi →</a>
         <p className="auth-description">
           Daftar anggota aktif pada periode organisasi yang sedang berjalan.
           Hasil pencarian hanya mencakup halaman yang sedang dimuat.
