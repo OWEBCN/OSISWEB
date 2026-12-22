@@ -2,7 +2,7 @@
 
 > Dokumen ini adalah satu-satunya ringkasan progres aktif proyek OWEB. Perbarui dokumen ini setiap kali milestone, keputusan, atau status implementasi berubah.
 >
-> **Terakhir diperbarui:** 21 Desember 2026
+> **Terakhir diperbarui:** 22 Desember 2026
 
 ## 1. Ringkasan proyek
 
@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi, audit log, Authentication M1.5, Authorization M1.6.1–M1.6.13, serta QA browser autentikasi nyata telah digabung ke `main`. PR #46, #49, #50, #51, dan #52 seluruhnya merged dengan CI lulus. Cakupan real API E2E kini mencakup login/session/logout, TOTP enrollment/challenge dan replay prevention, recovery code single-use/rotation, password change dan session revocation, serta pemulihan akun Admin dan review reset MFA oleh Pembina. Issue #47 telah ditutup setelah cakupan QA tersebut selesai. Pekerjaan berikutnya beralih ke integrasi modul bisnis dan penyelesaian kesiapan production; BUMF tetap setelah sistem inti stabil.
+- **Status saat ini:** Fondasi M0–M1.7, audit log, Authentication, Authorization, role management, dan QA browser autentikasi nyata telah digabung ke `main`. PR #46 dan #49–#52 merged dengan CI lulus; issue #47 telah ditutup. M2.1 (operasi anggota/organisasi) sedang dikerjakan di PR #55 dan belum masuk `main`; CI terbaru #319 gagal pada satu integration test Go, sementara Web checks dan real API browser E2E lulus. Pekerjaan modul baru setelah M2.1 adalah Operational Core (Proker, kepanitiaan, tugas, timeline, kegiatan). BUMF tetap setelah sistem inti stabil.
 
 ## 2. Status milestone
 
@@ -47,7 +47,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
 | M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata | Selesai — PR #46 dan #49–#52 merged; seluruh CI lulus; issue #47 ditutup |
-| M2 — Business Module Integration | Integrasi modul proposal, keuangan, anggota, dan divisi dengan authorization, scope, dan audit log | Berikutnya — belum dimulai dalam rangkaian PR #46–#52 |
+| M2 — Business Module Integration | Integrasi modul bisnis dengan authorization, scope, dan audit log | Berjalan — M2.1 sedang dikerjakan di PR #55; M2.2+ belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
@@ -92,9 +92,14 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **PR #42 — Project Progress Update:** merged. Commit `38723004171a03ba92adfafa85e4fd178209db06`; memperbarui dokumentasi progres sampai PR #40.
 - **PR #43 — Playwright Authentication Smoke Coverage:** merged. Commit `6448423d303e269661c068fb8a526a2fe7d66c8b`; menambahkan lima browser smoke tests Chromium untuk navigasi login, kegagalan login, MFA/logout, enrollment MFA/recovery codes, dan validasi konfirmasi password. Seluruh CI lulus.
 - **PR #46 — Real API Browser Auth Smoke Tests:** merged. Commit squash `f79dd4c33703fead7f1cb5216367cd529239bb5a`; menjalankan browser login password terhadap Go API dan PostgreSQL nyata, memverifikasi cookie `__Host-oweb_session` (HttpOnly, Secure, SameSite=Lax, Path=/), `/auth/me`, dan logout/revocation. Seluruh job CI — Web checks, Go API/database, dan Browser E2E real API — lulus.
-- **PR #49 — Real API MFA Browser Tests:** merged. Commit squash `2678fe2e26203114772c7304ec04454ad865749c`; browser E2E terhadap Go API dan PostgreSQL nyata memverifikasi enrollment/konfirmasi TOTP, login dengan TOTP, penolakan replay TOTP, login dengan recovery code, dan penolakan pemakaian ulang recovery code. Akun pengujian MFA dipisahkan dari akun login dasar agar state enrollment tidak saling mengganggu. Seluruh CI — Web checks, Go API/database, dan Browser E2E — lulus.\n- **Issue #47 — Extended Real API Browser QA:** tetap terbuka untuk cakupan tersisa: rotasi recovery code, password change/session behavior, Admin account recovery, Pembina MFA reset review, dan Ketua role management.
+- **PR #49 — Real API MFA Browser Tests:** merged. Commit squash `2678fe2e26203114772c7304ec04454ad865749c`; browser E2E terhadap Go API dan PostgreSQL nyata memverifikasi enrollment/konfirmasi TOTP, login dengan TOTP, penolakan replay TOTP, login dengan recovery code, dan penolakan pemakaian ulang recovery code. Akun pengujian MFA dipisahkan dari akun login dasar agar state enrollment tidak saling mengganggu. Seluruh CI — Web checks, Go API/database, dan Browser E2E — lulus.\n- **Issue #47 — Extended Real API Browser QA:** ditutup setelah cakupan rotasi recovery code, password change/session behavior, Admin account recovery, Pembina MFA reset review, dan Ketua role management diselesaikan melalui PR #50–#52.
 
 Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
+
+
+
+- **PR #55 — M2.1 Member & Organization Operations (aktif, belum merged):** branch `feat/m2.1-member-mutation-foundation`, commit terakhir `81b78fc2b562fad47c7c6d1143e0b70529b9c847`. Mencakup direktori anggota terbatas, koreksi field anggota yang diizinkan, permintaan perubahan status keanggotaan dengan review Pembina, penempatan divisi dengan transisi appointment atomik dan histori, struktur organisasi read-only, serta riwayat appointment/perubahan. Batasan: tidak ada akses kontak, broad `member.manage`, CRUD struktur/jabatan, atau general `member.read` untuk Ketua PSDM/Sekretaris BPH.
+- **Status CI PR #55:** run #319 gagal pada job Go API/database, test `TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope`. Kegagalan: antrean review Pembina memuat request berstatus `awaiting_approval` yang menurut assertion test harus tidak muncul. Web checks dan browser E2E real API lulus. M2.1 belum Done; perbaiki test/implementasi sesuai perilaku domain yang benar lalu rerun seluruh CI. PR tetap draft/open dan tidak boleh dianggap merged.
 
 ## 4. Verifikasi dan pengujian
 
