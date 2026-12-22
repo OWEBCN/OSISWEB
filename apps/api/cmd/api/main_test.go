@@ -79,3 +79,26 @@ func TestApplicationHandlerAddsRequestID(t *testing.T) {
 		t.Fatal("expected application response to include a request ID")
 	}
 }
+
+func TestDelegationReadRoutesRemainUnregisteredByDefault(t *testing.T) {
+	handler := newRouter(pingFunc(func(context.Context) error { return nil }))
+
+	// Handler factories exist, but production route registration is a separate
+	// security decision. Keep these paths absent until the database trust
+	// boundary, font asset, and explicit activation review are complete.
+	for _, path := range []string{
+		"/api/v1/delegations/history",
+		"/api/v1/delegations/export",
+	} {
+		t.Run(path, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			if response.Code != http.StatusNotFound {
+				t.Fatalf("delegation route %q must remain unregistered by default: got %d, want %d", path, response.Code, http.StatusNotFound)
+			}
+		})
+	}
+}
