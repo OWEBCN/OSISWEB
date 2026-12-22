@@ -122,6 +122,17 @@ func TestFinanceEvidenceInsertLifecycleFollowsFundRequestState(t *testing.T) {
 	if err := evidencescan.RecordTerminalResult(ctx, tx, versionID, evidencescan.VerdictClean); err != nil {
 		t.Fatalf("record clean scan result: %v", err)
 	}
+	var auditActorType, auditActorLabel, auditAction string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT actor_type,actor_label,action
+		FROM audit.events
+		WHERE entity_type='finance_evidence_version' AND entity_id=$1::uuid
+	`, versionID).Scan(&auditActorType, &auditActorLabel, &auditAction); err != nil {
+		t.Fatalf("read terminal scan audit event: %v", err)
+	}
+	if auditActorType != "system" || auditActorLabel != evidencescan.ScannerActorLabel || auditAction != "finance.evidence.scan.clean" {
+		t.Fatalf("unexpected terminal scan audit provenance: type=%q label=%q action=%q", auditActorType, auditActorLabel, auditAction)
+	}
 	if _, err := tx.ExecContext(ctx,
 		"UPDATE finance.fund_requests SET evidence_status='provided' WHERE id=$1::uuid", requestID,
 	); err != nil {
@@ -167,5 +178,29 @@ func TestFinanceEvidenceInsertLifecycleFollowsFundRequestState(t *testing.T) {
 		 'application/pdf',1234,repeat('d',64),$4::uuid) RETURNING id::text
 	`, evidenceID, requestID, periodID, requesterID).Scan(&versionID); err != nil {
 		t.Fatalf("allow new evidence version after request is returned for revision: %v", err)
+	}
+
+	// A direct SQL terminal transition must receive the same immutable audit
+	// event; the trigger, not only the Go helper, owns this invariant.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_request_evidence_versions
+		SET scan_status='rejected',
+		    scanned_by=NULL,
+		    scanned_actor_type='system',
+		    scanned_actor_label=$2,
+		    scanned_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, versionID, evidencescan.ScannerActorLabel); err != nil {
+		t.Fatalf("direct SQL terminal scan transition: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, `
+		SELECT actor_type,actor_label,action
+		FROM audit.events
+		WHERE entity_type='finance_evidence_version' AND entity_id=$1::uuid
+	`, versionID).Scan(&auditActorType, &auditActorLabel, &auditAction); err != nil {
+		t.Fatalf("read direct SQL terminal scan audit event: %v", err)
+	}
+	if auditActorType != "system" || auditActorLabel != evidencescan.ScannerActorLabel || auditAction != "finance.evidence.scan.rejected" {
+		t.Fatalf("unexpected direct SQL audit provenance: type=%q label=%q action=%q", auditActorType, auditActorLabel, auditAction)
 	}
 }
