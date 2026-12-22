@@ -130,6 +130,10 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     const correspondenceList = await apiRequest(approverPage, correspondencePath);
     expect(correspondenceList.status).toBe(200);
     expect(correspondenceList.data?.items?.length).toBeGreaterThanOrEqual(2);
+    const incomingHistory = await apiRequest(approverPage, `${correspondencePath}/${incoming.data.id}/history`);
+    expect(incomingHistory.status).toBe(200);
+    expect(incomingHistory.data?.items?.[0]?.event_type).toBe("created");
+    expect(incomingHistory.data?.items?.[0]?.after_state?.subject).toBe("Surat masuk E2E");
 
     const documentPath = `/api/v1/operations/periods/${dashboard.data.period_id}/documents`;
     const document = await apiRequest(approverPage, documentPath, "POST", {
