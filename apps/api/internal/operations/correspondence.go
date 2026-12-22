@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
