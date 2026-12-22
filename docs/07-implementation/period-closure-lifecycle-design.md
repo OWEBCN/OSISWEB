@@ -36,15 +36,13 @@ Before implementation, define and test the exact closure preconditions. At minim
 - Period-bound financial and operational history remains readable according to existing authorization; closure does not delete or rewrite it.
 - The closure timestamp is stable and is the sole retention clock for evidence in that period.
 
-Whether outstanding finance workflows, pending proposals, or operational tasks block closure is a product/governance decision and must be specified before coding. Do not invent closure preconditions from technical convenience.
+**Approved decision:** outstanding finance workflows, pending proposals, and operational tasks do not block period closure. The closure action remains available to an authorized closer even when such work is still pending. Those records must remain traceable and be handled through their own authorized workflows; closure must not silently delete, rewrite, or mark them complete.
 
 ## Reopening and corrections
 
-No reopening authority or procedure is currently established by this proposal.
+**Approved decision: a closed period must never be reopened.** Closure is final and permanent. There is no reopen endpoint, UI action, or alternate role that can reactivate a closed period. The original `closed_at`, `closed_by`, and closure audit event remain immutable.
 
-Recommended safety rule: never erase or overwrite the original closure event. If governance permits reopening, model it as a separately authorized, reasoned, audited event. A subsequent re-closure must have a clearly defined rule for retention calculations. Until that rule is approved, reopening a closed period should be prohibited rather than silently resetting `closed_at`.
-
-Corrections to an erroneous closure timestamp must likewise be represented as an auditable correction process, not a direct UPDATE. The five-year retention minimum must never be shortened by a correction.
+If an error is discovered after closure, handle it through a separately authorized correction/annotation workflow that preserves the original closure and its audit history. A correction must not change the period back to active, overwrite the original close timestamp/actor, or shorten the five-year evidence-retention minimum. Any exceptional correction mechanism must itself be explicitly authorized and audited.
 
 ## Authorization
 
@@ -70,8 +68,8 @@ Before a migration is prepared:
 1. Inspect existing period rows and identify any already-archived periods.
 2. Do not backfill `closed_at` from `ends_on`, `updated_at`, or migration time without a separately approved evidence-based backfill rule.
 3. Decide how legacy archived periods with unknown close dates are treated for retention. Conservative default: not eligible for automated destruction until their close date is established by an approved process.
-4. Implement the approved closure authority for Ketua OSIS and Pembina, and obtain approval for any still-open closure preconditions.
-5. Define the reopening/correction policy.
-6. Add database constraints/guards and integration tests proving timestamp immutability, atomic audit, idempotency, both authorized roles, rejection of unrelated roles, and retention-clock correctness.
+4. Implement the approved closure authority for Ketua OSIS and Pembina; outstanding finance workflows, pending proposals, and operational tasks do not block closure.
+5. Enforce permanent closure with no reopening path; define any correction as a separate audited workflow that cannot reactivate the period or rewrite original closure metadata.
+6. Add database constraints/guards and integration tests proving timestamp immutability, atomic audit, idempotency, both authorized roles, rejection of unrelated roles, non-blocking outstanding work, permanent closure, and retention-clock correctness.
 
 No automated evidence deletion may rely on period archive status until this lifecycle is implemented, migrated safely, and verified.
