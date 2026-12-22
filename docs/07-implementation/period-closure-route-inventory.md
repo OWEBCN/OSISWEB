@@ -701,3 +701,17 @@ Implementation consequences:
 - The role-assignment revoke path must verify that its authoritative period is still active inside the same transaction and participate in the period-first lock protocol.
 - A revoke request racing with closure is serialized by the period row: if revocation commits first, it is a valid pre-close action; if closure commits first, revocation is rejected.
 - Do not create a new permission, emergency actor, override flag, or alternate endpoint for this case.
+
+
+## Role-assignment revocation decision translated to implementation contract
+
+The post-close revocation policy above applies to both period- and division-scoped assignments, because division scope is subordinate to its owning period:
+- resolve the assignment's authoritative `period_id`;
+- lock that period row before locking or mutating the assignment;
+- require `status='active'` in the same transaction;
+- then evaluate the existing `access.role_assignment.manage` permission and append the revocation audit event atomically;
+- when the period is archived, deny revocation without an override, including a security-emergency override.
+
+A revocation racing with closure must serialize on the period row. Do not rely on a pre-transaction route check or on locking only the assignment row.
+
+The current `RevokeRoleAssignment` implementation locks the assignment row and evaluates authorization, but does not first lock/check the authoritative period. It therefore requires refactoring in the period-first stage; this document does not change runtime behavior.
