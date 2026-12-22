@@ -6,6 +6,9 @@ ALTER TABLE operations.committee_members
     ADD CONSTRAINT committee_members_end_actor_check
     CHECK ((ends_at IS NULL AND ended_by IS NULL) OR (ends_at IS NOT NULL AND ended_by IS NOT NULL));
 
+CREATE UNIQUE INDEX committee_members_one_active_assignment_idx ON operations.committee_members(proker_id,membership_id) WHERE ends_at IS NULL;
+CREATE UNIQUE INDEX committee_members_one_pic_per_section_idx ON operations.committee_members(proker_id,section_id) WHERE ends_at IS NULL AND is_person_in_charge AND section_id IS NOT NULL;
+
 CREATE TABLE operations.committee_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     proker_id UUID NOT NULL REFERENCES operations.prokers(id) ON DELETE RESTRICT,
@@ -60,6 +63,8 @@ BEGIN
     RAISE EXCEPTION 'cannot roll back committee history after events have been recorded';
   END IF;
 END $$;
+DROP INDEX IF EXISTS operations.committee_members_one_pic_per_section_idx;
+DROP INDEX IF EXISTS operations.committee_members_one_active_assignment_idx;
 DROP TRIGGER IF EXISTS committee_members_history_guard ON operations.committee_members;
 DROP FUNCTION IF EXISTS operations.protect_committee_member_history();
 DROP TRIGGER IF EXISTS committee_events_immutable ON operations.committee_events;
