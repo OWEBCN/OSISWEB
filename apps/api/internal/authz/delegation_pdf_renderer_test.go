@@ -51,3 +51,16 @@ func TestDelegationPDFRendererRejectsOversizedSourceBeforeRendering(t *testing.T
 		t.Fatalf("expected bounded source error, got %v", err)
 	}
 }
+
+
+func TestDelegationPDFRendererRejectsOversizedFontBeforeParsing(t *testing.T) {
+	renderer := GoPDFRenderer{FontData: make([]byte, MaxDelegationPDFFontBytes+1)}
+	_, err := renderer.Render(context.Background(), DelegationPDFDocument{
+		GeneratedAt: time.Now().UTC(),
+		ActorUserID: exportActorID,
+		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "bounded font size") {
+		t.Fatalf("expected bounded font size error, got %v", err)
+	}
+}
