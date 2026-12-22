@@ -82,7 +82,7 @@ func (h *Handler) createProkerMilestone(w http.ResponseWriter,r *http.Request) {
 func (h *Handler) updateProkerMilestone(w http.ResponseWriter,r *http.Request) {
 	scope,ok:=authz.ScopeFromContext(r.Context());id:=strings.TrimSpace(r.PathValue("milestoneID"))
 	if !ok||scope.Type!=authz.ScopeProject||!validOperationsUUID(scope.ProjectID)||!validOperationsUUID(id){writeOperationsError(w,http.StatusBadRequest);return}
-	var req milestoneRequest;if !decodeTaskRequest(w,r,&req){return}
+	var req milestoneRequest;if !decodeCommitteeJSON(w,r,&req){return}
 	req.Title=strings.TrimSpace(req.Title);req.Description=strings.TrimSpace(req.Description);req.Status=strings.TrimSpace(req.Status)
 	if req.Title==""||len(req.Title)>180||len(req.Description)>10000||(req.Status!="pending"&&req.Status!="in_progress"&&req.Status!="done"&&req.Status!="cancelled")||strings.TrimSpace(req.ExpectedUpdatedAt)==""{writeOperationsError(w,http.StatusBadRequest);return}
 	if _,err:=time.Parse(time.RFC3339Nano,req.ExpectedUpdatedAt);err!=nil{writeOperationsError(w,http.StatusBadRequest);return}
