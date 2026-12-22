@@ -157,7 +157,7 @@ func validateEvidencePDF(body []byte) error {
 		return errors.New("PDF EOF marker is missing")
 	}
 	for _, b := range body[eof+len("%%EOF"):] {
-		if b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != '\\f' && b != 0 {
+		if b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != '\f' && b != 0 {
 			return errors.New("non-whitespace data follows PDF EOF")
 		}
 	}
