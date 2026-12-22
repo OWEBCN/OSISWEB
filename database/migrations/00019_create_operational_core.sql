@@ -172,6 +172,7 @@ CREATE TABLE operations.activities (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT activities_proker_period_fk FOREIGN KEY (proker_id, period_id) REFERENCES operations.prokers(id, period_id) ON DELETE RESTRICT,
     CONSTRAINT activities_id_proker_unique UNIQUE (id, proker_id),
+    CONSTRAINT activities_id_period_unique UNIQUE (id, period_id),
     CONSTRAINT activities_title_nonempty CHECK (length(trim(title)) > 0),
     CONSTRAINT activities_status_check CHECK (status IN ('planned','preparing','ready','running','completed','cancelled')),
     CONSTRAINT activities_readiness_check CHECK (readiness_percent BETWEEN 0 AND 100),
