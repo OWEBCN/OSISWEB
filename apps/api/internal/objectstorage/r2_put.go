@@ -33,7 +33,6 @@ func (p *R2Presigner) PutObject(ctx context.Context, client *http.Client, object
 		return fmt.Errorf("create R2 PUT request: %w", err)
 	}
 	req.ContentLength = int64(len(body))
-	req.Header.Set("If-None-Match", "*")
 	req.Header.Set("Content-Type", "application/octet-stream")
 
 	safeClient := *client
