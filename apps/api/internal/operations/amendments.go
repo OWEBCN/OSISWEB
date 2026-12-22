@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
@@ -179,7 +178,7 @@ func (h *Handler) rejectProkerAmendment(w http.ResponseWriter, r *http.Request) 
 	h.transitionProkerAmendment(w, r, "rejected", "amendment_rejected", "proker.approve", []string{"admin_reviewed"}, true)
 }
 
-func (h *Handler) transitionProkerAmendment(w http.ResponseWriter, r *http.Request, nextStatus, action, permission string, allowedStates []string, reasonRequired bool) {
+func (h *Handler) transitionProkerAmendment(w http.ResponseWriter, r *http.Request, nextStatus, action string, allowedStates []string, reasonRequired bool) {
 	scope, ok := authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type != authz.ScopeProject || !validOperationsUUID(scope.ProjectID) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
@@ -359,5 +358,3 @@ func (h *Handler) transitionProkerAmendment(w http.ResponseWriter, r *http.Reque
 	writeOperationsJSON(w, http.StatusOK, map[string]string{"id": amendmentID, "status": nextStatus})
 }
 
-var _ = time.RFC3339Nano
-var _ = permission
