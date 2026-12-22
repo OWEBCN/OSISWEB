@@ -445,6 +445,28 @@ func TestNewDelegationsRequireActiveMatchingGrantPeriod(t *testing.T) {
 	}
 }
 
+func TestDelegationMutableTermsCannotBeChangedWithoutAtomicRevision(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE access.delegations
+		SET reason = 'unversioned direct mutation'
+		WHERE id = $1::uuid
+	`, executive.delegationID); err == nil {
+		t.Fatal("direct mutable-term update must be rejected")
+	}
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE access.delegations
+		SET ends_at = ends_at + INTERVAL '1 day'
+		WHERE id = $1::uuid
+	`, executive.delegationID); err == nil {
+		t.Fatal("direct expiry update must be rejected")
+	}
+}
+
 func TestDelegationCreationWithoutLifecycleEventCannotCommit(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
@@ -503,11 +525,11 @@ func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 	if err := insertEvent("amended", 3, `{"state":"created"}`, `{"state":"amended"}`); err == nil {
 		t.Fatal("event ledger must reject skipped revision numbers")
 	}
-	if err := insertEvent("amended", 2, `{"state":"created"}`, `{"state":"amended"}`); err != nil {
-		t.Fatalf("insert amendment event: %v", err)
+	if err := insertEvent("amended", 2, `{"state":"created"}`, `{"state":"amended"}`); err == nil {
+		t.Fatal("amendment must fail closed until the atomic amendment routine is installed")
 	}
-	if err := insertEvent("revoked", 3, `{"state":"amended"}`, `{"state":"revoked"}`); err != nil {
-		t.Fatalf("insert revocation event: %v", err)
+	if err := insertEvent("revoked", 2, `{"state":"caller supplied"}`, `{"state":"caller supplied"}`); err != nil {
+		t.Fatalf("insert revocation event with database-derived snapshots: %v", err)
 	}
 	var revokedAt sql.NullTime
 	if err := f.db.QueryRowContext(ctx, "SELECT revoked_at FROM access.delegations WHERE id=$1::uuid", executive.delegationID).Scan(&revokedAt); err != nil {
@@ -516,7 +538,7 @@ func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 	if !revokedAt.Valid {
 		t.Fatal("revocation event must atomically mark the effective delegation revoked")
 	}
-	if err := insertEvent("amended", 4, `{"state":"revoked"}`, `{"state":"invalid"}`); err == nil {
+	if err := insertEvent("amended", 3, `{"state":"revoked"}`, `{"state":"invalid"}`); err == nil {
 		t.Fatal("revoked delegation must reject subsequent lifecycle events")
 	}
 
