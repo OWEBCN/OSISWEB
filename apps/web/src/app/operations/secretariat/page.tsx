@@ -103,6 +103,7 @@ export default function SecretariatDashboardPage() {
           <p>Ringkasan antrean administrasi dan kelengkapan Proker pada periode aktif.</p>
           <nav className="directory-pagination" aria-label="Navigasi operasional">
             <a href="/operations/prokers">Daftar Proker</a>
+            <a href="/operations/secretariat/registers">Register Surat & Dokumen</a>
           </nav>
         </header>
 
