@@ -8,7 +8,7 @@ import (
 )
 
 func TestValidFileNameRejectsPathAndControlCharacters(t *testing.T) {
-	valid := []string{"nota.jpg", "bukti transfer.pdf", "foto.png", "bukti"}
+	valid := []string{"nota.jpg", "bukti transfer.pdf", "foto.png", "bukti", "nota-keuangan_日本語.pdf"}
 	for _, value := range valid {
 		if !validFileName(value) { t.Errorf("validFileName(%q) = false", value) }
 	}
