@@ -116,7 +116,7 @@ export default function ProkerPage() {
   const [roleDrafts, setRoleDrafts] = useState<Record<string, { membership_id: string; role_code: string }>>({});
   const [issuesOpen, setIssuesOpen] = useState<Record<string, boolean>>({});
   const [issuesByProker, setIssuesByProker] = useState<Record<string, Issue[]>>({});
-  const [issueDrafts, setIssueDrafts] = useState<Record<string, { title: string; description: string; severity: string }>>({});
+  const [issueDrafts, setIssueDrafts] = useState<Record<string, { title: string; description: string; severity: string; owner_membership_id: string }>>({});
   const [operationsBusy, setOperationsBusy] = useState<string | null>(null);
   const [eligibleMembersByProker, setEligibleMembersByProker] = useState<Record<string, EligibleMember[]>>({});
 
@@ -302,7 +302,7 @@ export default function ProkerPage() {
     finally { setActivityBusy(null); }
   }
 
-  async function loadEligibleMembers(item: Proker, scope: "roles" | "committee") {
+  async function loadEligibleMembers(item: Proker, scope: "roles" | "committee" | "issues") {
     if (eligibleMembersByProker[item.id]) return;
     const result = await apiRequest<ListResponse<EligibleMember>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/eligible-members/" + scope);
     setEligibleMembersByProker((current) => ({ ...current, [item.id]: result.items }));
@@ -312,8 +312,25 @@ export default function ProkerPage() {
   async function assignRole(item: Proker) { const d=roleDrafts[item.id]??{membership_id:"",role_code:"ketua_pelaksana"};if(!d.membership_id.trim()){setError("ID keanggotaan wajib diisi.");return;}setOperationsBusy(item.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/roles",{method:"POST",body:JSON.stringify(d)});await loadRoles(item);setRoleDrafts((current)=>({...current,[item.id]:{membership_id:"",role_code:d.role_code}}));setNotice("Peran pelaksana ditetapkan.");}catch(cause){setError(cause instanceof Error?cause.message:"Peran gagal ditetapkan.");}finally{setOperationsBusy(null);}}
   async function endRole(item: Proker, role: ProkerRole) { const reason=window.prompt("Alasan mengakhiri penugasan (minimal 10 karakter):");if(!reason||reason.trim().length<10)return;setOperationsBusy(role.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/roles/"+encodeURIComponent(role.id)+"/end",{method:"POST",body:JSON.stringify({reason})});await loadRoles(item);setNotice("Penugasan peran diakhiri; riwayat dipertahankan.");}catch(cause){setError(cause instanceof Error?cause.message:"Peran gagal diakhiri.");}finally{setOperationsBusy(null);}}
   async function loadIssues(item: Proker) { const result=await apiRequest<ListResponse<Issue>>("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues");setIssuesByProker((current)=>({...current,[item.id]:result.items})); }
-  async function toggleIssues(item: Proker) { const opening=!issuesOpen[item.id];setIssuesOpen((current)=>({...current,[item.id]:opening}));if(opening&&!issuesByProker[item.id]){try{await loadIssues(item);}catch(cause){setError(cause instanceof Error?cause.message:"Laporan masalah gagal dimuat.");setIssuesOpen((current)=>({...current,[item.id]:false}));}}}
-  async function createIssue(item: Proker) { const d=issueDrafts[item.id]??{title:"",description:"",severity:"medium"};if(!d.title.trim()){setError("Judul masalah wajib diisi.");return;}setOperationsBusy(item.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues",{method:"POST",body:JSON.stringify(d)});await loadIssues(item);setIssueDrafts((current)=>({...current,[item.id]:{title:"",description:"",severity:"medium"}}));setNotice("Masalah berhasil dilaporkan.");}catch(cause){setError(cause instanceof Error?cause.message:"Laporan masalah gagal dibuat.");}finally{setOperationsBusy(null);}}
+  async function toggleIssues(item: Proker) { const opening=!issuesOpen[item.id];setIssuesOpen((current)=>({...current,[item.id]:opening}));if(opening){try{await loadEligibleMembers(item,"issues");if(!issuesByProker[item.id])await loadIssues(item);}catch(cause){setError(cause instanceof Error?cause.message:"Laporan masalah gagal dimuat.");setIssuesOpen((current)=>({...current,[item.id]:false}));}}}
+  async function createIssue(item: Proker) { const d=issueDrafts[item.id]??{title:"",description:"",severity:"medium",owner_membership_id:""};if(!d.title.trim()){setError("Judul masalah wajib diisi.");return;}setOperationsBusy(item.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues",{method:"POST",body:JSON.stringify({...d,owner_membership_id:d.owner_membership_id||null})});await loadIssues(item);setIssueDrafts((current)=>({...current,[item.id]:{title:"",description:"",severity:"medium",owner_membership_id:""}}));setNotice("Masalah berhasil dilaporkan.");}catch(cause){setError(cause instanceof Error?cause.message:"Laporan masalah gagal dibuat.");}finally{setOperationsBusy(null);}}
+  async function assignIssueOwner(item: Proker, issue: Issue, ownerMembershipID: string) {
+    setOperationsBusy(issue.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/issues/" + encodeURIComponent(issue.id), {
+        method: "PUT",
+        body: JSON.stringify({
+          title: issue.title, description: issue.description, severity: issue.severity,
+          status: issue.status, owner_membership_id: ownerMembershipID || null,
+          follow_up: issue.follow_up, expected_updated_at: issue.updated_at,
+        }),
+      });
+      await loadIssues(item);
+      setNotice("Penanggung jawab masalah diperbarui.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Penanggung jawab gagal diperbarui."); }
+    finally { setOperationsBusy(null); }
+  }
+
   async function changeIssue(item: Proker, issue: Issue, status: string) { setOperationsBusy(issue.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues/"+encodeURIComponent(issue.id),{method:"PUT",body:JSON.stringify({title:issue.title,description:issue.description,severity:issue.severity,status,owner_membership_id:issue.owner_membership_id,follow_up:status==="resolved"||status==="closed"?(issue.follow_up||"Tindak lanjut selesai dan diverifikasi."):issue.follow_up,expected_updated_at:issue.updated_at})});await loadIssues(item);setNotice("Status masalah diperbarui.");}catch(cause){setError(cause instanceof Error?cause.message:"Status masalah gagal diperbarui.");}finally{setOperationsBusy(null);}}
 
   function updateTaskDraft(prokerID: string, field: keyof TaskDraft, value: string) {
@@ -682,7 +699,7 @@ export default function ProkerPage() {
                     {issuesOpen[item.id] && (
                       <section className="member-detail-section" aria-label={"Masalah Proker " + item.title}>
                         <h3>Laporan masalah dan tindak lanjut</h3>
-                        {(issuesByProker[item.id]??[]).map((issue)=><article className="directory-item" key={issue.id}><div className="directory-item-heading"><strong>{issue.title}</strong><span className="directory-status">{issue.severity} · {issue.status}</span></div>{issue.description&&<p>{issue.description}</p>}{issue.follow_up&&<p>Tindak lanjut: {issue.follow_up}</p>}{issue.status!=="closed"&&<div className="directory-pagination">{issue.status==="open"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"in_progress")}>Tangani</button>}{issue.status!=="escalated"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"escalated")}>Eskalasi</button>}{!["resolved","closed"].includes(issue.status)&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"resolved")}>Tandai selesai</button>}{issue.status==="resolved"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"closed")}>Tutup</button>}</div>}</article>)}
+                        {(issuesByProker[item.id]??[]).map((issue)=><article className="directory-item" key={issue.id}><div className="directory-item-heading"><strong>{issue.title}</strong><span className="directory-status">{issue.severity} · {issue.status}</span></div>{issue.description&&<p>{issue.description}</p>}<label className="auth-label">Penanggung jawab<select value={issue.owner_membership_id??""} disabled={operationsBusy!==null} onChange={(event)=>void assignIssueOwner(item,issue,event.target.value)}><option value="">Belum ditetapkan</option>{(eligibleMembersByProker[item.id]??[]).map((member)=><option key={member.membership_id} value={member.membership_id}>{member.full_name}</option>)}</select></label>{issue.follow_up&&<p>Tindak lanjut: {issue.follow_up}</p>}{issue.status!=="closed"&&<div className="directory-pagination">{issue.status==="open"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"in_progress")}>Tangani</button>}{issue.status!=="escalated"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"escalated")}>Eskalasi</button>}{!["resolved","closed"].includes(issue.status)&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"resolved")}>Tandai selesai</button>}{issue.status==="resolved"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"closed")}>Tutup</button>}</div>}</article>)}
                         <form className="auth-form" onSubmit={(event)=>{event.preventDefault();void createIssue(item);}}>
                           <h3>Laporkan masalah</h3>
                           <label className="auth-label">Judul<input required maxLength={180} value={issueDrafts[item.id]?.title??""} onChange={(event)=>setIssueDrafts((current)=>({...current,[item.id]:{title:event.target.value,description:current[item.id]?.description??"",severity:current[item.id]?.severity??"medium"}}))}/></label>
