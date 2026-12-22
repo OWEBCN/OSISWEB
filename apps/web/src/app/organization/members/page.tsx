@@ -77,6 +77,7 @@ export default function MemberDirectoryPage() {
         <p className="auth-eyebrow">Organisasi · Keanggotaan</p>
         <h1 id="directory-title">Direktori anggota</h1>
         <a className="directory-back-link" href="/organization/structure">Lihat struktur organisasi →</a>
+        <a className="directory-back-link" href="/organization/member-change-requests">Permintaan perubahan keanggotaan →</a>
         <p className="auth-description">
           Daftar anggota aktif pada periode organisasi yang sedang berjalan.
           Hasil pencarian hanya mencakup halaman yang sedang dimuat.
