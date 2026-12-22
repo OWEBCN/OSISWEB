@@ -263,3 +263,13 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - API awal mencakup create/list/update/submit/cancel/review/decision/verify/disburse/history. Disbursement hanya dicatat; belum ada transfer bank otomatis atau ledger posting.
 - Evidence status default adalah `waiting_for_evidence`; binary upload belum dibuka. Tidak ada production role grants; permission tetap default-deny.
 - PostgreSQL integration test dan Browser E2E default-deny coverage telah ditambahkan. CI belum dijalankan untuk branch ini.
+
+
+## M2.4 — Fund request workflow merged (22 Desember 2026)
+
+- PR #61 — [M2.4 Finance Core: Fund Request Workflow](https://github.com/OWEBCN/OSISWEB/pull/61) telah merged ke `main` setelah seluruh CI pada head `89433f4721f19df8b93b6f0135c97b026c21f337` lulus.
+- CI run `51037058649` lulus 3/3: Browser E2E real API + PostgreSQL, Go API/database (migration, integration tests, vet), dan Web checks (type check, production build, browser E2E).
+- Merge commit: `c34348a8712b50ae9e9ea1a06c944a1cd5f284ae`.
+- Fund request workflow membatasi pengajuan pada approved budget line, mereservasi pagu secara transaksional, mempertahankan event/audit append-only, dan memisahkan requester, reviewer, Pembina final decision-maker, verifier, serta disburser.
+- Pencairan tetap terkunci sampai evidence berstatus provided. Binary upload/download belum tersedia; tidak ada production role grants finance baru.
+- Tahap berikutnya: ledger/cashbook foundation dengan posting idempotent dan audit atomik. Income/dues yang bergantung pada nominal, jadwal, kewajiban, pengecualian, atau kanal pembayaran tetap tidak diasumsikan; kebijakan tersebut belum disetujui. Evidence metadata/versioning dan private storage controls tetap menjadi prasyarat operasional sebelum pencairan dapat dibuka.
