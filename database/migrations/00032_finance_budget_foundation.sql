@@ -239,7 +239,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'budget line parent and identity are immutable';
   END IF;
-  IF TG_OP='DELETE' THEN RETURN OLD; END IF;\n  RETURN NEW;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
 END;
 $$;
 
