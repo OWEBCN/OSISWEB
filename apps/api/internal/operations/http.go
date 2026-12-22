@@ -26,7 +26,7 @@ func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.Handle("POST /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.create", h.activePeriodScope)(http.HandlerFunc(h.createProker)))
+	mux.Handle("POST /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.create", h.createProkerScope)(http.HandlerFunc(h.createProker)))
 	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.update", h.projectScope)(http.HandlerFunc(h.updateProker)))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProker)))
@@ -54,6 +54,27 @@ func (h *Handler) activePeriodScope(r *http.Request) (authz.Scope, error) {
 		return authz.Scope{}, err
 	}
 	return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
+}
+
+func (h *Handler) createProkerScope(r *http.Request) (authz.Scope, error) {
+	divisionID := strings.TrimSpace(r.URL.Query().Get("division_id"))
+	if divisionID == "" {
+		return h.activePeriodScope(r)
+	}
+	if !validOperationsUUID(divisionID) {
+		return authz.Scope{}, errors.New("invalid division id")
+	}
+	var periodID string
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT p.id::text
+		FROM organization.periods p
+		INNER JOIN organization.divisions d ON d.period_id = p.id
+		WHERE p.status = 'active' AND d.status = 'active' AND d.id = $1::uuid
+	`, divisionID).Scan(&periodID)
+	if err != nil {
+		return authz.Scope{}, err
+	}
+	return authz.Scope{Type: authz.ScopeDivision, PeriodID: periodID, DivisionID: divisionID}, nil
 }
 
 func (h *Handler) projectScope(r *http.Request) (authz.Scope, error) {
