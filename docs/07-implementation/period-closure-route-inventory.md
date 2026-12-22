@@ -394,10 +394,10 @@ The shared period lifecycle protocol must be enforced at all mutation entry poin
 - The repository search did not find production SQL inserting or updating `access.delegations`; this is a search result, not proof that no external/manual database writer exists.
 
 ### Closure implications
-1. Do not build delegation CRUD as part of period closure without a separately approved authority and permission contract. Existing documentation says role-assignment management is not delegable; do not infer that delegation management is itself available to the Wakil or technical Admin.
-2. If a supported delegation-management workflow is introduced later, create/revoke must lock the authoritative period first for period/division scopes, validate the grantor's current appointment and period, and append audit in the same transaction.
-3. Global-scope delegation needs explicit governance review. Authorization currently revalidates the grantor and delegate against the active period at each decision, so it does not simply trust the old grant. However, a still-valid global delegation could become effective in a later period if the same grantor/delegate again satisfy the required current appointments. Do not change this behavior without an explicit policy decision.
-4. Preserve existing fail-closed behavior: expired/revoked delegations and delegations whose current authority period is not active must not authorize. Do not auto-rewrite or delete delegation records at closure.
+1. The delegation-management product and authority contract has since been explicitly approved in the governance decisions below. That approval does not mean production CRUD exists or is safe to enable; implementation remains gated on the full contract, narrow permission grant, schema/audit design, and tests.
+2. Any create/amend/revoke workflow must lock and recheck the authoritative grant period first, validate the authenticated Ketua OSIS as the original/current authorized grantor, enforce the grantor-ownership boundary, and append immutable audit/revision history atomically.
+3. All delegations, including global-resource-scope grants, are bound to their original grant period and cease authorizing when that period closes. Reappointment does not revive them.
+4. Preserve fail-closed behavior: expired, revoked, or period-closed delegations must not authorize. Preserve historical records; do not auto-rewrite or delete delegation records at closure.
 
 ### Remaining authorization decisions (not silently assumed)
 - Whether global delegations are intended to survive across organizational periods when the same people are reappointed, or must be explicitly period-bound.
@@ -743,7 +743,7 @@ Required contract before implementation:
 - No production delegation CRUD endpoint, database writer, permission grant, or actor role is to be added until the authorized actors, exact permission(s), eligible grantor/delegate roles, scope types, duration rules, amendment/revocation rules, and approval requirements are explicitly decided.
 - Do not infer authority for technical Admin, Wakil Ketua, Secretary, or any other role from the approval to build the feature. Existing role-assignment management non-delegability remains unchanged.
 
-**Open design decisions:** authorized grantors/revokers; whether a delegation can be amended or must be revoked and recreated; allowed delegable permissions and resource scopes; maximum duration and whether expiry may exceed the period end; whether recipient acceptance is required; and the review/approval flow, if any.
+**Decision status:** the previously open questions about grantor/revoker authority, amendment, delegable permissions, resource scopes, expiry, recipient acceptance, and Pembina pre-approval have been resolved by the subsequent governance decisions in this document. Do not treat that superseded list as open.
 
 
 ## Governance decision recorded — delegation management authority
@@ -897,3 +897,43 @@ This approves the product direction and visibility boundaries only; it does not 
 - Every export request/result must be recorded in the audit trail with authenticated actor, timestamp, applied filters/scope, and outcome. Audit records must not contain the exported document contents or sensitive secrets.
 - Export is read-only and does not create, amend, revoke, or reactivate a delegation.
 - This decision does not select a PDF generation library, storage provider, delivery channel, or production infrastructure, and does not authorize a runtime implementation or new permission grant by itself.
+
+
+## Consolidated delegation implementation acceptance contract
+
+This section consolidates the approved governance decisions into implementation requirements. It does not itself authorize a permission grant, migration, production endpoint, or deployment.
+
+### Authority and lifecycle
+- Only an authenticated Ketua OSIS may create, amend, or revoke a delegation, and only where the same Ketua OSIS is the recorded original grantor and still holds the required authority in the delegation's active grant period.
+- The Ketua OSIS cannot self-delegate, act for another grantor, or delegate delegation-management authority. Wakil Ketua is the delegate/recipient only. Pembina, technical Admin, Secretary, Treasurer, and other roles receive no delegation-management rights from these decisions.
+- No recipient acceptance or Pembina pre-approval is required. A grant becomes effective when its create transaction commits.
+- The currently approved delegable permission catalog remains unchanged: only `proposal.approve.stage`. Final Pembina and finance approvals remain non-delegable. `access.delegation.manage` itself remains non-delegable.
+- Grantor and delegate identities are immutable. Changing either requires revoking the old grant and creating a new grant.
+- Amendments to other terms create immutable revision/audit history; they never rewrite the original grant or retroactively alter prior authorization events.
+- Revocation is immediate on successful commit, irreversible, and preserves the grant and revision history. A revoked grant cannot be reactivated.
+- A delegation ceases authorizing at explicit expiry, revocation, or closure of its grant period, whichever occurs first. Without explicit expiry, it remains eligible only until revocation or period closure. It never carries forward or revives in a later period.
+
+### Scope and period binding
+- Supported scope types are division, period, and global only where the permission catalog explicitly permits the scope and the grantor's authority covers it.
+- Empty or omitted scope must never be interpreted as global.
+- Even global-resource-scope grants are bound to the period in which they were issued. Every create/amend/revoke transaction must resolve and lock that authoritative period first, then revalidate it is active.
+- Permission and scope validation must use authoritative server-side catalog and database facts, never client assertions.
+
+### Audit, notifications, history, and export
+- Create, amendment, and revoke must commit atomically with immutable audit/revision events recording actor, timestamp, delegation ID, grant-period identity, and the relevant before/after terms.
+- A failed validation or audit write must leave the previous effective grant unchanged.
+- Notify the Wakil Ketua on successful creation; notify the issuing Ketua OSIS on successful create/amend/revoke. Notifications are informational, not activation/approval. Delivery failure does not roll back the committed grant; delivery provider and infrastructure remain unselected.
+- Provide history states for active, expired, revoked, and period-closed grants. Ketua sees/manages only own-issued grants; Wakil sees only grants naming them as delegate. Reads never imply write authority.
+- PDF export supports period and status filters, obeys the same visibility rules, and records actor, timestamp, scope/filters, and outcome in audit. Do not log document contents or secrets.
+- Preserve all historical grants, revisions, revocation facts, and audit records. Do not fabricate missing legacy facts.
+
+### Required implementation gates
+1. Inspect the existing delegation table, triggers, permission catalog, evaluator, and audit schema before designing migrations; reconcile the design with actual production constraints.
+2. Add explicit immutable grant-period identity and effective expiry semantics if not already represented; define safe handling for legacy rows without provable grant-period identity (fail closed for authorization rather than guessing).
+3. Add a narrowly scoped, non-delegable management permission grant for Ketua OSIS only, conditioned on authenticated grantor ownership and active-period authority. Do not grant it to Wakil, Pembina, Admin, or any other role.
+4. Implement create/amend/revoke service operations with period-first locking, transactionally consistent validation, immutable event/audit writes, and idempotent conflict behavior.
+5. Ensure authorization evaluation checks the original grant period is active, explicit expiry has not passed, the grant is not revoked, the delegate and grantor satisfy current role/appointment requirements, and the permission/scope remain eligible.
+6. Implement recipient/grantor notifications as best-effort post-commit work, with safe retry/idempotency; do not couple delivery to authorization commit.
+7. Implement scoped history reads and PDF export with audit coverage; no IDOR or cross-period/division leakage.
+8. Add integration tests for concurrent close-vs-create/amend/revoke, grantor ownership spoofing, self-delegation, role/appointment changes, period carryover, global scope period binding, expiry boundaries, immutable revisions, failed audit writes, notification failure/retry, history visibility, export filters, and audit events.
+9. Keep feature disabled until migrations, permission grant, evaluator, audit, notifications, history/export, and security tests are all complete and CI passes. Do not add provider/deployment assumptions.
