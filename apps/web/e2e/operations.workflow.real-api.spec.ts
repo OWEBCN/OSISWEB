@@ -166,7 +166,7 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     expect(committeeMember.data?.section_id).toBe(committeeSection.data.id);
 
     const projectRole = await apiRequest(approverPage, `${base}/roles`, "POST", {
-      membership_id: process.env.E2E_OPERATIONS_MEMBER_ID ?? "",
+      membership_id: operationalMembershipID,
       role_code: "ketua_pelaksana",
       reason: "Synthetic Proker role assignment E2E.",
     });
