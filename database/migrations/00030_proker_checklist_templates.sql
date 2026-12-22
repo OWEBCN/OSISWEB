@@ -112,6 +112,7 @@ ALTER TABLE operations.proker_checklist_items
 
 -- This transactional primitive snapshots only a published template into one Proker.
 -- Authorization is deliberately enforced by the calling API, not inferred from a role name here.
+-- +goose StatementBegin
 CREATE FUNCTION operations.instantiate_proker_checklist_template(
   p_proker_id UUID,
   p_template_id UUID,
@@ -178,7 +179,8 @@ BEGIN
   END IF;
   RETURN inserted_count;
 END;
-$$;
+$;
+-- +goose StatementEnd
 
 -- +goose Down
 DROP FUNCTION IF EXISTS operations.instantiate_proker_checklist_template(UUID, UUID, UUID);
