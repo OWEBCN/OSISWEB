@@ -140,7 +140,7 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - Activity endpoints list, create and update activities inside an approved Proker. Updates use optimistic concurrency and all writes emit audit plus append-only activity events.
 - Activity needs can be listed and created with optional quantity, unit and same-period responsible membership validation through existing foreign keys.
 - Rundown items can be listed and created with ordered agenda entries, optional start/end timestamps and location. Source records are not deleted.
-- The first UI supports activity creation, needs capture, and rundown entry management. Editing needs/rundown entries, readiness roll-up, and full E2E coverage remain to be completed.
+- The first UI supports activity creation, needs capture/status progression, rundown entry management, and activity status changes. Need status updates recompute readiness from non-cancelled needs; activities cannot be marked ready/running/completed until readiness reaches 100%. Editing rundown entries, richer needs owner selection, and full E2E coverage remain to be completed.
 
 
 ## Project roles and issue follow-up slice
