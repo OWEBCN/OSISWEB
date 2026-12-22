@@ -144,6 +144,33 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     const issueHistory = await apiRequest(approverPage, `${base}/issues/${issue.data.id}/history`);
     expect(issueHistory.status, JSON.stringify(issueHistory)).toBe(200);
     expect(issueHistory.data?.items?.[0]?.event_type).toBe("reported");
+
+    const committeeSection = await apiRequest(approverPage, `${base}/committee/sections`, "POST", {
+      name: "E2E Committee Section",
+      description: "Synthetic committee section.",
+      sort_order: 0,
+    });
+    expect(committeeSection.status, JSON.stringify(committeeSection)).toBe(201);
+    const committeeMember = await apiRequest(approverPage, `${base}/committee/members`, "POST", {
+      membership_id: process.env.E2E_OPERATIONS_MEMBER_ID ?? "",
+      section_id: committeeSection.data.id,
+      role_label: "PIC E2E",
+      is_person_in_charge: true,
+    });
+    expect(committeeMember.status, JSON.stringify(committeeMember)).toBe(201);
+    expect(committeeMember.data?.section_id).toBe(committeeSection.data.id);
+
+    const projectRole = await apiRequest(approverPage, `${base}/roles`, "POST", {
+      membership_id: process.env.E2E_OPERATIONS_MEMBER_ID ?? "",
+      role_code: "ketua_pelaksana",
+      reason: "Synthetic Proker role assignment E2E.",
+    });
+    expect(projectRole.status, JSON.stringify(projectRole)).toBe(201);
+    const endedRole = await apiRequest(approverPage, `${base}/roles/${projectRole.data.id}/end`, "POST", {
+      reason: "End synthetic assignment after E2E validation.",
+    });
+    expect(endedRole.status, JSON.stringify(endedRole)).toBe(200);
+    expect(endedRole.data?.status).toBe("ended");
   } finally {
     await Promise.all([submitterPage.close(), reviewerPage.close(), approverPage.close()]);
   }
