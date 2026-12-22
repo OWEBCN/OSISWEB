@@ -89,3 +89,35 @@ For each mutating route and any background worker that can change period-bound d
 - Backup/RPO/RTO targets, which have not been approved.
 - Retention destruction execution; the approved retention/legal-hold design remains a separate implementation track.
 - Any new permission or organizational authority.
+
+
+## Additional member and authorization assignment audit
+
+A second pass inspected the member HTTP routes and mutation SQL. These are separate from the Operations route families above and must be included in the implementation plan.
+
+| Area | Observed behavior | Closure enforcement requirement |
+|---|---|---|
+| Member listing/detail | `member/http.go` resolves or filters against the active period. Appointment and membership history endpoints are routed through a member-period scope. | Preserve existing authorized historical reads; do not assume current active-period list endpoints are the historical archive interface. |
+| Division placement and member mutations | `member/mutations.go` checks `organization.periods.status='active'` in several membership/appointment and change-request queries. Some statements use `FOR UPDATE OF ms,m`, not a lock on the period row. | A status predicate without locking the period row does not serialize the write against closure. Acquire the period lock first in the transaction, then lock membership/member/request rows. |
+| Member change-request decision and application | Decision/application paths lock request, membership, and member rows and append change-request events. Their selected parent period must be locked and checked before changing membership or member data. | Closed-period pending requests remain visible in permitted history but must not be ordinarily approved/applied/cancelled/edited after closure. Any exceptional correction requires a separately approved workflow. |
+| Role assignment creation | `authz/assignments.go` includes `authority_period.status='active'` in the role-assignment validation query. | This is a useful status check, but verify it is performed inside the write transaction and lock the period row consistently before inserting the assignment. |
+| Role assignment revocation | The inspected revoke path locks the assignment row. It must resolve and lock its period before revoking a period-scoped assignment if the operation mutates period-bound history. | Decide whether post-close revocation is an ordinary mutation or an explicitly permitted security-administration exception; do not silently allow or prohibit it without documenting the existing authorization policy. |
+
+## Additional concurrency and lock-order findings
+
+- Several Operations handlers lock a Proker row with `FOR UPDATE` and then mutate children (committee, project roles, activities, tasks, checklist, rundown, milestones, and similar resources). The Proker lock alone does not block a concurrent update to the parent `organization.periods` row.
+- Member mutation queries that filter on `p.status='active'` but lock only membership/member/request rows can still race with period closure.
+- The implementation must establish one lock order across the whole codebase. Recommended order for a period-bound write: resolve parent IDs without locking; begin transaction; lock the authoritative `organization.periods` row and verify `status='active'`; then lock parent document/Proker, membership, and child rows in a consistent order; perform mutation and append audit event; commit. The close command locks the same period row before archiving. This serializes close versus writes.
+- Before adopting this order, inspect and adjust existing code paths that currently lock child rows before checking the period; otherwise introducing period-first locks in only some handlers may create deadlock cycles. Include lock-order review for all multi-row workflows and database triggers.
+- A status check executed outside the mutation transaction, in middleware, or in a separate query before acquiring the period lock is insufficient.
+
+## Remaining audit boundary
+
+This inventory now covers the registered Operations route families and the inspected member/role-assignment code paths. It is still not a proof of complete repository-wide coverage. Before runtime implementation, search for every write to period-bound tables outside these handlers, including:
+- member, appointment, division placement, and membership-change workflows;
+- access role assignment/revocation;
+- finance evidence lifecycle, cashbook insertion, and evidence destruction worker;
+- scheduled/background jobs and maintenance tasks;
+- database functions/triggers that mutate related rows indirectly.
+
+Record each writer, authoritative parent-period lookup, transaction boundary, lock order, audit behavior, and post-close policy in the final implementation checklist. No production deployment assumptions or new permissions are introduced by this document.
