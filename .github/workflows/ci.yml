@@ -68,7 +68,17 @@ jobs:
       - name: Verify migration status
         run: go run ./apps/api/cmd/migrate status
       - name: Test
+        env:
+          OWEB_PDF_VISUAL_FIXTURE_PATH: ${{ runner.temp }}/delegation-history-visual-review.pdf
         run: go test -p 1 ./apps/api/...
+      - name: Upload delegation PDF visual-review fixture
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: delegation-pdf-visual-review
+          path: ${{ runner.temp }}/delegation-history-visual-review.pdf
+          if-no-files-found: error
+          retention-days: 7
       - name: Vet
         run: go vet ./apps/api/...
 
