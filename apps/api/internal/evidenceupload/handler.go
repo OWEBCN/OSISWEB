@@ -187,6 +187,29 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var preflightOwner, preflightState string
+	var preflightExpired bool
+	if err := h.db.QueryRowContext(r.Context(), `
+		SELECT created_by::text,state,expires_at<=clock_timestamp()
+		FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid
+	`, sessionID).Scan(&preflightOwner,&preflightState,&preflightExpired); err != nil || preflightOwner != event.ActorUserID {
+		writeError(w, http.StatusNotFound)
+		return
+	}
+	if preflightState != "created" {
+		writeError(w, http.StatusConflict)
+		return
+	}
+	if preflightExpired {
+		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.upload.expired", auditlog.OutcomeFailure, "upload_session_expired"
+		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "expired", "upload_session_expired", event); err != nil {
+			writeError(w, http.StatusServiceUnavailable)
+			return
+		}
+		writeError(w, http.StatusGone)
+		return
+	}
+
 	body, readErr := readEvidenceUploadBody(w, r)
 	if readErr != nil {
 		if errors.Is(readErr, errEvidenceUploadTooLarge) || errors.Is(readErr, errEvidenceUploadEmpty) {
