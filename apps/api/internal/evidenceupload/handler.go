@@ -225,7 +225,9 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 		WHERE s.id=$1::uuid
 		FOR UPDATE OF s,r
 	`, sessionID).Scan(&evidenceID,&requestID,&periodID,&objectID,&ownerID,&state,&expired,&requestStatus,&requestEvidenceStatus)
-	if err != nil || ownerID != event.ActorUserID {
+	scope, scoped := authz.ScopeFromContext(r.Context())
+	if err != nil || ownerID != event.ActorUserID || !scoped || scope.Type != authz.ScopePeriod ||
+		scope.PeriodID != periodID || !validUUID(evidenceID) || !validUUID(requestID) {
 		writeError(w, http.StatusNotFound)
 		return
 	}
