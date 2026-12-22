@@ -48,7 +48,7 @@ func TestClamAVScannerCleanAndRejected(t *testing.T) {
 }
 
 func TestClamAVScannerFailsClosedOnInvalidOrIncompleteResponse(t *testing.T) {
-	for _, response := range []string{"stream: ERROR", "unexpected", ""} {
+	for _, response := range []string{"stream: ERROR", "stream: : OK", "stream: FOUND", "stream: unexpected: OK", "unexpected", ""} {
 		address := startClamAVTestServer(t, response)
 		scanner := &ClamAVScanner{network:"unix", address:strings.TrimPrefix(address, "unix://"), maxBytes:1024, timeout:time.Second}
 		got, err := scanner.Scan(context.Background(), strings.NewReader("content"))
