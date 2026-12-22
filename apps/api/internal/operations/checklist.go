@@ -67,7 +67,22 @@ func (h *Handler) listProkerChecklist(w http.ResponseWriter, r *http.Request) {
 		items=append(items,item)
 	}
 	if err:=rows.Err(); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items})
+	requiredTotal:=0
+	requiredAccepted:=0
+	for _,item:=range items {
+		if item.Required {
+			requiredTotal++
+			if item.Status=="accepted" { requiredAccepted++ }
+		}
+	}
+	writeOperationsJSON(w,http.StatusOK,map[string]any{
+		"items":items,
+		"summary":map[string]any{
+			"required_total":requiredTotal,
+			"required_accepted":requiredAccepted,
+			"required_complete":requiredTotal>0 && requiredAccepted==requiredTotal,
+		},
+	})
 }
 
 func (h *Handler) createProkerChecklistItem(w http.ResponseWriter,r *http.Request) {
