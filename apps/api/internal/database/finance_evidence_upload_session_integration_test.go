@@ -142,7 +142,7 @@ func TestFinanceEvidenceUploadSessionDatabaseLifecycle(t *testing.T) {
 		t.Fatalf("create evidence version for completed session: %v", err)
 	}
 	if _, err := tx.ExecContext(ctx,
-		"UPDATE finance.fund_request_evidence_upload_sessions SET state='completed',completed_version_id=$2::uuid WHERE id=$1::uuid",
+		"UPDATE finance.fund_request_evidence_upload_sessions SET state='completed',completed_version_id=$2::uuid,finalization_token=NULL,finalization_lease_until=NULL WHERE id=$1::uuid",
 		sessionID, versionID,
 	); err != nil {
 		t.Fatalf("transition finalizing to completed: %v", err)
