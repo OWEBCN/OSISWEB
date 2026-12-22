@@ -15,6 +15,8 @@ type ChecklistItem = {
   updated_at: string;
 };
 type ChecklistSummary = { required_total: number; required_accepted: number; required_complete: boolean };
+type TemplateItem = { id: string; item_key: string; title: string; description: string; is_required: boolean; due_offset_days: number | null; sort_order: number };
+type ChecklistTemplate = { id: string; period_id: string; template_key: string; version_number: number; name: string; description: string; status: "draft" | "published" | "retired"; items: TemplateItem[] };
 type ChecklistEvent = {
   id: string;
   event_type: string;
@@ -48,7 +50,7 @@ const nextStates: Record<ChecklistItem["status"], ChecklistItem["status"][]> = {
   accepted: [],
 };
 
-export function ProkerChecklistPanel({ prokerId }: { prokerId: string }) {
+export function ProkerChecklistPanel({ prokerId, periodId }: { prokerId: string; periodId: string }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [summary, setSummary] = useState<ChecklistSummary>({ required_total: 0, required_accepted: 0, required_complete: false });
@@ -59,6 +61,11 @@ export function ProkerChecklistPanel({ prokerId }: { prokerId: string }) {
   const [history, setHistory] = useState<Record<string, ChecklistEvent[]>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState({ item_key: "", title: "", description: "", is_required: true, due_on: "" });
+  const [templates, setTemplates] = useState<ChecklistTemplate[]>([]);
+  const [templateDraft, setTemplateDraft] = useState({ template_key: "", name: "", description: "" });
+  const [templateItemDrafts, setTemplateItemDrafts] = useState<Record<string, { item_key: string; title: string; description: string; is_required: boolean; due_offset_days: string; sort_order: string }>>({});
+  const [templateItemEdits, setTemplateItemEdits] = useState<Record<string, { item_key: string; title: string; description: string; is_required: boolean; due_offset_days: string; sort_order: string }>>({});
+  const [templateBusy, setTemplateBusy] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -79,6 +86,91 @@ export function ProkerChecklistPanel({ prokerId }: { prokerId: string }) {
     // Loading is intentionally triggered only when the panel is opened for the first time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, prokerId]);
+
+  async function loadTemplates() {
+    const result = await request<{ items: ChecklistTemplate[] }>(
+      `/api/v1/operations/periods/${encodeURIComponent(periodId)}/checklist-templates`,
+    );
+    setTemplates(result.items);
+  }
+
+  async function createTemplate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setTemplateBusy("create");
+    setError(""); setNotice("");
+    try {
+      await request(`/api/v1/operations/periods/${encodeURIComponent(periodId)}/checklist-templates`, {
+        method: "POST", body: JSON.stringify(templateDraft),
+      });
+      setTemplateDraft({ template_key: "", name: "", description: "" });
+      await loadTemplates();
+      setNotice("Template checklist berhasil dibuat sebagai draft.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Template gagal dibuat."); }
+    finally { setTemplateBusy(null); }
+  }
+
+  function emptyTemplateItem() {
+    return { item_key: "", title: "", description: "", is_required: true, due_offset_days: "", sort_order: "0" };
+  }
+
+  async function saveTemplateItem(template: ChecklistTemplate) {
+    const value = templateItemDrafts[template.id] ?? emptyTemplateItem();
+    setTemplateBusy(template.id); setError(""); setNotice("");
+    try {
+      await request(`/api/v1/operations/periods/${encodeURIComponent(periodId)}/checklist-templates/${encodeURIComponent(template.id)}/items`, {
+        method: "POST",
+        body: JSON.stringify({ ...value, due_offset_days: value.due_offset_days === "" ? null : Number(value.due_offset_days), sort_order: Number(value.sort_order) }),
+      });
+      setTemplateItemDrafts((current) => ({ ...current, [template.id]: emptyTemplateItem() }));
+      await loadTemplates(); setNotice("Item template berhasil ditambahkan.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Item template gagal disimpan."); }
+    finally { setTemplateBusy(null); }
+  }
+
+  async function updateTemplateItem(template: ChecklistTemplate, item: TemplateItem) {
+    const value = templateItemEdits[item.id];
+    if (!value) return;
+    setTemplateBusy(item.id); setError(""); setNotice("");
+    try {
+      await request(`/api/v1/operations/periods/${encodeURIComponent(periodId)}/checklist-templates/${encodeURIComponent(template.id)}/items/${encodeURIComponent(item.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ ...value, due_offset_days: value.due_offset_days === "" ? null : Number(value.due_offset_days), sort_order: Number(value.sort_order) }),
+      });
+      setTemplateItemEdits((current) => { const next = { ...current }; delete next[item.id]; return next; });
+      await loadTemplates(); setNotice("Item template berhasil diperbarui.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Item template gagal diperbarui."); }
+    finally { setTemplateBusy(null); }
+  }
+
+  async function publishTemplate(template: ChecklistTemplate) {
+    setTemplateBusy(template.id); setError(""); setNotice("");
+    try {
+      await request(`/api/v1/operations/periods/${encodeURIComponent(periodId)}/checklist-templates/${encodeURIComponent(template.id)}/publish`, { method: "POST", body: "{}" });
+      await loadTemplates(); setNotice("Template diterbitkan. Versi sebelumnya otomatis diarsipkan.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Template gagal diterbitkan."); }
+    finally { setTemplateBusy(null); }
+  }
+
+  async function createTemplateVersion(template: ChecklistTemplate) {
+    setTemplateBusy(template.id); setError(""); setNotice("");
+    try {
+      await request(`/api/v1/operations/periods/${encodeURIComponent(periodId)}/checklist-templates/${encodeURIComponent(template.id)}/versions`, { method: "POST", body: "{}" });
+      await loadTemplates(); setNotice("Draft versi baru dibuat dari item versi sebelumnya.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Versi baru gagal dibuat."); }
+    finally { setTemplateBusy(null); }
+  }
+
+  async function applyTemplate(template: ChecklistTemplate) {
+    setTemplateBusy(template.id); setError(""); setNotice("");
+    try {
+      const result = await request<{ created_items: number }>(
+        `/api/v1/operations/prokers/${encodeURIComponent(prokerId)}/checklist/apply-template`,
+        { method: "POST", body: JSON.stringify({ template_id: template.id }) },
+      );
+      await load(); setNotice(`${result.created_items} item checklist berhasil dibuat dari template.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Template gagal diterapkan."); }
+    finally { setTemplateBusy(null); }
+  }
 
   async function createItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -200,6 +292,77 @@ export function ProkerChecklistPanel({ prokerId }: { prokerId: string }) {
               </article>
             ))
           )}
+          <section className="directory-item" aria-label="Template checklist periode">
+            <h3>Template checklist periode ini</h3>
+            <p>Template yang diterbitkan dapat diterapkan ke Proker. Setiap penerapan membuat salinan mandiri; perubahan versi berikutnya tidak mengubah checklist yang sudah ada.</p>
+            {templates.map((template) => (
+              <article className="directory-item" key={template.id}>
+                <div className="directory-item-heading">
+                  <strong>{template.name} · {template.template_key} · v{template.version_number}</strong>
+                  <span className="directory-status">{template.status}</span>
+                </div>
+                {template.description && <p>{template.description}</p>}
+                <ol>
+                  {template.items.map((item) => (
+                    <li key={item.id}>
+                      {item.title} · {item.is_required ? "Wajib" : "Opsional"} · {item.due_offset_days === null ? "Tanpa offset tenggat" : `+${item.due_offset_days} hari`}
+                      {template.status === "draft" && (
+                        <button className="directory-action" type="button" onClick={() => setTemplateItemEdits((current) => ({
+                          ...current,
+                          [item.id]: {
+                            item_key: item.item_key, title: item.title, description: item.description,
+                            is_required: item.is_required, due_offset_days: item.due_offset_days === null ? "" : String(item.due_offset_days),
+                            sort_order: String(item.sort_order),
+                          },
+                        }))}>Edit</button>
+                      )}
+                      {templateItemEdits[item.id] && (
+                        <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void updateTemplateItem(template, item); }}>
+                          <label className="auth-label">Kode item<input required value={templateItemEdits[item.id].item_key} onChange={(event) => setTemplateItemEdits((current) => ({ ...current, [item.id]: { ...current[item.id], item_key: event.target.value } }))} /></label>
+                          <label className="auth-label">Judul<input required value={templateItemEdits[item.id].title} onChange={(event) => setTemplateItemEdits((current) => ({ ...current, [item.id]: { ...current[item.id], title: event.target.value } }))} /></label>
+                          <label className="auth-label">Keterangan<textarea value={templateItemEdits[item.id].description} onChange={(event) => setTemplateItemEdits((current) => ({ ...current, [item.id]: { ...current[item.id], description: event.target.value } }))} /></label>
+                          <label className="auth-label">Offset tenggat (hari)<input type="number" min="0" max="3650" value={templateItemEdits[item.id].due_offset_days} onChange={(event) => setTemplateItemEdits((current) => ({ ...current, [item.id]: { ...current[item.id], due_offset_days: event.target.value } }))} /></label>
+                          <label className="auth-label"><input type="checkbox" checked={templateItemEdits[item.id].is_required} onChange={(event) => setTemplateItemEdits((current) => ({ ...current, [item.id]: { ...current[item.id], is_required: event.target.checked } }))} /> Item wajib</label>
+                          <label className="auth-label">Urutan<input type="number" min="0" max="1000000" value={templateItemEdits[item.id].sort_order} onChange={(event) => setTemplateItemEdits((current) => ({ ...current, [item.id]: { ...current[item.id], sort_order: event.target.value } }))} /></label>
+                          <button className="directory-action" type="submit" disabled={templateBusy !== null}>Simpan perubahan</button>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+                {template.status === "draft" && (
+                  <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void saveTemplateItem(template); }}>
+                    <h4>Tambah item ke draft</h4>
+                    {(() => { const value = templateItemDrafts[template.id] ?? emptyTemplateItem(); return (
+                      <>
+                        <label className="auth-label">Kode item<input required value={value.item_key} onChange={(event) => setTemplateItemDrafts((current) => ({ ...current, [template.id]: { ...value, item_key: event.target.value } }))} /></label>
+                        <label className="auth-label">Judul<input required value={value.title} onChange={(event) => setTemplateItemDrafts((current) => ({ ...current, [template.id]: { ...value, title: event.target.value } }))} /></label>
+                        <label className="auth-label">Keterangan<textarea value={value.description} onChange={(event) => setTemplateItemDrafts((current) => ({ ...current, [template.id]: { ...value, description: event.target.value } }))} /></label>
+                        <label className="auth-label">Offset tenggat (hari)<input type="number" min="0" max="3650" value={value.due_offset_days} onChange={(event) => setTemplateItemDrafts((current) => ({ ...current, [template.id]: { ...value, due_offset_days: event.target.value } }))} /></label>
+                        <label className="auth-label"><input type="checkbox" checked={value.is_required} onChange={(event) => setTemplateItemDrafts((current) => ({ ...current, [template.id]: { ...value, is_required: event.target.checked } }))} /> Item wajib</label>
+                        <label className="auth-label">Urutan<input type="number" min="0" max="1000000" value={value.sort_order} onChange={(event) => setTemplateItemDrafts((current) => ({ ...current, [template.id]: { ...value, sort_order: event.target.value } }))} /></label>
+                        <button className="directory-action" type="submit" disabled={templateBusy !== null}>Tambah item template</button>
+                      </>
+                    ); })()}
+                    <button className="directory-action" type="button" disabled={templateBusy !== null || template.items.length === 0} onClick={() => void publishTemplate(template)}>Terbitkan versi</button>
+                  </form>
+                )}
+                {template.status === "published" && (
+                  <button className="directory-action" type="button" disabled={templateBusy !== null} onClick={() => void applyTemplate(template)}>Terapkan ke Proker ini</button>
+                )}
+                {template.status === "published" && (
+                  <button className="directory-action" type="button" disabled={templateBusy !== null} onClick={() => void createTemplateVersion(template)}>Buat versi baru</button>
+                )}
+              </article>
+            ))}
+            <form className="auth-form" onSubmit={createTemplate}>
+              <h4>Buat template baru</h4>
+              <label className="auth-label">Kode template<input required maxLength={64} value={templateDraft.template_key} onChange={(event) => setTemplateDraft((current) => ({ ...current, template_key: event.target.value }))} /></label>
+              <label className="auth-label">Nama template<input required maxLength={180} value={templateDraft.name} onChange={(event) => setTemplateDraft((current) => ({ ...current, name: event.target.value }))} /></label>
+              <label className="auth-label">Keterangan<textarea value={templateDraft.description} onChange={(event) => setTemplateDraft((current) => ({ ...current, description: event.target.value }))} /></label>
+              <button className="directory-action" type="submit" disabled={templateBusy !== null}>Buat draft template</button>
+            </form>
+          </section>
           <form className="auth-form" onSubmit={createItem}>
             <h3>Tambah item checklist</h3>
             <label className="auth-label">Kode item
