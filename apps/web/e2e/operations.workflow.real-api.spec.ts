@@ -129,6 +129,11 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     const checklistList = await apiRequest(approverPage, `${base}/checklist`);
     expect(checklistList.status, JSON.stringify(checklistList)).toBe(200);
     expect(checklistList.data?.items?.some((item: { id: string }) => item.id === checklistCreate.data.id)).toBe(true);
+    const checklistHistory = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}/history`);
+    expect(checklistHistory.status, JSON.stringify(checklistHistory)).toBe(200);
+    expect(checklistHistory.data?.items?.map((item: { event_type: string }) => item.event_type)).toEqual([
+      "created", "updated", "updated", "updated",
+    ]);
 
     // Approved-Proker amendments create a new immutable version only after final approval.
     const amendment = await apiRequest(submitterPage, `${base}/amendments`, "POST", {
