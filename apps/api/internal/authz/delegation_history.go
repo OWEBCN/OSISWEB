@@ -117,6 +117,11 @@ func (s *DelegationHistoryService) ListVisible(
 		return page, ErrInvalidDelegationHistoryFilter
 	}
 
+	var beforeID any
+	if filter.BeforeID != "" {
+		beforeID = filter.BeforeID
+	}
+
 	rows, err := s.db.QueryContext(ctx, `
 		WITH visible AS (
 			SELECT
@@ -230,7 +235,7 @@ func (s *DelegationHistoryService) ListVisible(
 		FROM visible
 		ORDER BY created_at DESC, id DESC
 	`, actorUserID, filter.GrantPeriodID, filter.Status, filter.CreatedFrom, filter.CreatedUntil,
-		filter.BeforeCreatedAt, filter.BeforeID, filter.Limit+1,
+		filter.BeforeCreatedAt, beforeID, filter.Limit+1,
 		s.config.KetuaPositionCode, s.config.WakilPositionCode)
 	if err != nil {
 		return page, fmt.Errorf("query visible delegation history: %w", err)
