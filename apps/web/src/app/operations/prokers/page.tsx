@@ -36,6 +36,7 @@ type Milestone = { id: string; proker_id: string; title: string; description: st
 type CommitteeSection = { id: string; proker_id: string; name: string; description: string; sort_order: number };
 type CommitteeMember = { id: string; membership_id: string; member_name: string; member_number: string | null; section_id: string | null; section_name: string | null; role_label: string; is_person_in_charge: boolean; ends_at: string | null };
 type CommitteeData = { sections: CommitteeSection[]; members: CommitteeMember[] };
+type EligibleMember = { membership_id: string; full_name: string };
 type ProkerRole = { id: string; membership_id: string; member_name: string; role_code: string; starts_at: string; ends_at: string | null; ended_reason: string | null };
 type Issue = { id: string; title: string; description: string; severity: string; status: string; owner_membership_id: string | null; follow_up: string; resolved_at: string | null; updated_at: string };
 type Activity = { id: string; proker_id: string; title: string; concept: string; starts_at: string | null; ends_at: string | null; venue: string; status: string; readiness_percent: number; updated_at: string };
@@ -116,6 +117,7 @@ export default function ProkerPage() {
   const [issuesByProker, setIssuesByProker] = useState<Record<string, Issue[]>>({});
   const [issueDrafts, setIssueDrafts] = useState<Record<string, { title: string; description: string; severity: string }>>({});
   const [operationsBusy, setOperationsBusy] = useState<string | null>(null);
+  const [eligibleMembersByProker, setEligibleMembersByProker] = useState<Record<string, EligibleMember[]>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -144,7 +146,7 @@ export default function ProkerPage() {
   }
   async function toggleCommittee(item: Proker) {
     const opening = !committeeOpen[item.id]; setCommitteeOpen((current) => ({ ...current, [item.id]: opening }));
-    if (opening && !committeeByProker[item.id]) { try { await loadCommittee(item); } catch (cause) { setError(cause instanceof Error ? cause.message : "Data kepanitiaan gagal dimuat."); setCommitteeOpen((current) => ({ ...current, [item.id]: false })); } }
+    if (opening) { try { await loadEligibleMembers(item,"committee"); if (!committeeByProker[item.id]) await loadCommittee(item); } catch (cause) { setError(cause instanceof Error ? cause.message : "Data kepanitiaan gagal dimuat."); setCommitteeOpen((current) => ({ ...current, [item.id]: false })); } }
   }
   async function createCommitteeSection(item: Proker) {
     const d=committeeDrafts[item.id] ?? {section_name:"",section_description:"",membership_id:"",section_id:"",role_label:"Anggota",is_person_in_charge:false};
@@ -261,8 +263,13 @@ export default function ProkerPage() {
     finally { setActivityBusy(null); }
   }
 
+  async function loadEligibleMembers(item: Proker, scope: "roles" | "committee") {
+    if (eligibleMembersByProker[item.id]) return;
+    const result = await apiRequest<ListResponse<EligibleMember>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/eligible-members/" + scope);
+    setEligibleMembersByProker((current) => ({ ...current, [item.id]: result.items }));
+  }
   async function loadRoles(item: Proker) { const result=await apiRequest<ListResponse<ProkerRole>>("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/roles");setRolesByProker((current)=>({...current,[item.id]:result.items})); }
-  async function toggleRoles(item: Proker) { const opening=!rolesOpen[item.id];setRolesOpen((current)=>({...current,[item.id]:opening}));if(opening&&!rolesByProker[item.id]){try{await loadRoles(item);}catch(cause){setError(cause instanceof Error?cause.message:"Peran Proker gagal dimuat.");setRolesOpen((current)=>({...current,[item.id]:false}));}}}
+  async function toggleRoles(item: Proker) { const opening=!rolesOpen[item.id];setRolesOpen((current)=>({...current,[item.id]:opening}));if(opening){try{await loadEligibleMembers(item,"roles");if(!rolesByProker[item.id])await loadRoles(item);}catch(cause){setError(cause instanceof Error?cause.message:"Peran Proker gagal dimuat.");setRolesOpen((current)=>({...current,[item.id]:false}));}}}
   async function assignRole(item: Proker) { const d=roleDrafts[item.id]??{membership_id:"",role_code:"ketua_pelaksana"};if(!d.membership_id.trim()){setError("ID keanggotaan wajib diisi.");return;}setOperationsBusy(item.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/roles",{method:"POST",body:JSON.stringify(d)});await loadRoles(item);setRoleDrafts((current)=>({...current,[item.id]:{membership_id:"",role_code:d.role_code}}));setNotice("Peran pelaksana ditetapkan.");}catch(cause){setError(cause instanceof Error?cause.message:"Peran gagal ditetapkan.");}finally{setOperationsBusy(null);}}
   async function endRole(item: Proker, role: ProkerRole) { const reason=window.prompt("Alasan mengakhiri penugasan (minimal 10 karakter):");if(!reason||reason.trim().length<10)return;setOperationsBusy(role.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/roles/"+encodeURIComponent(role.id)+"/end",{method:"POST",body:JSON.stringify({reason})});await loadRoles(item);setNotice("Penugasan peran diakhiri; riwayat dipertahankan.");}catch(cause){setError(cause instanceof Error?cause.message:"Peran gagal diakhiri.");}finally{setOperationsBusy(null);}}
   async function loadIssues(item: Proker) { const result=await apiRequest<ListResponse<Issue>>("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues");setIssuesByProker((current)=>({...current,[item.id]:result.items})); }
@@ -627,7 +634,7 @@ export default function ProkerPage() {
                         {(rolesByProker[item.id]??[]).map((role)=><article className="directory-item" key={role.id}><strong>{role.role_code.replaceAll("_"," ")}</strong><p>{role.member_name} · {role.ends_at?"Berakhir":"Aktif"}</p>{!role.ends_at&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void endRole(item,role)}>Akhiri penugasan</button>}</article>)}
                         <form className="auth-form" onSubmit={(event)=>{event.preventDefault();void assignRole(item);}}>
                           <h3>Tetapkan peran</h3>
-                          <label className="auth-label">ID keanggotaan aktif<input required placeholder="UUID keanggotaan periode ini" value={roleDrafts[item.id]?.membership_id??""} onChange={(event)=>setRoleDrafts((current)=>({...current,[item.id]:{membership_id:event.target.value,role_code:current[item.id]?.role_code??"ketua_pelaksana"}}))}/></label>
+                          <label className="auth-label">Anggota aktif<select required value={roleDrafts[item.id]?.membership_id??""} onChange={(event)=>setRoleDrafts((current)=>({...current,[item.id]:{membership_id:event.target.value,role_code:current[item.id]?.role_code??"ketua_pelaksana"}}))}><option value="">Pilih anggota</option>{(eligibleMembersByProker[item.id]??[]).map((member)=><option key={member.membership_id} value={member.membership_id}>{member.full_name}</option>)}</select></label>
                           <label className="auth-label">Peran<select value={roleDrafts[item.id]?.role_code??"ketua_pelaksana"} onChange={(event)=>setRoleDrafts((current)=>({...current,[item.id]:{membership_id:current[item.id]?.membership_id??"",role_code:event.target.value}}))}><option value="ketua_pelaksana">Ketua pelaksana</option><option value="wakil_pelaksana">Wakil pelaksana</option><option value="sekretaris_proker">Sekretaris Proker</option></select></label>
                           <button className="directory-action" type="submit" disabled={operationsBusy!==null}>Tetapkan peran</button>
                         </form>
@@ -723,7 +730,7 @@ export default function ProkerPage() {
                         </form>
                         <form className="auth-form" onSubmit={(event)=>{event.preventDefault();void assignCommitteeMember(item);}}>
                           <h3>Tambah anggota</h3>
-                          <label className="auth-label">ID keanggotaan aktif<input required placeholder="UUID keanggotaan periode ini" value={committeeDrafts[item.id]?.membership_id ?? ""} onChange={(event)=>updateCommitteeDraft(item.id,"membership_id",event.target.value)}/></label>
+                          <label className="auth-label">Anggota aktif<select required value={committeeDrafts[item.id]?.membership_id ?? ""} onChange={(event)=>updateCommitteeDraft(item.id,"membership_id",event.target.value)}><option value="">Pilih anggota</option>{(eligibleMembersByProker[item.id]??[]).map((member)=><option key={member.membership_id} value={member.membership_id}>{member.full_name}</option>)}</select></label>
                           <label className="auth-label">Seksi<select value={committeeDrafts[item.id]?.section_id ?? ""} onChange={(event)=>updateCommitteeDraft(item.id,"section_id",event.target.value)}><option value="">Tanpa seksi</option>{(committeeByProker[item.id]?.sections ?? []).map((section)=><option key={section.id} value={section.id}>{section.name}</option>)}</select></label>
                           <label className="auth-label">Peran<input required maxLength={100} value={committeeDrafts[item.id]?.role_label ?? "Anggota"} onChange={(event)=>updateCommitteeDraft(item.id,"role_label",event.target.value)}/></label>
                           <label className="auth-label"><input type="checkbox" checked={committeeDrafts[item.id]?.is_person_in_charge ?? false} onChange={(event)=>updateCommitteeDraft(item.id,"is_person_in_charge",event.target.checked)}/> Penanggung jawab seksi</label>
