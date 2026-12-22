@@ -40,6 +40,7 @@ Migration `00013_seed_member_mutation_roles.sql` adds role catalog entries `ketu
 | `membership.administer` | Sekretaris BPH | Membership administration without history deletion |
 | `member.change.request` | Ketua OSIS, Ketua PSDM, Sekretaris BPH | Submit designated sensitive changes within assigned scope; each change type follows its own decision workflow |
 | `member.change.approve` | Pembina | Designated approval decisions only |
+| `member.division_placement.execute` | Ketua OSIS, Sekretaris BPH | Execute a considered division move for all active appointments in one active period; no position/history edits |
 
 These grants do not grant directory-wide read access, global scope, or authority beyond the assigned period/division. API services must validate the actual target resource, active appointment, scope, and field allowlist. No broad `member.manage` grant is introduced.
 
@@ -92,7 +93,7 @@ Migration `00012_create_member_change_requests.sql` adds:
 - `organization.member_change_request_events`, append-only transition history with actor, event type, previous/next status, optional reason, and timestamp. Database triggers reject update, delete, and truncate.
 - Indexes for membership history, period/status queues, submitter history, and request event chronology.
 
-Migration `00013_seed_member_mutation_roles.sql` adds the approved narrow role and permission catalog entries and their specific grants. Migration `00017_prevent_duplicate_pending_membership_status_requests.sql` enforces at most one unresolved membership-status request per membership. Migration `00015_allow_direct_member_mutations.sql` adds the final `applied` state for directly executed administrative corrections without recording a fictitious approval. Migration `00016_grant_membership_change_request_permission.sql` grants the separate request-submission permission to Ketua OSIS, Ketua PSDM, and Sekretaris BPH; it does not grant approval or direct-execution authority.
+Migration `00013_seed_member_mutation_roles.sql` adds the approved narrow role and permission catalog entries and their specific grants. Migration `00017_prevent_duplicate_pending_membership_status_requests.sql` enforces at most one unresolved membership-status request per membership. Migration `00015_allow_direct_member_mutations.sql` adds the final `applied` state for directly executed administrative corrections without recording a fictitious approval. Migration `00016_grant_membership_change_request_permission.sql` grants the separate request-submission permission to Ketua OSIS, Ketua PSDM, and Sekretaris BPH; it does not grant approval or direct-execution authority. Migration `00018_grant_division_placement_execution.sql` grants the dedicated division-placement execution permission to Ketua OSIS and Sekretaris BPH only. The direct endpoint records the move as an applied change with before/after appointment snapshots; it does not use Pembina approval.
 
 The JSONB envelope is storage only, not an authorization boundary. The API must validate every key against the actor-specific allowlist and concrete domain model.
 
@@ -100,7 +101,7 @@ The JSONB envelope is storage only, not an authorization boundary. The API must 
 
 1. Complete CI and fix any migration, API, integration-test, or browser-test failures.
 2. Extend integration coverage for audit rollback/atomicity, inactive actors and memberships, and concurrent review/cancellation.
-3. Implement the period-bound division-placement workflow described in `division-placement-governance.md`, with server-derived role scope, BPH/Kadiv consideration, and no Pembina approval stage. Then implement appointment/position changes as a separate authority decision for explicitly authorized roles only, with append-preserving history transitions. Sekretaris BPH remains excluded from appointment/position mutation routes.
+3. Run CI and database-backed integration tests for the implemented period-bound division-placement endpoint described in `division-placement-governance.md`. Then implement appointment/position changes as a separate authority decision for explicitly authorized roles only, with append-preserving history transitions. Sekretaris BPH remains excluded from appointment/position mutation routes.
 4. Add concrete administrative and coaching domain fields only after their exact meaning and data types are grounded in the approved organization model; do not store arbitrary JSON.
 5. Build the UI after the API contracts and integration tests are stable.
 
