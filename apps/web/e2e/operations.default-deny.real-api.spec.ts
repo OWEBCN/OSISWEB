@@ -55,7 +55,7 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
     issue: issueID,
   });
 
-  expect(results).toHaveLength(15);
+  expect(results).toHaveLength(18);
   expect(results, "all Operational Core read endpoints must deny an ordinary account").toEqual(
     results.map((result) => ({ ...result, status: 403 })),
   );
