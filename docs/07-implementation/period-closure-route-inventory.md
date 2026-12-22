@@ -128,3 +128,25 @@ Record each writer, authoritative parent-period lookup, transaction boundary, lo
 Migration `00002_create_identity_organization_tables.sql` defines period status as `draft`, `active`, or `archived`, and has a partial unique index allowing at most one active period. The status CHECK constraint validates the allowed values only; it does not enforce one-way transitions. The inspected migration does not add a trigger that prevents `archived -> active` or otherwise makes closure immutable. Therefore, the final lifecycle implementation must enforce no-reopen behavior at the database boundary as well as in the API, while preserving any legitimate draft/activation lifecycle. The unique-active index is not a substitute for a one-way transition guard.
 
 The current table also lacks the approved closure metadata fields `closed_at` and `closed_by`; those remain part of the separately approved lifecycle schema proposal. Do not infer a closure timestamp from `ends_on`, `updated_at`, or migration time.
+
+
+## Finance evidence upload lifecycle audit
+
+Registered evidence routes in `apps/api/internal/evidenceupload/handler.go` are part of the period-bound mutation inventory, not merely storage plumbing:
+
+- `POST .../fund-requests/{requestID}/evidence` creates the evidence metadata row and audit event in a transaction. The inspected insert is scoped by request/period but does not lock and validate the authoritative period as active.
+- `POST .../evidence/{evidenceID}/upload-sessions` creates an upload session and audit event in a transaction. Its `INSERT ... SELECT` ties the evidence/request/period identities together but does not check or lock the period row.
+- Content upload and uploaded confirmation mutate upload-session state and external object storage. They must be treated as period-bound work and coordinated with closure, including cleanup/reconciliation of an object uploaded just as closure wins.
+- Finalization locks the upload session/request and creates an evidence version. The inspected finalization transaction locks request/session/evidence rows but does not first lock and validate the period row.
+- Private evidence download is a read and should remain governed by existing `finance.fund_request.read` scope and clean-only download rules. Do not weaken those rules for archived periods.
+- The scanner's terminal `pending -> clean/rejected` verdict and immutable audit event are security-processing completion for an already-created evidence version. They should be distinguished from user-initiated business mutations: closure must not silently leave a scan permanently pending, and the narrowly scoped system scanner may need to finish terminal processing after closure. This exception must not permit new evidence/session creation, replacement, or ordinary fund-request edits.
+
+Before implementation, define the exact close-vs-upload semantics: if closure commits first, new evidence and upload-session creation/finalization must be denied; if a user upload has already written bytes externally but the DB transition loses to closure, preserve traceability and safely reconcile/delete the orphaned object without marking it trusted. A scanner already processing an existing version may complete its terminal verdict as a system security operation, with the existing immutable scanner audit actor. Add deterministic integration tests for each race.
+
+## Historical-read scope finding
+
+The member history handlers inspected so far are explicitly documented/implemented as current-period views. `appointment_history_reads.go` filters `p.status='active'`; `membership_change_history_reads.go` also filters active periods; `change_request_reads.go` resolves the active period; and the route's `memberPeriodScope` currently resolves a member's active membership period. Therefore, the phrase “preserve authorized historical reads” must not be mistaken for proof that these endpoints already expose closed-period records. The closure implementation must inventory every read endpoint and its scope resolver. Keep existing access restrictions; if authorized users must read records from archived periods, provide an explicitly period-scoped historical read path under the same existing permission policy, without granting new roles or broadening access to unrelated members. Verify appointment, division-placement, membership-change, Proker, finance, and evidence history separately.
+
+## Background processing boundary
+
+Repository searches did not surface a dedicated cron/worker package for period-bound business mutations. The evidence scanner is an externally configured service adapter and its terminal DB persistence is invoked by the evidence finalization flow. This is a search result, not proof that no background writers exist. Before coding, enumerate process entrypoints and all database writers, including operational scripts, seed tools, and maintenance commands; exclude test-only seed code from production policy but record it clearly.
