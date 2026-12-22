@@ -12,8 +12,11 @@
 - [ ] Production database trust boundary has not been verified.
 - [x] Independent PDF structural parsing and truncation rejection are covered by PR #155 (merged; CI passed).
 - [x] Independent text extraction, Unicode preservation, and record/event completeness are covered by PR #157 (merged; all three CI checks passed).
-- [x] PDF active-content detection, JavaScript regression, malformed-font rejection, and canceled-render behavior are covered by PR #160 (merged; all three CI jobs passed).
-- [ ] Exact 100-record acceptance, 101-record rejection, long-text pagination/sanitization, and additional cap-boundary checks are under test in PRs #161–#163.
+- [x] PDF JavaScript detection, malformed-font rejection, and canceled-render behavior are covered by PR #160 (merged; all three CI jobs passed). Additional-actions, named-JavaScript, and runtime parser enforcement are under PRs #171 and #175.
+- [x] Long names/reasons, multi-page text extraction, and invisible-formatting-character sanitization are covered by PR #162 (merged; all three CI jobs passed).
+- [ ] 101-record rejection is covered by PR #168 (merged; all three CI jobs passed). Exact 100-record acceptance is under PR #173.
+- [x] The 5,000-event rejection and 256 KiB source-text rejection have focused renderer tests; the 16 MiB font input bound is also tested.
+- [ ] The 8 MiB generated-output boundary tests are under PR #174; runtime size guard remains in place.
 - [ ] No export HTTP route or UI is registered.
 - [ ] No delegation management permission or route is enabled.
 
@@ -42,9 +45,12 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [x] Verify text extraction preserves Indonesian punctuation/diacritics and expected delegation fields (PR #157; all three CI checks passed).
 - [x] Verify all generated pages are reachable and expected records/events are present after extraction; detect silent truncation (PR #157; all three CI checks passed).
 - [x] Test PDF active-content/JavaScript detection, malformed font rejection, and canceled-render behavior (PR #160; all three CI jobs passed).
-- [ ] Test long names/reasons, pagination boundaries, control/invisible formatting character sanitization, exact 100-record acceptance, 101-record rejection, 5,000-event cap, 256 KiB source-text cap, and 8 MiB output cap. PRs #161–#163 are still awaiting all CI jobs.
-- [ ] Inspect generated PDFs with an independent viewer/parser for clipping, malformed objects, embedded files, and all active-content classes beyond the parser regression coverage.
-- [ ] Keep the renderer fail-closed on parse/render errors; do not return partial PDF bytes.
+- [x] Test long names/reasons, multi-page extraction, and control/invisible formatting character sanitization (PR #162; all three CI jobs passed).
+- [ ] 101-record rejection (PR #168; merged, all CI checks passed). Exact 100-record acceptance (PR #173; CI pending).
+- [x] Test rejection above the 5,000-event cap and 256 KiB source-text cap.
+- [ ] Test empty output rejection, exact 8 MiB acceptance, and over-8 MiB rejection (PR #174; CI pending).
+- [ ] Perform a manual independent-viewer review for clipping/layout. JavaScript and named-JavaScript parser fixtures exist; additional-actions coverage and runtime parser enforcement are pending PRs #171 and #175. Explicit fixtures for all active-content classes remain outstanding.
+- [ ] Keep the renderer fail-closed on parse/render errors; PR #175 adds runtime independent parsing and rejection of any validation notice. Do not return partial PDF bytes.
 
 ## Gate C — authenticated read/export HTTP boundary (not yet registered)
 - [ ] Build a thin handler that derives actor identity only from the authenticated server session.
