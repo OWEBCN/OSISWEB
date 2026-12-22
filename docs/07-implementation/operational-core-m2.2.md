@@ -1,6 +1,6 @@
 # M2.2 — Operational Core Foundation
 
-**Status:** M2.2 operational slices implemented: Proker proposal and amendment workflow; task lifecycle and history; committee roster; milestone/dependency lifecycle; activity, needs and rundown; project roles; issue follow-up and immutable history. Scoped member selectors are implemented for project roles, committee, issues, tasks and activity needs. Remaining work is focused on broader operational E2E coverage and separately approved role-to-position grants. A date-scaled milestone timeline is implemented; it renders duration bars only when both dates exist, a point marker when only one date exists, and no fabricated duration when neither exists. All operational permissions remain default-deny until grants are explicitly approved.  
+**Status:** M2.2 operational slices implemented: Proker proposal and amendment workflow; task lifecycle and history; committee roster; milestone/dependency lifecycle; activity, needs and rundown; project roles; issue follow-up and immutable history. Scoped member selectors are implemented for project roles, committee, issues, tasks and activity needs. Operational E2E coverage for the implemented slices is passing against the real Go API and PostgreSQL. Production role-to-permission grants remain default-deny and require separately approved role-to-action authority decisions. A date-scaled milestone timeline is implemented; it renders duration bars only when both dates exist, a point marker when only one date exists, and no fabricated duration when neither exists. All operational permissions remain default-deny until grants are explicitly approved.  
 **Migrations:** `00019` through `00028` (operational core, workflow, amendments, task/committee/milestone/activity/project-role/issue history, and optional milestone start dates).
 
 ## Purpose
@@ -72,10 +72,11 @@ The sequence may be delivered in a small number of cohesive PRs, but each PR mus
 
 ## Validation
 
-- Earlier baseline commit `7ea7a8c` passed all three CI jobs: Web checks, Go API/database checks, and browser E2E against the real Go API and PostgreSQL.
-- Commit `2f8da8d` also completed all three CI jobs successfully (run `51000700319`), including browser E2E against the real Go API and PostgreSQL. This run predates the later inline rundown editor, inline milestone editor, and documentation-only updates.
-- Commit `d6506f1` completed all three CI jobs successfully (run `51001452869`), including browser E2E against the real Go API and PostgreSQL. This run includes the inline rundown and milestone editors, but predates atomic milestone reordering.
-- Commit `5973e74` (run `51003853613`) has passed Go API/database checks, including migrations, tests and vet, and Web checks, including type check, production build and browser end-to-end tests. The separate real API browser E2E job is still running at the time of this update; do not treat the run as fully green until that job completes successfully.
+- Commit `3c198522` (run `51013259755`) passed all three CI jobs: Web checks, Go API/database checks, and Browser E2E against the real Go API and PostgreSQL.
+- The real-API browser suite now covers default-deny across 13 operational read endpoints; separate submitter, administrative reviewer and approver identities; immutable Proker workflow history; approved amendment/versioning; task and issue history; committee and project-role lifecycle; activity needs/readiness; milestone dependency cycle prevention and prerequisite gating; stale optimistic-concurrency conflicts; and issue resolution/closure with closed-issue no-reopen enforcement.
+- Test-only roles, permissions, and synthetic membership are seeded exclusively into a disposable database whose name ends in `_test`. No production role grants are seeded.
+- Earlier green runs are retained in PR #57 validation notes. The latest run above includes the final issue-status SQL typing fix and supersedes earlier pending/failed E2E runs.
+- CI success validates the current PR branch; merge and production authorization remain separate decisions. All operational permissions remain default-deny until role-to-action grants are explicitly approved.
 
 ## Deferred authority decisions
 
