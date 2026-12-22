@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 )
 
 const ScannerActorLabel = "finance-evidence-scanner"
@@ -15,10 +13,11 @@ const ScannerActorLabel = "finance-evidence-scanner"
 var ErrScanResultAlreadyRecorded = errors.New("evidence scan result is missing or already terminal")
 
 // RecordTerminalResult changes one pending evidence version to clean or
-// rejected and appends the matching immutable system audit event. Both writes
-// use the caller's transaction: callers MUST roll it back if this function
-// returns an error and MUST commit only after all surrounding work succeeds.
-// It does not create a user, grant permissions, or authorize evidence access.
+// rejected. A PostgreSQL trigger appends the matching immutable system audit
+// event in the same statement transaction, including for direct SQL updates.
+// Callers MUST roll back if this function returns an error and MUST commit
+// only after all surrounding work succeeds. It does not create a user, grant
+// permissions, or authorize evidence access.
 func RecordTerminalResult(ctx context.Context, tx *sql.Tx, versionID string, verdict Verdict) error {
 	if ctx == nil {
 		return ErrInvalidInput
@@ -52,18 +51,6 @@ func RecordTerminalResult(ctx context.Context, tx *sql.Tx, versionID string, ver
 	}
 	if err != nil {
 		return fmt.Errorf("record terminal evidence scan result: %w", err)
-	}
-
-	event := auditlog.Event{
-		ActorType:  auditlog.ActorSystem,
-		ActorLabel: ScannerActorLabel,
-		Action:     "finance.evidence.scan." + string(verdict),
-		EntityType: "finance_evidence_version",
-		EntityID:   persistedID,
-		Outcome:    auditlog.OutcomeSuccess,
-	}
-	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil {
-		return fmt.Errorf("append evidence scan audit event: %w", err)
 	}
 	return nil
 }
