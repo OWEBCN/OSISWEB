@@ -220,6 +220,14 @@ export default function ProkerPage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Aktivitas gagal dibuat."); }
     finally { setActivityBusy(null); }
   }
+  async function updateActivityStatus(item: Proker, activity: Activity, status: string) {
+    setActivityBusy(activity.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id), { method: "PUT", body: JSON.stringify({ title: activity.title, concept: activity.concept, starts_at: activity.starts_at, ends_at: activity.ends_at, venue: activity.venue, status, expected_updated_at: activity.updated_at }) });
+      await loadActivities(item); setNotice("Status aktivitas diperbarui.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Status aktivitas gagal diperbarui."); }
+    finally { setActivityBusy(null); }
+  }
   async function createActivityNeed(item: Proker, activity: Activity) {
     const d = activityNeedDrafts[activity.id] ?? { item_name: "", description: "", quantity: "", unit: "" };
     if (!d.item_name.trim()) { setError("Nama kebutuhan wajib diisi."); return; }
@@ -645,7 +653,7 @@ export default function ProkerPage() {
                           <article className="directory-item" key={activity.id}>
                             <div className="directory-item-heading"><strong>{activity.title}</strong><span className="directory-status">{activity.status}</span></div>
                             {activity.concept && <p>{activity.concept}</p>}
-                            <p className="directory-no-appointment">{activity.venue || "Lokasi belum ditentukan"} · Kesiapan {activity.readiness_percent}%</p>
+                            <p className="directory-no-appointment">{activity.venue || "Lokasi belum ditentukan"} · Kesiapan {activity.readiness_percent}%</p><label className="auth-label">Status aktivitas<select value={activity.status} disabled={activityBusy!==null} onChange={(event)=>void updateActivityStatus(item,activity,event.target.value)}><option value="planned">Direncanakan</option><option value="preparing">Persiapan</option><option value="ready">Siap</option><option value="running">Berlangsung</option><option value="completed">Selesai</option><option value="cancelled">Dibatalkan</option></select></label>
                             <h4>Kebutuhan</h4>
                             {(activityNeeds[activity.id] ?? []).map((need) => <div className="directory-item" key={need.id}><p>{need.item_name}{need.quantity !== null ? " · " + need.quantity + " " + (need.unit ?? "") : ""} · {need.status}</p><select aria-label={"Status " + need.item_name} value={need.status} disabled={activityBusy !== null} onChange={(event) => void updateActivityNeed(item, activity, need, event.target.value)}><option value="needed">Dibutuhkan</option><option value="requested">Diminta</option><option value="available">Tersedia</option><option value="fulfilled">Terpenuhi</option><option value="cancelled">Dibatalkan</option></select></div>)}
                             <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createActivityNeed(item, activity); }}>
