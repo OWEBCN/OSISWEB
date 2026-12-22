@@ -62,7 +62,8 @@ func (h *Handler) listCashbookTransactions(w http.ResponseWriter, r *http.Reques
 		var id, transactionType, direction, currency, account, category, description string
 		var occurredAt, createdBy, createdAt string
 		var sourceRequestID, reversesID sql.NullString
-		var transactionNumber, amount, runningBalance int64
+		var transactionNumber, amount int64
+		var runningBalance string
 		if err := rows.Scan(
 			&id, &transactionNumber, &transactionType, &direction, &amount, &currency,
 			&account, &category, &description, &occurredAt, &createdBy, &createdAt,
