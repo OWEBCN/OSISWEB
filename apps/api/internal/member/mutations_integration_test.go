@@ -415,6 +415,11 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 		{"Ketua OSIS", f.ketuaID},
 		{"Sekretaris BPH", secretaryBPH},
 	} {
+		capability := mutationRequest(t, f, actor.userID, http.MethodGet,
+			"/api/v1/organization/division-placement/capability", "")
+		if capability.Code != http.StatusOK {
+			t.Fatalf("%s capability status=%d body=%s", actor.name, capability.Code, capability.Body.String())
+		}
 		memberID := f.createMember(t, f.periodID, "active", false)
 		var membershipID string
 		if err := f.db.QueryRow(`
@@ -479,6 +484,11 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 		if !json.Valid(before) || !json.Valid(after) { t.Fatalf("%s snapshots are invalid JSON", actor.name) }
 	}
 
+	deniedCapability := mutationRequest(t, f, unauthorizedPSDM, http.MethodGet,
+		"/api/v1/organization/division-placement/capability", "")
+	if deniedCapability.Code != http.StatusForbidden {
+		t.Fatalf("PSDM capability status=%d body=%s, want 403", deniedCapability.Code, deniedCapability.Body.String())
+	}
 	deniedOptions := mutationRequest(t, f, unauthorizedPSDM, http.MethodGet,
 		"/api/v1/organization/members/"+f.targetID+"/division-placement", "")
 	if deniedOptions.Code != http.StatusForbidden {
