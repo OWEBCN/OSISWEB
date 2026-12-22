@@ -34,7 +34,7 @@ jobs:
       - name: Verify preinstalled Playwright browsers
         run: npx playwright install --list
       - name: Browser end-to-end tests
-        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it|real API MFA enrollment, TOTP replay protection, and single-use recovery codes|real API password update rejects invalid current credential and revokes all sessions|real API Admin recovery and distinct Pembina MFA reset approval"
+        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it|real API MFA enrollment, TOTP replay protection, and single-use recovery codes|real API password update rejects invalid current credential and revokes all sessions|real API Admin recovery and distinct Pembina MFA reset approval|real API keeps every Operational Core area default-deny for an ordinary account"
 
   api:
     name: Go API and database checks
