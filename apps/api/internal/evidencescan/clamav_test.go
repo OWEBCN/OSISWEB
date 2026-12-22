@@ -3,7 +3,6 @@ package evidencescan
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -29,7 +28,7 @@ func startClamAVTestServer(t *testing.T, response string) string {
 			if n == 0 { break }
 			if _, err := io.CopyN(io.Discard, conn, int64(n)); err != nil { return }
 		}
-		_, _ = io.WriteString(conn, response+"\\x00")
+		_, _ = io.WriteString(conn, response+"\x00")
 	}()
 	return listener.Addr().String()
 }
