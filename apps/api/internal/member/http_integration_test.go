@@ -223,6 +223,30 @@ func (f *memberHTTPFixture) request(t *testing.T, userID, path string) *httptest
 func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) {
 	f := newMemberHTTPFixture(t)
 
+	// A member's current-period history retains both ended and active appointment rows.
+	var membershipID, positionID string
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT id::text FROM organization.memberships
+		WHERE member_id=$1::uuid AND period_id=$2::uuid AND status='active'
+	`, f.targetID, f.periodID).Scan(&membershipID); err != nil {
+		t.Fatalf("lookup target membership: %v", err)
+	}
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT id::text FROM organization.positions
+		WHERE period_id=$1::uuid AND position_code=$2
+	`, f.periodID, f.ketuaPositionCode).Scan(&positionID); err != nil {
+		t.Fatalf("lookup test position: %v", err)
+	}
+	if _, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO organization.member_appointments
+			(membership_id, period_id, position_id, status, starts_on, ends_on)
+		VALUES
+			($1::uuid, $2::uuid, $3::uuid, 'ended', CURRENT_DATE - 10, CURRENT_DATE - 1),
+			($1::uuid, $2::uuid, $3::uuid, 'active', CURRENT_DATE, NULL)
+	`, membershipID, f.periodID, positionID); err != nil {
+		t.Fatalf("create appointment history fixtures: %v", err)
+	}
+
 	for _, actor := range []struct { label, userID string }{
 		{label: "Pembina", userID: f.pembinaID},
 		{label: "Ketua OSIS", userID: f.ketuaID},
@@ -263,6 +287,15 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		if detail.Code != http.StatusOK {
 			t.Fatalf("approved role detail status=%d body=%s, want 200", detail.Code, detail.Body.String())
 		}
+		history := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/appointment-history")
+		if history.Code != http.StatusOK {
+			t.Fatalf("approved role appointment history status=%d body=%s, want 200", history.Code, history.Body.String())
+		}
+		if !strings.Contains(history.Body.String(), `"status":"ended"`) ||
+			!strings.Contains(history.Body.String(), `"status":"active"`) ||
+			!strings.Contains(history.Body.String(), "Ketua OSIS test") {
+			t.Fatalf("appointment history must retain ended and active placements: %s", history.Body.String())
+		}
 	}
 
 	for role, userID := range map[string]string{
@@ -282,6 +315,10 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		detail := f.request(t, userID, "/api/v1/organization/members/"+f.targetID)
 		if detail.Code != http.StatusForbidden {
 			t.Errorf("%s detail status=%d body=%s, want 403", role, detail.Code, detail.Body.String())
+		}
+		history := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/appointment-history")
+		if history.Code != http.StatusForbidden {
+			t.Errorf("%s appointment history status=%d body=%s, want 403", role, history.Code, history.Body.String())
 		}
 	}
 
