@@ -204,6 +204,10 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 	}
 	assertRejected(t, "INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Unapproved request','facility',100,$5::uuid)", periodID, planID, draftRevisionID, draftLineID, requesterID)
 
+	// Direct inserts cannot bypass the budget approval workflow or start a request in a final state.
+	assertRejected(t, "INSERT INTO finance.budget_revisions(budget_plan_id,period_id,revision_number,currency_code,status,created_by,decided_by,decided_at) VALUES($1::uuid,$2::uuid,3,'IDR','approved',$3::uuid,$4::uuid,CURRENT_TIMESTAMP)", planID, periodID, requesterID, pembinaID)
+	assertRejected(t, "INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,status,created_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Forged final request','facility',10,'disbursed',$5::uuid)", periodID, planID, revisionID, lineID, requesterID)
+
 	// A request may only reserve an approved line, and concurrent requests cannot overbook it.
 		if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, requesterID); err != nil {
 		t.Fatalf("submit fund request: %v", err)
