@@ -17,6 +17,8 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/challenge"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/database"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidenceupload"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/objectstorage"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/mfa"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/member"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/operations"
@@ -107,6 +109,29 @@ func run() error {
 		return fmt.Errorf("configure operational core HTTP handler: %w", err)
 	}
 
+	r2AccountID := strings.TrimSpace(os.Getenv("R2_ACCOUNT_ID"))
+	r2Bucket := strings.TrimSpace(os.Getenv("R2_BUCKET"))
+	r2AccessKeyID := strings.TrimSpace(os.Getenv("R2_ACCESS_KEY_ID"))
+	r2SecretAccessKey := strings.TrimSpace(os.Getenv("R2_SECRET_ACCESS_KEY"))
+	r2Endpoint := strings.TrimSpace(os.Getenv("R2_ENDPOINT"))
+	r2Configured := 0
+	for _, value := range []string{r2AccountID, r2Bucket, r2AccessKeyID, r2SecretAccessKey} {
+		if value != "" { r2Configured++ }
+	}
+	var r2Presigner *objectstorage.R2Presigner
+	if r2Configured != 0 && r2Configured != 4 {
+		return errors.New("R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY must be configured together")
+	}
+	if r2Configured == 4 {
+		r2Presigner, err = objectstorage.NewR2Presigner(objectstorage.R2Config{
+			AccountID: r2AccountID, Endpoint: r2Endpoint, Bucket: r2Bucket,
+			AccessKeyID: r2AccessKeyID, SecretAccessKey: r2SecretAccessKey,
+		})
+		if err != nil { return fmt.Errorf("configure private evidence object storage: %w", err) }
+	}
+	evidenceUploadHandler, err := evidenceupload.NewHandler(db, sessionService, authorizationService, originGuard.Wrap, r2Presigner)
+	if err != nil { return fmt.Errorf("configure evidence upload HTTP handler: %w", err) }
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -114,7 +139,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           requestLogger(auditlog.HTTPMiddleware(authHandler.Middleware(newRouter(db, authHandler, assignmentHandler, memberHandler, operationsHandler)))),
+		Handler:           requestLogger(auditlog.HTTPMiddleware(authHandler.Middleware(newRouter(db, authHandler, assignmentHandler, memberHandler, operationsHandler, evidenceUploadHandler)))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
