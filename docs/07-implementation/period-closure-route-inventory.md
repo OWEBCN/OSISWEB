@@ -850,3 +850,15 @@ This resolves the edit-versus-recreate decision. Revoke-and-recreate remains req
 - Every delegation, including one with global resource scope, remains bound to the organizational period in which it was granted and ceases to authorize when that period closes.
 - The grantor cannot widen scope beyond their own authority. Creation and amendment must validate scope server-side against the permission catalog, grantor authority, and authoritative period in the same transaction.
 - This decision does not expand the currently approved delegable permission catalog, grant new role permissions, or authorize runtime/schema changes by itself.
+
+
+## Governance decision recorded — delegation revocation semantics
+
+**Approved rule:** the issuing Ketua OSIS may revoke a delegation they personally issued at any time while its grant period remains active.
+
+- Revocation is effective when the revocation transaction commits successfully.
+- Revocation must lock and recheck the authoritative grant period first, verify the authenticated actor is the original grantor, and append the immutable revocation audit event atomically.
+- A revoked delegation cannot be reactivated or un-revoked. A new delegation must be created as a distinct grant, subject to all current authority and catalog checks.
+- Preserve the original grant, all amendment revisions, revocation actor, timestamp, and audit history. Revocation does not delete the delegation record.
+- A delegation whose grant period has already closed cannot be revoked through the ordinary delegation-management workflow; it is already non-authorizing due to period closure. No exceptional revoker or emergency override is created by this decision.
+- This decision does not authorize a runtime endpoint, schema change, permission grant, or implementation by itself.
