@@ -61,14 +61,18 @@ type DelegationHistoryPage struct {
 // is limited to the immutable grantor/delegate identities; no role or
 // caller-supplied visibility flag can broaden the result.
 type DelegationHistoryService struct {
-	db *sql.DB
+	db     *sql.DB
+	config Config
 }
 
-func NewDelegationHistoryService(db *sql.DB) (*DelegationHistoryService, error) {
+func NewDelegationHistoryService(db *sql.DB, config Config) (*DelegationHistoryService, error) {
 	if db == nil {
 		return nil, ErrDelegationUnavailable
 	}
-	return &DelegationHistoryService{db: db}, nil
+	if strings.TrimSpace(config.KetuaPositionCode) == "" || strings.TrimSpace(config.WakilPositionCode) == "" {
+		return nil, ErrDelegationUnavailable
+	}
+	return &DelegationHistoryService{db: db, config: config}, nil
 }
 
 func (s *DelegationHistoryService) ListVisible(
@@ -155,7 +159,55 @@ func (s *DelegationHistoryService) ListVisible(
 			LEFT JOIN identity.users AS delegate ON delegate.id = delegation.delegate_user_id
 			LEFT JOIN organization.members AS delegate_member ON delegate_member.id = delegate.member_id
 			WHERE delegation.grant_period_id IS NOT NULL
-			  AND (delegation.grantor_user_id = $1::uuid OR delegation.delegate_user_id = $1::uuid)
+			  AND (
+				  (delegation.grantor_user_id = $1::uuid AND EXISTS (
+					SELECT 1
+					FROM identity.users AS officer_account
+					JOIN organization.members AS officer_member ON officer_member.id = officer_account.member_id
+					JOIN organization.memberships AS officer_membership ON officer_membership.member_id = officer_member.id
+					JOIN organization.member_appointments AS officer_appointment ON officer_appointment.membership_id = officer_membership.id
+					JOIN organization.positions AS officer_position ON officer_position.id = officer_appointment.position_id
+					WHERE officer_account.id = delegation.grantor_user_id
+					  AND officer_account.status = 'active'
+					  AND officer_member.status = 'active'
+					  AND officer_membership.period_id = delegation.grant_period_id
+					  AND officer_membership.status = 'active'
+					  AND (officer_membership.starts_on IS NULL OR officer_membership.starts_on <= CURRENT_DATE)
+					  AND (officer_membership.ends_on IS NULL OR officer_membership.ends_on >= CURRENT_DATE)
+					  AND officer_appointment.period_id = delegation.grant_period_id
+					  AND officer_appointment.status = 'active'
+					  AND officer_appointment.division_id IS NULL
+					  AND (officer_appointment.starts_on IS NULL OR officer_appointment.starts_on <= CURRENT_DATE)
+					  AND (officer_appointment.ends_on IS NULL OR officer_appointment.ends_on >= CURRENT_DATE)
+					  AND officer_position.period_id = delegation.grant_period_id
+					  AND officer_position.status = 'active'
+					  AND officer_position.position_code = $9
+				  ))
+				  OR
+				  (delegation.delegate_user_id = $1::uuid AND EXISTS (
+					SELECT 1
+					FROM identity.users AS officer_account
+					JOIN organization.members AS officer_member ON officer_member.id = officer_account.member_id
+					JOIN organization.memberships AS officer_membership ON officer_membership.member_id = officer_member.id
+					JOIN organization.member_appointments AS officer_appointment ON officer_appointment.membership_id = officer_membership.id
+					JOIN organization.positions AS officer_position ON officer_position.id = officer_appointment.position_id
+					WHERE officer_account.id = delegation.delegate_user_id
+					  AND officer_account.status = 'active'
+					  AND officer_member.status = 'active'
+					  AND officer_membership.period_id = delegation.grant_period_id
+					  AND officer_membership.status = 'active'
+					  AND (officer_membership.starts_on IS NULL OR officer_membership.starts_on <= CURRENT_DATE)
+					  AND (officer_membership.ends_on IS NULL OR officer_membership.ends_on >= CURRENT_DATE)
+					  AND officer_appointment.period_id = delegation.grant_period_id
+					  AND officer_appointment.status = 'active'
+					  AND officer_appointment.division_id IS NULL
+					  AND (officer_appointment.starts_on IS NULL OR officer_appointment.starts_on <= CURRENT_DATE)
+					  AND (officer_appointment.ends_on IS NULL OR officer_appointment.ends_on >= CURRENT_DATE)
+					  AND officer_position.period_id = delegation.grant_period_id
+					  AND officer_position.status = 'active'
+					  AND officer_position.position_code = $10
+				  ))
+				)
 			  AND (NULLIF($2, '') IS NULL OR delegation.grant_period_id = NULLIF($2, '')::uuid)
 			  AND ($3 = 'all' OR
 				CASE
@@ -178,7 +230,8 @@ func (s *DelegationHistoryService) ListVisible(
 		FROM visible
 		ORDER BY created_at DESC, id DESC
 	`, actorUserID, filter.GrantPeriodID, filter.Status, filter.CreatedFrom, filter.CreatedUntil,
-		filter.BeforeCreatedAt, filter.BeforeID, filter.Limit+1)
+		filter.BeforeCreatedAt, filter.BeforeID, filter.Limit+1,
+		s.config.KetuaPositionCode, s.config.WakilPositionCode)
 	if err != nil {
 		return page, fmt.Errorf("query visible delegation history: %w", err)
 	}
