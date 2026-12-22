@@ -376,6 +376,45 @@ func TestDelegatedMiddlewareAddsGrantorAndDelegationToAuditActorLabel(t *testing
 
 
 
+
+func TestNewDelegationsRequireActiveMatchingGrantPeriod(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	var otherPeriodID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO organization.periods (period_code, name, starts_on, status)
+		VALUES ($1, 'Mismatched resource period', CURRENT_DATE, 'draft')
+		RETURNING id::text
+	`, "azm_"+fmt.Sprintf("%d", time.Now().UnixNano())).Scan(&otherPeriodID); err != nil {
+		t.Fatalf("create mismatched resource period: %v", err)
+	}
+
+	insert := func(resourcePeriodID, grantPeriodID, createdBy string) error {
+		_, err := f.db.ExecContext(ctx, `
+			INSERT INTO access.delegations (
+				grantor_user_id, delegate_user_id, scope_type, period_id,
+				grant_period_id, starts_at, ends_at, created_by, reason
+			)
+			VALUES ($1::uuid, $2::uuid, 'period', NULLIF($3, '')::uuid,
+				NULLIF($4, '')::uuid, clock_timestamp(), clock_timestamp() + INTERVAL '1 hour',
+				$5::uuid, 'Grant-period guard integration test')
+		`, executive.grantorID, f.userID, resourcePeriodID, grantPeriodID, createdBy)
+		return err
+	}
+
+	if err := insert(executive.periodID, "", executive.grantorID); err == nil {
+		t.Fatal("new delegation without grant_period_id must be rejected")
+	}
+	if err := insert(otherPeriodID, executive.periodID, executive.grantorID); err == nil {
+		t.Fatal("resource period different from grant period must be rejected")
+	}
+	if err := insert(executive.periodID, executive.periodID, f.userID); err == nil {
+		t.Fatal("creator different from original grantor must be rejected")
+	}
+}
+
 func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
@@ -407,6 +446,13 @@ func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 	}
 	if err := insertEvent("revoked", 3, `{"state":"amended"}`, `{"state":"revoked"}`); err != nil {
 		t.Fatalf("insert revocation event: %v", err)
+	}
+	var revokedAt sql.NullTime
+	if err := f.db.QueryRowContext(ctx, "SELECT revoked_at FROM access.delegations WHERE id=$1::uuid", executive.delegationID).Scan(&revokedAt); err != nil {
+		t.Fatalf("read terminal revocation timestamp: %v", err)
+	}
+	if !revokedAt.Valid {
+		t.Fatal("revocation event must atomically mark the effective delegation revoked")
 	}
 	if err := insertEvent("amended", 4, `{"state":"revoked"}`, `{"state":"invalid"}`); err == nil {
 		t.Fatal("revoked delegation must reject subsequent lifecycle events")
