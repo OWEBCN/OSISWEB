@@ -179,15 +179,38 @@ BEGIN
     RAISE EXCEPTION 'budget decision requires review and final decision metadata';
   END IF;
 
-  IF NEW.status IS NOT DISTINCT FROM OLD.status
-     AND (NEW.submitted_by IS DISTINCT FROM OLD.submitted_by
-       OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
-       OR NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
-       OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at
-       OR NEW.decided_by IS DISTINCT FROM OLD.decided_by
-       OR NEW.decided_at IS DISTINCT FROM OLD.decided_at) THEN
-    RAISE EXCEPTION 'budget workflow metadata changes only with a status transition';
+  -- Chair review is a separate, recorded step while the visible workflow
+  -- status remains "submitted". It may be recorded exactly once per submission.
+  IF NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
+     OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at THEN
+    IF NOT (OLD.status='submitted' AND NEW.status='submitted'
+      AND OLD.reviewed_by IS NULL AND OLD.reviewed_at IS NULL
+      AND NEW.reviewed_by IS NOT NULL AND NEW.reviewed_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'budget review metadata can only be recorded once on a submitted revision';
+    END IF;
   END IF;
+
+  IF NEW.submitted_by IS DISTINCT FROM OLD.submitted_by
+     OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at THEN
+    IF NOT (
+      (NEW.status='submitted' AND NEW.status IS DISTINCT FROM OLD.status
+       AND NEW.submitted_by IS NOT NULL AND NEW.submitted_at IS NOT NULL)
+      OR (OLD.status='revision_required' AND NEW.status='submitted'
+       AND NEW.submitted_by IS NOT NULL AND NEW.submitted_at IS NOT NULL
+       AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL)
+    ) THEN
+      RAISE EXCEPTION 'submission metadata can only change on initial submission or resubmission';
+    END IF;
+  END IF;
+
+  IF NEW.decided_by IS DISTINCT FROM OLD.decided_by
+     OR NEW.decided_at IS DISTINCT FROM OLD.decided_at THEN
+    IF NOT (NEW.status IN ('approved','rejected') AND NEW.status IS DISTINCT FROM OLD.status
+      AND NEW.decided_by IS NOT NULL AND NEW.decided_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'final decision metadata can only be recorded with a final decision';
+    END IF;
+  END IF;
+
   RETURN NEW;
 END;
 $$;
