@@ -205,3 +205,26 @@ Searches for `time.NewTicker` and `cron.New` returned no repository matches. A s
 ## CI trigger clarification
 
 The current `.github/workflows/ci.yml` declares a `pull_request` trigger targeting `main` (as well as selected feature branches). PR #110 targets `main`, so the absent workflow-run/status records cannot be explained by the target branch filter. No CI run or commit status was returned for the latest PR head during this audit. Do not treat missing checks as success; investigate GitHub Actions availability/permissions or wait for a reported run before merge.
+
+
+## Period lifecycle API and database enforcement audit
+
+A focused inspection of `apps/api/internal/operations/http.go` and repository-wide searches for period status writes found:
+
+- `operations.Handler.Register` registers period-scoped Proker, finance, checklist-template, correspondence, and document routes, but no dedicated period create/activate/close route is registered in this handler.
+- Search for direct `UPDATE organization.periods` found no production application handler that updates period status. The matching application snippets were unrelated updates guarded by `EXISTS (... periods.status='active')`; E2E seed code can create an active period for test setup.
+- Search for `INSERT INTO organization.periods` found E2E seed setup and integration-test fixtures, but no operational period-management endpoint in the inspected results. This is a search finding, not proof that no alternate admin package or external operator path exists.
+- Migration `00002_create_identity_organization_tables.sql` defines the status CHECK constraint (`draft`, `active`, `archived`) and a partial unique index for one active period. It does not define `closed_at` or `closed_by`, and the inspected migration contains no trigger preventing `archived -> active`.
+- Repository code search for `closed_at closed_by periods` returned no matches on the default branch. The lifecycle metadata remains a proposed schema change, not implemented schema.
+- Consequently, the approved final/no-reopen behavior is currently a design contract only. Implementation needs both an authenticated close command with the approved independent Ketua OSIS/Pembina authority and a database-enforced one-way state transition. The database guard must allow legitimate `draft -> active` activation while rejecting any transition out of `archived`; it must not rely solely on API validation.
+- The close command must write server-generated `closed_at` and session-derived `closed_by` atomically with `active -> archived` and the immutable audit event. Duplicate close must be a stable conflict, not a second close event. Do not infer legacy close timestamps from `ends_on`, `updated_at`, or migration time.
+
+### Role assignment details
+
+The registered role-assignment routes are in `apps/api/internal/authz/assignment_http.go` (`GET/POST /api/v1/admin/role-assignments` and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke`). The inspected `AssignmentService.RevokeRoleAssignment` starts a serializable transaction, locks the assignment row, resolves its persisted period scope, evaluates the existing `access.role_assignment.manage` permission in that transaction, then updates `revoked_at` and writes an audit event. It does not lock the authoritative period row before the assignment row. Creation likewise checks active authority-period state in its validation query but needs the same explicit period-first lock before insert.
+
+Post-close revocation policy remains intentionally unresolved. The audit confirms the existing revocation path is permission-gated and audited; it does not establish that post-close revocation should be allowed or denied. Any security exception must be narrowly scoped, preserve the current permission catalog/grants, and be explicitly approved before implementation.
+
+### Audit confidence
+
+These findings come from route registration, schema migration, and source searches described above. Search indexes and selected file inspections are not a substitute for a complete handler-by-handler review. Before the implementation PR, finish enumerating all routes and SQL writers, inspect the period lifecycle across every API package and command entrypoint, and test the DB guard directly (including attempts to reopen through raw SQL under the runtime database role).
