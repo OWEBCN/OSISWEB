@@ -41,6 +41,11 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/history", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProkerHistory)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/amendments", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.amend", h.projectScope)(http.HandlerFunc(h.createProkerAmendment))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/amendments", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.listProkerAmendments)))
+
+	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/committee", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.listProkerCommittee)))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/committee/sections", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "committee.manage", h.projectScope)(http.HandlerFunc(h.createProkerCommitteeSection))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/committee/members", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "committee.manage", h.projectScope)(http.HandlerFunc(h.assignProkerCommitteeMember))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/committee/members/{committeeMemberID}/end", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "committee.manage", h.projectScope)(http.HandlerFunc(h.endProkerCommitteeMember))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/tasks", authz.RequirePermission(h.sessions, h.authorization, "task.read", h.projectScope)(http.HandlerFunc(h.listProkerTasks)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/tasks", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "task.manage", h.projectScope)(http.HandlerFunc(h.createProkerTask))))
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}/tasks/{taskID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "task.manage", h.projectScope)(http.HandlerFunc(h.updateProkerTask))))
