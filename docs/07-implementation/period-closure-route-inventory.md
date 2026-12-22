@@ -586,3 +586,44 @@ These are acceptance tests to implement with the period lifecycle guard; they ar
 | Historical read regression | Period archived | Authorized read of Proker, finance, correspondence and member history | Existing authorized history remains readable; no mutation rights implied. |
 
 Tests must use a dedicated PostgreSQL database and distinct least-privilege principals where practical. Do not run destructive privilege tests against a production database; production verification is read-only and evidence-based.
+
+
+## Expanded SQL routine and trigger inventory (repository search)
+
+A second targeted search enumerated SQL function/trigger declarations in migrations. The following groups were identified; names below describe their principal purpose, not proof that every branch of each function has been formally verified.
+
+| Migration | SQL routine / trigger family | Principal behavior | Period lifecycle status |
+|---|---|---|---|
+| `00003` | `access.enforce_delegable_permission` / `delegation_permissions_delegable_guard` | Rejects delegations containing non-delegable permissions | No period-close synchronization; authorization evaluator separately checks authority-period activity. |
+| `00004` | `audit.reject_event_mutation` / audit UPDATE-DELETE-TRUNCATE guards | Append-only audit protection | Not a period guard; production bypass resistance depends on role ownership/privileges. |
+| `00012` | `organization.reject_member_change_event_mutation` and member-change event guards | Append-only member-change event history | Not a period guard. |
+| `00020` | `operations.reject_immutable_history_mutation` and Proker version/workflow-event guards | Immutable Proker versions and workflow history | Not a parent-period guard. |
+| `00021` | `operations.proker_amendment_immutable_fields` | Protects amendment origin/content while workflow fields transition | Not a parent-period guard. |
+| `00022` | Task-event immutable trigger | Preserves task event history | Not a parent-period guard. |
+| `00023` | Committee event/member-history guards | Preserves committee history and constrains member transitions | Not a parent-period guard. |
+| `00024` | `operations.protect_milestone_dependency_history` and milestone event guard | Protects dependency identity/retirement and milestone history | Not a parent-period guard. |
+| `00025` | Activity/rundown event immutable guard | Preserves activity event history | Not a parent-period guard. |
+| `00026` | `operations.protect_proker_role_history` and role event guard | Protects Proker role history and end-of-assignment transition | Not a parent-period guard. |
+| `00027` | Issue-event immutable trigger | Preserves issue event history | Not a parent-period guard. |
+| `00029` | Checklist event immutable trigger | Preserves checklist item history | Not a parent-period guard. |
+| `00030` | Published checklist template/item guards; `operations.instantiate_proker_checklist_template` | Template immutability and atomic snapshot instantiation | Instantiation locks Proker/template but does not lock/check parent period first. |
+| `00031` | Correspondence/document-version immutable guards | Preserves secretariat registry and document version history | Not a parent-period guard. |
+| `00032` | Budget plan/revision/line/event guards | Protects budget identity, state transitions, editable lines and event history | Document lifecycle only; no common parent-period lock. |
+| `00033` | Budget revision insert guard; fund-request workflow guards | Prevents pre-approved revisions and enforces request workflow/actor separation | Document lifecycle only; no common parent-period lock. |
+| `00034` | `finance.guard_cashbook_transaction` / `cashbook_insert_guard` | Enforces append-only ledger and source consistency | Locks source request/reversal source; does not lock/check period. |
+| `00035` | `finance.record_cashbook_event` / cashbook event guards | Automatically appends immutable ledger event | Event capture only; no period lifecycle check. |
+| `00036` | Evidence metadata/version and fund-request status guards | Evidence immutability, version state, request-provided readiness | Evidence/document lifecycle only; no period lifecycle guard. |
+| `00037` | `finance.guard_fund_request_evidence_version` | Constrains scan actor provenance, object metadata immutability, one-way scan transition | Must preserve narrow terminal scanner exception; not a blanket parent-period guard. |
+| `00038` | `finance.guard_fund_request_evidence_insert_lifecycle` | Locks fund request and checks editable/waiting-for-evidence before metadata insert | Does not lock/check parent period. |
+| `00039` | `finance.audit_terminal_evidence_scan` | Appends scanner terminal audit event in same transaction | Approved post-close scanner completion; do not block on archived period. |
+| `00040` | Upload-session insert/delete/update guards | Locks fund request for session creation and protects session identity/state | Does not lock/check parent period; user-driven transitions need common period protocol. |
+
+### Search coverage caveat
+The declaration search returned the above migration families and no additional SQL functions in the other searched migration files. This is still a repository text search, not a PostgreSQL catalog dump from an applied schema. Dynamic SQL, generated objects, external migration overlays, manual production objects, and objects outside tracked migrations remain unverified. Before implementation, compare this inventory against the actual database catalogs once an environment is selected.
+
+### Consequence for implementation sequencing
+Do not write one broad trigger that blocks every UPDATE on every table belonging to an archived period. That would also block immutable history capture, permitted scanner completion, and possibly audit/cleanup paths. Instead:
+- classify each write transition as user business mutation, system security completion, reconciliation/cleanup, or immutable audit capture;
+- apply the same period-first lock to user business mutations at the transaction boundary and relevant direct SQL entry points;
+- keep only specifically approved system transitions possible after close;
+- keep reads and immutable history append behavior separate from mutation authorization.
