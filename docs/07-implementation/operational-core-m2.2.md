@@ -1,6 +1,6 @@
 # M2.2 — Operational Core Foundation
 
-**Status:** schema, persisted Proker authorization-scope resolution, default-deny Proker read API, permission-gated Proker create/update endpoints, initial Proker management UI, and input primitive tests implemented; proposal/review lifecycle and remaining operational modules are in progress.  
+**Status:** schema, persisted Proker authorization-scope resolution, default-deny Proker read API, permission-gated create/update, proposal/review/rejection/cancellation lifecycle, staged amendment re-approval, workflow/history UI, and input primitive tests implemented. Committee, task, timeline, activity, needs, issue services, role-position mapping, and production role grants remain pending.  
 **Migrations:** `00019_create_operational_core.sql`, `00020_proker_proposal_workflow.sql`, `00021_proker_approved_amendments.sql`
 
 ## Purpose
@@ -42,7 +42,7 @@ These decisions are approved and must be preserved in implementation:
 - Treasurer records financial realization. Pembina is the final approver for funds.
 - The responsible person drafts the completion report; Ketua Divisi/PSDM reviews within scope, Ketua OSIS reviews organization-wide, and Pembina may comment within authority. Approved reports are archived for the period; corrections create new versions rather than rewriting the archive.
 
-Implementation status: API kini mendukung pengajuan draft, pemeriksaan administratif Sekretaris, persetujuan Ketua/Wakil melalui delegasi, pembatalan dengan alasan wajib, snapshot versi immutable, workflow events append-only, dan riwayat read-only. Pengeditan draft dikunci selama proposal diperiksa. Endpoint tetap default-deny: migration 00020 hanya menambah katalog permission tanpa role grants. Permintaan revisi oleh Sekretaris dan penolakan beralasan oleh Ketua/Wakil kini memiliki transisi tersendiri. Perubahan signifikan pada Proker yang sudah disetujui kini diajukan melalui amendemen terpisah: snapshot usulan dan versi dasar disimpan, Sekretaris melakukan pemeriksaan administratif, dan Ketua OSIS/Wakil dengan delegasi aktif memberi keputusan. Data Proker aktif tidak berubah sampai amendemen disetujui; keputusan persetujuan menerapkan perubahan dan membuat versi baru dalam satu transaksi. Permintaan revisi/penolakan dicatat sebagai riwayat dan tidak mengubah versi aktif. Persetujuan anggaran dan arsip laporan masih pending. Pemetaan role-to-position dan grant scope harus selesai sebelum workflow digunakan oleh jabatan organisasi.
+Implementation status: API kini mendukung pengajuan draft, pemeriksaan administratif Sekretaris, persetujuan Ketua/Wakil melalui delegasi, pembatalan dengan alasan wajib, snapshot versi immutable, workflow events append-only, dan riwayat read-only. Pengeditan draft dikunci selama proposal diperiksa. Endpoint tetap default-deny: migration 00020 hanya menambah katalog permission tanpa role grants. Permintaan revisi oleh Sekretaris dan penolakan beralasan oleh Ketua/Wakil kini memiliki transisi tersendiri. Perubahan signifikan pada Proker yang sudah disetujui kini diajukan melalui amendemen terpisah: snapshot usulan dan versi dasar disimpan, Sekretaris melakukan pemeriksaan administratif, dan Ketua OSIS/Wakil dengan delegasi aktif memberi keputusan. Data Proker aktif tidak berubah sampai amendemen disetujui; keputusan persetujuan menerapkan perubahan dan membuat versi baru dalam satu transaksi. Permintaan revisi/penolakan dicatat sebagai riwayat dan tidak mengubah versi aktif. Persetujuan anggaran dan arsip laporan masih pending. Pemetaan role-to-position dan grant scope harus selesai sebelum workflow digunakan oleh jabatan organisasi. Kode posisi organisasi tidak di-hardcode karena ditetapkan per periode; sampai kode resmi disediakan dan divalidasi terhadap appointment aktif, tidak ada role grants yang diberikan.
 
 ## Permission catalog introduced
 
@@ -60,7 +60,7 @@ Implementation status: API kini mendukung pengajuan draft, pemeriksaan administr
 2. Persisted Proker scope resolution in the authorization service, including period/division inheritance from the database; integration coverage verifies cross-division denial.
 3. Read-only Proker list/detail HTTP API protected by `proker.read` and default-deny authorization.
 4. Proker create/update HTTP workflows implemented behind `proker.create` / `proker.update`. Create binds to active period, validates input, relies on database division/period integrity, handles duplicate codes, and writes its audit event atomically. Update limits editable fields, uses an `updated_at` concurrency token, and writes its audit event atomically. Unit tests cover date parsing and UUID validation.
-5. Initial Proker list/create/draft-edit UI is implemented; project-role history remains pending.
+5. Proker list/create/draft-edit UI now exposes submit, administrative review, request-changes, approve/reject, cancellation, workflow history, staged amendment submission, and amendment review/decision controls. All controls remain subject to server-side permission checks.
 6. Committee sections and member roster, with printable/exportable view.
 7. Tasks, assignee scope, status/progress history and overdue queries.
 8. Milestones/dependencies, cycle-safe scheduling and timeline view.
@@ -97,6 +97,9 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - `POST /api/v1/operations/prokers/{id}/request-changes`: Sekretaris mengembalikan proposal dengan alasan wajib.
 - `POST /api/v1/operations/prokers/{id}/reject`: Ketua OSIS atau Wakil dengan delegasi aktif menolak proposal dengan alasan wajib.
 - `POST /api/v1/operations/prokers/{id}/cancel`: mewajibkan alasan pembatalan.
-- `GET /api/v1/operations/prokers/{id}/history`: mengembalikan snapshot versi dan workflow events secara kronologis.
-- Migration 00020 menambahkan trigger append-only; UPDATE/DELETE pada tabel versi dan workflow events ditolak PostgreSQL.
+- `GET /api/v1/operations/prokers/{id}/history`: mengembalikan snapshot versi, workflow events, dan metadata amendemen secara kronologis.
+- `POST /api/v1/operations/prokers/{id}/amendments`: menyimpan snapshot usulan perubahan terpisah dari data aktif.
+- `GET /api/v1/operations/prokers/{id}/amendments` dan `GET /api/v1/operations/prokers/{id}/amendments/{amendmentID}`: membaca daftar/detail amendemen.
+- Endpoint amendemen `administrative-review`, `request-changes`, `approve`, dan `reject` menerapkan pemeriksaan Sekretaris serta keputusan Ketua/Wakil dengan delegasi aktif. Persetujuan menerapkan perubahan dan membuat versi baru secara atomik; base version yang kedaluwarsa ditolak.
+- Migration 00020 menambahkan trigger append-only untuk versi/workflow events. Migration 00021 melindungi isi amendemen, metadata keputusan, transisi status, dan menolak rollback setelah riwayat amendemen tercatat.
 - Setiap transisi memakai serializable transaction, row lock, permission middleware, trusted-Origin guard, dan audit event.
