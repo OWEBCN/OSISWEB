@@ -238,3 +238,5 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Perubahan workflow ditulis ke budget event dan audit log dalam transaksi yang sama. Budget events append-only.
 - Permission read/manage/review/decide dikatalogkan tanpa production role grants; seluruh akses tetap default-deny.
 - Browser E2E default-deny diperluas untuk endpoint baca finance termasuk riwayat revision (23 endpoint total). CI run `51032819709` sedang berjalan untuk validasi API dan E2E pada implementasi terbaru.
+
+- Koreksi migrasi: rollback migration 00032 kini membersihkan seluruh empat permission katalog finance budget (read/manage/review/decide), tetap hanya jika permission tidak dipakai role/delegation. Validasi CI untuk commit koreksi sedang berjalan pada run `51033656340`.
