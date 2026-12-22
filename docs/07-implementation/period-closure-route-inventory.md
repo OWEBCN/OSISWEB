@@ -789,3 +789,16 @@ This resolves the edit-versus-recreate decision. Revoke-and-recreate remains req
 - The recipient's awareness or lack of awareness does not change the authorization result. The evaluator uses the persisted valid grant and all existing authorization conditions.
 - This decision does not allow self-delegation, change eligible grantors/delegates, expand delegable permissions, or extend a delegation beyond its grant period.
 - No new runtime endpoint, notification requirement, permission, or schema change is authorized by recording this policy alone.
+
+
+## Governance decision recorded — delegation duration and expiry
+
+**Approved rule:** a delegation may have an optional explicit expiry earlier than the close of its grant period. It must never remain valid beyond that period.
+
+- If an explicit expiry is supplied, the delegation stops authorizing at that expiry.
+- If no explicit expiry is supplied, the delegation remains eligible to authorize until its grant period closes or it is revoked, subject to all other authorization checks.
+- The effective authorization window is bounded by the earliest applicable boundary: explicit expiry, revocation, or closure of the grant period.
+- An expiry may not be set beyond the grant period's authoritative close boundary. Do not infer the period boundary from client input or an unrelated date field.
+- Amendments to expiry follow the approved immutable amendment-revision mechanism and may only shorten or otherwise set a valid expiry within the same grant period; they cannot extend authorization beyond period closure.
+- No automatic carry-forward, renewal, or revival occurs in a later period. A new grant is required from an authorized Ketua OSIS in that later period.
+- This decision does not authorize a runtime implementation, schema change, permission grant, or delegation CRUD endpoint by itself.
