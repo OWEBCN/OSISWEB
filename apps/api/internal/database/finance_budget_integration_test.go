@@ -167,9 +167,45 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 		RETURNING id::text`, periodID, planID, revisionID, lineID, requesterID).Scan(&requestID); err != nil {
 		t.Fatalf("create fund request against approved budget: %v", err)
 	}
-	// Simulate evidence metadata having been recorded; the public API does not yet expose evidence upload.
+	// A request cannot be marked as evidenced until its latest private object version
+	// has a clean scan result. The storage adapter/API is intentionally not exposed yet.
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT finance_evidence_gate_test"); err != nil {
+		t.Fatalf("create evidence gate savepoint: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET evidence_status='provided' WHERE id=$1::uuid", requestID); err == nil {
+		t.Fatal("fund request was marked provided without evidence metadata")
+	}
+	if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT finance_evidence_gate_test"); err != nil {
+		t.Fatalf("rollback evidence gate savepoint: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT finance_evidence_gate_test"); err != nil {
+		t.Fatalf("release evidence gate savepoint: %v", err)
+	}
+	var evidenceID, evidenceVersionID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_request_evidence(fund_request_id,period_id,label,created_by)
+		VALUES($1::uuid,$2::uuid,'Payment receipt',$3::uuid) RETURNING id::text
+	`, requestID, periodID, requesterID).Scan(&evidenceID); err != nil {
+		t.Fatalf("create private evidence metadata: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_request_evidence_versions(
+		 evidence_id,fund_request_id,period_id,version_number,storage_object_id,
+		 original_file_name,media_type,byte_size,checksum_sha256,uploaded_by
+		) VALUES($1::uuid,$2::uuid,$3::uuid,1,gen_random_uuid(),'receipt.pdf',
+		 'application/pdf',1234,repeat('a',64),$4::uuid) RETURNING id::text
+	`, evidenceID, requestID, periodID, requesterID).Scan(&evidenceVersionID); err != nil {
+		t.Fatalf("create pending private evidence version: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_request_evidence_versions
+		SET scan_status='clean',scanned_by=$2::uuid,scanned_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, evidenceVersionID, verifierID); err != nil {
+		t.Fatalf("record clean evidence scan result: %v", err)
+	}
 	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET evidence_status='provided' WHERE id=$1::uuid", requestID); err != nil {
-		t.Fatalf("mark evidence metadata as provided for the successful-path fixture: %v", err)
+		t.Fatalf("mark fund request evidence as provided after clean scan: %v", err)
 	}
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.fund_request_events(fund_request_id,period_id,actor_user_id,event_type,after_state)
