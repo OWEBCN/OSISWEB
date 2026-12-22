@@ -26,6 +26,8 @@ The hierarchy above describes organizational selection and consideration; it doe
 
 - A decision to keep the member in the current division leaves all appointments unchanged.
 - A decision to move the member updates the complete set of affected active placements together.
+- The **Ketua OSIS and Sekretaris BPH are both authorized to execute** the recorded division-placement decision for the active period. Either may carry out the operation; the system must record the actual executor. This execution authority does not include changing appointment positions or independently rewriting/deleting placement history.
+- Execution by either role remains subject to the actor's active role assignment, period/resource scope, and server-side authorization. Ketua PSDM may participate in consideration within PSDM scope but does not receive execution authority from this rule.
 - The system must not change positions as a side effect of a division move.
 - The application must record who submitted and executed the change, the organizational reason, the before/after placement, and the time.
 - An AI assistant or chat response is not itself an organizational decision or authorization.
@@ -44,4 +46,4 @@ The implementation should use a straightforward organizational workflow without 
 
 ## 5. Implementation boundary
 
-This document records the clarified business rule. The division-placement API, the simple BPH/Kadiv consideration flow, and integration tests must be implemented before the feature is considered complete. Existing role-specific scope limits remain in force: Ketua PSDM is limited to PSDM scope; Sekretaris BPH may submit an eligible division-placement change but may not change positions or independently rewrite appointment history; Ketua OSIS has the wider organizational scope. Pembina's separate permission remains available for other designated workflows but is not required for division placement.
+This document records the clarified business rule. The division-placement API, the simple BPH/Kadiv consideration flow, and integration tests must be implemented before the feature is considered complete. Existing role-specific scope limits remain in force: Ketua PSDM is limited to PSDM scope and may participate in consideration but is not an executor under this decision; Ketua OSIS and Sekretaris BPH may execute division-placement changes within their authorized period/resource scope. Neither executor may change positions or independently rewrite/delete appointment history. Pembina's separate permission remains available for other designated workflows but is not required for division placement.
