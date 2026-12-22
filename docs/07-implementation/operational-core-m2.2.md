@@ -1,6 +1,6 @@
 # M2.2 — Operational Core Foundation
 
-**Status:** M2.2 operational slices implemented: Proker proposal and amendment workflow; task lifecycle and history; committee roster; milestone/dependency lifecycle; activity, needs and rundown; project roles; issue follow-up and immutable history. Scoped member selectors are implemented for project roles, committee, issues, tasks and activity needs. Remaining work is focused on broader operational E2E coverage, a richer visual Gantt/reordering experience, and separately approved role-to-position grants. All operational permissions remain default-deny until grants are explicitly approved.  
+**Status:** M2.2 operational slices implemented: Proker proposal and amendment workflow; task lifecycle and history; committee roster; milestone/dependency lifecycle; activity, needs and rundown; project roles; issue follow-up and immutable history. Scoped member selectors are implemented for project roles, committee, issues, tasks and activity needs. Remaining work is focused on broader operational E2E coverage, a date-scaled Gantt view, and separately approved role-to-position grants. All operational permissions remain default-deny until grants are explicitly approved.  
 **Migrations:** `00019` through `00027` (operational core, workflow, amendments, task/committee/milestone/activity/project-role/issue history).
 
 ## Purpose
@@ -131,7 +131,7 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - `GET /api/v1/operations/prokers/{prokerID}/milestones`, `POST .../milestones`, and `PUT .../milestones/{milestoneID}` support list/create/update/status with optimistic concurrency.
 - Dependency endpoints add/remove edges only within the same Proker. A recursive graph check rejects cycles; a milestone cannot be marked done while any active dependency is unfinished.
 - All writes require an approved Proker, serializable transaction, audit event, trusted-origin guard and `milestone.manage`; reads use `milestone.read`.
-- Initial UI supports timeline listing, milestone creation, inline editing of milestone title/description/due date, status progression, and adding/retiring dependencies. Milestone edits use the existing optimistic-concurrency token and append-only before/after history. A richer visual Gantt presentation and drag-to-reorder remain pending.
+- UI supports timeline listing, milestone creation, inline editing of title/description/due date, status progression, dependency management, drag-and-drop ordering, and accessible up/down ordering controls. Ordering is persisted through the milestone update API, bounded to non-negative values, guarded by optimistic concurrency, and recorded in immutable before/after milestone history. The current timeline is an ordered milestone list; a date-scaled Gantt with duration bars remains pending because milestones currently have due dates only (no start dates).
 
 
 ## Activity, needs and rundown slice
