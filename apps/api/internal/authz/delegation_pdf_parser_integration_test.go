@@ -214,3 +214,34 @@ func TestDefaultGoPDFRendererContainsNoActiveContent(t *testing.T) {
 		t.Errorf("independent PDF parser reported a validation notice; fail closed: %s", notice.Message)
 	}
 }
+
+func TestIndependentPDFParserDetectsAdditionalActions(t *testing.T) {
+	fixture := bytes.Replace(
+		minimalJavaScriptPDF(),
+		[]byte("/OpenAction 5 0 R"),
+		[]byte("/AA << /O 5 0 R >>"),
+		1,
+	)
+	if bytes.Equal(fixture, minimalJavaScriptPDF()) {
+		t.Fatal("additional-actions fixture was not constructed")
+	}
+	report, err := api.ValidateWithReport(
+		context.Background(),
+		bytes.NewReader(fixture),
+		model.NewDefaultConfiguration(),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("validate additional-actions fixture: %v", err)
+	}
+	found := false
+	for _, notice := range report.Notices() {
+		message := strings.ToLower(notice.Message)
+		if strings.Contains(message, "additional actions") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("independent parser did not report additional actions: %+v", report.Notices())
+	}
+}
