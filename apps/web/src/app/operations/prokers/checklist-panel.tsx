@@ -14,6 +14,7 @@ type ChecklistItem = {
   owner_membership_id: string | null;
   updated_at: string;
 };
+type ChecklistSummary = { required_total: number; required_accepted: number; required_complete: boolean };
 type ChecklistEvent = {
   id: string;
   event_type: string;
@@ -50,6 +51,7 @@ const nextStates: Record<ChecklistItem["status"], ChecklistItem["status"][]> = {
 export function ProkerChecklistPanel({ prokerId }: { prokerId: string }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<ChecklistItem[]>([]);
+  const [summary, setSummary] = useState<ChecklistSummary>({ required_total: 0, required_accepted: 0, required_complete: false });
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -62,8 +64,9 @@ export function ProkerChecklistPanel({ prokerId }: { prokerId: string }) {
     setLoading(true);
     setError("");
     try {
-      const result = await request<{ items: ChecklistItem[] }>(`/api/v1/operations/prokers/${encodeURIComponent(prokerId)}/checklist`);
+      const result = await request<{ items: ChecklistItem[]; summary: ChecklistSummary }>(`/api/v1/operations/prokers/${encodeURIComponent(prokerId)}/checklist`);
       setItems(result.items);
+      setSummary(result.summary);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Checklist gagal dimuat.");
     } finally {
@@ -158,6 +161,7 @@ export function ProkerChecklistPanel({ prokerId }: { prokerId: string }) {
       {open && (
         <div>
           <h3>Checklist administrasi</h3>
+          <p role="status">Kelengkapan item wajib: {summary.required_accepted} dari {summary.required_total} diterima{summary.required_complete ? " · Lengkap" : ""}.</p>
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
           {loading ? <p>Memuat checklist…</p> : items.length === 0 ? <p>Belum ada item checklist.</p> : (
