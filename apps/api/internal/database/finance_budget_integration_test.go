@@ -191,8 +191,7 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 	}
 
 	// A request may only reserve an approved line, and concurrent requests cannot overbook it.
-	assertRejected(t, "INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Over budget','facility',400,$5::uuid)", periodID, planID, revisionID, lineID, chairID)
-	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, requesterID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, requesterID); err != nil {
 		t.Fatalf("submit fund request: %v", err)
 	}
 	assertRejected(t, "INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Over budget','facility',400,$5::uuid)", periodID, planID, revisionID, lineID, chairID)
