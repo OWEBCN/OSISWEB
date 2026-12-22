@@ -58,6 +58,7 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
       { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests", method: "POST", body: { budget_revision_id: "22222222-2222-4222-8222-222222222222", budget_line_id: "33333333-3333-4333-8333-333333333333", purpose: "Test", category_code: "test", requested_amount: 100 } },
       { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444", method: "PUT", body: { purpose: "Test", category_code: "test", requested_amount: 100 } },
       { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/submit", method: "POST", body: {} },
+      { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/cancel", method: "POST", body: { reason: "Test" } },
       { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/review", method: "POST", body: { action: "review" } },
       { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/decision", method: "POST", body: { decision: "approve" } },
       { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/verify", method: "POST", body: {} },
@@ -85,7 +86,7 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
   expect(results.reads, "all Operational Core read endpoints must deny an ordinary account").toEqual(
     results.reads.map((result) => ({ ...result, status: 403 })),
   );
-  expect(results.mutations).toHaveLength(7);
+  expect(results.mutations).toHaveLength(8);
   expect(results.mutations, "all fund request mutation endpoints must deny an ordinary account").toEqual(
     results.mutations.map((result) => ({ ...result, status: 403 })),
   );
