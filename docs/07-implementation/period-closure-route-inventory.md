@@ -802,3 +802,14 @@ This resolves the edit-versus-recreate decision. Revoke-and-recreate remains req
 - Amendments to expiry follow the approved immutable amendment-revision mechanism and may only shorten or otherwise set a valid expiry within the same grant period; they cannot extend authorization beyond period closure.
 - No automatic carry-forward, renewal, or revival occurs in a later period. A new grant is required from an authorized Ketua OSIS in that later period.
 - This decision does not authorize a runtime implementation, schema change, permission grant, or delegation CRUD endpoint by itself.
+
+
+## Governance decision recorded — delegation review and approval
+
+**Approved rule:** a delegation does not require prior review, approval, or countersignature by Pembina before it becomes effective.
+
+- A valid delegation becomes effective when the authorized Ketua OSIS creates it successfully and the transaction commits, subject to all existing authorization, scope, period, and permission checks.
+- The Ketua OSIS remains accountable for each delegation personally issued.
+- This does not remove, reduce, or expand Pembina's existing governance and oversight authority; it simply does not create a new mandatory pre-activation approval step for each delegation.
+- Do not infer a new Pembina delegation-management, amendment, or revocation permission from this oversight statement.
+- No approval queue, approval endpoint, new permission grant, or runtime behavior is authorized by recording this decision alone.
