@@ -263,4 +263,22 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 	assertRejected(t, "UPDATE finance.fund_request_events SET reason='rewritten' WHERE id=$1::uuid", eventID)
 	assertRejected(t, "DELETE FROM finance.fund_request_events WHERE id=$1::uuid", eventID)
 	assertRejected(t, "DELETE FROM finance.fund_requests WHERE id=$1::uuid", requestID)
+
+	var cancelledRequestID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Cancelled draft','facility',50,$5::uuid)
+		RETURNING id::text`, periodID, planID, revisionID, lineID, requesterID).Scan(&cancelledRequestID); err != nil {
+		t.Fatalf("create cancellable draft request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='cancelled' WHERE id=$1::uuid", cancelledRequestID); err != nil {
+		t.Fatalf("cancel draft request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO finance.fund_request_events(fund_request_id,period_id,actor_user_id,event_type,after_state,reason)
+		VALUES($1::uuid,$2::uuid,$3::uuid,'cancelled','{"status":"cancelled"}'::jsonb,'No longer needed')`,
+		cancelledRequestID, periodID, requesterID); err != nil {
+		t.Fatalf("record cancellation event: %v", err)
+	}
+	assertRejected(t, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", cancelledRequestID, requesterID)
 }
