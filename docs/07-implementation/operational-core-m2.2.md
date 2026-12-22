@@ -42,7 +42,7 @@ These decisions are approved and must be preserved in implementation:
 - Treasurer records financial realization. Pembina is the final approver for funds.
 - The responsible person drafts the completion report; Ketua Divisi/PSDM reviews within scope, Ketua OSIS reviews organization-wide, and Pembina may comment within authority. Approved reports are archived for the period; corrections create new versions rather than rewriting the archive.
 
-Implementation status: API kini mendukung pengajuan draft, pemeriksaan administratif Sekretaris, persetujuan Ketua/Wakil melalui delegasi, pembatalan dengan alasan wajib, snapshot versi immutable, workflow events append-only, dan riwayat read-only. Pengeditan draft dikunci selama proposal diperiksa. Endpoint tetap default-deny: migration 00020 hanya menambah katalog permission tanpa role grants. Penolakan/permintaan revisi formal, re-approval perubahan signifikan, persetujuan anggaran, dan arsip laporan masih pending. Pemetaan role-to-position dan grant scope harus selesai sebelum workflow digunakan oleh jabatan organisasi.
+Implementation status: API kini mendukung pengajuan draft, pemeriksaan administratif Sekretaris, persetujuan Ketua/Wakil melalui delegasi, pembatalan dengan alasan wajib, snapshot versi immutable, workflow events append-only, dan riwayat read-only. Pengeditan draft dikunci selama proposal diperiksa. Endpoint tetap default-deny: migration 00020 hanya menambah katalog permission tanpa role grants. Permintaan revisi oleh Sekretaris dan penolakan beralasan oleh Ketua/Wakil kini memiliki transisi tersendiri. Re-approval perubahan signifikan, persetujuan anggaran, dan arsip laporan masih pending. Pemetaan role-to-position dan grant scope harus selesai sebelum workflow digunakan oleh jabatan organisasi.
 
 ## Permission catalog introduced
 
@@ -94,6 +94,8 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - `POST /api/v1/operations/prokers/{id}/submit`: membuat snapshot JSON immutable dan memindahkan status dari `draft` ke `submitted`.
 - `POST /api/v1/operations/prokers/{id}/administrative-review`: mencatat pemeriksaan administratif Sekretaris dan memindahkan `submitted` ke `admin_reviewed`.
 - `POST /api/v1/operations/prokers/{id}/decision`: mencatat persetujuan dari `admin_reviewed`; authorization mendukung Ketua OSIS atau delegasi aktif Ketua kepada Wakil Ketua.
+- `POST /api/v1/operations/prokers/{id}/request-changes`: Sekretaris mengembalikan proposal dengan alasan wajib.
+- `POST /api/v1/operations/prokers/{id}/reject`: Ketua OSIS atau Wakil dengan delegasi aktif menolak proposal dengan alasan wajib.
 - `POST /api/v1/operations/prokers/{id}/cancel`: mewajibkan alasan pembatalan.
 - `GET /api/v1/operations/prokers/{id}/history`: mengembalikan snapshot versi dan workflow events secara kronologis.
 - Migration 00020 menambahkan trigger append-only; UPDATE/DELETE pada tabel versi dan workflow events ditolak PostgreSQL.
