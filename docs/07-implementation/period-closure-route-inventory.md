@@ -381,3 +381,25 @@ A further source pass inspected the trigger/function migrations returned by repo
 
 ### Revised implementation coverage requirement
 The shared period lifecycle protocol must be enforced at all mutation entry points: HTTP handlers, database functions, background/system workers where applicable, and external-object finalization paths. A middleware-only check or a Go helper that callers can bypass is insufficient. For each path, tests must demonstrate that the period row is the first authoritative lock, and that the operation either commits before closure or fails after closure has won.
+
+
+## Delegation lifecycle audit
+
+### Source findings
+- Repository search for `INSERT INTO access.delegations` found the creation statement only in `apps/api/internal/authz/delegation_integration_test.go`; no production delegation create/update/revoke handler or service was found in the searched source.
+- `apps/api/internal/authz/assignment_http.go` registers only role-assignment list/create/revoke and catalog routes. These are not delegation-management routes.
+- `apps/api/internal/authz/service.go` evaluates delegations at authorization time. It requires an unrevoked time-valid delegation, the exact permission to be marked delegable, authenticated delegate, creator equal to grantor, and currently active Ketua/Wakil appointments, memberships, members, positions, and an active authority period.
+- Therefore, the authorization evaluator already denies delegated authority when its relevant authority period is archived. This is an authorization-time gate, not a transactional close/write synchronization mechanism.
+- The schema has a database trigger to reject non-delegable permissions, but the inspected migration does not add period lifecycle constraints, immutability for delegation identity/scope/permission membership, or a close-time revocation event.
+- The repository search did not find production SQL inserting or updating `access.delegations`; this is a search result, not proof that no external/manual database writer exists.
+
+### Closure implications
+1. Do not build delegation CRUD as part of period closure without a separately approved authority and permission contract. Existing documentation says role-assignment management is not delegable; do not infer that delegation management is itself available to the Wakil or technical Admin.
+2. If a supported delegation-management workflow is introduced later, create/revoke must lock the authoritative period first for period/division scopes, validate the grantor's current appointment and period, and append audit in the same transaction.
+3. Global-scope delegation needs explicit governance review. Authorization currently revalidates the grantor and delegate against the active period at each decision, so it does not simply trust the old grant. However, a still-valid global delegation could become effective in a later period if the same grantor/delegate again satisfy the required current appointments. Do not change this behavior without an explicit policy decision.
+4. Preserve existing fail-closed behavior: expired/revoked delegations and delegations whose current authority period is not active must not authorize. Do not auto-rewrite or delete delegation records at closure.
+
+### Remaining authorization decisions (not silently assumed)
+- Whether revoking a period-scoped role assignment after closure is permitted as a security-containment action, and who may do it.
+- Whether global delegations are intended to survive across organizational periods when the same people are reappointed, or must be explicitly period-bound.
+- Whether OWEB needs a production delegation create/revoke workflow at all; if yes, its authorized actors, scope, audit requirements, and period-close behavior must be approved first.
