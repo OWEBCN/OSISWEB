@@ -84,6 +84,52 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     expect(actorIDs.every(Boolean)).toBe(true);
     expect(new Set(actorIDs).size, "submission, administrative review, and approval must have distinct actors").toBe(3);
 
+    // Administrative checklist items are period-bound, auditable, and concurrency-safe.
+    const checklistCreate = await apiRequest(approverPage, `${base}/checklist`, "POST", {
+      item_key: "proposal-document",
+      title: "Dokumen proposal",
+      description: "Lampiran administrasi untuk pengajuan.",
+      is_required: true,
+      status: "not_started",
+    });
+    expect(checklistCreate.status, JSON.stringify(checklistCreate)).toBe(201);
+    expect(checklistCreate.data?.status).toBe("not_started");
+    const checklistSubmit = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}`, "PUT", {
+      title: checklistCreate.data.title,
+      description: checklistCreate.data.description,
+      is_required: checklistCreate.data.is_required,
+      status: "in_progress",
+      expected_updated_at: checklistCreate.data.updated_at,
+    });
+    expect(checklistSubmit.status, JSON.stringify(checklistSubmit)).toBe(200);
+    const checklistSent = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}`, "PUT", {
+      title: checklistSubmit.data.title,
+      description: checklistSubmit.data.description,
+      is_required: checklistSubmit.data.is_required,
+      status: "submitted",
+      expected_updated_at: checklistSubmit.data.updated_at,
+    });
+    expect(checklistSent.status, JSON.stringify(checklistSent)).toBe(200);
+    const checklistAccepted = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}`, "PUT", {
+      title: checklistSent.data.title,
+      description: checklistSent.data.description,
+      is_required: checklistSent.data.is_required,
+      status: "accepted",
+      expected_updated_at: checklistSent.data.updated_at,
+    });
+    expect(checklistAccepted.status, JSON.stringify(checklistAccepted)).toBe(200);
+    const checklistReopen = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}`, "PUT", {
+      title: checklistAccepted.data.title,
+      description: checklistAccepted.data.description,
+      is_required: checklistAccepted.data.is_required,
+      status: "needs_revision",
+      expected_updated_at: checklistAccepted.data.updated_at,
+    });
+    expect(checklistReopen.status, JSON.stringify(checklistReopen)).toBe(409);
+    const checklistList = await apiRequest(approverPage, `${base}/checklist`);
+    expect(checklistList.status, JSON.stringify(checklistList)).toBe(200);
+    expect(checklistList.data?.items?.some((item: { id: string }) => item.id === checklistCreate.data.id)).toBe(true);
+
     // Approved-Proker amendments create a new immutable version only after final approval.
     const amendment = await apiRequest(submitterPage, `${base}/amendments`, "POST", {
       reason: "Synthetic schedule and purpose adjustment.",
