@@ -197,6 +197,18 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 	`, evidenceID, requestID, periodID, requesterID).Scan(&evidenceVersionID); err != nil {
 		t.Fatalf("create pending private evidence version: %v", err)
 	}
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT finance_pending_scan_gate"); err != nil {
+		t.Fatalf("create pending scan savepoint: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET evidence_status='provided' WHERE id=$1::uuid", requestID); err == nil {
+		t.Fatal("fund request was marked provided while its latest evidence scan was pending")
+	}
+	if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT finance_pending_scan_gate"); err != nil {
+		t.Fatalf("rollback pending scan savepoint: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT finance_pending_scan_gate"); err != nil {
+		t.Fatalf("release pending scan savepoint: %v", err)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_versions
 		SET scan_status='clean',scanned_by=$2::uuid,scanned_at=CURRENT_TIMESTAMP
