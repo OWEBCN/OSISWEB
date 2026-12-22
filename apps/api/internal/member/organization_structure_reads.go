@@ -71,6 +71,10 @@ func (h *Handler) organizationStructure(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusServiceUnavailable)
 		return
 	}
+	if err := divisions.Close(); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
 
 	positions, err := h.db.QueryContext(r.Context(), `
 		SELECT id::text,position_code,name,description,status,sort_order
