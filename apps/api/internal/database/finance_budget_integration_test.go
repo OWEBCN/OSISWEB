@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidencescan"
 )
 
 func TestFinanceBudgetRevisionGuardsAndHistory(t *testing.T) {
@@ -209,12 +211,8 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 	if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT finance_pending_scan_gate"); err != nil {
 		t.Fatalf("release pending scan savepoint: %v", err)
 	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE finance.fund_request_evidence_versions
-		SET scan_status='clean',scanned_by=$2::uuid,scanned_at=CURRENT_TIMESTAMP
-		WHERE id=$1::uuid
-	`, evidenceVersionID, verifierID); err != nil {
-		t.Fatalf("record clean evidence scan result: %v", err)
+	if err := evidencescan.RecordTerminalResult(ctx, tx, evidenceVersionID, evidencescan.VerdictClean); err != nil {
+		t.Fatalf("record clean evidence scan result as audited system actor: %v", err)
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET evidence_status='provided' WHERE id=$1::uuid", requestID); err != nil {
 		t.Fatalf("mark fund request evidence as provided after clean scan: %v", err)
