@@ -176,7 +176,7 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 ## Pembaruan M2.3 — Dashboard Sekretariat
 
 - Dashboard baca-saja tersedia pada `/operations/secretariat`, dengan tautan dari daftar Proker.
-- API ringkasan dikunci ke permission `proker.read` pada periode aktif. Tidak ada grant role baru dan tidak ada endpoint mutasi pada dashboard.
+- API ringkasan dikunci ke permission `proker.checklist.read` pada periode aktif. Tidak ada grant role baru dan tidak ada endpoint mutasi pada dashboard.
 - Ringkasan menampilkan antrean pemeriksaan administrasi, keputusan, perbaikan, checklist wajib belum lengkap, checklist wajib belum disiapkan, dan item checklist wajib yang terlambat.
 - Filter antrean dan pagination dibatasi di server (maksimal 100 baris per permintaan); respons menggunakan no-store.
 - Kelengkapan checklist dihitung dari data yang sudah ada dan tidak mengubah workflow Proker.
