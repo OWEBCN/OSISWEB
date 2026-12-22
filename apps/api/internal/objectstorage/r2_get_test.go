@@ -27,10 +27,12 @@ func TestGetObjectReadsWithinExplicitLimit(t *testing.T) {
 		}
 		return &http.Response{
 			StatusCode: http.StatusOK,
-			Header: http.Header{
-				"Content-Type": []string{" application/pdf "},
-				"ETag":         []string{"\"etag-value\""},
-			},
+			Header: func() http.Header {
+				header := make(http.Header)
+				header.Set("Content-Type", " application/pdf ")
+				header.Set("ETag", "\"etag-value\"")
+				return header
+			}(),
 			Body:          io.NopCloser(strings.NewReader("pdf-bytes")),
 			ContentLength: int64(len("pdf-bytes")),
 		}, nil
