@@ -181,6 +181,9 @@ func parseDelegationReadFilter(r *http.Request, allowCursor bool, requirePeriod 
 			}
 		}
 		filter.BeforeID = strings.TrimSpace(query.Get("before_id"))
+		if filter.BeforeID != "" && !isUUIDLike(filter.BeforeID) {
+			return filter, ErrInvalidDelegationHistoryFilter
+		}
 		if (filter.BeforeCreatedAt == nil) != (filter.BeforeID == "") {
 			return filter, ErrInvalidDelegationHistoryFilter
 		}
