@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, feat/m2.2-operational-core-foundation]
+    branches: [main, feat/m2.2-operational-core-foundation, feat/m2.3-secretariat-administration]
   push:
     branches: [main, chore/m0-foundation]
 
