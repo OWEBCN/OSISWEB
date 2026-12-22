@@ -216,3 +216,47 @@ This design does not:
 - create a notification provider, queue infrastructure, hosting deployment, R2/ClamAV configuration, or production credentials;
 - infer historical grant periods or rewrite legacy authorization records;
 - authorize production rollout, retention/deletion changes, or any new organization access.
+
+
+## 12. Migration-level implementation details
+
+The following details constrain the eventual SQL migration; they are not executable SQL in this design document.
+
+### Indexes and constraints
+
+- Add a partial lookup index on `(grant_period_id, delegate_user_id, starts_at)` for rows not revoked, plus a grantor lookup index on `(grant_period_id, grantor_user_id, starts_at)`. Query plans must be checked against realistic row counts before adding further indexes.
+- Add a foreign key from `grant_period_id` to `organization.periods(id)` with `ON DELETE RESTRICT`.
+- Add a check that `grant_period_id IS NOT NULL` for all newly inserted rows through a staged constraint/trigger that does not accidentally invalidate unresolved legacy rows.
+- For period/division scope, enforce resource `period_id = grant_period_id`; for global scope, keep resource `period_id` NULL while requiring `grant_period_id` non-null.
+- Project scope remains rejected until its authoritative resource relationship and explicit governance are designed.
+- Preserve the existing division-to-period foreign key and the exact-permission allowlist trigger.
+
+### Event immutability is a database boundary
+
+Use separate database protections:
+- row-level BEFORE UPDATE OR DELETE trigger that always raises on `access.delegation_events`;
+- statement-level BEFORE TRUNCATE trigger that always raises (a row trigger cannot intercept TRUNCATE);
+- production runtime role must not own the event table and must not have privileges that bypass the guards or alter/disable triggers;
+- migration/owner credentials must be separately controlled and audited.
+
+The source repository cannot prove production role ownership, grants, superuser access, or manual/external writers. These must be inspected against the actual production database after the hosting target is selected. A trigger alone is not proof against an owner or superuser.
+
+### Effective-row and permission-set consistency
+
+The effective `access.delegations` row remains the current-state projection; `access.delegation_events` is the historical record. A database trigger or tightly scoped stored routine must reject changes to grantor, delegate, creator, and grant period after insert. All other changes must be paired with exactly one new revision event in the same transaction.
+
+The permission set requires special care because it is stored in a child table:
+- prevent direct permission inserts/deletes/updates outside the lifecycle service boundary;
+- keep the current `is_delegable` trigger;
+- ensure the snapshot's permission-code set exactly equals the effective child rows at commit;
+- do not rely on a JSON snapshot alone as the source of authorization truth.
+
+If a reliable transaction-local mechanism cannot guarantee that every permission-set mutation is paired with the matching revision event, keep the feature disabled until the boundary is implemented and tested. Do not weaken the existing append-only audit model.
+
+### Revision numbering and atomicity
+
+Revision numbers begin at 1 for creation and increment by exactly 1 for each successful amendment and revocation. Allocate the next revision while holding the delegation row lock after the grant-period lock. Enforce uniqueness on `(delegation_id, revision_number)`; also ensure one creation event per delegation and at most one terminal revocation event. A failed operation must leave both the effective row and event sequence unchanged.
+
+### Compatibility rollout
+
+A staged NOT VALID check/constraint may be used to avoid an immediate table scan or reject all legacy rows during additive deployment, but it must still reject new invalid writes. Before validating a final NOT NULL constraint, produce a reconciliation report for every legacy delegation, with evidence references and a reviewed outcome. Unknown rows remain non-authorizing; do not delete them simply to make the constraint pass.
