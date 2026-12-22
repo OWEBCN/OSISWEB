@@ -759,3 +759,21 @@ Required contract before implementation:
 - This decision does not expand which permissions can be delegated. The currently approved delegable permission baseline remains unchanged; final Pembina and finance approvals remain non-delegable.
 
 If a delegation needs to be revoked by someone other than its original Ketua grantor, the normal workflow must deny it. Any exceptional governance path requires a separate explicit policy decision.
+
+
+## Governance decision recorded — delegation amendment mechanism
+
+**Approved choice:** an existing delegation may be edited directly; revocation and recreation are not mandatory for every change.
+
+To preserve accountability while supporting direct edits, implementation must treat every edit as a new immutable amendment revision rather than overwriting the historical record:
+
+- Only the original authenticated Ketua OSIS grantor may amend a delegation they personally issued, while that grantor still has the required authority in the same active grant period.
+- Each amendment must append an immutable audit/revision event containing the prior terms, new terms, actor identity, timestamp, delegation ID, and grant-period identity. The current effective terms may be updated transactionally with that event.
+- The grantor and delegate identities are fixed for the lifetime of a delegation. Changing either identity requires revoking the old delegation and creating a new one; an edit cannot transfer a grant between people.
+- Changes to permission, resource scope, or expiry are allowed only within the already approved delegable-permission catalog, role authority, resource scope, and grant-period lifetime. This decision does not expand those limits.
+- An amendment takes effect only when its transaction commits. Do not rewrite past authorization/audit events or represent the amended terms as if they had applied before the amendment.
+- The amendment must lock and recheck the authoritative grant period first, require it to remain active, and enforce the same grantor-ownership check as create/revoke. No amendment is permitted after period closure.
+- Failed validation or audit persistence must leave the prior effective delegation unchanged (fail closed).
+- No amendment endpoint, schema change, permission grant, or runtime behavior is authorized by recording this policy alone; implementation remains gated on the complete delegation contract and tests.
+
+This resolves the edit-versus-recreate decision. Revoke-and-recreate remains required when the grantor or delegate identity changes.
