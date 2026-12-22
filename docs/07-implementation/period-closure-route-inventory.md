@@ -937,3 +937,26 @@ This section consolidates the approved governance decisions into implementation 
 7. Implement scoped history reads and PDF export with audit coverage; no IDOR or cross-period/division leakage.
 8. Add integration tests for concurrent close-vs-create/amend/revoke, grantor ownership spoofing, self-delegation, role/appointment changes, period carryover, global scope period binding, expiry boundaries, immutable revisions, failed audit writes, notification failure/retry, history visibility, export filters, and audit events.
 9. Keep feature disabled until migrations, permission grant, evaluator, audit, notifications, history/export, and security tests are all complete and CI passes. Do not add provider/deployment assumptions.
+
+
+## Delegation implementation baseline — verified gaps
+
+The following are observations from the inspected `main` baseline, not assumptions about production database objects beyond repository migrations/source:
+
+| Area | Verified baseline | Required before enabling the approved feature |
+|---|---|---|
+| Grant-period identity | `access.delegations.period_id` is nullable and constrained to be NULL for `scope_type='global'`; there is no separate immutable grant-period column. | Add a distinct non-null grant-period identity for every new grant, including global resource scope. Do not overload nullable resource-scope `period_id`. |
+| Expiry | `starts_at` and `ends_at` are both NOT NULL and `ends_at > starts_at`. | Preserve a bounded effective interval while supporting the approved "no explicit expiry" meaning. Define an unambiguous representation (for example nullable explicit expiry plus grant-period close boundary); never interpret NULL as unbounded across periods. |
+| Amendments | The baseline has no delegation revision/event table or amendment HTTP/service workflow in the inspected source. | Add append-only revision history and transactionally update effective terms; preserve original grant and every prior revision. |
+| Revocation | The table has nullable `revoked_at`, but no dedicated production revocation route/service was found in the inspected handler registrations. | Add grantor-owned revocation with period-first lock, immutable actor/time audit, and irreversible state. |
+| Management permission | `access.delegation.manage` is seeded non-delegable; migration 00007 explicitly creates no role-permission links. | Keep non-delegable and grant only to the narrowly authorized Ketua OSIS role/scope after authenticated grantor ownership enforcement and tests. Do not add grants as a side effect of catalog seeding. |
+| Grantor identity | `created_by` exists separately from `grantor_user_id`; the evaluator checks their consistency, but the inspected schema does not enforce creator=grantor as a database invariant. | Derive both from the authenticated server session and enforce equality in service and database constraints/triggers where compatible with migration/backfill. Never accept actor IDs from request bodies. |
+| Permission membership | `access.delegation_permissions` has a delegable-permission trigger, but the inspected baseline does not provide immutable revision history for permission membership. | Treat permission-set changes as amendments; enforce catalog allowlist and preserve before/after snapshots atomically. |
+| API/UI | `AssignmentHTTPHandler` exposes role-assignment routes only; no delegation management/history/export handler was found in the inspected registrations. | Add separate authenticated delegation endpoints and UI only after the narrow permission, ownership checks, audit model, and test matrix are ready. |
+| Notifications | No delegation-specific notification workflow was identified in the inspected delegation schema/handler paths. | Use existing notification architecture if present; delivery is best-effort post-commit. Do not select a provider/infrastructure prematurely. |
+
+### Compatibility and rollout constraints
+- Existing rows cannot be assigned a grant period by guessing from current appointments, current period, nullable scope `period_id`, or migration time. Backfill only from reliable evidence; otherwise mark legacy rows non-authorizing until explicitly reconciled.
+- The current evaluator must be changed to check the immutable grant-period identity, not merely the current grantor/delegate appointments. A global resource scope must never bypass grant-period lifetime.
+- Keep the feature default-deny and disabled until the migration, legacy-row policy, narrow Ketua-only grant, create/amend/revoke service, immutable audit/revisions, evaluator, history/export, notifications, and integration tests are complete.
+- These gaps are repository-level findings. They do not prove which unmanaged objects or privileges exist in a production database; production inspection remains a separate gate.
