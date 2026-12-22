@@ -23,7 +23,8 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
 
   const results = await page.evaluate(async (ids) => {
     const paths = [
-      "/api/v1/operations/prokers",\n      "/api/v1/operations/secretariat/overview",
+      "/api/v1/operations/prokers",
+      "/api/v1/operations/secretariat/overview",
       `/api/v1/operations/prokers/${ids.proker}/history`,
       `/api/v1/operations/prokers/${ids.proker}/checklist`,
       `/api/v1/operations/prokers/${ids.proker}/amendments`,
