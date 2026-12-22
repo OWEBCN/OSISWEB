@@ -171,9 +171,9 @@ func (r GoPDFRenderer) Render(ctx context.Context, document DelegationPDFDocumen
 	if _, err := pdf.WriteTo(&output); err != nil {
 		return nil, fmt.Errorf("encode delegation PDF: %w", err)
 	}
-	data, err := validateDelegationPDFOutput(output.Bytes())
-	if err != nil {
-		return nil, err
+	data := output.Bytes()
+	if len(data) == 0 || len(data) > MaxDelegationPDFOutputBytes {
+		return nil, errors.New("delegation PDF output exceeds the bounded output size")
 	}
 	if err := validateDelegationPDFContent(ctx, data); err != nil {
 		return nil, err
