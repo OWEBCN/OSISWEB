@@ -20,10 +20,11 @@ func TestPutObjectStreamsExactBoundedBytesToPrivateUUID(t *testing.T) {
 		if r.Method != http.MethodPut { t.Fatalf("method = %q, want PUT", r.Method) }
 		if r.URL.Host != "0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com" { t.Fatalf("unexpected host: %q", r.URL.Host) }
 		if r.ContentLength != int64(len("evidence-bytes")) { t.Fatalf("ContentLength = %d", r.ContentLength) }
+		if r.Header.Get("If-None-Match") != "*" { t.Fatalf("If-None-Match = %q, want *", r.Header.Get("If-None-Match")) }
 		body, err := io.ReadAll(r.Body)
 		if err != nil { t.Fatal(err) }
 		if string(body) != "evidence-bytes" { t.Fatalf("body = %q", body) }
-		if r.URL.Query().Get("X-Amz-SignedHeaders") != "host" { t.Fatalf("unexpected signed headers: %q", r.URL.Query().Get("X-Amz-SignedHeaders")) }
+		if r.URL.Query().Get("X-Amz-SignedHeaders") != "host;if-none-match" { t.Fatalf("unexpected signed headers: %q", r.URL.Query().Get("X-Amz-SignedHeaders")) }
 		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(""))}, nil
 	})}
 	if err := p.PutObject(context.Background(), client, "550e8400-e29b-41d4-a716-446655440000", time.Minute, []byte("evidence-bytes"), 32); err != nil {
