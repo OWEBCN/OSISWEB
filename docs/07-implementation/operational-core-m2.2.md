@@ -132,3 +132,12 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - Dependency endpoints add/remove edges only within the same Proker. A recursive graph check rejects cycles; a milestone cannot be marked done while any active dependency is unfinished.
 - All writes require an approved Proker, serializable transaction, audit event, trusted-origin guard and `milestone.manage`; reads use `milestone.read`.
 - Initial UI supports timeline listing, milestone creation and status progression. Dependency graph editing and a visual timeline/Gantt presentation remain pending.
+
+
+## Activity, needs and rundown slice
+
+- Migration 00025 adds structured activity rundown rows and immutable activity event history; `activity.read` is catalog-only and no role grants are seeded.
+- Activity endpoints list, create and update activities inside an approved Proker. Updates use optimistic concurrency and all writes emit audit plus append-only activity events.
+- Activity needs can be listed and created with optional quantity, unit and same-period responsible membership validation through existing foreign keys.
+- Rundown items can be listed and created with ordered agenda entries, optional start/end timestamps and location. Source records are not deleted.
+- The first UI supports activity creation, needs capture, and rundown entry management. Editing needs/rundown entries, readiness roll-up, and full E2E coverage remain to be completed.
