@@ -187,6 +187,9 @@ BEGIN
       (OLD.status='submitted' AND NEW.status='submitted'
        AND OLD.reviewed_by IS NULL AND OLD.reviewed_at IS NULL
        AND NEW.reviewed_by IS NOT NULL AND NEW.reviewed_at IS NOT NULL)
+      OR (OLD.status='submitted' AND NEW.status='revision_required'
+       AND OLD.reviewed_by IS NULL AND OLD.reviewed_at IS NULL
+       AND NEW.reviewed_by IS NOT NULL AND NEW.reviewed_at IS NOT NULL)
       OR (OLD.status='revision_required' AND NEW.status='submitted'
        AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL)
     ) THEN
