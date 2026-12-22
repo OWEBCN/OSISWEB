@@ -78,7 +78,7 @@ func (s *ClamAVScanner) Scan(ctx context.Context, content io.Reader) (Verdict, e
 		return "", err
 	}
 	dialer := net.Dialer{Timeout: s.timeout}
-	conn, err := dialer.DialContext(ctx, s.network, s.address)
+	conn, err := s.dial(ctx, dialer)
 	if err != nil {
 		return "", fmt.Errorf("%w: connect to ClamAV: %v", ErrScannerUnavailable, err)
 	}
@@ -133,7 +133,7 @@ func (s *ClamAVScanner) Scan(ctx context.Context, content io.Reader) (Verdict, e
 	}
 
 	reader := bufio.NewReaderSize(conn, clamAVResponseLimit)
-	responseBytes, err := reader.ReadSlice('\n')
+	responseBytes, err := reader.ReadSlice('\x00')
 	if err != nil {
 		return "", fmt.Errorf("read complete ClamAV verdict: %w", err)
 	}
@@ -152,6 +152,33 @@ func (s *ClamAVScanner) Scan(ctx context.Context, content io.Reader) (Verdict, e
 	default:
 		return "", fmt.Errorf("ClamAV did not return a terminal verdict: %q", response)
 	}
+}
+
+// dial resolves TCP names once and pins the connection to a private address.
+// This prevents a typo or public DNS record from sending financial evidence to
+// an unauthenticated public clamd socket.
+func (s *ClamAVScanner) dial(ctx context.Context, dialer net.Dialer) (net.Conn, error) {
+	if s.network == "unix" {
+		return dialer.DialContext(ctx, "unix", s.address)
+	}
+	host, port, err := net.SplitHostPort(s.address)
+	if err != nil { return nil, err }
+	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil { return nil, fmt.Errorf("resolve ClamAV private endpoint: %w", err) }
+	if len(addresses) == 0 { return nil, errors.New("ClamAV endpoint resolved to no addresses") }
+	for _, address := range addresses {
+		ip := address.IP
+		if !ip.IsPrivate() || ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() || ip.IsLinkLocalUnicast() {
+			return nil, fmt.Errorf("ClamAV endpoint resolved outside private address space: %s", ip)
+		}
+	}
+	var lastErr error
+	for _, address := range addresses {
+		conn, dialErr := dialer.DialContext(ctx, "tcp", net.JoinHostPort(address.IP.String(), port))
+		if dialErr == nil { return conn, nil }
+		lastErr = dialErr
+	}
+	return nil, lastErr
 }
 
 func writeAll(writer io.Writer, data []byte) error {
