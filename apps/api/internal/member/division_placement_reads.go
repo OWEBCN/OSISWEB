@@ -143,3 +143,13 @@ func (h *Handler) divisionPlacementOptions(w http.ResponseWriter, r *http.Reques
 
 	writeJSON(w, http.StatusOK, result)
 }
+
+ 
+func (h *Handler) divisionPlacementCapability(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"can_execute": true})
+}
