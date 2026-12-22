@@ -6,10 +6,11 @@
 - [x] Delegation history read model and scoped visibility service are implemented.
 - [x] Structured append-only delegation export audit ledger and writer are implemented.
 - [x] Bounded export service requires a successful audit write before returning PDF bytes.
-- [x] Unicode-capable in-memory PDF renderer is implemented; TrueType font bytes are injected by the caller.
-- [x] PR #129 merged after Go API/database, Web, and real-browser E2E checks passed.
+- [x] Unicode-capable in-memory PDF renderer embeds the repository-pinned Noto Sans static TrueType font; no runtime download or deployment font path is required.
+- [x] Font provenance, SIL Open Font License, pinned upstream revision, SHA-256, and binary structure are recorded and tested.
+- [x] PR #153 merged after Go API/database, Web, and real-browser E2E checks passed.
 - [ ] Production database trust boundary has not been verified.
-- [ ] A production font asset, coverage, and license have not been selected/provisioned.
+- [ ] Independent PDF parser/viewer validation and reliable text extraction assertions remain outstanding; current renderer tests check basic PDF markers and pagination only.
 - [ ] No export HTTP route or UI is registered.
 - [ ] No delegation management permission or route is enabled.
 
@@ -28,14 +29,21 @@ Perform read-only inspection against the actual deployed database, after the dep
 
 **Pass condition:** the actual deployed privilege graph and all effective write paths are understood; runtime direct-DML forgery is prevented; authenticated actor provenance is unforgeable. Otherwise stop and request a separate security/infrastructure decision. Do not invent role names or grants.
 
-## Gate B — PDF font and rendering
-- [ ] Select a maintained TrueType font with adequate Indonesian and required Unicode glyph coverage.
-- [ ] Verify redistribution/embedding license and record the exact font version and source.
-- [ ] Provision font bytes through the chosen deployment's approved secret/config/artifact mechanism; do not download at request time.
-- [ ] Confirm renderer startup/configuration fails closed when font bytes are absent or invalid.
-- [ ] Test names and reasons containing Indonesian diacritics, punctuation, and supported non-Latin scripts.
-- [ ] Test control/invisible formatting character sanitization, long text bounds, pagination, 100-record cap, and 8 MiB output cap.
-- [ ] Inspect generated PDFs with an independent parser/viewer and verify no text clipping, silent truncation, or active content.
+## Gate B — PDF font, structural validity, and rendering
+
+### Completed
+- [x] Select and pin a maintained TrueType font with Indonesian/Unicode coverage.
+- [x] Verify redistribution/embedding license and record exact font version, upstream source, commit, and SHA-256.
+- [x] Embed font bytes in the application artifact; no request-time font download or external filesystem path.
+
+### Remaining blocking checks
+- [ ] Add an independent PDF parser in tests and require it to parse every generated document and page tree successfully.
+- [ ] Verify text extraction preserves Indonesian punctuation/diacritics and expected delegation fields, not merely PDF byte markers.
+- [ ] Verify all generated pages are reachable and expected records/events are present after extraction; detect silent truncation.
+- [ ] Test long names/reasons, pagination boundaries, control/invisible formatting character sanitization, 100-record cap, 5,000-event cap, 256 KiB source-text cap, and 8 MiB output cap.
+- [ ] Test malformed/empty font bytes and renderer failure behavior.
+- [ ] Inspect generated PDFs with an independent viewer/parser for clipping, malformed objects, unexpected annotations/actions, embedded files, or other active content.
+- [ ] Keep the renderer fail-closed on parse/render errors; do not return partial PDF bytes.
 
 ## Gate C — authenticated read/export HTTP boundary (not yet registered)
 - [ ] Build a thin handler that derives actor identity only from the authenticated server session.
@@ -67,4 +75,4 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [ ] Only then propose route registration and any narrowly scoped permission decision in a separate reviewed change.
 
 ## Explicit non-goals
-This checklist does not authorize delegation CRUD routes, access.delegation.manage grants, UI exposure, database role/grant changes, production font selection, hosting/storage configuration, or notification-provider selection. The delegation management feature remains disabled until its own trust-boundary gates pass.
+This checklist does not authorize delegation CRUD routes, access.delegation.manage grants, UI exposure, database role/grant changes, hosting/storage configuration, or notification-provider selection. The delegation management feature remains disabled until its own trust-boundary gates pass.
