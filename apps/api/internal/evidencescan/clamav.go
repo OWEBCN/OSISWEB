@@ -144,10 +144,11 @@ func (s *ClamAVScanner) Scan(ctx context.Context, content io.Reader) (Verdict, e
 	if !strings.HasPrefix(response, "stream: ") {
 		return "", fmt.Errorf("invalid ClamAV response: %q", response)
 	}
+	verdict := strings.TrimPrefix(response, "stream: ")
 	switch {
-	case strings.HasSuffix(response, ": OK"):
+	case verdict == "OK":
 		return VerdictClean, nil
-	case strings.HasSuffix(response, " FOUND"):
+	case strings.HasSuffix(verdict, " FOUND") && strings.TrimSuffix(verdict, " FOUND") != "":
 		return VerdictRejected, nil
 	default:
 		return "", fmt.Errorf("ClamAV did not return a terminal verdict: %q", response)
