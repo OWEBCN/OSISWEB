@@ -2,6 +2,7 @@ package evidenceupload
 
 import (
 	"database/sql"
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -283,6 +284,15 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 
 	putCtx, cancel := context.WithTimeout(r.Context(), evidenceUploadTimeout)
 	putErr := h.presigner.PutObject(putCtx, http.DefaultClient, objectID, time.Minute, body, objectstorage.MaxEvidenceFileBytes)
+	if putErr != nil {
+		// A prior attempt may have completed the write-once R2 PUT while its
+		// database transaction failed. Reconcile only when a bounded private
+		// GET returns byte-for-byte identical content; never overwrite the key.
+		existing, getErr := h.presigner.GetObject(putCtx, http.DefaultClient, objectID, time.Minute, objectstorage.MaxEvidenceFileBytes)
+		if getErr == nil && bytes.Equal(existing.Body, body) {
+			putErr = nil
+		}
+	}
 	cancel()
 	if putErr != nil {
 		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.upload.failed", auditlog.OutcomeFailure, "storage_unavailable"
