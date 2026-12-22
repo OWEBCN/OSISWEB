@@ -36,6 +36,9 @@ type Milestone = { id: string; proker_id: string; title: string; description: st
 type CommitteeSection = { id: string; proker_id: string; name: string; description: string; sort_order: number };
 type CommitteeMember = { id: string; membership_id: string; member_name: string; member_number: string | null; section_id: string | null; section_name: string | null; role_label: string; is_person_in_charge: boolean; ends_at: string | null };
 type CommitteeData = { sections: CommitteeSection[]; members: CommitteeMember[] };
+type Activity = { id: string; proker_id: string; title: string; concept: string; starts_at: string | null; ends_at: string | null; venue: string; status: string; readiness_percent: number; updated_at: string };
+type ActivityNeed = { id: string; item_name: string; description: string; quantity: number | null; unit: string | null; status: string; responsible_membership_id: string | null };
+type RundownItem = { id: string; title: string; description: string; starts_at: string | null; ends_at: string | null; location: string; sort_order: number; updated_at: string };
 type ListResponse<T> = { items: T[] };
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
@@ -96,6 +99,14 @@ export default function ProkerPage() {
   const [milestonesByProker, setMilestonesByProker] = useState<Record<string, Milestone[]>>({});
   const [milestoneDrafts, setMilestoneDrafts] = useState<Record<string, { title: string; description: string; due_on: string }>>({});
   const [milestoneBusy, setMilestoneBusy] = useState<string | null>(null);
+  const [activitiesOpen, setActivitiesOpen] = useState<Record<string, boolean>>({});
+  const [activitiesByProker, setActivitiesByProker] = useState<Record<string, Activity[]>>({});
+  const [activityDrafts, setActivityDrafts] = useState<Record<string, { title: string; concept: string; starts_at: string; ends_at: string; venue: string }>>({});
+  const [activityNeeds, setActivityNeeds] = useState<Record<string, ActivityNeed[]>>({});
+  const [activityRundowns, setActivityRundowns] = useState<Record<string, RundownItem[]>>({});
+  const [activityNeedDrafts, setActivityNeedDrafts] = useState<Record<string, { item_name: string; description: string; quantity: string; unit: string }>>({});
+  const [rundownDrafts, setRundownDrafts] = useState<Record<string, { title: string; description: string; starts_at: string; ends_at: string; location: string; sort_order: string }>>({});
+  const [activityBusy, setActivityBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -172,6 +183,55 @@ export default function ProkerPage() {
       await loadMilestones(item); setNotice("Status milestone diperbarui.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Status milestone gagal diperbarui."); }
     finally { setMilestoneBusy(null); }
+  }
+
+  async function loadActivities(item: Proker) {
+    const result = await apiRequest<ListResponse<Activity>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities");
+    setActivitiesByProker((current) => ({ ...current, [item.id]: result.items }));
+    await Promise.all(result.items.map(async (activity) => {
+      const [needs, rundown] = await Promise.all([
+        apiRequest<ListResponse<ActivityNeed>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/needs"),
+        apiRequest<ListResponse<RundownItem>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/rundown"),
+      ]);
+      setActivityNeeds((current) => ({ ...current, [activity.id]: needs.items }));
+      setActivityRundowns((current) => ({ ...current, [activity.id]: rundown.items }));
+    }));
+  }
+  async function toggleActivities(item: Proker) {
+    const opening = !activitiesOpen[item.id]; setActivitiesOpen((current) => ({ ...current, [item.id]: opening }));
+    if (opening && !activitiesByProker[item.id]) { try { await loadActivities(item); } catch (cause) { setError(cause instanceof Error ? cause.message : "Aktivitas gagal dimuat."); setActivitiesOpen((current) => ({ ...current, [item.id]: false })); } }
+  }
+  async function createActivity(item: Proker) {
+    const d = activityDrafts[item.id] ?? { title: "", concept: "", starts_at: "", ends_at: "", venue: "" };
+    if (!d.title.trim()) { setError("Nama aktivitas wajib diisi."); return; }
+    setActivityBusy(item.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities", { method: "POST", body: JSON.stringify({ title: d.title, concept: d.concept, starts_at: d.starts_at ? new Date(d.starts_at).toISOString() : null, ends_at: d.ends_at ? new Date(d.ends_at).toISOString() : null, venue: d.venue }) });
+      await loadActivities(item); setActivityDrafts((current) => ({ ...current, [item.id]: { title: "", concept: "", starts_at: "", ends_at: "", venue: "" } })); setNotice("Aktivitas berhasil dibuat.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Aktivitas gagal dibuat."); }
+    finally { setActivityBusy(null); }
+  }
+  async function createActivityNeed(item: Proker, activity: Activity) {
+    const d = activityNeedDrafts[activity.id] ?? { item_name: "", description: "", quantity: "", unit: "" };
+    if (!d.item_name.trim()) { setError("Nama kebutuhan wajib diisi."); return; }
+    setActivityBusy(activity.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/needs", { method: "POST", body: JSON.stringify({ item_name: d.item_name, description: d.description, quantity: d.quantity ? Number(d.quantity) : null, unit: d.unit, status: "needed" }) });
+      const result = await apiRequest<ListResponse<ActivityNeed>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/needs");
+      setActivityNeeds((current) => ({ ...current, [activity.id]: result.items })); setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: "", description: "", quantity: "", unit: "" } })); setNotice("Kebutuhan aktivitas ditambahkan.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Kebutuhan gagal ditambahkan."); }
+    finally { setActivityBusy(null); }
+  }
+  async function createRundown(item: Proker, activity: Activity) {
+    const d = rundownDrafts[activity.id] ?? { title: "", description: "", starts_at: "", ends_at: "", location: "", sort_order: String((activityRundowns[activity.id] ?? []).length + 1) };
+    if (!d.title.trim()) { setError("Nama agenda rundown wajib diisi."); return; }
+    setActivityBusy(activity.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/rundown", { method: "POST", body: JSON.stringify({ title: d.title, description: d.description, starts_at: d.starts_at ? new Date(d.starts_at).toISOString() : null, ends_at: d.ends_at ? new Date(d.ends_at).toISOString() : null, location: d.location, sort_order: Number(d.sort_order) }) });
+      const result = await apiRequest<ListResponse<RundownItem>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/rundown");
+      setActivityRundowns((current) => ({ ...current, [activity.id]: result.items })); setRundownDrafts((current) => ({ ...current, [activity.id]: { title: "", description: "", starts_at: "", ends_at: "", location: "", sort_order: String(result.items.length + 1) } })); setNotice("Agenda rundown ditambahkan.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Rundown gagal ditambahkan."); }
+    finally { setActivityBusy(null); }
   }
 
   function updateTaskDraft(prokerID: string, field: keyof TaskDraft, value: string) {
@@ -491,6 +551,11 @@ export default function ProkerPage() {
                         </button>
                       )}
                       {item.workflow_status === "approved" && (
+                        <button className="directory-action" type="button" onClick={() => void toggleActivities(item)}>
+                          {activitiesOpen[item.id] ? "Tutup aktivitas" : "Kelola aktivitas"}
+                        </button>
+                      )}
+                      {item.workflow_status === "approved" && (
                         <button className="directory-action" type="button" onClick={() => void toggleTasks(item)}>
                           {tasksOpen[item.id] ? "Tutup tugas" : "Kelola tugas"}
                         </button>
@@ -513,6 +578,41 @@ export default function ProkerPage() {
                           onChange={(event) => setWorkflowReasons((current) => ({ ...current, [item.id]: event.target.value }))}
                           aria-label={`Alasan tindakan untuk ${item.title}`} />
                       </label>
+                    )}
+                    {activitiesOpen[item.id] && (
+                      <section className="member-detail-section" aria-label={"Aktivitas " + item.title}>
+                        <h3>Aktivitas pelaksanaan</h3>
+                        {(activitiesByProker[item.id] ?? []).map((activity) => (
+                          <article className="directory-item" key={activity.id}>
+                            <div className="directory-item-heading"><strong>{activity.title}</strong><span className="directory-status">{activity.status}</span></div>
+                            {activity.concept && <p>{activity.concept}</p>}
+                            <p className="directory-no-appointment">{activity.venue || "Lokasi belum ditentukan"} · Kesiapan {activity.readiness_percent}%</p>
+                            <h4>Kebutuhan</h4>
+                            {(activityNeeds[activity.id] ?? []).map((need) => <p key={need.id}>{need.item_name}{need.quantity !== null ? " · " + need.quantity + " " + (need.unit ?? "") : ""} · {need.status}</p>)}
+                            <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createActivityNeed(item, activity); }}>
+                              <label className="auth-label">Nama kebutuhan<input required value={activityNeedDrafts[activity.id]?.item_name ?? ""} onChange={(event) => setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: event.target.value, description: current[activity.id]?.description ?? "", quantity: current[activity.id]?.quantity ?? "", unit: current[activity.id]?.unit ?? "" } }))} /></label>
+                              <label className="auth-label">Jumlah<input type="number" min="0.01" step="0.01" value={activityNeedDrafts[activity.id]?.quantity ?? ""} onChange={(event) => setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: current[activity.id]?.item_name ?? "", description: current[activity.id]?.description ?? "", quantity: event.target.value, unit: current[activity.id]?.unit ?? "" } }))} /></label>
+                              <label className="auth-label">Satuan<input value={activityNeedDrafts[activity.id]?.unit ?? ""} onChange={(event) => setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: current[activity.id]?.item_name ?? "", description: current[activity.id]?.description ?? "", quantity: current[activity.id]?.quantity ?? "", unit: event.target.value } }))} /></label>
+                              <button className="directory-action" type="submit" disabled={activityBusy !== null}>Tambah kebutuhan</button>
+                            </form>
+                            <h4>Rundown</h4>
+                            {(activityRundowns[activity.id] ?? []).map((entry) => <p key={entry.id}>{entry.sort_order}. {entry.title}{entry.starts_at ? " · " + new Date(entry.starts_at).toLocaleString("id-ID") : ""}</p>)}
+                            <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createRundown(item, activity); }}>
+                              <label className="auth-label">Agenda<input required value={rundownDrafts[activity.id]?.title ?? ""} onChange={(event) => setRundownDrafts((current) => ({ ...current, [activity.id]: { title: event.target.value, description: current[activity.id]?.description ?? "", starts_at: current[activity.id]?.starts_at ?? "", ends_at: current[activity.id]?.ends_at ?? "", location: current[activity.id]?.location ?? "", sort_order: current[activity.id]?.sort_order ?? "1" } }))} /></label>
+                              <label className="auth-label">Waktu mulai<input type="datetime-local" value={rundownDrafts[activity.id]?.starts_at ?? ""} onChange={(event) => setRundownDrafts((current) => ({ ...current, [activity.id]: { title: current[activity.id]?.title ?? "", description: current[activity.id]?.description ?? "", starts_at: event.target.value, ends_at: current[activity.id]?.ends_at ?? "", location: current[activity.id]?.location ?? "", sort_order: current[activity.id]?.sort_order ?? "1" } }))} /></label>
+                              <label className="auth-label">Lokasi<input value={rundownDrafts[activity.id]?.location ?? ""} onChange={(event) => setRundownDrafts((current) => ({ ...current, [activity.id]: { title: current[activity.id]?.title ?? "", description: current[activity.id]?.description ?? "", starts_at: current[activity.id]?.starts_at ?? "", ends_at: current[activity.id]?.ends_at ?? "", location: event.target.value, sort_order: current[activity.id]?.sort_order ?? "1" } }))} /></label>
+                              <button className="directory-action" type="submit" disabled={activityBusy !== null}>Tambah agenda</button>
+                            </form>
+                          </article>
+                        ))}
+                        <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createActivity(item); }}>
+                          <h3>Tambah aktivitas</h3>
+                          <label className="auth-label">Nama aktivitas<input required maxLength={180} value={activityDrafts[item.id]?.title ?? ""} onChange={(event) => setActivityDrafts((current) => ({ ...current, [item.id]: { title: event.target.value, concept: current[item.id]?.concept ?? "", starts_at: current[item.id]?.starts_at ?? "", ends_at: current[item.id]?.ends_at ?? "", venue: current[item.id]?.venue ?? "" } }))} /></label>
+                          <label className="auth-label">Konsep<textarea rows={2} value={activityDrafts[item.id]?.concept ?? ""} onChange={(event) => setActivityDrafts((current) => ({ ...current, [item.id]: { title: current[item.id]?.title ?? "", concept: event.target.value, starts_at: current[item.id]?.starts_at ?? "", ends_at: current[item.id]?.ends_at ?? "", venue: current[item.id]?.venue ?? "" } }))} /></label>
+                          <label className="auth-label">Tempat<input value={activityDrafts[item.id]?.venue ?? ""} onChange={(event) => setActivityDrafts((current) => ({ ...current, [item.id]: { title: current[item.id]?.title ?? "", concept: current[item.id]?.concept ?? "", starts_at: current[item.id]?.starts_at ?? "", ends_at: current[item.id]?.ends_at ?? "", venue: event.target.value } }))} /></label>
+                          <button className="directory-action" type="submit" disabled={activityBusy !== null}>Tambah aktivitas</button>
+                        </form>
+                      </section>
                     )}
                     {milestonesOpen[item.id] && (
                       <section className="member-detail-section" aria-label={"Timeline " + item.title}>
