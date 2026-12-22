@@ -15,6 +15,7 @@ import (
 const (
 	MaxDelegationPDFSourceBytes = 256 * 1024
 	MaxDelegationPDFOutputBytes = 8 * 1024 * 1024
+	MaxDelegationPDFFontBytes = 16 * 1024 * 1024
 	delegationPDFPageWidth = 595.0
 	delegationPDFPageHeight = 842.0
 	delegationPDFLeft = 40.0
@@ -39,6 +40,9 @@ func (r GoPDFRenderer) Render(ctx context.Context, document DelegationPDFDocumen
 	}
 	if len(r.FontData) == 0 {
 		return nil, ErrDelegationPDFFontRequired
+	}
+	if len(r.FontData) > MaxDelegationPDFFontBytes {
+		return nil, errors.New("Unicode PDF font exceeds the bounded font size")
 	}
 	if len(document.Items) > MaxDelegationPDFExportRecords {
 		return nil, ErrDelegationExportTooManyRecords
