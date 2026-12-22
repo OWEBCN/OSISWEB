@@ -28,7 +28,7 @@ CREATE INDEX proker_amendments_history_idx
     ON operations.proker_amendments(proker_id, created_at DESC, id);
 CREATE UNIQUE INDEX proker_amendments_one_pending_idx
     ON operations.proker_amendments(proker_id)
-    WHERE status IN ('submitted','admin_reviewed','changes_requested');
+    WHERE status IN ('submitted','admin_reviewed');
 
 ALTER TABLE operations.proker_workflow_events
     DROP CONSTRAINT proker_workflow_action_check,
