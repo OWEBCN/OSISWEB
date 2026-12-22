@@ -390,3 +390,81 @@ func TestMembershipStatusRequestCanBeRevisedAndApproved(t *testing.T) {
 	if err := f.db.QueryRow("SELECT ms.status,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id WHERE cr.id=$1::uuid",request.RequestID).Scan(&membershipStatus,&requestStatus); err != nil { t.Fatal(err) }
 	if membershipStatus != "completed" || requestStatus != "approved" { t.Fatalf("final membership=%q request=%q",membershipStatus,requestStatus) }
 }
+
+
+func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	secretaryBPH := f.createRoleUser(t, "sekretaris_bph", "")
+	unauthorizedPSDM := f.createRoleUser(t, "ketua_psdm", "")
+	var fromDivision, toDivision string
+	for _, item := range []struct{ code, name string }{
+		{"move_from", "Move From"}, {"move_to", "Move To"},
+	} {
+		var id string
+		if err := f.db.QueryRow(`
+			INSERT INTO organization.divisions (period_id,division_code,name,status)
+			VALUES ($1::uuid,$2,$3,'active') RETURNING id::text
+		`, f.periodID, item.code, item.name).Scan(&id); err != nil { t.Fatal(err) }
+		if item.code == "move_from" { fromDivision = id } else { toDivision = id }
+	}
+	for _, actor := range []struct{ name, userID string }{
+		{"Ketua OSIS", f.ketuaID},
+		{"Sekretaris BPH", secretaryBPH},
+	} {
+		memberID := f.createMember(t, f.periodID, "active", false)
+		var membershipID string
+		if err := f.db.QueryRow(`
+			SELECT id::text FROM organization.memberships
+			WHERE member_id=$1::uuid AND period_id=$2::uuid
+		`, memberID, f.periodID).Scan(&membershipID); err != nil { t.Fatal(err) }
+		var positions []string
+		for n := 0; n < 2; n++ {
+			var positionID string
+			code := fmt.Sprintf("move_pos_%d_%d", time.Now().UnixNano(), n)
+			if err := f.db.QueryRow(`
+				INSERT INTO organization.positions (period_id,position_code,name,status)
+				VALUES ($1::uuid,$2,$3,'active') RETURNING id::text
+			`, f.periodID, code, "Move Position").Scan(&positionID); err != nil { t.Fatal(err) }
+			positions = append(positions, positionID)
+			if _, err := f.db.Exec(`
+				INSERT INTO organization.member_appointments
+				  (membership_id,period_id,division_id,position_id,status,starts_on)
+				VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'active',CURRENT_DATE)
+			`, membershipID, f.periodID, fromDivision, positionID); err != nil { t.Fatal(err) }
+		}
+		response := mutationRequest(t, f, actor.userID, http.MethodPost,
+			"/api/v1/organization/members/"+memberID+"/change-requests/division-placement",
+			fmt.Sprintf(`{"division_id":%q,"reason":"Moving all active appointments after organizational review"}`, toDivision))
+		if response.Code != http.StatusOK { t.Fatalf("%s execution status=%d body=%s", actor.name, response.Code, response.Body.String()) }
+		var result changeRequestResponse
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil { t.Fatal(err) }
+		if result.Status != "applied" { t.Fatalf("%s result=%+v", actor.name, result) }
+
+		var activeCount, endedCount, correctCount int
+		if err := f.db.QueryRow(`
+			SELECT COUNT(*) FILTER (WHERE status='active'),
+			       COUNT(*) FILTER (WHERE status='ended'),
+			       COUNT(*) FILTER (WHERE status='active' AND division_id=$2::uuid
+			                         AND position_id IN ($3::uuid,$4::uuid))
+			FROM organization.member_appointments
+			WHERE membership_id=$1::uuid AND period_id=$5::uuid
+		`, membershipID, toDivision, positions[0], positions[1], f.periodID).Scan(&activeCount,&endedCount,&correctCount); err != nil { t.Fatal(err) }
+		if activeCount != 2 || endedCount != 2 || correctCount != 2 {
+			t.Fatalf("%s move did not transition all appointments preserving positions: active=%d ended=%d correct=%d", actor.name, activeCount, endedCount, correctCount)
+		}
+		var requiresApproval bool
+		if err := f.db.QueryRow("SELECT requires_approval FROM organization.member_change_requests WHERE id=$1::uuid", result.RequestID).Scan(&requiresApproval); err != nil { t.Fatal(err) }
+		if requiresApproval { t.Fatalf("%s division move unexpectedly requires approval", actor.name) }
+		var before, after []byte
+		if err := f.db.QueryRow(`
+			SELECT before_values,after_values FROM organization.member_change_request_events
+			WHERE request_id=$1::uuid AND event_type='applied'
+		`, result.RequestID).Scan(&before,&after); err != nil { t.Fatal(err) }
+		if !json.Valid(before) || !json.Valid(after) { t.Fatalf("%s snapshots are invalid JSON", actor.name) }
+	}
+
+	denied := mutationRequest(t, f, unauthorizedPSDM, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/division-placement",
+		fmt.Sprintf(`{"division_id":%q,"reason":"Attempting an unauthorized division placement"}`, toDivision))
+	if denied.Code != http.StatusForbidden { t.Fatalf("PSDM executor status=%d body=%s, want 403", denied.Code, denied.Body.String()) }
+}
