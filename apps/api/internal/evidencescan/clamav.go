@@ -140,7 +140,7 @@ func (s *ClamAVScanner) Scan(ctx context.Context, content io.Reader) (Verdict, e
 	if len(responseBytes) > clamAVResponseLimit {
 		return "", errors.New("ClamAV response exceeds limit")
 	}
-	response := strings.TrimSpace(string(responseBytes))
+	response := strings.TrimSpace(strings.TrimSuffix(string(responseBytes), "\x00"))
 	if !strings.HasPrefix(response, "stream: ") {
 		return "", fmt.Errorf("invalid ClamAV response: %q", response)
 	}
