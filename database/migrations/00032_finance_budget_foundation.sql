@@ -104,7 +104,7 @@ CREATE TABLE finance.budget_events (
     actor_user_id UUID NOT NULL REFERENCES identity.users(id) ON DELETE RESTRICT,
     event_type VARCHAR(32) NOT NULL CHECK (event_type IN (
       'created','line_added','line_updated','line_removed','submitted',
-      'revision_requested','approved','rejected','revision_created'
+      'revision_requested','reviewed','approved','rejected','revision_created'
     )),
     before_state JSONB,
     after_state JSONB NOT NULL CHECK (jsonb_typeof(after_state)='object'),
@@ -271,7 +271,9 @@ FOR EACH STATEMENT EXECUTE FUNCTION finance.reject_budget_event_mutation();
 INSERT INTO access.permissions(permission_code,resource,action,description,is_delegable)
 VALUES
  ('finance.budget.manage','finance_budget','manage','Create and author period-scoped budget plans and draft revisions.',FALSE),
- ('finance.budget.review','finance_budget','review','Review submitted budget revisions and request changes.',FALSE)
+ ('finance.budget.review','finance_budget','review','Review submitted budget revisions and request changes.',FALSE),
+ ('finance.budget.decide','finance_budget','decide','Give final Pembina decision on reviewed budget revisions.',FALSE),
+ ('finance.budget.read','finance_budget','read','Read period-scoped budget plans, revisions and lines.',FALSE)
 ON CONFLICT (permission_code) DO UPDATE SET
  resource=EXCLUDED.resource,action=EXCLUDED.action,
  description=EXCLUDED.description,is_delegable=FALSE;
