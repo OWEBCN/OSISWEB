@@ -69,6 +69,7 @@ type createEvidenceRequest struct { Label string `json:"label"` }
 type createUploadSessionRequest struct { FileName string `json:"file_name"` }
 
 func (h *Handler) createEvidence(w http.ResponseWriter, r *http.Request) {
+	if h.presigner == nil { writeError(w, http.StatusServiceUnavailable); return }
 	scope, ok := authz.ScopeFromContext(r.Context())
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
 	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) || !validUUID(requestID) {
