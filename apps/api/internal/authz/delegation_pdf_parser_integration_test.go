@@ -269,3 +269,25 @@ func TestIndependentPDFParserDetectsNamedJavaScript(t *testing.T) {
 	}
 	t.Fatalf("independent parser did not report named JavaScript: %+v", report.Notices())
 }
+
+
+func TestRuntimePDFValidatorRejectsActiveContent(t *testing.T) {
+	if err := validateDelegationPDFContent(context.Background(), minimalJavaScriptPDF()); err == nil {
+		t.Fatal("runtime PDF validator accepted a JavaScript-bearing document")
+	}
+}
+
+func TestRuntimePDFValidatorAcceptsRendererOutput(t *testing.T) {
+	now := time.Date(2026, time.December, 23, 3, 0, 0, 0, time.UTC)
+	data, err := NewDefaultGoPDFRenderer().Render(context.Background(), DelegationPDFDocument{
+		GeneratedAt: now,
+		ActorUserID: exportActorID,
+		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+	})
+	if err != nil {
+		t.Fatalf("render empty history: %v", err)
+	}
+	if err := validateDelegationPDFContent(context.Background(), data); err != nil {
+		t.Fatalf("runtime validator rejected clean renderer output: %v", err)
+	}
+}
