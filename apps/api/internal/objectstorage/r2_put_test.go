@@ -24,6 +24,7 @@ func TestPutObjectStreamsExactBoundedBytesToPrivateUUID(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		if string(body) != "evidence-bytes" { t.Fatalf("body = %q", body) }
 		if r.URL.Query().Get("X-Amz-SignedHeaders") != "host" { t.Fatalf("unexpected signed headers: %q", r.URL.Query().Get("X-Amz-SignedHeaders")) }
+		if r.Header.Get("If-None-Match") != "" { t.Fatalf("server-only retryable PUT unexpectedly sets conditional header: %q", r.Header.Get("If-None-Match")) }
 		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(""))}, nil
 	})}
 	if err := p.PutObject(context.Background(), client, "550e8400-e29b-41d4-a716-446655440000", time.Minute, []byte("evidence-bytes"), 32); err != nil {
