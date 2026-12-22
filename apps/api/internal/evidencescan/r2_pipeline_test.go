@@ -227,3 +227,67 @@ func TestHeadInspectAndScanRejectsLengthChangeBetweenHeadAndGet(t *testing.T) {
 		t.Fatalf("error=%v calls=%d; want changed-object rejection", err, calls)
 	}
 }
+
+
+func TestHeadInspectApprovedEvidenceAndScanUsesApprovedPolicy(t *testing.T) {
+	content := []byte("%PDF-1.7\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n%%EOF")
+	scanner := &readingScanner{verdict: VerdictClean}
+	var methods []string
+	client := &http.Client{Transport: r2PipelineRoundTripper(func(r *http.Request) (*http.Response, error) {
+		methods = append(methods, r.Method)
+		header := make(http.Header)
+		header.Set("Content-Type", "image/png") // untrusted R2 metadata
+		if r.Method == http.MethodHead {
+			return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader("")), ContentLength: int64(len(content))}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(string(content))), ContentLength: int64(len(content))}, nil
+	})}
+
+	got, err := HeadInspectApprovedEvidenceAndScan(context.Background(), pipelinePresigner(t), client,
+		"550e8400-e29b-41d4-a716-446655440000", time.Minute, time.Minute, scanner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Verdict != VerdictClean || got.Content.MediaType != "application/pdf" {
+		t.Fatalf("unexpected approved evidence result: %+v", got)
+	}
+	if len(methods) != 2 || methods[0] != http.MethodHead || methods[1] != http.MethodGet {
+		t.Fatalf("methods = %v, want HEAD then GET", methods)
+	}
+	if scanner.read != len(content) {
+		t.Fatalf("scanner read %d bytes, want %d", scanner.read, len(content))
+	}
+}
+
+func TestFetchInspectApprovedEvidenceRejectsUnsupportedContentBeforeScan(t *testing.T) {
+	content := []byte("<html>not evidence</html>")
+	scanner := &readingScanner{verdict: VerdictClean}
+	client := &http.Client{Transport: r2PipelineRoundTripper(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header),
+			Body: io.NopCloser(strings.NewReader(string(content))), ContentLength: int64(len(content))}, nil
+	})}
+	_, err := FetchInspectApprovedEvidenceAndScan(context.Background(), pipelinePresigner(t), client,
+		"550e8400-e29b-41d4-a716-446655440000", time.Minute, scanner)
+	if !errors.Is(err, objectstorage.ErrMediaTypeRejected) {
+		t.Fatalf("error = %v, want ErrMediaTypeRejected", err)
+	}
+	if scanner.read != 0 {
+		t.Fatalf("scanner read %d bytes; unsupported content must not be scanned", scanner.read)
+	}
+}
+
+func TestFetchInspectApprovedEvidenceRejectsOversizedObject(t *testing.T) {
+	scanner := &readingScanner{verdict: VerdictClean}
+	client := &http.Client{Transport: r2PipelineRoundTripper(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header),
+			Body: io.NopCloser(strings.NewReader("oversized")), ContentLength: objectstorage.MaxEvidenceFileBytes + 1}, nil
+	})}
+	_, err := FetchInspectApprovedEvidenceAndScan(context.Background(), pipelinePresigner(t), client,
+		"550e8400-e29b-41d4-a716-446655440000", time.Minute, scanner)
+	if !errors.Is(err, objectstorage.ErrObjectTooLarge) {
+		t.Fatalf("error = %v, want ErrObjectTooLarge", err)
+	}
+	if scanner.read != 0 {
+		t.Fatal("oversized content must not be scanned")
+	}
+}
