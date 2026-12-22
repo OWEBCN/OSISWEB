@@ -133,3 +133,45 @@ func TestDefaultGoPDFRendererExtractsEveryRecordAndEventAcrossPages(t *testing.T
 		}
 	}
 }
+
+func TestDefaultGoPDFRendererAcceptsExactlyOneHundredRecords(t *testing.T) {
+	now := time.Date(2026, time.December, 23, 3, 0, 0, 0, time.UTC)
+	items := make([]DelegationHistoryItem, 100)
+	for i := range items {
+		items[i] = DelegationHistoryItem{
+			ID: fmt.Sprintf("00000000-0000-4000-8000-%012x", i+500),
+			GrantPeriodID: exportPeriodID,
+			PeriodName: "2026/2027",
+			GrantorName: fmt.Sprintf("Boundary-Grantor-%03d", i),
+			DelegateName: fmt.Sprintf("Boundary-Delegate-%03d", i),
+			PermissionCodes: []string{"proposal.approve.stage"},
+			ScopeType: ScopeType("period"),
+			ScopeLabel: "2026/2027",
+			StartsAt: now,
+			CreatedAt: now,
+			Status: "active",
+			Events: []DelegationHistoryEvent{{
+				RevisionNumber: 1,
+				EventType: "created",
+				ActorName: fmt.Sprintf("Boundary-Actor-%03d", i),
+				OccurredAt: now,
+				Reason: fmt.Sprintf("Boundary-Reason-%03d", i),
+			}},
+		}
+	}
+	data, err := NewDefaultGoPDFRenderer().Render(context.Background(), DelegationPDFDocument{
+		GeneratedAt: now,
+		ActorUserID: exportActorID,
+		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+		Items: items,
+	})
+	if err != nil {
+		t.Fatalf("render exactly 100 delegation records: %v", err)
+	}
+	extracted := extractDelegationPDFTextStrict(t, data)
+	for _, expected := range []string{"Boundary-Grantor-000", "Boundary-Grantor-099", "Boundary-Delegate-099", "Boundary-Actor-099", "Boundary-Reason-099"} {
+		if !strings.Contains(extracted, expected) {
+			t.Errorf("100-record PDF is missing boundary marker %q", expected)
+		}
+	}
+}
