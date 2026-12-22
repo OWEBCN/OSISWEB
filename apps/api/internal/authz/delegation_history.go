@@ -29,7 +29,6 @@ type DelegationHistoryFilter struct {
 type DelegationHistoryEvent struct {
 	RevisionNumber int64     `json:"revision_number"`
 	EventType      string    `json:"event_type"`
-	ActorUserID    string    `json:"actor_user_id"`
 	ActorName      string    `json:"actor_name"`
 	OccurredAt     time.Time `json:"occurred_at"`
 	Reason         string    `json:"reason"`
@@ -39,9 +38,7 @@ type DelegationHistoryItem struct {
 	ID             string                    `json:"id"`
 	GrantPeriodID  string                    `json:"grant_period_id"`
 	PeriodName     string                    `json:"period_name"`
-	GrantorUserID  string                    `json:"grantor_user_id"`
 	GrantorName    string                    `json:"grantor_name"`
-	DelegateUserID string                    `json:"delegate_user_id"`
 	DelegateName   string                    `json:"delegate_name"`
 	PermissionCodes []string                 `json:"permission_codes"`
 	ScopeType      ScopeType                 `json:"scope_type"`
@@ -175,7 +172,7 @@ func (s *DelegationHistoryService) ListVisible(
 			LIMIT $8
 		)
 		SELECT id::text, grant_period_id::text, period_name,
-		       grantor_user_id::text, grantor_name, delegate_user_id::text, delegate_name,
+		       grantor_name, delegate_name,
 		       permission_codes, scope_type, COALESCE(scope_label, ''),
 		       starts_at, ends_at, created_at, derived_status
 		FROM visible
@@ -193,7 +190,7 @@ func (s *DelegationHistoryService) ListVisible(
 		var endsAt sql.NullTime
 		if err := rows.Scan(
 			&item.ID, &item.GrantPeriodID, &item.PeriodName,
-			&item.GrantorUserID, &item.GrantorName, &item.DelegateUserID, &item.DelegateName,
+			&item.GrantorName, &item.DelegateName,
 			&permissionCodes, &item.ScopeType, &item.ScopeLabel,
 			&item.StartsAt, &endsAt, &item.CreatedAt, &item.Status,
 		); err != nil {
@@ -235,7 +232,7 @@ func (s *DelegationHistoryService) ListVisible(
 
 func (s *DelegationHistoryService) listEvents(ctx context.Context, delegationID string) ([]DelegationHistoryEvent, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT event.revision_number, event.event_type, event.actor_user_id::text,
+		SELECT event.revision_number, event.event_type,
 		       COALESCE(NULLIF(BTRIM(member.full_name), ''), 'Pengguna') AS actor_name,
 		       event.occurred_at, event.reason
 		FROM access.delegation_events AS event
@@ -251,7 +248,7 @@ func (s *DelegationHistoryService) listEvents(ctx context.Context, delegationID 
 	events := make([]DelegationHistoryEvent, 0, 3)
 	for rows.Next() {
 		var event DelegationHistoryEvent
-		if err := rows.Scan(&event.RevisionNumber, &event.EventType, &event.ActorUserID,
+		if err := rows.Scan(&event.RevisionNumber, &event.EventType,
 			&event.ActorName, &event.OccurredAt, &event.Reason); err != nil {
 			return nil, fmt.Errorf("scan delegation history event: %w", err)
 		}
