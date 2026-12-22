@@ -180,22 +180,19 @@ func (h *Handler) executeDivisionPlacementChange(w http.ResponseWriter, r *http.
 	if alreadyPlaced { writeError(w, http.StatusConflict); return }
 
 	if _, err := tx.ExecContext(r.Context(), `
-		UPDATE organization.member_appointments
-		SET status='ended', ends_on=CURRENT_DATE, updated_at=CURRENT_TIMESTAMP
-		WHERE membership_id=$1::uuid AND period_id=$2::uuid
-		  AND status='active'
-		  AND (starts_on IS NULL OR starts_on<=CURRENT_DATE)
-		  AND (ends_on IS NULL OR ends_on>=CURRENT_DATE)
-	`, membershipID, scope.PeriodID); err != nil {
-		writeError(w, http.StatusServiceUnavailable); return
-	}
-	if _, err := tx.ExecContext(r.Context(), `
+		WITH moved AS (
+		  UPDATE organization.member_appointments
+		  SET status='ended', ends_on=CURRENT_DATE, updated_at=CURRENT_TIMESTAMP
+		  WHERE membership_id=$1::uuid AND period_id=$2::uuid
+		    AND status='active'
+		    AND (starts_on IS NULL OR starts_on<=CURRENT_DATE)
+		    AND (ends_on IS NULL OR ends_on>=CURRENT_DATE)
+		  RETURNING membership_id,period_id,position_id
+		)
 		INSERT INTO organization.member_appointments
 		  (membership_id,period_id,division_id,position_id,status,starts_on)
 		SELECT membership_id,period_id,$3::uuid,position_id,'active',CURRENT_DATE
-		FROM organization.member_appointments
-		WHERE membership_id=$1::uuid AND period_id=$2::uuid
-		  AND status='ended' AND ends_on=CURRENT_DATE
+		FROM moved
 	`, membershipID, scope.PeriodID, input.DivisionID); err != nil {
 		writeError(w, http.StatusServiceUnavailable); return
 	}
