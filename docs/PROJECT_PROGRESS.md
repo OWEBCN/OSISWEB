@@ -348,3 +348,38 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 3. Tambahkan private download issuance dengan pemeriksaan otorisasi ulang dan URL GET singkat.
 4. Implementasikan dan uji integrasi audit, kegagalan storage/scanner, replay/expiry, cross-period access, guessed IDs, oversized files, MIME spoofing, dan checksum mismatch.
 5. Jangan hardcode batas ukuran, MIME allowlist, CORS origins, provider scanner, atau detail deployment yang belum disetujui. Jangan membuka disbursement atau memberi production role grants sebelum semua prasyarat lolos.
+
+
+## Baseline rencana kerja OWEB A–J — disetujui 22 Desember 2026
+
+Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan implementasi, bukan mengubah kewenangan, permission, atau keputusan produk yang telah disetujui sebelumnya. Setiap gerbang tetap tunduk pada prinsip default-deny, least privilege, audit immutable, dan persetujuan kebijakan sebelum konfigurasi produksi yang belum ditentukan.
+
+| Tahap | Fokus | Kriteria keluar |
+|---|---|---|
+| A | Baseline dokumentasi dan audit fondasi | Status dokumen konsisten dengan `main`; migrasi evidence/audit dan hak akses runtime ditinjau; temuan dan keputusan terbuka dicatat. |
+| B | Authorization boundary dan upload session evidence | Otorisasi per fund request/periode diuji; sesi upload memiliki lifecycle eksplisit; object key UUID baru per versi; tidak ada role grant baru. |
+| C | Upload finalization dan scanner | Server memverifikasi objek melalui bounded GET, menurunkan MIME/size/SHA-256 dari bytes, memindai bytes yang sama, dan menyimpan terminal verdict bersama audit secara transaksional. |
+| D | Private download dan security tests | Setiap download melakukan otorisasi ulang dan menerbitkan URL singkat; pengujian replay, expiry, cross-period, guessed ID, oversize, MIME spoofing, checksum mismatch, dan outage lulus. |
+| E | Penyelesaian Finance Core | Posting cashbook, integrasi realisasi/pencairan, UI, rekonsiliasi, laporan, penutupan periode, serah-terima, arsip, dan retensi diselesaikan sesuai kebijakan yang disetujui. |
+| F | M2.5 Shared Organization Operations | Operasi lintas divisi/periode dibangun dengan scope, authority, histori, dan audit yang eksplisit. |
+| G | M2.6 Division Extensions | HUMAS, PSDM, MENFOKOM, KESBUD, lalu BUMF setelah core stabil dan kebutuhan tiap divisi tervalidasi. |
+| H | M3 Recruitment & Member Services | Rekrutmen, AspiWa, portal publik, dan layanan mandiri anggota dibangun setelah fondasi organisasi stabil. |
+| I | M4 Help, AI Assistant & PWA | Tutorial penggunaan langkah demi langkah, maskot OWEB, AI Assistant, dan PWA; nama maskot tetap configurable sampai diputuskan. |
+| J | M5 Production Readiness & Release | QA, security review, backup/restore, monitoring, recovery/load checks, Admin use-case testing, persetujuan Pembina dalam kewenangannya, lalu rilis internal dan publik bersamaan. |
+
+### Aturan pelaksanaan
+
+1. Kerjakan berurutan A → J; pekerjaan paralel hanya bila tidak melewati dependency atau gerbang keamanan tahap sebelumnya.
+2. Setiap tahap menghasilkan perubahan kode/dokumen melalui branch dan Pull Request. Merge implementasi hanya setelah pemeriksaan yang diwajibkan lulus pada head SHA yang tepat.
+3. Perbarui dokumen ini setiap milestone, keputusan, dan perubahan status; bedakan dengan tegas `merged`, `tested`, `configured`, dan `production-ready`.
+4. Jangan membuat role-permission grants organisasi untuk membuka finance, jangan memperluas akses Admin teknis, dan jangan membuka pencairan sebelum seluruh gate evidence aman terpenuhi.
+5. Jangan mengarang keputusan operasional yang belum disetujui: batas ukuran file, MIME allowlist, CORS origins, provider scanner, bucket/credential, endpoint jurisdiction, serta detail kewajiban pemasukan tetap memerlukan keputusan/konfigurasi eksplisit.
+6. Pekerjaan BUMF tetap setelah sistem inti stabil. Peluncuran internal dan publik dilakukan bersamaan setelah QA dan persetujuan sesuai kewenangan.
+
+### Status awal baseline
+
+- Tahap A dimulai dari sinkronisasi dokumentasi dan pemeriksaan keamanan fondasi.
+- PR #82 telah merged sebagai perubahan dokumentasi. Merge commit PR #82: `197ca3362e0f842831eeed13079e3c261e87415f`. PR tersebut tidak mengubah kode, skema, permission, maupun runtime.
+- Migration `00038` telah ditinjau pada baseline: trigger mengunci baris fund request dan membatasi insert evidence/item versi pada status `draft` atau `revision_required` dengan `evidence_status='waiting_for_evidence'`. Trigger ini adalah lifecycle guard, bukan pengganti otorisasi actor/period di API.
+- Pemeriksaan hak akses database runtime dan jaminan bahwa perubahan terminal scan tidak dapat dilakukan dengan melewati transaksi audit aplikasi masih menjadi item audit Tahap A; jangan menyatakan gate ini lulus sebelum privilege/grant/trigger aktual diverifikasi.
+- Seluruh gerbang produksi M2.4 tetap tertutup: belum ada upload/download API terautentikasi, upload session, bucket privat terprovisi, scanner produksi, kebijakan ukuran/MIME/CORS, backup/restore, dan retensi/penghapusan operasional. Finance production role grants tidak ditambahkan dan pencairan tetap terkunci.
