@@ -21,8 +21,8 @@ func TestGoPDFRendererRequiresExplicitUnicodeFont(t *testing.T) {
 }
 
 func TestDelegationPDFTextSanitizationPreservesUnicodeAndRemovesControls(t *testing.T) {
-	got := sanitizeDelegationPDFText("Ketua\u0000 OSIS — periode 2026/2027\nBendahara")
-	if strings.ContainsRune(got, '\u0000') {
+	got := sanitizeDelegationPDFText("Ketua\u0000 OSIS — periode 2026/2027\u200f\nBendahara")
+	if strings.ContainsRune(got, '\u0000') || strings.ContainsRune(got, '\u200f') {
 		t.Fatal("control character was not removed")
 	}
 	if !strings.Contains(got, "Ketua") || !strings.Contains(got, "—") || !strings.Contains(got, "Bendahara") {
