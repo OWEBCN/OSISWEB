@@ -109,7 +109,7 @@ export default function ProkerPage() {
   const [activityDrafts, setActivityDrafts] = useState<Record<string, { title: string; concept: string; starts_at: string; ends_at: string; venue: string }>>({});
   const [activityNeeds, setActivityNeeds] = useState<Record<string, ActivityNeed[]>>({});
   const [activityRundowns, setActivityRundowns] = useState<Record<string, RundownItem[]>>({});
-  const [activityNeedDrafts, setActivityNeedDrafts] = useState<Record<string, { item_name: string; description: string; quantity: string; unit: string }>>({});
+  const [activityNeedDrafts, setActivityNeedDrafts] = useState<Record<string, { item_name: string; description: string; quantity: string; unit: string; responsible_membership_id: string }>>({});
   const [rundownDrafts, setRundownDrafts] = useState<Record<string, { title: string; description: string; starts_at: string; ends_at: string; location: string; sort_order: string }>>({});
   const [activityBusy, setActivityBusy] = useState<string | null>(null);
   const [rolesOpen, setRolesOpen] = useState<Record<string, boolean>>({});
@@ -225,6 +225,7 @@ export default function ProkerPage() {
   }
   async function toggleActivities(item: Proker) {
     const opening = !activitiesOpen[item.id]; setActivitiesOpen((current) => ({ ...current, [item.id]: opening }));
+    if (opening) { try { await loadEligibleMembers(item, "activities"); } catch { /* Read-only activity viewers may not have activity.manage. */ } }
     if (opening && !activitiesByProker[item.id]) { try { await loadActivities(item); } catch (cause) { setError(cause instanceof Error ? cause.message : "Aktivitas gagal dimuat."); setActivitiesOpen((current) => ({ ...current, [item.id]: false })); } }
   }
   async function createActivity(item: Proker) {
@@ -246,20 +247,20 @@ export default function ProkerPage() {
     finally { setActivityBusy(null); }
   }
   async function createActivityNeed(item: Proker, activity: Activity) {
-    const d = activityNeedDrafts[activity.id] ?? { item_name: "", description: "", quantity: "", unit: "" };
+    const d = activityNeedDrafts[activity.id] ?? { item_name: "", description: "", quantity: "", unit: "", responsible_membership_id: "" };
     if (!d.item_name.trim()) { setError("Nama kebutuhan wajib diisi."); return; }
     setActivityBusy(activity.id); setError(""); setNotice("");
     try {
-      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/needs", { method: "POST", body: JSON.stringify({ item_name: d.item_name, description: d.description, quantity: d.quantity ? Number(d.quantity) : null, unit: d.unit, status: "needed" }) });
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/needs", { method: "POST", body: JSON.stringify({ item_name: d.item_name, description: d.description, quantity: d.quantity ? Number(d.quantity) : null, unit: d.unit, status: "needed", responsible_membership_id: d.responsible_membership_id || null }) });
       const result = await apiRequest<ListResponse<ActivityNeed>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/needs");
-      setActivityNeeds((current) => ({ ...current, [activity.id]: result.items })); setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: "", description: "", quantity: "", unit: "" } })); setNotice("Kebutuhan aktivitas ditambahkan.");
+      setActivityNeeds((current) => ({ ...current, [activity.id]: result.items })); setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: "", description: "", quantity: "", unit: "", responsible_membership_id: "" } })); setNotice("Kebutuhan aktivitas ditambahkan.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Kebutuhan gagal ditambahkan."); }
     finally { setActivityBusy(null); }
   }
-  async function updateActivityNeed(item: Proker, activity: Activity, need: ActivityNeed, status: string) {
+  async function updateActivityNeed(item: Proker, activity: Activity, need: ActivityNeed, status: string, responsibleMembershipID = need.responsible_membership_id) {
     setActivityBusy(need.id); setError(""); setNotice("");
     try {
-      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/needs/" + encodeURIComponent(need.id), { method: "PUT", body: JSON.stringify({ item_name: need.item_name, description: need.description, quantity: need.quantity, unit: need.unit, status, responsible_membership_id: need.responsible_membership_id, expected_updated_at: need.updated_at }) });
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/needs/" + encodeURIComponent(need.id), { method: "PUT", body: JSON.stringify({ item_name: need.item_name, description: need.description, quantity: need.quantity, unit: need.unit, status, responsible_membership_id: responsibleMembershipID, expected_updated_at: need.updated_at }) });
       const result = await apiRequest<ListResponse<ActivityNeed>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/needs");
       setActivityNeeds((current) => ({ ...current, [activity.id]: result.items }));
       setNotice("Status kebutuhan diperbarui; kesiapan aktivitas dihitung ulang.");
@@ -305,7 +306,7 @@ export default function ProkerPage() {
     finally { setActivityBusy(null); }
   }
 
-  async function loadEligibleMembers(item: Proker, scope: "roles" | "committee" | "issues") {
+  async function loadEligibleMembers(item: Proker, scope: "roles" | "committee" | "issues" | "tasks" | "activities") {
     if (eligibleMembersByProker[item.id]) return;
     const result = await apiRequest<ListResponse<EligibleMember>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/eligible-members/" + scope);
     setEligibleMembersByProker((current) => ({ ...current, [item.id]: result.items }));
@@ -399,6 +400,7 @@ export default function ProkerPage() {
     const nextOpen = !tasksOpen[item.id];
     setTasksOpen((current) => ({ ...current, [item.id]: nextOpen }));
     if (!nextOpen || tasksByProker[item.id]) return;
+    try { await loadEligibleMembers(item, "tasks"); } catch { /* Read-only task viewers may not have task.manage. */ }
     try {
       const result = await apiRequest<ListResponse<Task>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/tasks");
       setTasksByProker((current) => ({ ...current, [item.id]: result.items }));
@@ -735,11 +737,12 @@ export default function ProkerPage() {
                             {activity.concept && <p>{activity.concept}</p>}
                             <p className="directory-no-appointment">{activity.venue || "Lokasi belum ditentukan"} · Kesiapan {activity.readiness_percent}%</p><label className="auth-label">Status aktivitas<select value={activity.status} disabled={activityBusy!==null} onChange={(event)=>void updateActivityStatus(item,activity,event.target.value)}><option value="planned">Direncanakan</option><option value="preparing">Persiapan</option><option value="ready">Siap</option><option value="running">Berlangsung</option><option value="completed">Selesai</option><option value="cancelled">Dibatalkan</option></select></label>
                             <h4>Kebutuhan</h4>
-                            {(activityNeeds[activity.id] ?? []).map((need) => <div className="directory-item" key={need.id}><p>{need.item_name}{need.quantity !== null ? " · " + need.quantity + " " + (need.unit ?? "") : ""} · {need.status}</p><select aria-label={"Status " + need.item_name} value={need.status} disabled={activityBusy !== null} onChange={(event) => void updateActivityNeed(item, activity, need, event.target.value)}><option value="needed">Dibutuhkan</option><option value="requested">Diminta</option><option value="available">Tersedia</option><option value="fulfilled">Terpenuhi</option><option value="cancelled">Dibatalkan</option></select></div>)}
+                            {(activityNeeds[activity.id] ?? []).map((need) => <div className="directory-item" key={need.id}><p>{need.item_name}{need.quantity !== null ? " · " + need.quantity + " " + (need.unit ?? "") : ""} · {need.status}</p><label className="auth-label">Penanggung jawab<select aria-label={"Penanggung jawab " + need.item_name} value={need.responsible_membership_id ?? ""} disabled={activityBusy !== null || !eligibleMembersByProker[item.id]} onChange={(event) => void updateActivityNeed(item, activity, need, need.status, event.target.value || null)}><option value="">Belum ditetapkan</option>{(eligibleMembersByProker[item.id] ?? []).map((member) => <option key={member.membership_id} value={member.membership_id}>{member.full_name}</option>)}</select></label><select aria-label={"Status " + need.item_name} value={need.status} disabled={activityBusy !== null} onChange={(event) => void updateActivityNeed(item, activity, need, event.target.value)}><option value="needed">Dibutuhkan</option><option value="requested">Diminta</option><option value="available">Tersedia</option><option value="fulfilled">Terpenuhi</option><option value="cancelled">Dibatalkan</option></select></div>)}
                             <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createActivityNeed(item, activity); }}>
                               <label className="auth-label">Nama kebutuhan<input required value={activityNeedDrafts[activity.id]?.item_name ?? ""} onChange={(event) => setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: event.target.value, description: current[activity.id]?.description ?? "", quantity: current[activity.id]?.quantity ?? "", unit: current[activity.id]?.unit ?? "" } }))} /></label>
                               <label className="auth-label">Jumlah<input type="number" min="0.01" step="0.01" value={activityNeedDrafts[activity.id]?.quantity ?? ""} onChange={(event) => setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: current[activity.id]?.item_name ?? "", description: current[activity.id]?.description ?? "", quantity: event.target.value, unit: current[activity.id]?.unit ?? "" } }))} /></label>
                               <label className="auth-label">Satuan<input value={activityNeedDrafts[activity.id]?.unit ?? ""} onChange={(event) => setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: current[activity.id]?.item_name ?? "", description: current[activity.id]?.description ?? "", quantity: current[activity.id]?.quantity ?? "", unit: event.target.value } }))} /></label>
+                              <label className="auth-label">Penanggung jawab (opsional)<select value={activityNeedDrafts[activity.id]?.responsible_membership_id ?? ""} onChange={(event) => setActivityNeedDrafts((current) => ({ ...current, [activity.id]: { item_name: current[activity.id]?.item_name ?? "", description: current[activity.id]?.description ?? "", quantity: current[activity.id]?.quantity ?? "", unit: current[activity.id]?.unit ?? "", responsible_membership_id: event.target.value } }))}><option value="">Belum ditetapkan</option>{(eligibleMembersByProker[item.id] ?? []).map((member) => <option key={member.membership_id} value={member.membership_id}>{member.full_name}</option>)}</select></label>
                               <button className="directory-action" type="submit" disabled={activityBusy !== null}>Tambah kebutuhan</button>
                             </form>
                             <h4>Rundown</h4>
@@ -824,7 +827,7 @@ export default function ProkerPage() {
                                 <span className="directory-status">{task.status.replaceAll("_", " ")}</span>
                               </div>
                               {task.description && <p>{task.description}</p>}
-                              <p className="directory-no-appointment">Prioritas: {task.priority} · Progres: {task.progress_percent}% · Tenggat: {task.due_at ? new Date(task.due_at).toLocaleString("id-ID") : "Belum ditentukan"}</p>
+                              <p className="directory-no-appointment">Prioritas: {task.priority} · Progres: {task.progress_percent}% · Tenggat: {task.due_at ? new Date(task.due_at).toLocaleString("id-ID") : "Belum ditentukan"} · Penanggung jawab: {eligibleMembersByProker[item.id]?.find((member) => member.membership_id === task.assignee_membership_id)?.full_name ?? (task.assignee_membership_id ? "Anggota tidak tersedia" : "Belum ditetapkan")}</p>
                               <div className="directory-pagination">
                                 {task.status === "todo" && <button className="directory-action" type="button" disabled={taskBusy !== null} onClick={() => void changeTaskStatus(item, task, "in_progress")}>Mulai</button>}
                                 {["todo", "in_progress", "blocked"].includes(task.status) && <button className="directory-action" type="button" disabled={taskBusy !== null} onClick={() => void changeTaskStatus(item, task, "done")}>Tandai selesai</button>}
@@ -849,8 +852,8 @@ export default function ProkerPage() {
                           <label className="auth-label">Tenggat
                             <input type="datetime-local" value={taskDrafts[item.id]?.due_at ?? ""} onChange={(event) => updateTaskDraft(item.id, "due_at", event.target.value)} />
                           </label>
-                          <label className="auth-label">ID keanggotaan penanggung jawab (opsional)
-                            <input placeholder="UUID keanggotaan pada periode ini" value={taskDrafts[item.id]?.assignee_membership_id ?? ""} onChange={(event) => updateTaskDraft(item.id, "assignee_membership_id", event.target.value)} />
+                          <label className="auth-label">Penanggung jawab (opsional)
+                            <select value={taskDrafts[item.id]?.assignee_membership_id ?? ""} disabled={!eligibleMembersByProker[item.id]} onChange={(event) => updateTaskDraft(item.id, "assignee_membership_id", event.target.value)}><option value="">Belum ditetapkan</option>{(eligibleMembersByProker[item.id] ?? []).map((member) => <option key={member.membership_id} value={member.membership_id}>{member.full_name}</option>)}</select>
                           </label>
                           <button className="directory-action" type="submit" disabled={taskBusy !== null}>{taskBusy === item.id ? "Menyimpan…" : "Tambah tugas"}</button>
                         </form>
