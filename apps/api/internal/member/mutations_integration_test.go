@@ -353,7 +353,7 @@ func TestMembershipStatusRequestPermissionAndRejectionBoundaries(t *testing.T) {
 	if denied.Code != http.StatusForbidden { t.Fatalf("unauthorized requester status=%d body=%s, want 403",denied.Code,denied.Body.String()) }
 
 	var requestID string
-	if err := f.db.QueryRow("SELECT id::text FROM organization.member_change_requests WHERE submitted_by=$1::uuid ORDER BY created_at DESC LIMIT 1", secretaryID).Scan(&requestID); err != nil { t.Fatal(err) }
+	if err := f.db.QueryRow("SELECT id::text FROM organization.member_change_requests WHERE submitted_by=$1::uuid ORDER BY created_at DESC LIMIT 1", f.ketuaID).Scan(&requestID); err != nil { t.Fatal(err) }
 	reject := mutationRequest(t,f,f.pembinaID,http.MethodPost,
 		"/api/v1/organization/member-change-requests/"+requestID+"/decision",
 		`{"decision":"reject","reason":"The submitted status change is not approved"}`)
