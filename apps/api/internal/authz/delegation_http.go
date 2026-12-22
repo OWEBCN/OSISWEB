@@ -2,6 +2,7 @@ package authz
 
 import (
 	"database/sql"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -195,8 +196,24 @@ func decodeDelegationJSON(w http.ResponseWriter, r *http.Request, destination an
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxDelegationRequestBody)
 	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(destination); err != nil {
+	var raw json.RawMessage
+	if err := decoder.Decode(&raw); err != nil {
+		return err
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return errors.New("request body must be a JSON object")
+	}
+	strictDecoder := json.NewDecoder(bytes.NewReader(trimmed))
+	strictDecoder.DisallowUnknownFields()
+	if err := strictDecoder.Decode(destination); err != nil {
+		return err
+	}
+	var objectTrailing any
+	if err := strictDecoder.Decode(&objectTrailing); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return errors.New("request must contain one JSON object")
+		}
 		return err
 	}
 	var trailing any
