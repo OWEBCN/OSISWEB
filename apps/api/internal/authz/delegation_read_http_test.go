@@ -1,7 +1,7 @@
 package authz
 
 import (
-	"net/http/httptest"
+	"net/http"\n\t"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -56,5 +56,28 @@ func TestNewDelegationExportRequestIDIsOpaqueAndUnique(t *testing.T) {
 	}
 	if len(first) != 32 || len(second) != 32 || first == second || strings.ContainsAny(first, " /\\r\\n") {
 		t.Fatalf("request IDs are not opaque unique hex values: %q %q", first, second)
+	}
+}
+
+func TestDelegationReadHandlersRejectNonGETMethods(t *testing.T) {
+	handler := &DelegationReadHTTPHandler{}
+	for _, test := range []struct {
+		name string
+		call func(http.ResponseWriter, *http.Request)
+	}{
+		{name: "history", call: handler.historyPage},
+		{name: "export", call: handler.exportPDF},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			request := httptest.NewRequest(http.MethodPost, "/delegations", nil)
+			test.call(response, request)
+			if response.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("status = %d, want %d", response.Code, http.StatusMethodNotAllowed)
+			}
+			if response.Header().Get("Allow") != http.MethodGet {
+				t.Fatalf("Allow = %q, want GET", response.Header().Get("Allow"))
+			}
+		})
 	}
 }
