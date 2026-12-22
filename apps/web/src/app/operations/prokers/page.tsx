@@ -188,6 +188,8 @@ export default function ProkerPage() {
       });
       setNotice("Usulan amendemen tersimpan dan menunggu pemeriksaan administratif.");
       setAmendmentOpen((current) => ({ ...current, [item.id]: false }));
+      const amendments = await apiRequest<{ items: Amendment[] }>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/amendments");
+      setAmendmentsByProker((current) => ({ ...current, [item.id]: amendments.items }));
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Gagal mengajukan amendemen.");
