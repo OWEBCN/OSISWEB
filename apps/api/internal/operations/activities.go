@@ -59,6 +59,7 @@ type rundownRequest struct {
 	EndsAt *string `json:"ends_at"`
 	Location string `json:"location"`
 	SortOrder int `json:"sort_order"`
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 }
 type rundownItem struct {
 	ID string `json:"id"`
