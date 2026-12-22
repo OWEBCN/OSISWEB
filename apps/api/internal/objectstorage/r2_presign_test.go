@@ -37,7 +37,7 @@ func TestPresignUploadIsScopedToOpaqueObjectAndExpires(t *testing.T) {
 		q.Get("X-Amz-Content-Sha256") != "UNSIGNED-PAYLOAD" ||
 		q.Get("X-Amz-Expires") != "300" ||
 		q.Get("X-Amz-SignedHeaders") != "host" ||
-		len(q.Get("X-Amz-Signature")) != 64 {
+		q.Get("X-Amz-Signature") != "0dc17b854ca6d4aaa878591316cc59a07cb5b33412072eb694bab3b229312421" {
 		t.Fatalf("invalid SigV4 query parameters: %v", q)
 	}
 	if got.Method != "PUT" || !got.ExpiresAt.Equal(time.Date(2026, 12, 22, 12, 5, 0, 0, time.UTC)) {
