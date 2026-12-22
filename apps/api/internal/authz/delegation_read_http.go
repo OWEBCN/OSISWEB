@@ -155,7 +155,11 @@ func parseDelegationReadFilter(r *http.Request, allowCursor bool, requirePeriod 
 		return filter, ErrInvalidDelegationHistoryFilter
 	}
 	if allowCursor {
-		if raw, exists := query["limit"]; exists {\n\t\t\tif raw[0] == "" { return filter, ErrInvalidDelegationHistoryFilter }
+		if values, exists := query["limit"]; exists {
+			raw := values[0]
+			if raw == "" {
+				return filter, ErrInvalidDelegationHistoryFilter
+			}
 			filter.Limit, err = strconv.Atoi(raw)
 			if err != nil || filter.Limit < 1 || filter.Limit > MaxDelegationHistoryPageSize {
 				return filter, ErrInvalidDelegationHistoryFilter
