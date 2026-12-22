@@ -24,6 +24,7 @@ const uploadSessionTTL = 10 * time.Minute
 const uploadHeadTimeout = 20 * time.Second
 const evidenceScanTimeout = 2 * time.Minute
 const finalizationLease = 3 * time.Minute
+const evidenceDownloadURLTTL = 2 * time.Minute
 
 type Handler struct {
 	db *sql.DB
@@ -52,6 +53,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.uploadSessionScope)(http.HandlerFunc(h.finalizeUpload))))
 	mux.Handle("GET /api/v1/operations/evidence-upload-sessions/{sessionID}",
 		authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.uploadSessionScope)(http.HandlerFunc(h.getUploadSession)))
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/evidence/{evidenceID}/versions/{versionID}/download",
+		authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.requestScope)(http.HandlerFunc(h.downloadEvidence)))
 }
 
 func (h *Handler) requestScope(r *http.Request) (authz.Scope, error) {
