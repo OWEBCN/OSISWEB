@@ -232,8 +232,14 @@ func TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope(t *testing
 	if err := json.Unmarshal(queue.Body.Bytes(), &queueResult); err != nil {
 		t.Fatal(err)
 	}
-	if queueResult.Total != 0 || len(queueResult.Items) != 0 {
-		t.Fatalf("directly applied administrative mutations must not appear in Pembina review queue: %+v", queueResult)
+	// The integration database is shared across tests, so unrelated pending
+	// membership-status requests from earlier fixtures may already be present.
+	// Assert the invariant that matters: directly applied profile requests
+	// from either submitter never enter the Pembina approval queue.
+	for _, item := range queueResult.Items {
+		if item.RequestID == request.RequestID || item.RequestID == secondRequest.RequestID {
+			t.Fatalf("directly applied administrative mutation appeared in Pembina review queue: %+v", item)
+		}
 	}
 
 	denied := mutationRequest(t, f, f.ketuaID, http.MethodGet,
