@@ -24,7 +24,7 @@ func (p *R2Presigner) PutObject(ctx context.Context, client *http.Client, object
 	if len(body) == 0 {
 		return ErrEmptyObject
 	}
-	signed, err := p.presign("PUT", objectID, ttl, nil)
+	signed, err := p.PresignUpload(objectID, ttl)
 	if err != nil {
 		return err
 	}
@@ -34,6 +34,9 @@ func (p *R2Presigner) PutObject(ctx context.Context, client *http.Client, object
 	}
 	req.ContentLength = int64(len(body))
 	req.Header.Set("Content-Type", "application/octet-stream")
+	for name, value := range signed.RequiredHeaders {
+		req.Header.Set(name, value)
+	}
 
 	safeClient := *client
 	safeClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
