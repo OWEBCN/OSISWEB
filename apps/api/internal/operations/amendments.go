@@ -379,3 +379,59 @@ func (h *Handler) transitionProkerAmendment(w http.ResponseWriter, r *http.Reque
 	writeOperationsJSON(w, http.StatusOK, map[string]string{"id": amendmentID, "status": nextStatus})
 }
 
+
+type prokerAmendmentDetail struct {
+	ID string `json:"id"`
+	BaseVersionID string `json:"base_version_id"`
+	ProposedSnapshot json.RawMessage `json:"proposed_snapshot"`
+	Reason string `json:"reason"`
+	Status string `json:"status"`
+	CreatedBy string `json:"created_by"`
+	ReviewedBy *string `json:"reviewed_by,omitempty"`
+	DecidedBy *string `json:"decided_by,omitempty"`
+	CreatedAt string `json:"created_at"`
+	ReviewedAt *string `json:"reviewed_at,omitempty"`
+	DecidedAt *string `json:"decided_at,omitempty"`
+}
+
+func (h *Handler) getProkerAmendment(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopeProject || !validOperationsUUID(scope.ProjectID) {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	amendmentID := strings.TrimSpace(r.PathValue("amendmentID"))
+	if !validOperationsUUID(amendmentID) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	var item prokerAmendmentDetail
+	var snapshot []byte
+	var reviewedBy, decidedBy, reviewedAt, decidedAt sql.NullString
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT id::text,base_version_id::text,proposed_snapshot,reason,status,created_by::text,
+		       reviewed_by::text,decided_by::text,
+		       to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+		       to_char(reviewed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+		       to_char(decided_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+		FROM operations.proker_amendments
+		WHERE id=$1::uuid AND proker_id=$2::uuid
+	`, amendmentID, scope.ProjectID).Scan(
+		&item.ID,&item.BaseVersionID,&snapshot,&item.Reason,&item.Status,&item.CreatedBy,
+		&reviewedBy,&decidedBy,&item.CreatedAt,&reviewedAt,&decidedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	item.ProposedSnapshot = append(json.RawMessage(nil), snapshot...)
+	if reviewedBy.Valid { item.ReviewedBy = &reviewedBy.String }
+	if decidedBy.Valid { item.DecidedBy = &decidedBy.String }
+	if reviewedAt.Valid { item.ReviewedAt = &reviewedAt.String }
+	if decidedAt.Valid { item.DecidedAt = &decidedAt.String }
+	writeOperationsJSON(w, http.StatusOK, item)
+}
