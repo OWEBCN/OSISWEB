@@ -114,6 +114,26 @@ type milestoneReorderRequest struct {
 	Items []milestoneReorderItem `json:"items"`
 }
 
+func validMilestoneReorderItems(items []milestoneReorderItem) bool {
+	if len(items) == 0 || len(items) > 500 {
+		return false
+	}
+	seen := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if !validOperationsUUID(item.ID) || strings.TrimSpace(item.ExpectedUpdatedAt) == "" {
+			return false
+		}
+		if _, err := time.Parse(time.RFC3339Nano, item.ExpectedUpdatedAt); err != nil {
+			return false
+		}
+		if _, exists := seen[item.ID]; exists {
+			return false
+		}
+		seen[item.ID] = struct{}{}
+	}
+	return true
+}
+
 func (h *Handler) reorderProkerMilestones(w http.ResponseWriter, r *http.Request) {
 	scope, ok := authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type != authz.ScopeProject || !validOperationsUUID(scope.ProjectID) {
@@ -124,25 +144,9 @@ func (h *Handler) reorderProkerMilestones(w http.ResponseWriter, r *http.Request
 	if !decodeCommitteeJSON(w, r, &req) {
 		return
 	}
-	if len(req.Items) == 0 || len(req.Items) > 500 {
+	if !validMilestoneReorderItems(req.Items) {
 		writeOperationsError(w, http.StatusBadRequest)
 		return
-	}
-	seen := make(map[string]struct{}, len(req.Items))
-	for _, entry := range req.Items {
-		if !validOperationsUUID(entry.ID) || strings.TrimSpace(entry.ExpectedUpdatedAt) == "" {
-			writeOperationsError(w, http.StatusBadRequest)
-			return
-		}
-		if _, err := time.Parse(time.RFC3339Nano, entry.ExpectedUpdatedAt); err != nil {
-			writeOperationsError(w, http.StatusBadRequest)
-			return
-		}
-		if _, exists := seen[entry.ID]; exists {
-			writeOperationsError(w, http.StatusBadRequest)
-			return
-		}
-		seen[entry.ID] = struct{}{}
 	}
 
 	event := auditlog.EventFromContext(r.Context(), "operations.milestones.reordered", auditlog.OutcomeSuccess)
