@@ -1,7 +1,7 @@
 # M2.2 — Operational Core Foundation
 
-**Status:** M2.2 operational slices implemented: Proker proposal and amendment workflow; task lifecycle and history; committee roster; milestone/dependency lifecycle; activity, needs and rundown; project roles; issue follow-up and immutable history. Scoped member selectors are implemented for project roles, committee, issues, tasks and activity needs. Remaining work is focused on broader operational E2E coverage, a date-scaled Gantt view, and separately approved role-to-position grants. All operational permissions remain default-deny until grants are explicitly approved.  
-**Migrations:** `00019` through `00027` (operational core, workflow, amendments, task/committee/milestone/activity/project-role/issue history).
+**Status:** M2.2 operational slices implemented: Proker proposal and amendment workflow; task lifecycle and history; committee roster; milestone/dependency lifecycle; activity, needs and rundown; project roles; issue follow-up and immutable history. Scoped member selectors are implemented for project roles, committee, issues, tasks and activity needs. Remaining work is focused on broader operational E2E coverage and separately approved role-to-position grants. A date-scaled milestone timeline is implemented; it renders duration bars only when both dates exist, a point marker when only one date exists, and no fabricated duration when neither exists. All operational permissions remain default-deny until grants are explicitly approved.  
+**Migrations:** `00019` through `00028` (operational core, workflow, amendments, task/committee/milestone/activity/project-role/issue history, and optional milestone start dates).
 
 ## Purpose
 
@@ -75,7 +75,7 @@ The sequence may be delivered in a small number of cohesive PRs, but each PR mus
 - Earlier baseline commit `7ea7a8c` passed all three CI jobs: Web checks, Go API/database checks, and browser E2E against the real Go API and PostgreSQL.
 - Commit `2f8da8d` also completed all three CI jobs successfully (run `51000700319`), including browser E2E against the real Go API and PostgreSQL. This run predates the later inline rundown editor, inline milestone editor, and documentation-only updates.
 - Commit `d6506f1` completed all three CI jobs successfully (run `51001452869`), including browser E2E against the real Go API and PostgreSQL. This run includes the inline rundown and milestone editors, but predates atomic milestone reordering.
-- The current head must receive its own CI run before the latest UI changes are considered validated. Do not treat earlier green runs as validation of later commits.
+- Commit `5973e74` (run `51003853613`) has passed Go API/database checks, including migrations, tests and vet, and Web checks, including type check, production build and browser end-to-end tests. The separate real API browser E2E job is still running at the time of this update; do not treat the run as fully green until that job completes successfully.
 
 ## Deferred authority decisions
 
