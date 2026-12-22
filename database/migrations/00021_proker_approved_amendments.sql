@@ -78,6 +78,21 @@ ON CONFLICT (permission_code) DO UPDATE SET
  description=EXCLUDED.description, is_delegable=EXCLUDED.is_delegable;
 
 -- +goose Down
+-- Once amendment decisions are recorded, their append-only workflow events
+-- make this migration intentionally irreversible without a separate archival
+-- procedure. Refuse rollback rather than rewriting approved history.
+-- +goose StatementBegin
+DO $
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM operations.proker_workflow_events
+        WHERE action LIKE 'amendment_%'
+    ) THEN
+        RAISE EXCEPTION 'cannot roll back Proker amendment workflow after amendment history exists';
+    END IF;
+END;
+$;
+-- +goose StatementEnd
 DELETE FROM access.permissions
 WHERE permission_code='proker.amend'
 AND NOT EXISTS (SELECT 1 FROM access.role_permissions rp WHERE rp.permission_id=access.permissions.id)
