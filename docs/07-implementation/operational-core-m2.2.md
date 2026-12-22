@@ -1,6 +1,6 @@
 # M2.2 — Operational Core Foundation
 
-**Status:** schema, persisted Proker authorization-scope resolution, default-deny Proker read API, and permission-gated Proker creation endpoint implemented; update workflows and UI remain in progress.  
+**Status:** schema, persisted Proker authorization-scope resolution, default-deny Proker read API, permission-gated Proker create/update endpoints, and input primitive tests implemented; other operational workflows and UI remain in progress.  
 **Migration:** `00019_create_operational_core.sql`
 
 ## Purpose
@@ -44,7 +44,7 @@ All are non-delegable at this stage. This is a catalog only, not an authorizatio
 1. Schema and migration/integrity tests.
 2. Persisted Proker scope resolution in the authorization service, including period/division inheritance from the database; integration coverage verifies cross-division denial.
 3. Read-only Proker list/detail HTTP API protected by `proker.read` and default-deny authorization.
-4. Proker creation HTTP workflow implemented with strict input validation, active-period binding, database-enforced division/period consistency, duplicate-code conflict handling, and atomic audit event. Proker update workflow remains pending.
+4. Proker create/update HTTP workflows implemented behind `proker.create` / `proker.update`. Create binds to active period, validates input, relies on database division/period integrity, handles duplicate codes, and writes its audit event atomically. Update limits editable fields, uses an `updated_at` concurrency token, and writes its audit event atomically. Unit tests cover date parsing and UUID validation.
 5. Proker list/detail UI and project-role history.
 6. Committee sections and member roster, with printable/exportable view.
 7. Tasks, assignee scope, status/progress history and overdue queries.
@@ -59,7 +59,7 @@ The sequence may be delivered in a small number of cohesive PRs, but each PR mus
 
 - GitHub Actions run #331 passed all three jobs: Web checks, Go API/database checks, and browser E2E against the real Go API and PostgreSQL.
 - The Proker list/detail endpoints and persisted project-scope authorization changes passed CI run #331.
-- Proker creation was added after run #331; CI for the current branch commit is running and must pass before this increment is considered validated.
+- Proker create/update workflows and primitive validation tests were added after run #331. CI for the current branch commit is running and must pass before this increment is considered validated.
 
 ## Deferred authority decisions
 
