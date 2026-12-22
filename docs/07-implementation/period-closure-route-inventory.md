@@ -358,3 +358,26 @@ At minimum, the runtime change should include:
 8. **Historical reads:** authorized explicit-period reads remain possible for archived periods; unauthorized callers remain denied; active-period operational pickers do not silently become archive access.
 9. **Role revocation policy:** test only after an explicit decision on whether a narrowly scoped security-administration revocation is permitted after closure.
 10. **Deadlock/lock-order tests:** all period-bound writers acquire the period row before resource/child locks, and concurrent operations follow one documented order.
+
+
+## Broader migration-trigger pass: organization, operations, and authorization
+
+A further source pass inspected the trigger/function migrations returned by repository search, including migrations 00003, 00004, 00012, and 00020–00031. This is a repository-search-driven review of the returned migration files, not a claim that every SQL object in every migration has been formally enumerated.
+
+### Findings
+- `00003_create_authorization_tables.sql`: the database trigger ensures delegation permissions are explicitly marked delegable. It does not check whether a delegation's period is active or closed. Period-scoped delegation lifecycle must be considered alongside role assignments when the full delegation service/routes are inventoried.
+- `00004_create_audit_log_table.sql`: audit events are append-only and PUBLIC cannot update/delete/truncate them. This does not establish the effective privileges or ownership of the actual production runtime role; production read-only verification remains a deployment gate.
+- `00012_create_member_change_requests.sql`: member change-request events are append-only. The trigger protects event history, not the request's parent-period lifecycle.
+- `00020–00029`: operational triggers primarily protect immutable workflow/version/event history, approved amendment content, committee/member history, milestone dependency history, Proker role history, task/activity/issue/checklist events. The inspected trigger functions do not enforce the owning period's active/closed state.
+- `00030_proker_checklist_templates.sql`: the template-instantiation database function locks the Proker row first, then locks the template, and inserts checklist items plus immutable events atomically. It does not lock/check the parent period. It must be migrated to the common period-first lock order; a helper used only in HTTP handlers would not cover this database function.
+- `00031_secretariat_correspondence_registry.sql`: correspondence events and document versions are immutable, but these triggers do not guard the parent period. Period-first checks must cover correspondence and document record/version writes.
+- The finance and evidence trigger findings from migrations 00032–00040 remain as documented above.
+
+### Additional lifecycle inventory items
+1. Inventory delegation create/revoke/update routes and period-bound scope checks. Do not assume that role-assignment audit covers delegations.
+2. Include database functions (not only Go HTTP handlers) in the period-first locking migration, especially `operations.instantiate_proker_checklist_template`.
+3. Preserve append-only history triggers. Period lifecycle enforcement must be additive and must not weaken immutability or scanner terminal-audit controls.
+4. Keep production audit-table ownership/privilege verification separate from source-code review.
+
+### Revised implementation coverage requirement
+The shared period lifecycle protocol must be enforced at all mutation entry points: HTTP handlers, database functions, background/system workers where applicable, and external-object finalization paths. A middleware-only check or a Go helper that callers can bypass is insufficient. For each path, tests must demonstrate that the period row is the first authoritative lock, and that the operation either commits before closure or fails after closure has won.
