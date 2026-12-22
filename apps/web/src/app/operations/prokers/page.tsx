@@ -39,6 +39,7 @@ type CommitteeData = { sections: CommitteeSection[]; members: CommitteeMember[] 
 type EligibleMember = { membership_id: string; full_name: string };
 type ProkerRole = { id: string; membership_id: string; member_name: string; role_code: string; starts_at: string; ends_at: string | null; ended_reason: string | null };
 type Issue = { id: string; title: string; description: string; severity: string; status: string; owner_membership_id: string | null; follow_up: string; resolved_at: string | null; updated_at: string };
+type IssueHistory = { event_type: string; actor_user_id: string; before_state?: Record<string, unknown>; after_state: Record<string, unknown>; created_at: string };
 type Activity = { id: string; proker_id: string; title: string; concept: string; starts_at: string | null; ends_at: string | null; venue: string; status: string; readiness_percent: number; updated_at: string };
 type ActivityNeed = { id: string; item_name: string; description: string; quantity: number | null; unit: string | null; status: string; responsible_membership_id: string | null; updated_at: string };
 type RundownItem = { id: string; title: string; description: string; starts_at: string | null; ends_at: string | null; location: string; sort_order: number; updated_at: string };
@@ -116,6 +117,8 @@ export default function ProkerPage() {
   const [roleDrafts, setRoleDrafts] = useState<Record<string, { membership_id: string; role_code: string }>>({});
   const [issuesOpen, setIssuesOpen] = useState<Record<string, boolean>>({});
   const [issuesByProker, setIssuesByProker] = useState<Record<string, Issue[]>>({});
+  const [issueHistoryByID, setIssueHistoryByID] = useState<Record<string, IssueHistory[]>>({});
+  const [issueHistoryOpen, setIssueHistoryOpen] = useState<Record<string, boolean>>({});
   const [issueDrafts, setIssueDrafts] = useState<Record<string, { title: string; description: string; severity: string; owner_membership_id?: string }>>({});
   const [operationsBusy, setOperationsBusy] = useState<string | null>(null);
   const [eligibleMembersByProker, setEligibleMembersByProker] = useState<Record<string, EligibleMember[]>>({});
@@ -314,6 +317,19 @@ export default function ProkerPage() {
   async function loadIssues(item: Proker) { const result=await apiRequest<ListResponse<Issue>>("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues");setIssuesByProker((current)=>({...current,[item.id]:result.items})); }
   async function toggleIssues(item: Proker) { const opening=!issuesOpen[item.id];setIssuesOpen((current)=>({...current,[item.id]:opening}));if(opening){try{await loadEligibleMembers(item,"issues");if(!issuesByProker[item.id])await loadIssues(item);}catch(cause){setError(cause instanceof Error?cause.message:"Laporan masalah gagal dimuat.");setIssuesOpen((current)=>({...current,[item.id]:false}));}}}
   async function createIssue(item: Proker) { const d=issueDrafts[item.id]??{title:"",description:"",severity:"medium",owner_membership_id:""};if(!d.title.trim()){setError("Judul masalah wajib diisi.");return;}setOperationsBusy(item.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues",{method:"POST",body:JSON.stringify({...d,owner_membership_id:d.owner_membership_id||null})});await loadIssues(item);setIssueDrafts((current)=>({...current,[item.id]:{title:"",description:"",severity:"medium",owner_membership_id:""}}));setNotice("Masalah berhasil dilaporkan.");}catch(cause){setError(cause instanceof Error?cause.message:"Laporan masalah gagal dibuat.");}finally{setOperationsBusy(null);}}
+  async function toggleIssueHistory(item: Proker, issue: Issue) {
+    const opening = !issueHistoryOpen[issue.id];
+    setIssueHistoryOpen((current) => ({ ...current, [issue.id]: opening }));
+    if (!opening || issueHistoryByID[issue.id]) return;
+    try {
+      const result = await apiRequest<ListResponse<IssueHistory>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/issues/" + encodeURIComponent(issue.id) + "/history");
+      setIssueHistoryByID((current) => ({ ...current, [issue.id]: result.items }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Riwayat masalah gagal dimuat.");
+      setIssueHistoryOpen((current) => ({ ...current, [issue.id]: false }));
+    }
+  }
+
   async function assignIssueOwner(item: Proker, issue: Issue, ownerMembershipID: string) {
     setOperationsBusy(issue.id); setError(""); setNotice("");
     try {
@@ -699,7 +715,7 @@ export default function ProkerPage() {
                     {issuesOpen[item.id] && (
                       <section className="member-detail-section" aria-label={"Masalah Proker " + item.title}>
                         <h3>Laporan masalah dan tindak lanjut</h3>
-                        {(issuesByProker[item.id]??[]).map((issue)=><article className="directory-item" key={issue.id}><div className="directory-item-heading"><strong>{issue.title}</strong><span className="directory-status">{issue.severity} · {issue.status}</span></div>{issue.description&&<p>{issue.description}</p>}<label className="auth-label">Penanggung jawab<select value={issue.owner_membership_id??""} disabled={operationsBusy!==null} onChange={(event)=>void assignIssueOwner(item,issue,event.target.value)}><option value="">Belum ditetapkan</option>{(eligibleMembersByProker[item.id]??[]).map((member)=><option key={member.membership_id} value={member.membership_id}>{member.full_name}</option>)}</select></label>{issue.follow_up&&<p>Tindak lanjut: {issue.follow_up}</p>}{issue.status!=="closed"&&<div className="directory-pagination">{issue.status==="open"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"in_progress")}>Tangani</button>}{issue.status!=="escalated"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"escalated")}>Eskalasi</button>}{!["resolved","closed"].includes(issue.status)&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"resolved")}>Tandai selesai</button>}{issue.status==="resolved"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"closed")}>Tutup</button>}</div>}</article>)}
+                        {(issuesByProker[item.id]??[]).map((issue)=><article className="directory-item" key={issue.id}><div className="directory-item-heading"><strong>{issue.title}</strong><span className="directory-status">{issue.severity} · {issue.status}</span></div>{issue.description&&<p>{issue.description}</p>}<label className="auth-label">Penanggung jawab<select value={issue.owner_membership_id??""} disabled={operationsBusy!==null} onChange={(event)=>void assignIssueOwner(item,issue,event.target.value)}><option value="">Belum ditetapkan</option>{(eligibleMembersByProker[item.id]??[]).map((member)=><option key={member.membership_id} value={member.membership_id}>{member.full_name}</option>)}</select></label>{issue.follow_up&&<p>Tindak lanjut: {issue.follow_up}</p>}<button className="directory-action" type="button" onClick={()=>void toggleIssueHistory(item,issue)}>{issueHistoryOpen[issue.id]?"Tutup riwayat":"Lihat riwayat"}</button>{issueHistoryOpen[issue.id]&&<ol className="directory-history">{(issueHistoryByID[issue.id]??[]).map((event,index)=><li key={issue.id+"-"+event.created_at+"-"+index}><strong>{event.event_type}</strong><span>{new Date(event.created_at).toLocaleString("id-ID")}</span><small>Aktor: {event.actor_user_id}</small></li>)}</ol>}{issue.status!=="closed"&&<div className="directory-pagination">{issue.status==="open"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"in_progress")}>Tangani</button>}{issue.status!=="escalated"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"escalated")}>Eskalasi</button>}{!["resolved","closed"].includes(issue.status)&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"resolved")}>Tandai selesai</button>}{issue.status==="resolved"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"closed")}>Tutup</button>}</div>}</article>)}
                         <form className="auth-form" onSubmit={(event)=>{event.preventDefault();void createIssue(item);}}>
                           <h3>Laporkan masalah</h3>
                           <label className="auth-label">Judul<input required maxLength={180} value={issueDrafts[item.id]?.title??""} onChange={(event)=>setIssueDrafts((current)=>({...current,[item.id]:{title:event.target.value,description:current[item.id]?.description??"",severity:current[item.id]?.severity??"medium",owner_membership_id:current[item.id]?.owner_membership_id??""}}))}/></label>
