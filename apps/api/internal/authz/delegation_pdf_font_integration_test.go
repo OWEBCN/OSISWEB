@@ -3,6 +3,7 @@ package authz
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +59,7 @@ func TestDefaultGoPDFRendererPaginatesLongHistory(t *testing.T) {
 	items := make([]DelegationHistoryItem, 35)
 	for i := range items {
 		items[i] = DelegationHistoryItem{
-			ID: strings.Replace(exportPeriodID, "00000000", strings.Repeat("0", 7)+string(rune('1'+i%9)), 1),
+			ID: fmt.Sprintf("00000000-0000-4000-8000-%012x", i+1),
 			GrantPeriodID: exportPeriodID,
 			PeriodName: "2026/2027",
 			GrantorName: strings.Repeat("Ketua OSIS dan pengurus organisasi ", 3),
@@ -70,12 +71,6 @@ func TestDefaultGoPDFRendererPaginatesLongHistory(t *testing.T) {
 			CreatedAt: now,
 			Status: "active",
 		}
-	}
-	// Use deterministic, valid, unique UUID-like identifiers.
-	for i := range items {
-		items[i].ID = "00000000-0000-4000-8000-00000000" + strings.ToLower(string([]byte{
-			"0123456789abcdef"[i/16], "0123456789abcdef"[i%16],
-		}))
 	}
 	pdf, err := renderer.Render(context.Background(), DelegationPDFDocument{
 		GeneratedAt: now,
