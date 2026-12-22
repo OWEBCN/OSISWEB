@@ -46,7 +46,7 @@ CREATE TABLE finance.budget_revisions (
     budget_plan_id UUID NOT NULL,
     period_id UUID NOT NULL,
     revision_number INTEGER NOT NULL,
-    currency_code CHAR(3) NOT NULL DEFAULT 'IDR',
+    currency_code VARCHAR(3) NOT NULL DEFAULT 'IDR',
     status VARCHAR(24) NOT NULL DEFAULT 'draft',
     change_reason TEXT NOT NULL DEFAULT '',
     created_by UUID NOT NULL REFERENCES identity.users(id) ON DELETE RESTRICT,
@@ -228,7 +228,7 @@ BEGIN
   revision_id := CASE WHEN TG_OP='DELETE' THEN OLD.budget_revision_id ELSE NEW.budget_revision_id END;
   SELECT status INTO revision_status
     FROM finance.budget_revisions WHERE id=revision_id FOR UPDATE;
-  IF revision_status NOT IN ('draft','revision_required') THEN
+  IF revision_status IS NULL OR revision_status NOT IN ('draft','revision_required') THEN
     RAISE EXCEPTION 'budget lines can only change in editable revisions';
   END IF;
   IF TG_OP='UPDATE' AND (
@@ -239,7 +239,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'budget line parent and identity are immutable';
   END IF;
-  RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;\n  RETURN NEW;
 END;
 $$;
 
@@ -280,8 +280,10 @@ ON CONFLICT (permission_code) DO UPDATE SET
 -- +goose StatementBegin
 DO $budget_rollback_guard$
 BEGIN
-  IF EXISTS (SELECT 1 FROM finance.budget_events)
-     OR EXISTS (SELECT 1 FROM finance.budget_revisions WHERE status<>'draft')
+  IF EXISTS (SELECT 1 FROM finance.budget_plans)
+     OR EXISTS (SELECT 1 FROM finance.budget_revisions)
+     OR EXISTS (SELECT 1 FROM finance.budget_lines)
+     OR EXISTS (SELECT 1 FROM finance.budget_events)
   THEN
     RAISE EXCEPTION 'cannot roll back finance budget migration after workflow history exists';
   END IF;
