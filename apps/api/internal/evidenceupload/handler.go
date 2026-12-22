@@ -353,6 +353,19 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	var requestStatus, requestEvidenceStatus string
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT status,evidence_status FROM finance.fund_requests
+		WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE
+	`, requestID, periodID).Scan(&requestStatus, &requestEvidenceStatus); err != nil {
+		writeError(w, http.StatusConflict); return
+	}
+	if (requestStatus != "draft" && requestStatus != "revision_required") || requestEvidenceStatus != "waiting_for_evidence" {
+		_ = tx.Rollback()
+		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.denied", auditlog.OutcomeFailure, "request_not_waiting_for_evidence"
+		if err := h.releaseFinalizationLease(r.Context(), sessionID, token, event); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+		writeError(w, http.StatusConflict); return
+	}
 	var lockedID string
 	if err := tx.QueryRowContext(r.Context(), `
 		SELECT id::text FROM finance.fund_request_evidence
