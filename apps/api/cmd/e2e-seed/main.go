@@ -137,7 +137,7 @@ func run() error {
 	}{
 		{7, "e2e_proker_submitter", "E2E Proker Submitter", []string{"proker.create", "proker.submit", "proker.read"}},
 		{8, "e2e_proker_reviewer", "E2E Proker Administrative Reviewer", []string{"proker.admin_review", "proker.read"}},
-		{9, "e2e_proker_approver", "E2E Proker Final Approver", []string{"proker.approve", "proker.read", "task.manage", "task.read", "milestone.manage", "milestone.read", "activity.manage", "activity.read", "issue.manage"}},
+		{9, "e2e_proker_approver", "E2E Proker Final Approver", []string{"proker.approve", "proker.read", "task.manage", "task.read", "milestone.manage", "milestone.read", "activity.manage", "activity.read", "issue.manage", "committee.manage", "proker.manage_roles"}},
 	}
 	for _, actor := range workflowActors {
 		var actorUserID string
@@ -177,6 +177,44 @@ func run() error {
 			return fmt.Errorf("assign %s role: %w", actor.roleCode, err)
 		}
 	}
+	// Attach the final approver to one synthetic active member/membership so
+	// committee and project-role E2E exercise real same-period membership checks.
+	var approverUserID string
+	if err := db.QueryRowContext(ctx, "SELECT id::text FROM identity.users WHERE username=$1", usernames[9]).Scan(&approverUserID); err != nil {
+		return fmt.Errorf("resolve operational approver member account: %w", err)
+	}
+	var memberID sql.NullString
+	if err := db.QueryRowContext(ctx, "SELECT member_id::text FROM identity.users WHERE id=$1::uuid", approverUserID).Scan(&memberID); err != nil {
+		return fmt.Errorf("resolve operational approver member link: %w", err)
+	}
+	if !memberID.Valid {
+		var createdMemberID string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO organization.members(member_number,full_name,status,joined_at)
+			VALUES('E2E-OPS-MEMBER','E2E Operational Test Member','active',CURRENT_DATE)
+			RETURNING id::text
+		`).Scan(&createdMemberID); err != nil {
+			return fmt.Errorf("create synthetic operational member: %w", err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE identity.users SET member_id=$2::uuid WHERE id=$1::uuid", approverUserID, createdMemberID); err != nil {
+			return fmt.Errorf("link operational approver to synthetic member: %w", err)
+		}
+		memberID.String = createdMemberID
+		memberID.Valid = true
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE organization.members SET status='active' WHERE id=$1::uuid", memberID.String); err != nil {
+		return fmt.Errorf("activate synthetic operational member: %w", err)
+	}
+	var operationalMembershipID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO organization.memberships(member_id,period_id,status,starts_on)
+		VALUES($1::uuid,$2::uuid,'active',CURRENT_DATE)
+		ON CONFLICT(member_id,period_id) DO UPDATE
+		SET status='active',starts_on=COALESCE(organization.memberships.starts_on,EXCLUDED.starts_on),ends_on=NULL,updated_at=CURRENT_TIMESTAMP
+		RETURNING id::text
+	`, memberID.String, activePeriodID).Scan(&operationalMembershipID); err != nil {
+		return fmt.Errorf("create synthetic operational membership: %w", err)
+	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO operations.prokers(id,period_id,code,title,purpose,description,status,created_by)
 		VALUES('77777777-7777-4777-8777-777777777777'::uuid,$1::uuid,
@@ -191,6 +229,6 @@ func run() error {
 	`, activePeriodID, ordinaryUserID); err != nil {
 		return fmt.Errorf("prepare synthetic Operational Core Proker: %w", err)
 	}
-	fmt.Println("isolated browser accounts, separate test-only submitter/reviewer/approver roles, and default-deny Proker fixture prepared")
+	fmt.Println("isolated browser accounts, separate test-only workflow actors, one active synthetic member, and default-deny Proker fixture prepared")
 	return nil
 }
