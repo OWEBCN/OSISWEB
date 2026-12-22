@@ -298,7 +298,7 @@ $budget_rollback_guard$;
 -- +goose StatementEnd
 
 DELETE FROM access.permissions p
-WHERE p.permission_code IN ('finance.budget.manage','finance.budget.review')
+WHERE p.permission_code IN ('finance.budget.manage','finance.budget.review','finance.budget.decide','finance.budget.read')
   AND NOT EXISTS (SELECT 1 FROM access.role_permissions rp WHERE rp.permission_id=p.id)
   AND NOT EXISTS (SELECT 1 FROM access.delegation_permissions dp WHERE dp.permission_id=p.id);
 
