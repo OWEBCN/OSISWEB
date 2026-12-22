@@ -79,7 +79,7 @@ func (g *OriginGuard) CORS(next http.Handler) http.Handler {
 				return
 			}
 			method := strings.ToUpper(strings.TrimSpace(r.Header.Get("Access-Control-Request-Method")))
-			if method != http.MethodGet && method != http.MethodPost {
+			if method != http.MethodGet && method != http.MethodPost && method != http.MethodPut {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "request method is not allowed"})
 				return
 			}
@@ -91,7 +91,7 @@ func (g *OriginGuard) CORS(next http.Handler) http.Handler {
 					return
 				}
 			}
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 			w.Header().Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)
