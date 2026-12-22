@@ -149,3 +149,10 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - Proker role APIs list, assign and end the period-bound roles `ketua_pelaksana`, `wakil_pelaksana`, and `sekretaris_proker`. Assignment requires active membership in the same Proker period. No role grants are seeded.
 - Migration 00027 adds append-only issue history. Issue APIs list, report, update, escalate, resolve and close issues within an approved Proker, with audit events and optimistic concurrency.
 - Initial UI panels support role assignment/history and issue reporting/status progression. A dedicated owner picker, richer issue comments/evidence, and end-to-end scenarios remain pending.
+
+
+## Minimal membership picker and issue history
+
+- Scoped `eligible-members/roles` and `eligible-members/committee` endpoints return only membership UUID and full name for active memberships in the Proker's period (maximum 500); no member number, contact data, or profile details are returned.
+- The UI now uses member selectors instead of requiring users to type raw membership UUIDs for Proker roles and committee assignments.
+- Issue history is exposed as a read-only event timeline with actor, event type, before/after state and timestamp.
