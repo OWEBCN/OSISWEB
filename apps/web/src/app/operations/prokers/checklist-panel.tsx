@@ -10,6 +10,7 @@ type ChecklistItem = {
   is_required: boolean;
   status: "not_started" | "in_progress" | "submitted" | "accepted" | "needs_revision";
   due_on: string | null;
+  owner_membership_id: string | null;
   updated_at: string;
 };
 type ChecklistEvent = {
@@ -117,7 +118,7 @@ export function ProkerChecklistPanel({ prokerId }: { prokerId: string }) {
           title: item.title,
           description: item.description,
           status,
-          owner_membership_id: null,
+          owner_membership_id: item.owner_membership_id,
           due_on: item.due_on,
           expected_updated_at: item.updated_at,
         }),
