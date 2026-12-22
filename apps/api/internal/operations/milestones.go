@@ -15,11 +15,16 @@ import (
 type milestoneRequest struct {
 	Title string `json:"title"`
 	Description string `json:"description"`
+	StartsOn *string `json:"starts_on"`
 	DueOn *string `json:"due_on"`
 	Status string `json:"status,omitempty"`
 	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 	SortOrder *int `json:"sort_order,omitempty"`
 }
+func validMilestoneDateRange(starts, due *time.Time) bool {
+	return starts == nil || due == nil || !due.Before(*starts)
+}
+
 func validMilestoneSortOrder(value *int) bool {
 	return value == nil || (*value >= 0 && *value <= 1000000)
 }
@@ -38,13 +43,13 @@ type milestoneResponse struct {
 }
 
 func scanMilestone(row interface{ Scan(...any) error }) (milestoneResponse,error) {
-	var item milestoneResponse; var due,completed sql.NullString
-	err:=row.Scan(&item.ID,&item.ProkerID,&item.Title,&item.Description,&due,&item.Status,&item.SortOrder,&completed,&item.UpdatedAt)
-	if due.Valid { item.DueOn=&due.String }; if completed.Valid { item.CompletedAt=&completed.String }; item.DependsOn=make([]string,0)
+	var item milestoneResponse; var starts,due,completed sql.NullString
+	err:=row.Scan(&item.ID,&item.ProkerID,&item.Title,&item.Description,&starts,&due,&item.Status,&item.SortOrder,&completed,&item.UpdatedAt)
+	if starts.Valid { item.StartsOn=&starts.String }; if due.Valid { item.DueOn=&due.String }; if completed.Valid { item.CompletedAt=&completed.String }; item.DependsOn=make([]string,0)
 	return item,err
 }
 const milestoneSelect = `SELECT id::text,proker_id::text,title,description,
-to_char(due_on,'YYYY-MM-DD'),status,sort_order,
+to_char(starts_on,'YYYY-MM-DD'),to_char(due_on,'YYYY-MM-DD'),status,sort_order,
 to_char(completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
 to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
 FROM operations.proker_milestones`
@@ -70,15 +75,15 @@ func (h *Handler) createProkerMilestone(w http.ResponseWriter,r *http.Request) {
 	var req milestoneRequest;if !decodeCommitteeJSON(w,r,&req){return}
 	req.Title=strings.TrimSpace(req.Title);req.Description=strings.TrimSpace(req.Description)
 	if req.Title==""||len(req.Title)>180||len(req.Description)>10000{writeOperationsError(w,http.StatusBadRequest);return}
-	due,err:=parseOptionalDate(req.DueOn);if err!=nil{writeOperationsError(w,http.StatusBadRequest);return}
+	starts,err:=parseOptionalDate(req.StartsOn);if err!=nil{writeOperationsError(w,http.StatusBadRequest);return}; due,err:=parseOptionalDate(req.DueOn);if err!=nil||!validMilestoneDateRange(starts,due){writeOperationsError(w,http.StatusBadRequest);return}
 	event:=auditlog.EventFromContext(r.Context(),"operations.milestone.created",auditlog.OutcomeSuccess);if event.ActorType!=auditlog.ActorUser||!validOperationsUUID(event.ActorUserID){writeOperationsError(w,http.StatusUnauthorized);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};defer tx.Rollback()
 	var approved bool;err=tx.QueryRowContext(r.Context(),`SELECT workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&approved)
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if !approved{writeOperationsError(w,http.StatusConflict);return}
 	var item milestoneResponse
-	row:=tx.QueryRowContext(r.Context(),`INSERT INTO operations.proker_milestones(proker_id,title,description,due_on,created_by) VALUES($1::uuid,$2,$3,$4::date,$5::uuid) RETURNING id::text,proker_id::text,title,description,to_char(due_on,'YYYY-MM-DD'),status,sort_order,NULL,to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,scope.ProjectID,req.Title,req.Description,nullableDate(due),event.ActorUserID)
-	var dueValue sql.NullString;err=row.Scan(&item.ID,&item.ProkerID,&item.Title,&item.Description,&dueValue,&item.Status,&item.SortOrder,&item.CompletedAt,&item.UpdatedAt)
-	if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if dueValue.Valid{item.DueOn=&dueValue.String};item.DependsOn=make([]string,0)
+	row:=tx.QueryRowContext(r.Context(),`INSERT INTO operations.proker_milestones(proker_id,title,description,starts_on,due_on,created_by) VALUES($1::uuid,$2,$3,$4::date,$5::date,$6::uuid) RETURNING id::text,proker_id::text,title,description,to_char(starts_on,'YYYY-MM-DD'),to_char(due_on,'YYYY-MM-DD'),status,sort_order,NULL,to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,scope.ProjectID,req.Title,req.Description,nullableDate(starts),nullableDate(due),event.ActorUserID)
+	var startValue,dueValue sql.NullString;err=row.Scan(&item.ID,&item.ProkerID,&item.Title,&item.Description,&startValue,&dueValue,&item.Status,&item.SortOrder,&item.CompletedAt,&item.UpdatedAt)
+	if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if startValue.Valid{item.StartsOn=&startValue.String};if dueValue.Valid{item.DueOn=&dueValue.String};item.DependsOn=make([]string,0)
 	after,_:=json.Marshal(item);if _,err=tx.ExecContext(r.Context(),`INSERT INTO operations.milestone_events(milestone_id,actor_user_id,event_type,after_state) VALUES($1::uuid,$2::uuid,'created',$3::jsonb)`,item.ID,event.ActorUserID,string(after));err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
 	event.EntityType="milestone";event.EntityID=item.ID;if err=auditlog.NewWriter(tx).Write(r.Context(),event);err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
 	if err=tx.Commit();err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};writeOperationsJSON(w,http.StatusCreated,item)
@@ -99,7 +104,7 @@ func (h *Handler) updateProkerMilestone(w http.ResponseWriter,r *http.Request) {
 	before,err:=scanMilestone(tx.QueryRowContext(r.Context(),milestoneSelect+` WHERE id=$1::uuid AND proker_id=$2::uuid FOR UPDATE`,id,scope.ProjectID))
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
 	if req.Status=="done" {var pending bool;err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM operations.milestone_dependencies d JOIN operations.proker_milestones dep ON dep.id=d.depends_on_milestone_id WHERE d.milestone_id=$1::uuid AND d.removed_at IS NULL AND dep.status<>'done')`,id).Scan(&pending);if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if pending{writeOperationsError(w,http.StatusConflict);return}}
-	item,err:=scanMilestone(tx.QueryRowContext(r.Context(),`UPDATE operations.proker_milestones SET title=$3,description=$4,due_on=$5::date,status=$6,sort_order=COALESCE($7::integer,sort_order),completed_at=CASE WHEN $6='done' THEN COALESCE(completed_at,CURRENT_TIMESTAMP) ELSE NULL END,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid AND proker_id=$2::uuid AND updated_at=$8::timestamptz RETURNING id::text,proker_id::text,title,description,to_char(due_on,'YYYY-MM-DD'),status,sort_order,to_char(completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,id,scope.ProjectID,req.Title,req.Description,nullableDate(due),req.Status,req.SortOrder,req.ExpectedUpdatedAt))
+	item,err:=scanMilestone(tx.QueryRowContext(r.Context(),`UPDATE operations.proker_milestones SET title=$3,description=$4,starts_on=$5::date,due_on=$6::date,status=$7,sort_order=COALESCE($8::integer,sort_order),completed_at=CASE WHEN $7='done' THEN COALESCE(completed_at,CURRENT_TIMESTAMP) ELSE NULL END,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid AND proker_id=$2::uuid AND updated_at=$9::timestamptz RETURNING id::text,proker_id::text,title,description,to_char(starts_on,'YYYY-MM-DD'),to_char(due_on,'YYYY-MM-DD'),status,sort_order,to_char(completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,id,scope.ProjectID,req.Title,req.Description,nullableDate(starts),nullableDate(due),req.Status,req.SortOrder,req.ExpectedUpdatedAt))
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,http.StatusConflict);return};if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
 	deps,err:=tx.QueryContext(r.Context(),`SELECT depends_on_milestone_id::text FROM operations.milestone_dependencies WHERE milestone_id=$1::uuid AND removed_at IS NULL`,id);if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};for deps.Next(){var x string;if err=deps.Scan(&x);err!=nil{deps.Close();writeOperationsError(w,http.StatusServiceUnavailable);return};item.DependsOn=append(item.DependsOn,x)};deps.Close()
 	b,_:=json.Marshal(before);a,_:=json.Marshal(item);if _,err=tx.ExecContext(r.Context(),`INSERT INTO operations.milestone_events(milestone_id,actor_user_id,event_type,before_state,after_state) VALUES($1::uuid,$2::uuid,'updated',$3::jsonb,$4::jsonb)`,id,event.ActorUserID,string(b),string(a));err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
@@ -220,7 +225,7 @@ func (h *Handler) reorderProkerMilestones(w http.ResponseWriter, r *http.Request
 			UPDATE operations.proker_milestones
 			SET sort_order=$3, updated_at=CURRENT_TIMESTAMP
 			WHERE id=$1::uuid AND proker_id=$2::uuid AND updated_at=$4::timestamptz
-			RETURNING id::text,proker_id::text,title,description,to_char(due_on,'YYYY-MM-DD'),status,sort_order,
+			RETURNING id::text,proker_id::text,title,description,to_char(starts_on,'YYYY-MM-DD'),to_char(due_on,'YYYY-MM-DD'),status,sort_order,
 				to_char(completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
 				to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
 			entry.ID, scope.ProjectID, index, entry.ExpectedUpdatedAt))
