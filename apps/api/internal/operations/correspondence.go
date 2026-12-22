@@ -1,7 +1,6 @@
 package operations
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -42,14 +41,6 @@ func (h *Handler) correspondencePeriodScope(r *http.Request) (authz.Scope, error
 	periodID := strings.TrimSpace(r.PathValue("periodID"))
 	if !validOperationsUUID(periodID) {
 		return authz.Scope{}, errors.New("invalid period id")
-	}
-	var exists bool
-	if err := h.db.QueryRowContext(r.Context(),
-		"SELECT EXISTS(SELECT 1 FROM organization.periods WHERE id=$1::uuid)", periodID).Scan(&exists); err != nil {
-		return authz.Scope{}, err
-	}
-	if !exists {
-		return authz.Scope{}, sql.ErrNoRows
 	}
 	return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
 }
