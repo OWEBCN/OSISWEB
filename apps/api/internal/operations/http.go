@@ -40,6 +40,16 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/review", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.review", h.budgetPeriodScope)(http.HandlerFunc(h.reviewBudgetRevision))))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/decision", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.decide", h.budgetPeriodScope)(http.HandlerFunc(h.decideBudgetRevision))))
 
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/fund-requests", authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.budgetPeriodScope)(http.HandlerFunc(h.listFundRequests)))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.budgetPeriodScope)(http.HandlerFunc(h.createFundRequest))))
+	mux.Handle("PUT /api/v1/operations/periods/{periodID}/fund-requests/{requestID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.budgetPeriodScope)(http.HandlerFunc(h.updateFundRequest))))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/submit", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.budgetPeriodScope)(http.HandlerFunc(h.submitFundRequest))))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/review", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.review", h.budgetPeriodScope)(http.HandlerFunc(h.reviewFundRequest))))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/decision", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.decide", h.budgetPeriodScope)(http.HandlerFunc(h.decideFundRequest))))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/verify", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.verify", h.budgetPeriodScope)(http.HandlerFunc(h.verifyFundRequest))))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/disburse", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.disburse", h.budgetPeriodScope)(http.HandlerFunc(h.disburseFundRequest))))
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/history", authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.budgetPeriodScope)(http.HandlerFunc(h.listFundRequestEvents)))
+
 	mux.Handle("POST /api/v1/operations/prokers", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.create", h.createProkerScope)(http.HandlerFunc(h.createProker))))
 	mux.Handle("GET /api/v1/operations/divisions", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listDivisions)))
 	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
