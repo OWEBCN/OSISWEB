@@ -10,9 +10,8 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
 )
 
-// Handler exposes read-only Operational Core endpoints. Writes are intentionally
-// deferred until actor-specific permission policy and transactional workflows
-// are approved and implemented.
+// Handler exposes permission-gated Operational Core endpoints. Business writes
+// remain default-deny until explicit actor/scope grants are approved.
 type Handler struct {
 	db            *sql.DB
 	sessions      authz.SessionAuthenticator
@@ -119,7 +118,7 @@ func (h *Handler) getProker(w http.ResponseWriter, r *http.Request) {
 	var divisionID, startsOn, endsOn sql.NullString
 	err := h.db.QueryRowContext(r.Context(), `
 		SELECT id::text, period_id::text, division_id::text, code, title, purpose,
-		       starts_on::text, ends_on::text, status, progress_percent, outcome
+		       starts_on::text, ends_on::text, status, progress_percent, outcome, updated_at::text
 		FROM operations.prokers WHERE id=$1::uuid
 	`, scope.ProjectID).Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome, &item.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
