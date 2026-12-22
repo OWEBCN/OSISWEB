@@ -11,7 +11,8 @@
 - [x] PR #153 merged after Go API/database, Web, and real-browser E2E checks passed.
 - [ ] Production database trust boundary has not been verified.
 - [x] Independent PDF structural parsing and truncation rejection are covered by PR #155 (merged; CI passed).
-- [ ] Independent text extraction, Unicode preservation, and record/event completeness are covered by PR #157 but remain pending CI; do not mark passed until that run succeeds.
+- [ ] Independent text extraction, Unicode preservation, and record/event completeness are covered by PR #157; Go and Web checks passed, real-browser E2E remains in progress.
+- [ ] Semantic active-content rejection and malformed-font/canceled-render failure tests are covered by PR #159; CI pending.
 - [ ] No export HTTP route or UI is registered.
 - [ ] No delegation management permission or route is enabled.
 
@@ -39,11 +40,11 @@ Perform read-only inspection against the actual deployed database, after the dep
 
 ### Remaining blocking checks
 - [x] Add an independent PDF parser in tests and require it to parse generated documents and page trees successfully (PR #155).
-- [ ] Verify text extraction preserves Indonesian punctuation/diacritics and expected delegation fields (PR #157 pending CI).
-- [ ] Verify all generated pages are reachable and expected records/events are present after extraction; detect silent truncation (PR #157 pending CI).
+- [ ] Verify text extraction preserves Indonesian punctuation/diacritics and expected delegation fields (PR #157 Go/Web passed; Browser E2E pending).
+- [ ] Verify all generated pages are reachable and expected records/events are present after extraction; detect silent truncation (PR #157 Go/Web passed; Browser E2E pending).
 - [ ] Test long names/reasons, pagination boundaries, control/invisible formatting character sanitization, 100-record cap, 5,000-event cap, 256 KiB source-text cap, and 8 MiB output cap.
-- [ ] Test malformed/empty font bytes and renderer failure behavior.
-- [ ] Inspect generated PDFs with an independent viewer/parser for clipping, malformed objects, unexpected annotations/actions, embedded files, or other active content.
+- [ ] Test malformed/empty font bytes and renderer failure behavior (empty-font and canceled-context cases exist; malformed-font test added in PR #159, CI pending).
+- [ ] Inspect generated PDFs with an independent viewer/parser for clipping, malformed objects, embedded files, and all active-content classes (pdfcpu active-content regression test added in PR #159; CI pending).
 - [ ] Keep the renderer fail-closed on parse/render errors; do not return partial PDF bytes.
 
 ## Gate C — authenticated read/export HTTP boundary (not yet registered)
