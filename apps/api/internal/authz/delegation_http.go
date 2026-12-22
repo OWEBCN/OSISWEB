@@ -264,10 +264,11 @@ func consumeDelegationJSONValue(decoder *json.Decoder) error {
 			if !ok {
 				return errors.New("JSON object key must be a string")
 			}
-			if _, exists := seen[key]; exists {
+			canonicalKey := strings.ToLower(key)
+			if _, exists := seen[canonicalKey]; exists {
 				return errors.New("duplicate JSON object key")
 			}
-			seen[key] = struct{}{}
+			seen[canonicalKey] = struct{}{}
 			if err := consumeDelegationJSONValue(decoder); err != nil {
 				return err
 			}
