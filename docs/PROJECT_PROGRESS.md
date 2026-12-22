@@ -171,3 +171,13 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Endpoint memakai permission checklist yang sudah ada dengan scope periode/Proker; tidak ada role grant produksi baru. E2E memakai role sintetis hanya di database disposable.
 - CI: migration 00030, migration status, Go tests, Go vet, dan Web checks telah lulus pada validasi kode terbaru yang diuji. Browser E2E real API + PostgreSQL masih berjalan; jangan tandai seluruh M2.3 selesai sebelum lulus.
 - Berikutnya setelah validasi: dashboard Sekretariat dan queue period-wide. Correspondence register/penomoran surat dan binary document storage tetap menunggu keputusan kebijakan serta provider pada spesifikasi M2.3.
+
+
+## Pembaruan M2.3 — Dashboard Sekretariat
+
+- Dashboard baca-saja tersedia pada `/operations/secretariat`, dengan tautan dari daftar Proker.
+- API ringkasan dikunci ke permission `proker.read` pada periode aktif. Tidak ada grant role baru dan tidak ada endpoint mutasi pada dashboard.
+- Ringkasan menampilkan antrean pemeriksaan administrasi, keputusan, perbaikan, checklist wajib belum lengkap, checklist wajib belum disiapkan, dan item checklist wajib yang terlambat.
+- Filter antrean dan pagination dibatasi di server (maksimal 100 baris per permintaan); respons menggunakan no-store.
+- Kelengkapan checklist dihitung dari data yang sudah ada dan tidak mengubah workflow Proker.
+- E2E ditambahkan untuk akses dashboard, filter incomplete, validasi pagination, dan default-deny akun biasa. Status CI untuk commit dashboard masih menunggu hasil.
