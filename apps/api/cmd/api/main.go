@@ -102,7 +102,7 @@ func run() error {
 		return fmt.Errorf("configure member directory HTTP handler: %w", err)
 	}
 
-	operationsHandler, err := operations.NewHandler(db, sessionService, authorizationService)
+	operationsHandler, err := operations.NewHandler(db, sessionService, authorizationService, originGuard.Wrap)
 	if err != nil {
 		return fmt.Errorf("configure operational core HTTP handler: %w", err)
 	}
