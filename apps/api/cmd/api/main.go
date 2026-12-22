@@ -129,7 +129,7 @@ func run() error {
 		})
 		if err != nil { return fmt.Errorf("configure private evidence object storage: %w", err) }
 	}
-	evidenceUploadHandler, err := evidenceupload.NewHandler(db, sessionService, authorizationService, originGuard.Wrap, r2Presigner)
+	evidenceUploadHandler, err := evidenceupload.NewHandler(db, sessionService, authorizationService, originGuard.Wrap, r2Presigner, nil)
 	if err != nil { return fmt.Errorf("configure evidence upload HTTP handler: %w", err) }
 
 	port := os.Getenv("PORT")
@@ -141,8 +141,8 @@ func run() error {
 		Addr:              ":" + port,
 		Handler:           requestLogger(auditlog.HTTPMiddleware(authHandler.Middleware(newRouter(db, authHandler, assignmentHandler, memberHandler, operationsHandler, evidenceUploadHandler)))),
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
