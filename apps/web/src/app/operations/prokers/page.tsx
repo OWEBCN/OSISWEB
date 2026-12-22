@@ -26,6 +26,11 @@ type Amendment = {
   proposed_snapshot: { title: string; purpose: string; description: string; starts_on: string | null; ends_on: string | null };
   reason: string; status: string; created_at: string;
 };
+type Task = {
+  id: string; proker_id: string; period_id: string; title: string; description: string;
+  assignee_membership_id: string | null; priority: string; status: string; progress_percent: number;
+  due_at: string | null; completed_at: string | null; updated_at: string;
+};
 type ListResponse<T> = { items: T[] };
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
@@ -74,6 +79,10 @@ export default function ProkerPage() {
   const [amendmentBusy, setAmendmentBusy] = useState<string | null>(null);
   const [amendmentListOpen, setAmendmentListOpen] = useState<Record<string, boolean>>({});
   const [amendmentsByProker, setAmendmentsByProker] = useState<Record<string, Amendment[]>>({});
+  const [tasksOpen, setTasksOpen] = useState<Record<string, boolean>>({});
+  const [tasksByProker, setTasksByProker] = useState<Record<string, Task[]>>({});
+  const [taskDrafts, setTaskDrafts] = useState<Record<string, { title: string; description: string; priority: string; due_at: string; assignee_membership_id: string }>>({});
+  const [taskBusy, setTaskBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -130,6 +139,60 @@ export default function ProkerPage() {
     } finally {
       setWorkflowBusy(null);
     }
+  }
+
+  async function toggleTasks(item: Proker) {
+    const nextOpen = !tasksOpen[item.id];
+    setTasksOpen((current) => ({ ...current, [item.id]: nextOpen }));
+    if (!nextOpen || tasksByProker[item.id]) return;
+    try {
+      const result = await apiRequest<ListResponse<Task>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/tasks");
+      setTasksByProker((current) => ({ ...current, [item.id]: result.items }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Daftar tugas gagal dimuat.");
+      setTasksOpen((current) => ({ ...current, [item.id]: false }));
+    }
+  }
+
+  async function createTask(item: Proker) {
+    const draft = taskDrafts[item.id] ?? { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "" };
+    if (!draft.title.trim()) { setError("Nama tugas wajib diisi."); return; }
+    setTaskBusy(item.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          title: draft.title, description: draft.description, priority: draft.priority,
+          due_at: draft.due_at ? new Date(draft.due_at).toISOString() : null,
+          assignee_membership_id: draft.assignee_membership_id.trim() || null,
+        }),
+      });
+      const result = await apiRequest<ListResponse<Task>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/tasks");
+      setTasksByProker((current) => ({ ...current, [item.id]: result.items }));
+      setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "" } }));
+      setNotice("Tugas berhasil ditambahkan.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Tugas gagal dibuat."); }
+    finally { setTaskBusy(null); }
+  }
+
+  async function changeTaskStatus(item: Proker, task: Task, status: string) {
+    const progress = status === "done" ? 100 : status === "todo" ? 0 : Math.min(task.progress_percent, 99);
+    setTaskBusy(task.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/tasks/" + encodeURIComponent(task.id), {
+        method: "PUT",
+        body: JSON.stringify({
+          title: task.title, description: task.description,
+          assignee_membership_id: task.assignee_membership_id,
+          priority: task.priority, status, progress_percent: progress,
+          due_at: task.due_at, expected_updated_at: task.updated_at,
+        }),
+      });
+      const result = await apiRequest<ListResponse<Task>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/tasks");
+      setTasksByProker((current) => ({ ...current, [item.id]: result.items }));
+      setNotice("Status tugas berhasil diperbarui.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Status tugas gagal diperbarui."); }
+    finally { setTaskBusy(null); }
   }
 
   async function toggleAmendmentList(item: Proker) {
@@ -338,6 +401,11 @@ export default function ProkerPage() {
                           {amendmentOpen[item.id] ? "Tutup amendemen" : "Ajukan amendemen"}
                         </button>
                       )}
+                      {item.workflow_status === "approved" && (
+                        <button className="directory-action" type="button" onClick={() => void toggleTasks(item)}>
+                          {tasksOpen[item.id] ? "Tutup tugas" : "Kelola tugas"}
+                        </button>
+                      )}
                       <button className="directory-action" type="button" onClick={() => void toggleAmendmentList(item)}>
                         {amendmentListOpen[item.id] ? "Tutup daftar amendemen" : "Lihat daftar amendemen"}
                       </button>
@@ -356,6 +424,49 @@ export default function ProkerPage() {
                           onChange={(event) => setWorkflowReasons((current) => ({ ...current, [item.id]: event.target.value }))}
                           aria-label={`Alasan tindakan untuk ${item.title}`} />
                       </label>
+                    )}
+                    {tasksOpen[item.id] && (
+                      <section className="member-detail-section" aria-label={"Tugas " + item.title}>
+                        <h3>Daftar tugas</h3>
+                        {(tasksByProker[item.id] ?? []).length === 0 ? <p>Belum ada tugas.</p> :
+                          (tasksByProker[item.id] ?? []).map((task) => (
+                            <article className="directory-item" key={task.id}>
+                              <div className="directory-item-heading">
+                                <strong>{task.title}</strong>
+                                <span className="directory-status">{task.status.replaceAll("_", " ")}</span>
+                              </div>
+                              {task.description && <p>{task.description}</p>}
+                              <p className="directory-no-appointment">Prioritas: {task.priority} · Progres: {task.progress_percent}% · Tenggat: {task.due_at ? new Date(task.due_at).toLocaleString("id-ID") : "Belum ditentukan"}</p>
+                              <div className="directory-pagination">
+                                {task.status === "todo" && <button className="directory-action" type="button" disabled={taskBusy !== null} onClick={() => void changeTaskStatus(item, task, "in_progress")}>Mulai</button>}
+                                {["todo", "in_progress", "blocked"].includes(task.status) && <button className="directory-action" type="button" disabled={taskBusy !== null} onClick={() => void changeTaskStatus(item, task, "done")}>Tandai selesai</button>}
+                                {task.status === "done" && <button className="directory-action" type="button" disabled={taskBusy !== null} onClick={() => void changeTaskStatus(item, task, "in_progress")}>Buka kembali</button>}
+                                {task.status !== "cancelled" && task.status !== "done" && <button className="directory-action" type="button" disabled={taskBusy !== null} onClick={() => void changeTaskStatus(item, task, "blocked")}>Tandai terhambat</button>}
+                              </div>
+                            </article>
+                          ))}
+                        <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createTask(item); }}>
+                          <h3>Tambah tugas</h3>
+                          <label className="auth-label">Nama tugas
+                            <input required maxLength={180} value={taskDrafts[item.id]?.title ?? ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], title: event.target.value } }))} />
+                          </label>
+                          <label className="auth-label">Deskripsi
+                            <textarea rows={2} value={taskDrafts[item.id]?.description ?? ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], description: event.target.value } }))} />
+                          </label>
+                          <label className="auth-label">Prioritas
+                            <select value={taskDrafts[item.id]?.priority ?? "normal"} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], priority: event.target.value } }))}>
+                              <option value="low">Rendah</option><option value="normal">Normal</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option>
+                            </select>
+                          </label>
+                          <label className="auth-label">Tenggat
+                            <input type="datetime-local" value={taskDrafts[item.id]?.due_at ?? ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], due_at: event.target.value } }))} />
+                          </label>
+                          <label className="auth-label">ID keanggotaan penanggung jawab (opsional)
+                            <input placeholder="UUID keanggotaan pada periode ini" value={taskDrafts[item.id]?.assignee_membership_id ?? ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], assignee_membership_id: event.target.value } }))} />
+                          </label>
+                          <button className="directory-action" type="submit" disabled={taskBusy !== null}>{taskBusy === item.id ? "Menyimpan…" : "Tambah tugas"}</button>
+                        </form>
+                      </section>
                     )}
                     {amendmentListOpen[item.id] && (
                       <div className="member-detail-section" aria-label={"Daftar amendemen " + item.title}>
