@@ -331,34 +331,3 @@ func (s *DelegationHistoryService) listEvents(ctx context.Context, delegationID 
 	}
 	return events, nil
 }
-}
-
-func (s *DelegationHistoryService) listEvents(ctx context.Context, delegationID string) ([]DelegationHistoryEvent, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT event.revision_number, event.event_type,
-		       COALESCE(NULLIF(BTRIM(member.full_name), ''), 'Pengguna') AS actor_name,
-		       event.occurred_at, event.reason
-		FROM access.delegation_events AS event
-		LEFT JOIN identity.users AS account ON account.id = event.actor_user_id
-		LEFT JOIN organization.members AS member ON member.id = account.member_id
-		WHERE event.delegation_id = $1::uuid
-		ORDER BY event.revision_number ASC
-	`, delegationID)
-	if err != nil {
-		return nil, fmt.Errorf("query delegation history events: %w", err)
-	}
-	defer rows.Close()
-	events := make([]DelegationHistoryEvent, 0, 3)
-	for rows.Next() {
-		var event DelegationHistoryEvent
-		if err := rows.Scan(&event.RevisionNumber, &event.EventType,
-			&event.ActorName, &event.OccurredAt, &event.Reason); err != nil {
-			return nil, fmt.Errorf("scan delegation history event: %w", err)
-		}
-		events = append(events, event)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate delegation history events: %w", err)
-	}
-	return events, nil
-}
