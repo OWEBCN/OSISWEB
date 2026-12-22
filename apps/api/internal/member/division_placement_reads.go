@@ -153,3 +153,63 @@ func (h *Handler) divisionPlacementCapability(w http.ResponseWriter, r *http.Req
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"can_execute": true})
 }
+
+type divisionPlacementMemberSearchItem struct {
+	MemberID string `json:"member_id"`
+	FullName string `json:"full_name"`
+}
+
+type divisionPlacementMemberSearchResponse struct {
+	Items []divisionPlacementMemberSearchItem `json:"items"`
+}
+
+func (h *Handler) searchDivisionPlacementMembers(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len([]rune(query)) < 2 || len([]rune(query)) > 80 {
+		writeError(w, http.StatusBadRequest)
+		return
+	}
+
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT m.id::text, m.full_name
+		FROM organization.members m
+		JOIN organization.memberships ms ON ms.member_id=m.id
+		JOIN organization.periods p ON p.id=ms.period_id AND p.status='active'
+		WHERE ms.period_id=$1::uuid AND m.status='active' AND ms.status='active'
+		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
+		  AND (m.full_name ILIKE '%' || $2 || '%'
+		       OR COALESCE(m.member_number,'') ILIKE '%' || $2 || '%')
+		ORDER BY m.full_name, m.id
+		LIMIT 10
+	`, scope.PeriodID, query)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	result := divisionPlacementMemberSearchResponse{Items: make([]divisionPlacementMemberSearchItem, 0)}
+	for rows.Next() {
+		var item divisionPlacementMemberSearchItem
+		if err := rows.Scan(&item.MemberID, &item.FullName); err != nil {
+			_ = rows.Close()
+			writeError(w, http.StatusServiceUnavailable)
+			return
+		}
+		result.Items = append(result.Items, item)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err := rows.Close(); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
