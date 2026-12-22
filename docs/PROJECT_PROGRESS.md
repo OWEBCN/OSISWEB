@@ -150,3 +150,5 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 - Catat fakta yang sudah diverifikasi; tandai hal yang masih rencana sebagai belum dimulai/berikutnya.
 - Jangan membuat file progres baru untuk pembaruan rutin.
 - Dokumen spesifikasi teknis tetap disimpan pada folder dokumentasi sesuai topiknya; file ini hanya ringkasan status dan titik masuk proyek.
+
+UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan periode, dengan data minimum nama dan ID keanggotaan saja. Riwayat issue tersedia sebagai timeline audit baca-saja.
