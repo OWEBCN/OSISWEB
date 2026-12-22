@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -213,6 +214,32 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 	}
 	if err := evidencescan.RecordTerminalResult(ctx, tx, evidenceVersionID, evidencescan.VerdictClean); err != nil {
 		t.Fatalf("record clean evidence scan result as audited system actor: %v", err)
+	}
+	var scanStatus, scannedBy, scannedActorType, scannedActorLabel string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT scan_status,COALESCE(scanned_by::text,''),scanned_actor_type,scanned_actor_label
+		FROM finance.fund_request_evidence_versions WHERE id=$1::uuid
+	`, evidenceVersionID).Scan(&scanStatus, &scannedBy, &scannedActorType, &scannedActorLabel); err != nil {
+		t.Fatalf("read persisted system scan provenance: %v", err)
+	}
+	if scanStatus != "clean" || scannedBy != "" || scannedActorType != "system" || scannedActorLabel != evidencescan.ScannerActorLabel {
+		t.Fatalf("persisted scan provenance = (%q,%q,%q,%q), want clean/system actor without user ID", scanStatus, scannedBy, scannedActorType, scannedActorLabel)
+	}
+	var auditActorType, auditActorLabel, auditAction, auditOutcome string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT actor_type,actor_label,action,outcome
+		FROM audit.events
+		WHERE entity_type='finance_evidence_version' AND entity_id=$1::uuid
+		ORDER BY occurred_at DESC,id DESC LIMIT 1
+	`, evidenceVersionID).Scan(&auditActorType, &auditActorLabel, &auditAction, &auditOutcome); err != nil {
+		t.Fatalf("read evidence scan audit event: %v", err)
+	}
+	if auditActorType != "system" || auditActorLabel != evidencescan.ScannerActorLabel ||
+		auditAction != "finance.evidence.scan.clean" || auditOutcome != "success" {
+		t.Fatalf("scan audit event = (%q,%q,%q,%q), want approved system actor and clean success", auditActorType, auditActorLabel, auditAction, auditOutcome)
+	}
+	if err := evidencescan.RecordTerminalResult(ctx, tx, evidenceVersionID, evidencescan.VerdictClean); !errors.Is(err, evidencescan.ErrScanResultAlreadyRecorded) {
+		t.Fatalf("repeated terminal scan should return ErrScanResultAlreadyRecorded, got %v", err)
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET evidence_status='provided' WHERE id=$1::uuid", requestID); err != nil {
 		t.Fatalf("mark fund request evidence as provided after clean scan: %v", err)
