@@ -171,6 +171,13 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     await expect(approverPage.getByRole("heading", { name: "Register Surat & Dokumen" })).toBeVisible();
     await expect(approverPage.getByRole("heading", { name: "Catat surat masuk / keluar" })).toBeVisible();
     await expect(approverPage.getByText("File tidak diunggah", { exact: false })).toBeVisible();
+    const correspondenceSearch = approverPage.getByRole("textbox", { name: "Cari surat" });
+    await correspondenceSearch.fill("Surat masuk E2E");
+    await expect(approverPage.getByRole("heading", { name: /Daftar surat \(1 dari/ })).toBeVisible();
+    await expect(approverPage.getByText("Surat masuk E2E", { exact: true })).toBeVisible();
+    await approverPage.getByRole("textbox", { name: "Cari dokumen" }).fill("Dokumen surat masuk E2E");
+    await expect(approverPage.getByRole("heading", { name: /Daftar dokumen \(1 dari/ })).toBeVisible();
+    await expect(approverPage.getByText("Dokumen surat masuk E2E", { exact: true })).toBeVisible();
     expect(dashboard.data?.items?.some((item: { id: string }) => item.id === created.data.id)).toBe(true);
     const incompleteQueue = await apiRequest(approverPage, "/api/v1/operations/secretariat/overview?queue=incomplete");
     expect(incompleteQueue.status, JSON.stringify(incompleteQueue)).toBe(200);
