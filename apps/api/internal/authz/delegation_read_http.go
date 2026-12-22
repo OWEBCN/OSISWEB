@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -132,7 +133,10 @@ func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Req
 
 func parseDelegationReadFilter(r *http.Request, allowCursor bool, requirePeriod bool) (DelegationHistoryFilter, error) {
 	var filter DelegationHistoryFilter
-	query := r.URL.Query()
+	query, queryErr := url.ParseQuery(r.URL.RawQuery)
+	if queryErr != nil {
+		return filter, ErrInvalidDelegationHistoryFilter
+	}
 	allowed := map[string]bool{
 		"grant_period_id": true,
 		"status": true,
@@ -145,7 +149,7 @@ func parseDelegationReadFilter(r *http.Request, allowCursor bool, requirePeriod 
 		allowed["before_id"] = true
 	}
 	for key, values := range query {
-		if !allowed[key] || len(values) != 1 {
+		if !allowed[key] || len(values) != 1 || strings.TrimSpace(values[0]) == "" {
 			return filter, ErrInvalidDelegationHistoryFilter
 		}
 	}
