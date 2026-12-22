@@ -39,6 +39,11 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/cancel", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.cancel", h.projectScope)(http.HandlerFunc(h.cancelProker))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProker)))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/history", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProkerHistory)))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/amendments", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.amend", h.projectScope)(http.HandlerFunc(h.createProkerAmendment))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/amendments/{amendmentID}/administrative-review", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.admin_review", h.projectScope)(http.HandlerFunc(h.reviewProkerAmendment))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/amendments/{amendmentID}/request-changes", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.admin_review", h.projectScope)(http.HandlerFunc(h.requestProkerAmendmentChanges))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/amendments/{amendmentID}/approve", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.approve", h.projectScope)(http.HandlerFunc(h.approveProkerAmendment))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/amendments/{amendmentID}/reject", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.approve", h.projectScope)(http.HandlerFunc(h.rejectProkerAmendment))))
 }
 
 type prokerSummary struct {
