@@ -113,6 +113,14 @@ func (h *Handler) submitMembershipStatusChange(w http.ResponseWriter, r *http.Re
 	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	if currentStatus == value { writeError(w, http.StatusConflict); return }
+	// A membership may have only one unresolved status transition at a time.
+	// The membership row is already locked above; the partial unique index in
+	// migration 00017 is the final race-condition guard.
+	var pendingStatusRequest bool
+	if err := tx.QueryRowContext(r.Context(),
+		"SELECT EXISTS (SELECT 1 FROM organization.member_change_requests WHERE membership_id=$1::uuid AND period_id=$2::uuid AND requested_changes ? 'membership_status' AND status IN ('awaiting_approval','needs_revision'))",
+		membershipID, scope.PeriodID).Scan(&pendingStatusRequest); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if pendingStatusRequest { writeError(w, http.StatusConflict); return }
 	var requestID string
 	err = tx.QueryRowContext(r.Context(),
 		"INSERT INTO organization.member_change_requests (membership_id,period_id,submitted_by,requested_changes,reason,requires_approval,status,submitted_at) VALUES ($1::uuid,$2::uuid,$3::uuid,jsonb_build_object('membership_status',$4::text),$5,TRUE,'awaiting_approval',CURRENT_TIMESTAMP) RETURNING id::text",
