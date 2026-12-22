@@ -31,6 +31,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/operations/divisions", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listDivisions)))
 	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.update", h.projectScope)(http.HandlerFunc(h.updateProker))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/submit", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.submit", h.projectScope)(http.HandlerFunc(h.submitProker))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/administrative-review", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.admin_review", h.projectScope)(http.HandlerFunc(h.reviewProker))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/decision", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.approve", h.projectScope)(http.HandlerFunc(h.decideProker))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/cancel", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.cancel", h.projectScope)(http.HandlerFunc(h.cancelProker))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProker)))
 }
 
@@ -45,6 +49,7 @@ type prokerSummary struct {
 	StartsOn        *string `json:"starts_on"`
 	EndsOn          *string `json:"ends_on"`
 	Status          string  `json:"status"`
+	WorkflowStatus  string  `json:"workflow_status"`
 	ProgressPercent int     `json:"progress_percent"`
 	Outcome         string  `json:"outcome"`
 	UpdatedAt       string  `json:"updated_at"`
@@ -135,7 +140,7 @@ func (h *Handler) listProkers(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id::text, period_id::text, division_id::text, code, title, purpose, description,
-		       starts_on::text, ends_on::text, status, progress_percent, outcome, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+		       starts_on::text, ends_on::text, status, workflow_status, progress_percent, outcome, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
 		FROM operations.prokers
 		WHERE period_id=$1::uuid
 		ORDER BY created_at DESC, code ASC
@@ -149,7 +154,7 @@ func (h *Handler) listProkers(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var item prokerSummary
 		var divisionID, startsOn, endsOn sql.NullString
-		if err := rows.Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &item.Description, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &item.Description, &startsOn, &endsOn, &item.Status, &item.WorkflowStatus, &item.ProgressPercent, &item.Outcome, &item.UpdatedAt); err != nil {
 			writeOperationsError(w, http.StatusServiceUnavailable)
 			return
 		}
