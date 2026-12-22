@@ -121,3 +121,10 @@ This inventory now covers the registered Operations route families and the inspe
 - database functions/triggers that mutate related rows indirectly.
 
 Record each writer, authoritative parent-period lookup, transaction boundary, lock order, audit behavior, and post-close policy in the final implementation checklist. No production deployment assumptions or new permissions are introduced by this document.
+
+
+## Period schema invariant finding
+
+Migration `00002_create_identity_organization_tables.sql` defines period status as `draft`, `active`, or `archived`, and has a partial unique index allowing at most one active period. The status CHECK constraint validates the allowed values only; it does not enforce one-way transitions. The inspected migration does not add a trigger that prevents `archived -> active` or otherwise makes closure immutable. Therefore, the final lifecycle implementation must enforce no-reopen behavior at the database boundary as well as in the API, while preserving any legitimate draft/activation lifecycle. The unique-active index is not a substitute for a one-way transition guard.
+
+The current table also lacks the approved closure metadata fields `closed_at` and `closed_by`; those remain part of the separately approved lifecycle schema proposal. Do not infer a closure timestamp from `ends_on`, `updated_at`, or migration time.
