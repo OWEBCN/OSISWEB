@@ -149,3 +149,81 @@ func TestFetchInspectAndScanRejectsDisallowedDetectedType(t *testing.T) {
 		t.Fatal("scanner must not run when detected media type is rejected")
 	}
 }
+
+
+func TestHeadInspectAndScanPreflightsBeforeDownloading(t *testing.T) {
+	content := []byte("%PDF-1.7\nOWEB evidence")
+	scanner := &readingScanner{verdict: VerdictClean}
+	var methods []string
+	client := &http.Client{Transport: r2PipelineRoundTripper(func(r *http.Request) (*http.Response, error) {
+		methods = append(methods, r.Method)
+		header := make(http.Header)
+		if r.Method == http.MethodHead {
+			return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader("")), ContentLength: int64(len(content))}, nil
+		}
+		if r.Method != http.MethodGet {
+			t.Fatalf("unexpected method %q", r.Method)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(string(content))), ContentLength: int64(len(content))}, nil
+	})}
+	got, err := HeadInspectAndScan(context.Background(), pipelinePresigner(t), client,
+		"550e8400-e29b-41d4-a716-446655440000", time.Minute, time.Minute, 1024,
+		[]string{"application/pdf"}, scanner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Verdict != VerdictClean || len(methods) != 2 || methods[0] != http.MethodHead || methods[1] != http.MethodGet {
+		t.Fatalf("result=%+v methods=%v; want HEAD then GET and clean", got, methods)
+	}
+}
+
+func TestHeadInspectAndScanRejectsOversizedObjectBeforeGET(t *testing.T) {
+	calls := 0
+	scanner := &readingScanner{verdict: VerdictClean}
+	client := &http.Client{Transport: r2PipelineRoundTripper(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.Method != http.MethodHead {
+			t.Fatalf("method = %q, want HEAD only", r.Method)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("")), ContentLength: 9}, nil
+	})}
+	_, err := HeadInspectAndScan(context.Background(), pipelinePresigner(t), client,
+		"550e8400-e29b-41d4-a716-446655440000", time.Minute, time.Minute, 8,
+		[]string{"text/plain"}, scanner)
+	if !errors.Is(err, objectstorage.ErrObjectTooLarge) || calls != 1 || scanner.read != 0 {
+		t.Fatalf("error=%v calls=%d scanner bytes=%d; want oversized rejection before GET/scan", err, calls, scanner.read)
+	}
+}
+
+func TestHeadInspectAndScanRejectsEmptyObjectBeforeGET(t *testing.T) {
+	calls := 0
+	client := &http.Client{Transport: r2PipelineRoundTripper(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("")), ContentLength: 0}, nil
+	})}
+	_, err := HeadInspectAndScan(context.Background(), pipelinePresigner(t), client,
+		"550e8400-e29b-41d4-a716-446655440000", time.Minute, time.Minute, 8,
+		[]string{"text/plain"}, &readingScanner{verdict: VerdictClean})
+	if !errors.Is(err, objectstorage.ErrEmptyObject) || calls != 1 {
+		t.Fatalf("error=%v calls=%d; want empty rejection after HEAD only", err, calls)
+	}
+}
+
+func TestHeadInspectAndScanRejectsLengthChangeBetweenHeadAndGet(t *testing.T) {
+	content := []byte("%PDF-1.7\nOWEB evidence")
+	calls := 0
+	scanner := &readingScanner{verdict: VerdictClean}
+	client := &http.Client{Transport: r2PipelineRoundTripper(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.Method == http.MethodHead {
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("")), ContentLength: int64(len(content)+1)}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(content))), ContentLength: int64(len(content))}, nil
+	})}
+	_, err := HeadInspectAndScan(context.Background(), pipelinePresigner(t), client,
+		"550e8400-e29b-41d4-a716-446655440000", time.Minute, time.Minute, 1024,
+		[]string{"application/pdf"}, scanner)
+	if !errors.Is(err, ErrObjectChangedDuringVerification) || calls != 2 {
+		t.Fatalf("error=%v calls=%d; want changed-object rejection", err, calls)
+	}
+}
