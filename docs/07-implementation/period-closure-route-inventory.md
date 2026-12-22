@@ -862,3 +862,25 @@ This resolves the edit-versus-recreate decision. Revoke-and-recreate remains req
 - Preserve the original grant, all amendment revisions, revocation actor, timestamp, and audit history. Revocation does not delete the delegation record.
 - A delegation whose grant period has already closed cannot be revoked through the ordinary delegation-management workflow; it is already non-authorizing due to period closure. No exceptional revoker or emergency override is created by this decision.
 - This decision does not authorize a runtime endpoint, schema change, permission grant, or implementation by itself.
+
+
+## Governance decision recorded — delegation history and visibility
+
+**Approved direction:** OWEB should provide a delegation history view covering current and historical delegation lifecycle states.
+
+The view should distinguish:
+- active delegations;
+- expired delegations;
+- revoked delegations; and
+- delegations no longer authorizing because their grant period closed.
+
+History should show, where recorded, the grantor and delegate identities, permission, resource scope, grant period, effective/expiry information, creation time, amendment revisions and their actors/timestamps, revocation actor/time, and period-closure effect. Preserve the immutable underlying grant and audit events; do not synthesize missing historical facts.
+
+**Visibility and authority boundaries:**
+- Ketua OSIS may view and manage only delegations personally issued by that same authenticated Ketua OSIS, subject to the approved management contract.
+- Wakil Ketua OSIS may view delegations for which they are the recorded delegate; visibility does not grant management rights.
+- Other roles receive no delegation-history access from this decision unless an already existing permission independently authorizes a specific view; do not add new grants by implication.
+- Historical views must remain scoped to the relevant grant period and resource authorization. No cross-period or cross-division data leakage.
+- Read access never enables create, amend, or revoke actions.
+
+This approves the product direction and visibility boundaries only; it does not authorize runtime endpoints, schema changes, permission grants, or production implementation by itself.
