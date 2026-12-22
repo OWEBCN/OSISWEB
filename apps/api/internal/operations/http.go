@@ -50,6 +50,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/activities/{activityID}/rundown", authz.RequirePermission(h.sessions, h.authorization, "activity.read", h.projectScope)(http.HandlerFunc(h.listActivityRundown)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/activities/{activityID}/rundown", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "activity.manage", h.projectScope)(http.HandlerFunc(h.createActivityRundown))))
+	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}/activities/{activityID}/rundown/{rundownID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "activity.manage", h.projectScope)(http.HandlerFunc(h.updateActivityRundown))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/activities/{activityID}/needs", authz.RequirePermission(h.sessions, h.authorization, "activity.read", h.projectScope)(http.HandlerFunc(h.listActivityNeeds)))
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}/activities/{activityID}/needs/{needID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "activity.manage", h.projectScope)(http.HandlerFunc(h.updateActivityNeed))))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/activities/{activityID}/needs", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "activity.manage", h.projectScope)(http.HandlerFunc(h.createActivityNeed))))
