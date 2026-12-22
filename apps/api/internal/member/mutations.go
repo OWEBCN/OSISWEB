@@ -136,13 +136,36 @@ func (h *Handler) executeDivisionPlacementChange(w http.ResponseWriter, r *http.
 	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 
-	var targetActive bool
-	if err := tx.QueryRowContext(r.Context(),
-		"SELECT EXISTS(SELECT 1 FROM organization.divisions WHERE id=$1::uuid AND period_id=$2::uuid AND status='active')",
-		input.DivisionID, scope.PeriodID).Scan(&targetActive); err != nil {
-		writeError(w, http.StatusServiceUnavailable); return
+	var targetDivisionID string
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT id::text FROM organization.divisions
+		WHERE id=$1::uuid AND period_id=$2::uuid AND status='active'
+		FOR SHARE
+	`, input.DivisionID, scope.PeriodID).Scan(&targetDivisionID)
+	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusBadRequest); return }
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+
+	// Lock every current appointment before taking the snapshot. This keeps the
+	// complete appointment set stable until the atomic transition commits.
+	rows, err := tx.QueryContext(r.Context(), `
+		SELECT id FROM organization.member_appointments
+		WHERE membership_id=$1::uuid AND period_id=$2::uuid
+		  AND status='active'
+		  AND (starts_on IS NULL OR starts_on<=CURRENT_DATE)
+		  AND (ends_on IS NULL OR ends_on>=CURRENT_DATE)
+		FOR UPDATE
+	`, membershipID, scope.PeriodID)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	for rows.Next() {
+		var appointmentID string
+		if err := rows.Scan(&appointmentID); err != nil {
+			_ = rows.Close(); writeError(w, http.StatusServiceUnavailable); return
+		}
 	}
-	if !targetActive { writeError(w, http.StatusBadRequest); return }
+	if err := rows.Err(); err != nil {
+		_ = rows.Close(); writeError(w, http.StatusServiceUnavailable); return
+	}
+	if err := rows.Close(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
 
 	var before []byte
 	var appointmentCount int
