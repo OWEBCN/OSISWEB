@@ -55,20 +55,21 @@ func (r GoPDFRenderer) Render(ctx context.Context, document DelegationPDFDocumen
 		return nil, ErrInvalidDelegationHistoryFilter
 	}
 
-	textLines := make([]string, 0, len(document.Items)*8+4)
-	textLines = append(textLines,
+	textBlocks := make([][]string, 0, len(document.Items)+1)
+	headerLines := []string{
 		"OWEB - RIWAYAT DELEGASI",
 		"Dibuat: "+document.GeneratedAt.Format("02-01-2006 15:04:05 MST"),
 		"Periode: "+document.Filter.GrantPeriodID,
 		"Status: "+document.Filter.Status,
-	)
+	}
 	if document.Filter.CreatedFrom != nil {
-		textLines = append(textLines, "Dibuat sejak: "+document.Filter.CreatedFrom.Format("02-01-2006 15:04:05 MST"))
+		headerLines = append(headerLines, "Dibuat sejak: "+document.Filter.CreatedFrom.Format("02-01-2006 15:04:05 MST"))
 	}
 	if document.Filter.CreatedUntil != nil {
-		textLines = append(textLines, "Dibuat sebelum: "+document.Filter.CreatedUntil.Format("02-01-2006 15:04:05 MST"))
+		headerLines = append(headerLines, "Dibuat sebelum: "+document.Filter.CreatedUntil.Format("02-01-2006 15:04:05 MST"))
 	}
-	textLines = append(textLines, strings.Repeat("-", 72))
+	headerLines = append(headerLines, strings.Repeat("-", 72))
+	textBlocks = append(textBlocks, headerLines)
 
 	seen := make(map[string]struct{}, len(document.Items))
 	totalEvents := 0
@@ -115,21 +116,25 @@ func (r GoPDFRenderer) Render(ctx context.Context, document DelegationPDFDocumen
 				event.ActorName, event.Reason,
 			))
 		}
+		block := make([]string, 0, len(fields)+1)
 		for _, field := range fields {
-			textLines = append(textLines, sanitizeDelegationPDFText(field))
+			block = append(block, sanitizeDelegationPDFText(field))
 		}
-		textLines = append(textLines, strings.Repeat("-", 72))
+		block = append(block, strings.Repeat("-", 72))
+		textBlocks = append(textBlocks, block)
 	}
 	if len(document.Items) == 0 {
-		textLines = append(textLines, "Tidak ada delegasi untuk filter yang dipilih.")
+		textBlocks = append(textBlocks, []string{"Tidak ada delegasi untuk filter yang dipilih."})
 	}
 	totalBytes := 0
-	for index, line := range textLines {
-		clean := sanitizeDelegationPDFText(line)
-		textLines[index] = clean
-		totalBytes += len(clean)
-		if totalBytes > MaxDelegationPDFSourceBytes {
-			return nil, errors.New("delegation PDF text exceeds the bounded source size")
+	for blockIndex := range textBlocks {
+		for lineIndex, line := range textBlocks[blockIndex] {
+			clean := sanitizeDelegationPDFText(line)
+			textBlocks[blockIndex][lineIndex] = clean
+			totalBytes += len(clean)
+			if totalBytes > MaxDelegationPDFSourceBytes {
+				return nil, errors.New("delegation PDF text exceeds the bounded source size")
+			}
 		}
 	}
 
@@ -146,18 +151,29 @@ func (r GoPDFRenderer) Render(ctx context.Context, document DelegationPDFDocumen
 	x := delegationPDFLeft
 	y := delegationPDFTop
 	maxWidth := delegationPDFPageWidth - delegationPDFLeft - delegationPDFRight
-	for _, line := range textLines {
+	for _, block := range textBlocks {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		wrapped, err := pdf.SplitTextWithWordWrap(line, maxWidth)
-		if err != nil {
-			return nil, fmt.Errorf("wrap delegation PDF text: %w", err)
+		wrappedBlock := make([]string, 0, len(block))
+		for _, line := range block {
+			wrapped, err := pdf.SplitTextWithWordWrap(line, maxWidth)
+			if err != nil {
+				return nil, fmt.Errorf("wrap delegation PDF text: %w", err)
+			}
+			if len(wrapped) == 0 {
+				wrapped = []string{""}
+			}
+			wrappedBlock = append(wrappedBlock, wrapped...)
 		}
-		if len(wrapped) == 0 {
-			wrapped = []string{""}
+		remaining := delegationPDFPageHeight - delegationPDFBottom - y
+		blockHeight := float64(len(wrappedBlock)) * delegationPDFLineHeight
+		pageHeight := delegationPDFPageHeight - delegationPDFTop - delegationPDFBottom
+		if blockHeight <= pageHeight && blockHeight > remaining {
+			pdf.AddPage()
+			y = delegationPDFTop
 		}
-		for _, part := range wrapped {
+		for _, part := range wrappedBlock {
 			if y+delegationPDFLineHeight > delegationPDFPageHeight-delegationPDFBottom {
 				pdf.AddPage()
 				y = delegationPDFTop
