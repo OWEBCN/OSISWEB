@@ -51,8 +51,8 @@ CREATE INDEX fund_requests_budget_line_reservation_idx ON finance.fund_requests(
 
 CREATE TABLE finance.fund_request_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    fund_request_id UUID NOT NULL REFERENCES finance.fund_requests(id) ON DELETE RESTRICT,
-    period_id UUID NOT NULL REFERENCES organization.periods(id) ON DELETE RESTRICT,
+    fund_request_id UUID NOT NULL,
+    period_id UUID NOT NULL,
     actor_user_id UUID NOT NULL REFERENCES identity.users(id) ON DELETE RESTRICT,
     event_type VARCHAR(32) NOT NULL CHECK (event_type IN (
       'created','updated','submitted','reviewed','revision_requested','approved','rejected',
@@ -61,7 +61,9 @@ CREATE TABLE finance.fund_request_events (
     before_state JSONB,
     after_state JSONB NOT NULL CHECK (jsonb_typeof(after_state)='object'),
     reason TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fund_request_events_request_period_fk FOREIGN KEY (fund_request_id,period_id)
+      REFERENCES finance.fund_requests(id,period_id) ON DELETE RESTRICT
 );
 CREATE INDEX fund_request_events_history_idx ON finance.fund_request_events(fund_request_id,created_at,id);
 
