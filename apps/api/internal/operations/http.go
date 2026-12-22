@@ -27,6 +27,7 @@ func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.create", h.createProkerScope)(http.HandlerFunc(h.createProker)))
+	mux.Handle("GET /api/v1/operations/divisions", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listDivisions)))
 	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.update", h.projectScope)(http.HandlerFunc(h.updateProker)))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProker)))
@@ -83,6 +84,45 @@ func (h *Handler) projectScope(r *http.Request) (authz.Scope, error) {
 		return authz.Scope{}, errors.New("invalid Proker id")
 	}
 	return authz.Scope{Type: authz.ScopeProject, ProjectID: projectID}, nil
+}
+
+type divisionOption struct {
+	ID string `json:"id"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+func (h *Handler) listDivisions(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT id::text, division_code, name
+		FROM organization.divisions
+		WHERE period_id=$1::uuid AND status='active'
+		ORDER BY sort_order, name
+	`, scope.PeriodID)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer rows.Close()
+	items := make([]divisionOption, 0)
+	for rows.Next() {
+		var item divisionOption
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name); err != nil {
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeOperationsJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (h *Handler) listProkers(w http.ResponseWriter, r *http.Request) {
