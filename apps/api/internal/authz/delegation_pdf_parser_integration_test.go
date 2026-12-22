@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,5 +113,54 @@ func TestIndependentPDFParserRejectsTruncatedRendererOutput(t *testing.T) {
 	truncated := pdf[:len(pdf)/2]
 	if err := api.Validate(context.Background(), bytes.NewReader(truncated), model.NewDefaultConfiguration(), nil); err == nil {
 		t.Fatal("independent parser accepted a truncated PDF")
+	}
+}
+
+
+// TestDefaultGoPDFRendererContainsNoActiveContent asks pdfcpu for its
+// semantic validation report and fails closed on any active-content finding.
+func TestDefaultGoPDFRendererContainsNoActiveContent(t *testing.T) {
+	now := time.Date(2026, time.December, 23, 3, 0, 0, 0, time.UTC)
+	item := DelegationHistoryItem{
+		ID: "00000000-0000-4000-8000-000000000033",
+		GrantPeriodID: exportPeriodID,
+		PeriodName: "2026/2027",
+		GrantorName: "Ketua OSIS",
+		DelegateName: "Wakil Ketua",
+		PermissionCodes: []string{"proposal.approve.stage"},
+		ScopeType: ScopeType("period"),
+		ScopeLabel: "2026/2027",
+		StartsAt: now,
+		CreatedAt: now,
+		Status: "active",
+		Events: []DelegationHistoryEvent{{
+			RevisionNumber: 1,
+			EventType: "created",
+			ActorName: "Ketua OSIS",
+			OccurredAt: now,
+			Reason: "Validasi PDF — pertanggungjawaban dan verifikasi dokumen.",
+		}},
+	}
+	pdf, err := NewDefaultGoPDFRenderer().Render(context.Background(), DelegationPDFDocument{
+		GeneratedAt: now,
+		ActorUserID: exportActorID,
+		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+		Items: []DelegationHistoryItem{item},
+	})
+	if err != nil {
+		t.Fatalf("render delegation history: %v", err)
+	}
+
+	report, err := api.ValidateWithReport(
+		context.Background(),
+		bytes.NewReader(pdf),
+		model.NewDefaultConfiguration(),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("independent PDF validation failed: %v", err)
+	}
+	for _, notice := range report.Notices() {
+		t.Errorf("independent PDF parser reported a validation notice; fail closed: %s", notice.Message)
 	}
 }
