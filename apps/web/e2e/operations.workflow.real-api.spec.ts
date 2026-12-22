@@ -158,11 +158,33 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
       sort_order: 1,
     });
     expect(templateItem.status, JSON.stringify(templateItem)).toBe(201);
+    const templateDraftEdit = await apiRequest(approverPage,
+      `${templatesBase}/${template.data.id}/items/${templateItem.data.id}`, "PUT", {
+        item_key: "budget-plan",
+        title: "Rencana anggaran draft",
+        description: "Lampiran anggaran kegiatan.",
+        is_required: true,
+        due_offset_days: 14,
+        sort_order: 1,
+      });
+    expect(templateDraftEdit.status, JSON.stringify(templateDraftEdit)).toBe(200);
+    const deniedTemplateRead = await apiRequest(submitterPage, templatesBase);
+    expect(deniedTemplateRead.status, JSON.stringify(deniedTemplateRead)).toBe(403);
     const templatePublish = await apiRequest(approverPage, `${templatesBase}/${template.data.id}/publish`, "POST", {});
     expect(templatePublish.status, JSON.stringify(templatePublish)).toBe(200);
     const publishedList = await apiRequest(approverPage, templatesBase);
     expect(publishedList.status, JSON.stringify(publishedList)).toBe(200);
     expect(publishedList.data?.items?.find((item: { id: string }) => item.id === template.data.id)?.status).toBe("published");
+    const publishedItemMutation = await apiRequest(approverPage,
+      `${templatesBase}/${template.data.id}/items/${templateItem.data.id}`, "PUT", {
+        item_key: "budget-plan",
+        title: "Must not mutate published item",
+        description: "Immutable check.",
+        is_required: true,
+        due_offset_days: 14,
+        sort_order: 1,
+      });
+    expect(publishedItemMutation.status, JSON.stringify(publishedItemMutation)).toBe(409);
 
     const templateVersion = await apiRequest(approverPage, `${templatesBase}/${template.data.id}/versions`, "POST", {});
     expect(templateVersion.status, JSON.stringify(templateVersion)).toBe(201);
