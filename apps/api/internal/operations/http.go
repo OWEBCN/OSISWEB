@@ -16,20 +16,21 @@ type Handler struct {
 	db            *sql.DB
 	sessions      authz.SessionAuthenticator
 	authorization *authz.Service
+	originWrap func(http.Handler) http.Handler
 }
 
-func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *authz.Service) (*Handler, error) {
-	if db == nil || sessions == nil || authorization == nil {
+func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *authz.Service, originWrap func(http.Handler) http.Handler) (*Handler, error) {
+	if db == nil || sessions == nil || authorization == nil || originWrap == nil {
 		return nil, errors.New("operational handler dependencies are required")
 	}
-	return &Handler{db: db, sessions: sessions, authorization: authorization}, nil
+	return &Handler{db: db, sessions: sessions, authorization: authorization, originWrap: originWrap}, nil
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.Handle("POST /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.create", h.createProkerScope)(http.HandlerFunc(h.createProker)))
+	mux.Handle("POST /api/v1/operations/prokers", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.create", h.createProkerScope)(http.HandlerFunc(h.createProker))))
 	mux.Handle("GET /api/v1/operations/divisions", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listDivisions)))
 	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
-	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.update", h.projectScope)(http.HandlerFunc(h.updateProker)))
+	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.update", h.projectScope)(http.HandlerFunc(h.updateProker))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProker)))
 }
 
