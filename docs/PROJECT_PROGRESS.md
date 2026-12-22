@@ -191,3 +191,7 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Belum ada upload/download file atau penyimpanan binary. Storage ditahan sampai kebijakan provider, scanning, batas file, retensi, dan penghapusan diputuskan.
 - Tidak ada grant role produksi; E2E memakai grant sintetis hanya pada database disposable.
 - Real-API E2E mencakup surat masuk/keluar, konflik nomor duplikat, dan default-deny. CI commit terbaru masih berjalan.
+
+
+- M2.3 follow-up: correspondence history read endpoint added (`GET .../correspondence/{correspondenceID}/history`, bounded to 200 immutable events); E2E verifies the created event and its snapshot.
+- Default-deny E2E also covers correspondence history and document-version reads. CI on latest code commits is queued/running; no green claim until all jobs complete.
