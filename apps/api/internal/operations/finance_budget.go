@@ -191,3 +191,59 @@ func (h *Handler) decideBudgetRevision(w http.ResponseWriter,r *http.Request){
 	ev.EntityType="budget_revision";ev.EntityID=revision;if err=auditlog.NewWriter(tx).Write(r.Context(),ev);err!=nil{writeOperationsError(w,503);return};if err=tx.Commit();err!=nil{writeOperationsError(w,503);return}
 	writeOperationsJSON(w,200,map[string]string{"id":revision,"status":next})
 }
+
+
+func (h *Handler) updateBudgetLine(w http.ResponseWriter,r *http.Request){
+	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"));line:=strings.TrimSpace(r.PathValue("lineID"))
+	if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision)||!validOperationsUUID(line){writeOperationsError(w,400);return}
+	var q budgetLineRequest;if !decodeBudgetJSON(w,r,&q){return};q.LineKey=strings.TrimSpace(q.LineKey);q.CategoryCode=strings.TrimSpace(q.CategoryCode);q.Description=strings.TrimSpace(q.Description)
+	if q.LineKey==""||len(q.LineKey)>64||q.CategoryCode==""||len(q.CategoryCode)>48||q.Description==""||len(q.Description)>2000||q.PlannedAmount<=0||q.SortOrder<0||q.SortOrder>1000000{writeOperationsError(w,400);return}
+	ev,ok:=budgetActor(r,"finance.budget.line_updated");if !ok{writeOperationsError(w,401);return}
+	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	var planID,oldKey,oldCategory,oldDesc string;var oldAmount int64;var oldOrder int
+	err=tx.QueryRowContext(r.Context(),`SELECT l.budget_plan_id::text,l.line_key,l.category_code,l.description,l.planned_amount,l.sort_order
+		FROM finance.budget_lines l INNER JOIN finance.budget_revisions br ON br.id=l.budget_revision_id
+		WHERE l.id=$1::uuid AND l.budget_revision_id=$2::uuid AND br.period_id=$3::uuid AND br.status IN ('draft','revision_required') FOR UPDATE OF br,l`,line,revision,s.PeriodID).Scan(&planID,&oldKey,&oldCategory,&oldDesc,&oldAmount,&oldOrder)
+	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,409);return};if err!=nil{writeOperationsError(w,503);return}
+	if _,err=tx.ExecContext(r.Context(),`UPDATE finance.budget_lines SET line_key=$2,category_code=$3,description=$4,planned_amount=$5,sort_order=$6 WHERE id=$1::uuid`,line,q.LineKey,q.CategoryCode,q.Description,q.PlannedAmount,q.SortOrder);err!=nil{writeOperationsError(w,409);return}
+	before:=map[string]any{"line_key":oldKey,"category_code":oldCategory,"description":oldDesc,"planned_amount":oldAmount,"sort_order":oldOrder}
+	after:=map[string]any{"line_key":q.LineKey,"category_code":q.CategoryCode,"description":q.Description,"planned_amount":q.PlannedAmount,"sort_order":q.SortOrder}
+	if err=writeBudgetEvent(r.Context(),tx,planID,revision,s.PeriodID,ev.ActorUserID,"line_updated",before,after,"");err!=nil{writeOperationsError(w,503);return}
+	ev.EntityType="budget_line";ev.EntityID=line;if err=auditlog.NewWriter(tx).Write(r.Context(),ev);err!=nil{writeOperationsError(w,503);return};if err=tx.Commit();err!=nil{writeOperationsError(w,503);return}
+	writeOperationsJSON(w,200,map[string]string{"id":line,"status":"updated"})
+}
+
+func (h *Handler) deleteBudgetLine(w http.ResponseWriter,r *http.Request){
+	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"));line:=strings.TrimSpace(r.PathValue("lineID"))
+	if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision)||!validOperationsUUID(line){writeOperationsError(w,400);return}
+	ev,ok:=budgetActor(r,"finance.budget.line_removed");if !ok{writeOperationsError(w,401);return}
+	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	var planID,key,category,desc string;var amount int64;var order int
+	err=tx.QueryRowContext(r.Context(),`SELECT l.budget_plan_id::text,l.line_key,l.category_code,l.description,l.planned_amount,l.sort_order
+		FROM finance.budget_lines l INNER JOIN finance.budget_revisions br ON br.id=l.budget_revision_id
+		WHERE l.id=$1::uuid AND l.budget_revision_id=$2::uuid AND br.period_id=$3::uuid AND br.status IN ('draft','revision_required') FOR UPDATE OF br,l`,line,revision,s.PeriodID).Scan(&planID,&key,&category,&desc,&amount,&order)
+	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,409);return};if err!=nil{writeOperationsError(w,503);return}
+	if _,err=tx.ExecContext(r.Context(),`DELETE FROM finance.budget_lines WHERE id=$1::uuid`,line);err!=nil{writeOperationsError(w,409);return}
+	before:=map[string]any{"line_key":key,"category_code":category,"description":desc,"planned_amount":amount,"sort_order":order}
+	if err=writeBudgetEvent(r.Context(),tx,planID,revision,s.PeriodID,ev.ActorUserID,"line_removed",before,map[string]any{"removed":true},"");err!=nil{writeOperationsError(w,503);return}
+	ev.EntityType="budget_line";ev.EntityID=line;if err=auditlog.NewWriter(tx).Write(r.Context(),ev);err!=nil{writeOperationsError(w,503);return};if err=tx.Commit();err!=nil{writeOperationsError(w,503);return}
+	writeOperationsJSON(w,200,map[string]string{"id":line,"status":"removed"})
+}
+
+func (h *Handler) listBudgetEvents(w http.ResponseWriter,r *http.Request){
+	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"))
+	if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
+	rows,err:=h.db.QueryContext(r.Context(),`SELECT e.id::text,e.event_type,e.before_state,e.after_state,e.reason,e.actor_user_id::text,e.created_at::text
+		FROM finance.budget_events e INNER JOIN finance.budget_revisions br ON br.id=e.budget_revision_id
+		WHERE e.budget_revision_id=$1::uuid AND e.period_id=$2::uuid ORDER BY e.created_at DESC,e.id DESC LIMIT 200`,revision,s.PeriodID)
+	if err!=nil{writeOperationsError(w,503);return};defer rows.Close()
+	items:=make([]map[string]any,0)
+	for rows.Next(){var id,kind,reason,actor,created string;var before,after []byte
+		if err:=rows.Scan(&id,&kind,&before,&after,&reason,&actor,&created);err!=nil{writeOperationsError(w,503);return}
+		item:=map[string]any{"id":id,"event_type":kind,"reason":reason,"actor_user_id":actor,"created_at":created}
+		if len(before)>0{var value any;if err:=json.Unmarshal(before,&value);err!=nil{writeOperationsError(w,503);return};item["before_state"]=value}
+		var value any;if err:=json.Unmarshal(after,&value);err!=nil{writeOperationsError(w,503);return};item["after_state"]=value
+		items=append(items,item)
+	}
+	if rows.Err()!=nil{writeOperationsError(w,503);return};writeOperationsJSON(w,200,map[string]any{"items":items,"limit":200})
+}
