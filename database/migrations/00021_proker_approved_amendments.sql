@@ -82,7 +82,7 @@ ON CONFLICT (permission_code) DO UPDATE SET
 -- make this migration intentionally irreversible without a separate archival
 -- procedure. Refuse rollback rather than rewriting approved history.
 -- +goose StatementBegin
-DO $
+DO $amendment_rollback_guard$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM operations.proker_workflow_events
@@ -91,7 +91,7 @@ BEGIN
         RAISE EXCEPTION 'cannot roll back Proker amendment workflow after amendment history exists';
     END IF;
 END;
-$;
+$amendment_rollback_guard$;
 -- +goose StatementEnd
 DELETE FROM access.permissions
 WHERE permission_code='proker.amend'
