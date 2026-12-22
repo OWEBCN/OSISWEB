@@ -1,0 +1,243 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+
+type Proker = {
+  id: string;
+  period_id: string;
+  division_id: string | null;
+  code: string;
+  title: string;
+  purpose: string;
+  starts_on: string | null;
+  ends_on: string | null;
+  status: string;
+  progress_percent: number;
+  outcome: string;
+  updated_at: string;
+};
+
+type Division = { id: string; code: string; name: string };
+type ListResponse<T> = { items: T[] };
+
+const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
+
+async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!response.ok) {
+    if (response.status === 401) throw new Error("Sesi login tidak tersedia atau sudah berakhir. Silakan masuk kembali.");
+    if (response.status === 403) throw new Error("Akun ini belum memiliki kewenangan untuk mengakses atau mengubah Proker.");
+    if (response.status === 409) throw new Error("Data Proker berubah atau kode Proker sudah digunakan. Muat ulang data sebelum mencoba lagi.");
+    throw new Error(`Permintaan Proker gagal (HTTP ${response.status}).`);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+const emptyForm = {
+  code: "",
+  title: "",
+  purpose: "",
+  description: "",
+  division_id: "",
+  starts_on: "",
+  ends_on: "",
+};
+
+export default function ProkerPage() {
+  const [items, setItems] = useState<Proker[]>([]);
+  const [divisions, setDivisions] = useState<Division[]>([]);
+  const [form, setForm] = useState(emptyForm);
+  const [editing, setEditing] = useState<Proker | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [prokers, divisionOptions] = await Promise.all([
+        apiRequest<ListResponse<Proker>>("/api/v1/operations/prokers"),
+        apiRequest<ListResponse<Division>>("/api/v1/operations/divisions"),
+      ]);
+      setItems(prokers.items);
+      setDivisions(divisionOptions.items);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Gagal memuat data Proker.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  function beginEdit(item: Proker) {
+    setEditing(item);
+    setForm({
+      ...emptyForm,
+      title: item.title,
+      purpose: item.purpose,
+      description: "",
+      division_id: item.division_id ?? "",
+      starts_on: item.starts_on ?? "",
+      ends_on: item.ends_on ?? "",
+    });
+    setNotice("");
+  }
+
+  function resetForm() {
+    setEditing(null);
+    setForm(emptyForm);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      if (editing) {
+        await apiRequest(`/api/v1/operations/prokers/${encodeURIComponent(editing.id)}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            title: form.title,
+            purpose: form.purpose,
+            description: form.description,
+            starts_on: form.starts_on || null,
+            ends_on: form.ends_on || null,
+            expected_updated_at: editing.updated_at,
+          }),
+        });
+        setNotice("Perubahan Proker berhasil disimpan.");
+      } else {
+        const query = form.division_id ? `?division_id=${encodeURIComponent(form.division_id)}` : "";
+        await apiRequest(`/api/v1/operations/prokers${query}`, {
+          method: "POST",
+          body: JSON.stringify({
+            code: form.code,
+            title: form.title,
+            purpose: form.purpose,
+            description: form.description,
+            division_id: form.division_id || null,
+            starts_on: form.starts_on || null,
+            ends_on: form.ends_on || null,
+          }),
+        });
+        setNotice("Proker berhasil dibuat dalam status draft.");
+      }
+      resetForm();
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Gagal menyimpan Proker.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <main className="auth-page directory-page">
+      <section className="auth-card directory-card" aria-labelledby="proker-title">
+        <a className="auth-brand" href="/">OWEB</a>
+        <a className="directory-back-link" href="/">← Beranda</a>
+        <p className="auth-eyebrow">Operasional · Program kerja</p>
+        <h1 id="proker-title">Program kerja</h1>
+        <p className="auth-description">
+          Kelola daftar Proker pada periode aktif. Perubahan data mengikuti izin dan lingkup organisasi akun.
+        </p>
+
+        {loading && <p className="placement-message" role="status">Memuat Proker…</p>}
+        {error && <p className="auth-error" role="alert">{error}</p>}
+        {notice && <p className="auth-note" role="status">{notice}</p>}
+
+        {!loading && !error && (
+          <section className="member-detail-section" aria-labelledby="proker-list-title">
+            <h2 id="proker-list-title">Daftar Proker</h2>
+            {items.length === 0 ? (
+              <p className="directory-empty">Belum ada Proker pada periode aktif.</p>
+            ) : (
+              <div className="directory-list">
+                {items.map((item) => (
+                  <article className="directory-item" key={item.id}>
+                    <div className="directory-item-heading">
+                      <div>
+                        <strong>{item.title}</strong>
+                        <span>{item.code} · {divisions.find((division) => division.id === item.division_id)?.name ?? "Program umum"}</span>
+                      </div>
+                      <span className="directory-status">{item.status}</span>
+                    </div>
+                    {item.purpose && <p>{item.purpose}</p>}
+                    <p className="directory-no-appointment">
+                      {item.starts_on ?? "Tanggal mulai belum ditentukan"}
+                      {item.ends_on ? ` – ${item.ends_on}` : ""}
+                    </p>
+                    <button className="directory-action" type="button" onClick={() => beginEdit(item)}>
+                      Ubah informasi Proker
+                    </button>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {!loading && (
+          <section className="member-detail-section" aria-labelledby="proker-form-title">
+            <h2 id="proker-form-title">{editing ? "Ubah informasi Proker" : "Buat Proker baru"}</h2>
+            <form className="auth-form" onSubmit={submit}>
+              {!editing && (
+                <>
+                  <label htmlFor="proker-code">Kode Proker</label>
+                  <input id="proker-code" required maxLength={40} value={form.code}
+                    onChange={(event) => setForm({ ...form, code: event.target.value })} />
+                  <label htmlFor="proker-division">Lingkup divisi</label>
+                  <select id="proker-division" value={form.division_id}
+                    onChange={(event) => setForm({ ...form, division_id: event.target.value })}>
+                    <option value="">Program umum (tingkat periode)</option>
+                    {divisions.map((division) => (
+                      <option key={division.id} value={division.id}>{division.name} ({division.code})</option>
+                    ))}
+                  </select>
+                </>
+              )}
+              <label htmlFor="proker-title-input">Nama Proker</label>
+              <input id="proker-title-input" required maxLength={180} value={form.title}
+                onChange={(event) => setForm({ ...form, title: event.target.value })} />
+              <label htmlFor="proker-purpose">Tujuan</label>
+              <textarea id="proker-purpose" rows={3} value={form.purpose}
+                onChange={(event) => setForm({ ...form, purpose: event.target.value })} />
+              <label htmlFor="proker-description">Deskripsi</label>
+              <textarea id="proker-description" rows={4} value={form.description}
+                onChange={(event) => setForm({ ...form, description: event.target.value })} />
+              <label htmlFor="proker-start">Tanggal mulai</label>
+              <input id="proker-start" type="date" value={form.starts_on}
+                onChange={(event) => setForm({ ...form, starts_on: event.target.value })} />
+              <label htmlFor="proker-end">Tanggal selesai</label>
+              <input id="proker-end" type="date" value={form.ends_on}
+                onChange={(event) => setForm({ ...form, ends_on: event.target.value })} />
+              <div className="directory-pagination">
+                <button type="submit" disabled={saving}>
+                  {saving ? "Menyimpan…" : editing ? "Simpan perubahan" : "Buat Proker"}
+                </button>
+                {editing && <button type="button" onClick={resetForm} disabled={saving}>Batal</button>}
+              </div>
+            </form>
+          </section>
+        )}
+
+        <p className="placement-footnote">
+          Pembuatan dan pembaruan memerlukan izin khusus serta Origin tepercaya. Kode, periode, dan divisi Proker yang sudah dibuat tidak dapat diganti melalui formulir perubahan.
+        </p>
+      </section>
+      <footer className="auth-footer">OWEB · Versi pengembangan</footer>
+    </main>
+  );
+}
