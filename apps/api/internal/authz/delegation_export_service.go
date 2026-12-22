@@ -16,6 +16,7 @@ var (
 	ErrDelegationExportUnavailable = errors.New("delegation export service is unavailable")
 	ErrDelegationExportTooManyRecords = errors.New("delegation export exceeds the record limit; narrow the filters")
 	ErrDelegationPDFRenderFailed = errors.New("delegation PDF rendering failed")
+	ErrDelegationExportProjectionInvalid = errors.New("delegation history projection does not match the requested export scope")
 )
 
 type DelegationHistoryReader interface {
@@ -109,6 +110,13 @@ func (s *DelegationExportService) Export(
 		}
 		return result, ErrDelegationExportTooManyRecords
 	}
+	if err := validateDelegationExportProjection(filter.GrantPeriodID, page.Items); err != nil {
+		_, auditErr := s.recordFailure(ctx, actorUserID, filter, requestID)
+		if auditErr != nil {
+			return result, fmt.Errorf("%w (audit failed: %v)", ErrDelegationExportProjectionInvalid, auditErr)
+		}
+		return result, fmt.Errorf("%w: %v", ErrDelegationExportProjectionInvalid, err)
+	}
 
 	generatedAt := s.now().UTC()
 	document := DelegationPDFDocument{
@@ -188,4 +196,24 @@ func (r SQLDelegationExportAuditRecorder) Record(
 		return "", ErrDelegationUnavailable
 	}
 	return RecordDelegationExportAttempt(ctx, r.DB, record)
+}
+
+func validateDelegationExportProjection(grantPeriodID string, items []DelegationHistoryItem) error {
+	seen := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		id := strings.TrimSpace(item.ID)
+		if !isUUIDLike(id) || !strings.EqualFold(strings.TrimSpace(item.GrantPeriodID), grantPeriodID) {
+			return errors.New("delegation ID or original grant period is invalid")
+		}
+		if _, exists := seen[id]; exists {
+			return errors.New("delegation history contains a duplicate record")
+		}
+		seen[id] = struct{}{}
+		switch item.Status {
+		case "active", "scheduled", "expired", "revoked", "period_closed":
+		default:
+			return errors.New("delegation status is invalid")
+		}
+	}
+	return nil
 }

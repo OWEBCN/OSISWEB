@@ -52,7 +52,7 @@ const exportPeriodID = "00000000-0000-4000-8000-000000000022"
 
 func TestDelegationExportUsesVisibleProjectionAndAuditsBeforeReturningPDF(t *testing.T) {
 	history := &fakeDelegationHistoryReader{
-		page: DelegationHistoryPage{Items: []DelegationHistoryItem{{ID: "delegation-1"}}, HasMore: false},
+		page: DelegationHistoryPage{Items: []DelegationHistoryItem{{ID: "00000000-0000-4000-8000-000000000033", GrantPeriodID: exportPeriodID, Status: "active"}}, HasMore: false},
 	}
 	audit := &fakeDelegationExportAudit{}
 	renderer := &fakeDelegationPDFRenderer{pdf: []byte("%PDF-1.7 test")}
@@ -189,5 +189,45 @@ func TestDelegationExportFailureAuditSurvivesRequestCancellation(t *testing.T) {
 	}
 	if audit.ctxErr != nil {
 		t.Fatalf("failure audit inherited cancelled request context: %v", audit.ctxErr)
+	}
+}
+
+func TestDelegationExportRejectsCrossPeriodAndDuplicateProjection(t *testing.T) {
+	for name, items := range map[string][]DelegationHistoryItem{
+		"cross-period": {{
+			ID: "00000000-0000-4000-8000-000000000033",
+			GrantPeriodID: "00000000-0000-4000-8000-000000000044",
+			Status: "active",
+		}},
+		"duplicate": {
+			{ID: "00000000-0000-4000-8000-000000000033", GrantPeriodID: exportPeriodID, Status: "active"},
+			{ID: "00000000-0000-4000-8000-000000000033", GrantPeriodID: exportPeriodID, Status: "active"},
+		},
+		"unknown-status": {{
+			ID: "00000000-0000-4000-8000-000000000033",
+			GrantPeriodID: exportPeriodID,
+			Status: "unknown",
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			history := &fakeDelegationHistoryReader{page: DelegationHistoryPage{Items: items}}
+			audit := &fakeDelegationExportAudit{}
+			renderer := &fakeDelegationPDFRenderer{pdf: []byte("%PDF-1.7 test")}
+			service, err := NewDelegationExportService(history, audit, renderer)
+			if err != nil { t.Fatalf("NewDelegationExportService: %v", err) }
+			result, err := service.Export(context.Background(), exportActorID, DelegationHistoryFilter{
+				GrantPeriodID: exportPeriodID,
+				Status: "all",
+			}, "request-invalid-projection")
+			if !errors.Is(err, ErrDelegationExportProjectionInvalid) {
+				t.Fatalf("expected projection validation failure, got result=%+v err=%v", result, err)
+			}
+			if len(result.PDF) != 0 || len(renderer.document.Items) != 0 {
+				t.Fatal("invalid projection must not reach PDF renderer or return bytes")
+			}
+			if len(audit.records) != 1 || audit.records[0].Outcome != "failure" {
+				t.Fatalf("invalid projection failure was not audited: %+v", audit.records)
+			}
+		})
 	}
 }
