@@ -38,7 +38,7 @@ Migration `00013_seed_member_mutation_roles.sql` adds role catalog entries `ketu
 | `member.number.manage` | Ketua OSIS, Sekretaris BPH | `member_number` only |
 | `member.coaching.manage` | Ketua PSDM | Concrete coaching fields only, once modeled |
 | `membership.administer` | Sekretaris BPH | Membership administration without history deletion |
-| `member.change.request` | Ketua OSIS, Ketua PSDM, Sekretaris BPH | Submit designated sensitive changes for Pembina review; submission does not execute the change |
+| `member.change.request` | Ketua OSIS, Ketua PSDM, Sekretaris BPH | Submit designated sensitive changes within assigned scope; each change type follows its own decision workflow |
 | `member.change.approve` | Pembina | Designated approval decisions only |
 
 These grants do not grant directory-wide read access, global scope, or authority beyond the assigned period/division. API services must validate the actual target resource, active appointment, scope, and field allowlist. No broad `member.manage` grant is introduced.
@@ -60,7 +60,7 @@ Rules:
 
 1. Every mutation records its actor, target membership, active-period scope, requested field/value, reason, timestamps, and final status.
 2. Routine administrative corrections to concrete fields already present in the schema (`full_name` and `member_number`) are directly executable by officers holding the matching field permission. They do not enter the Pembina review queue.
-3. Changes explicitly designated as approval-required (including membership status changes, division placement, and appointment/position changes) remain unapplied until a distinct authorized Pembina approves them. Ketua OSIS, Ketua PSDM, and Sekretaris BPH may submit only the designated request types within their assigned scope; none may self-approve. This general submission rule does not grant every role authority over every change category. In particular, Sekretaris BPH may submit a division-placement request within the administrative scope assigned to the role, but may not submit or execute appointment/position changes, determine appointments, or alter appointment history. Ketua PSDM is limited to PSDM division/position scope; Ketua OSIS may act within the wider organizational scope. Pembina approval is still required before any designated division or appointment change takes effect.
+3. Membership-status changes remain pending until a distinct authorized Pembina approves them. Division placement follows the separate BPH/Kadiv consideration and execution policy in `division-placement-governance.md`; it does not enter the Pembina approval queue. Appointment/position changes remain a separately governed category and are not authorized by division-placement permissions. Ketua OSIS, Ketua PSDM, and Sekretaris BPH may submit only the designated change types within their assigned scope; this does not grant every role authority over every category. In particular, Sekretaris BPH may participate in an eligible division-placement change within assigned scope, but may not change positions or independently rewrite appointment history. Ketua PSDM remains limited to PSDM scope; Ketua OSIS has the wider organizational scope.
 4. Directly executable changes require server-side authority, active appointment/scope, and field-level validation at execution time.
 5. A revision request must include a reason. Resubmission is revalidated for approval-required workflows.
 6. The submitter may cancel only while an approval-required request is in a pre-decision state. Directly applied mutations and other final states cannot be reopened or rewritten.
@@ -100,7 +100,7 @@ The JSONB envelope is storage only, not an authorization boundary. The API must 
 
 1. Complete CI and fix any migration, API, integration-test, or browser-test failures.
 2. Extend integration coverage for audit rollback/atomicity, inactive actors and memberships, and concurrent review/cancellation.
-3. Implement division-placement requests first, with server-derived role scope and Pembina approval. Then implement appointment/position requests for Ketua OSIS and Ketua PSDM only, with explicit target-appointment handling and append-preserving history transitions. Sekretaris BPH must remain excluded from appointment/position request and history mutation routes.
+3. Implement the period-bound division-placement workflow described in `division-placement-governance.md`, with server-derived role scope, BPH/Kadiv consideration, and no Pembina approval stage. Then implement appointment/position changes as a separate authority decision for explicitly authorized roles only, with append-preserving history transitions. Sekretaris BPH remains excluded from appointment/position mutation routes.
 4. Add concrete administrative and coaching domain fields only after their exact meaning and data types are grounded in the approved organization model; do not store arbitrary JSON.
 5. Build the UI after the API contracts and integration tests are stable.
 
@@ -124,7 +124,7 @@ Request bodies are bounded, reject unknown fields, and require a 10–500 charac
 
 The profile route accepts only `full_name`; the number route accepts only `member_number`. Client-supplied arbitrary JSON keys are never accepted. The membership-status endpoint is a separate approval-required workflow: it accepts only `inactive` or `completed` as the requested next state for a currently active membership. Only one request for a membership may be unresolved (`awaiting_approval` or `needs_revision`) at a time; competing requests receive a conflict response, with both a locked application-level check and a database unique index protecting the invariant. Submission records `requires_approval=true` and leaves the active membership unchanged. A distinct Pembina approval applies the status transition and records before/after snapshots; rejection leaves the membership active. The submitter may revise and resubmit a request returned for revision. Membership history is retained; no row is deleted. Reactivation and historical-period changes are outside this slice.
 
-Division placement and appointment/position changes remain approval-required and will be implemented next using the existing period-bound division, position, and appointment records. Coaching fields, additional administrative fields, and UI screens remain separate slices.
+Division placement is governed separately and is explicitly not Pembina-approval-required. Appointment/position changes remain outside this implemented API slice and require a separate authority decision. Coaching fields, additional administrative fields, and UI screens remain separate slices.
 
 ## 10. Explicit non-goals
 
