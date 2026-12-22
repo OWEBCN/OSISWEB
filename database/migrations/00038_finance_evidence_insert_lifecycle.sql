@@ -3,6 +3,7 @@
 -- previously "provided" request with a newer pending version. Lock the owning
 -- request so evidence inserts serialize with fund-request state transitions.
 
+-- +goose StatementBegin
 CREATE FUNCTION finance.guard_fund_request_evidence_insert_lifecycle()
 RETURNS trigger LANGUAGE plpgsql AS $evidence_insert_guard$
 DECLARE
@@ -35,6 +36,7 @@ FOR EACH ROW EXECUTE FUNCTION finance.guard_fund_request_evidence_insert_lifecyc
 CREATE TRIGGER fund_request_evidence_version_insert_lifecycle_guard
 BEFORE INSERT ON finance.fund_request_evidence_versions
 FOR EACH ROW EXECUTE FUNCTION finance.guard_fund_request_evidence_insert_lifecycle();
+-- +goose StatementEnd
 
 -- +goose Down
 DROP TRIGGER IF EXISTS fund_request_evidence_version_insert_lifecycle_guard
