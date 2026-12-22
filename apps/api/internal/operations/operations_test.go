@@ -47,3 +47,19 @@ func TestValidOperationsUUID(t *testing.T) {
 		}
 	}
 }
+
+func TestValidMilestoneSortOrder(t *testing.T) {
+	if !validMilestoneSortOrder(nil) {
+		t.Fatal("nil sort order should preserve the current value")
+	}
+	for _, value := range []int{0, 1, 1000000} {
+		if !validMilestoneSortOrder(&value) {
+			t.Errorf("validMilestoneSortOrder(%d) = false, want true", value)
+		}
+	}
+	for _, value := range []int{-1, 1000001} {
+		if validMilestoneSortOrder(&value) {
+			t.Errorf("validMilestoneSortOrder(%d) = true, want false", value)
+		}
+	}
+}
