@@ -21,6 +21,11 @@ type Proker = {
 };
 
 type Division = { id: string; code: string; name: string };
+type Amendment = {
+  id: string; base_version_id: string;
+  proposed_snapshot: { title: string; purpose: string; description: string; starts_on: string | null; ends_on: string | null };
+  reason: string; status: string; created_at: string;
+};
 type ListResponse<T> = { items: T[] };
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
@@ -67,6 +72,8 @@ export default function ProkerPage() {
   const [amendmentOpen, setAmendmentOpen] = useState<Record<string, boolean>>({});
   const [amendmentDrafts, setAmendmentDrafts] = useState<Record<string, { reason: string; title: string; purpose: string; description: string; starts_on: string; ends_on: string }>>({});
   const [amendmentBusy, setAmendmentBusy] = useState<string | null>(null);
+  const [amendmentListOpen, setAmendmentListOpen] = useState<Record<string, boolean>>({});
+  const [amendmentsByProker, setAmendmentsByProker] = useState<Record<string, Amendment[]>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -123,6 +130,39 @@ export default function ProkerPage() {
     } finally {
       setWorkflowBusy(null);
     }
+  }
+
+  async function toggleAmendmentList(item: Proker) {
+    const nextOpen = !amendmentListOpen[item.id];
+    setAmendmentListOpen((current) => ({ ...current, [item.id]: nextOpen }));
+    if (!nextOpen || amendmentsByProker[item.id]) return;
+    try {
+      const result = await apiRequest<{ items: Amendment[] }>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/amendments");
+      setAmendmentsByProker((current) => ({ ...current, [item.id]: result.items }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Daftar amendemen gagal dimuat.");
+      setAmendmentListOpen((current) => ({ ...current, [item.id]: false }));
+    }
+  }
+
+  async function runAmendmentAction(item: Proker, amendment: Amendment, action: string, requiresReason = false) {
+    const reason = (workflowReasons[amendment.id] ?? "").trim();
+    if (requiresReason && !reason) { setError("Alasan wajib diisi untuk tindakan amendemen ini."); return; }
+    setAmendmentBusy(amendment.id);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/amendments/" + encodeURIComponent(amendment.id) + "/" + action, {
+        method: "POST", body: JSON.stringify({ reason }),
+      });
+      setWorkflowReasons((current) => ({ ...current, [amendment.id]: "" }));
+      const result = await apiRequest<{ items: Amendment[] }>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/amendments");
+      setAmendmentsByProker((current) => ({ ...current, [item.id]: result.items }));
+      setNotice("Tindakan amendemen berhasil dicatat.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Tindakan amendemen gagal.");
+    } finally { setAmendmentBusy(null); }
   }
 
   async function submitAmendment(item: Proker) {
@@ -296,6 +336,9 @@ export default function ProkerPage() {
                           {amendmentOpen[item.id] ? "Tutup amendemen" : "Ajukan amendemen"}
                         </button>
                       )}
+                      <button className="directory-action" type="button" onClick={() => void toggleAmendmentList(item)}>
+                        {amendmentListOpen[item.id] ? "Tutup daftar amendemen" : "Lihat daftar amendemen"}
+                      </button>
                       {!["cancelled", "rejected"].includes(item.workflow_status) && (
                         <button className="directory-action" type="button" disabled={workflowBusy !== null}
                           onClick={() => void runWorkflowAction(item, "cancel", true)}>Batalkan Proker</button>
@@ -311,6 +354,46 @@ export default function ProkerPage() {
                           onChange={(event) => setWorkflowReasons((current) => ({ ...current, [item.id]: event.target.value }))}
                           aria-label={`Alasan tindakan untuk ${item.title}`} />
                       </label>
+                    )}
+                    {amendmentListOpen[item.id] && (
+                      <div className="member-detail-section" aria-label={"Daftar amendemen " + item.title}>
+                        {(amendmentsByProker[item.id] ?? []).length === 0 ? <p>Belum ada usulan amendemen.</p> :
+                          (amendmentsByProker[item.id] ?? []).map((amendment) => (
+                            <article className="directory-item" key={amendment.id}>
+                              <div className="directory-item-heading">
+                                <strong>{amendment.proposed_snapshot.title}</strong>
+                                <span className="directory-status">{amendment.status.replaceAll("_", " ")}</span>
+                              </div>
+                              <p>{amendment.reason}</p>
+                              <p>{amendment.proposed_snapshot.starts_on ?? "Tanggal belum ditentukan"}{amendment.proposed_snapshot.ends_on ? " – " + amendment.proposed_snapshot.ends_on : ""}</p>
+                              {amendment.status === "submitted" && (
+                                <div className="directory-pagination">
+                                  <button className="directory-action" type="button" disabled={amendmentBusy !== null}
+                                    onClick={() => void runAmendmentAction(item, amendment, "administrative-review")}>Periksa administratif</button>
+                                  <button className="directory-action" type="button" disabled={amendmentBusy !== null}
+                                    onClick={() => void runAmendmentAction(item, amendment, "request-changes", true)}>Minta revisi</button>
+                                </div>
+                              )}
+                              {amendment.status === "admin_reviewed" && (
+                                <div className="directory-pagination">
+                                  <button className="directory-action" type="button" disabled={amendmentBusy !== null}
+                                    onClick={() => void runAmendmentAction(item, amendment, "approve")}>Setujui amendemen</button>
+                                  <button className="directory-action" type="button" disabled={amendmentBusy !== null}
+                                    onClick={() => void runAmendmentAction(item, amendment, "reject", true)}>Tolak amendemen</button>
+                                  <button className="directory-action" type="button" disabled={amendmentBusy !== null}
+                                    onClick={() => void runAmendmentAction(item, amendment, "request-changes", true)}>Minta revisi</button>
+                                </div>
+                              )}
+                              {["submitted", "admin_reviewed"].includes(amendment.status) && (
+                                <label className="auth-label">
+                                  Alasan tindakan amendemen
+                                  <textarea rows={2} value={workflowReasons[amendment.id] ?? ""}
+                                    onChange={(event) => setWorkflowReasons((current) => ({ ...current, [amendment.id]: event.target.value }))} />
+                                </label>
+                              )}
+                            </article>
+                          ))}
+                      </div>
                     )}
                     {amendmentOpen[item.id] && (
                       <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void submitAmendment(item); }}>
