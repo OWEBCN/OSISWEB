@@ -147,3 +147,19 @@ func TestGoPDFRendererHonorsCanceledContext(t *testing.T) {
 		t.Fatalf("expected canceled context, got %v", err)
 	}
 }
+
+func TestGoPDFRendererRejectsMoreThanOneHundredRecords(t *testing.T) {
+	items := make([]DelegationHistoryItem, MaxDelegationPDFExportRecords+1)
+	_, err := (GoPDFRenderer{FontData: []byte("font bytes are not parsed before record bounds")}).Render(
+		context.Background(),
+		DelegationPDFDocument{
+			GeneratedAt: time.Now().UTC(),
+			ActorUserID: exportActorID,
+			Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+			Items: items,
+		},
+	)
+	if !errors.Is(err, ErrDelegationExportTooManyRecords) {
+		t.Fatalf("expected the 100-record export limit error, got %v", err)
+	}
+}
