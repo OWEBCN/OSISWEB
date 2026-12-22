@@ -151,7 +151,7 @@ BEGIN
       (OLD.status='submitted' AND NEW.status='submitted'
        AND OLD.reviewed_by IS NULL AND OLD.reviewed_at IS NULL
        AND NEW.reviewed_by IS NOT NULL AND NEW.reviewed_at IS NOT NULL
-       AND NEW.reviewed_by<>NEW.submitted_by)
+       AND NEW.reviewed_by<>NEW.submitted_by AND NEW.reviewed_by<>NEW.created_by)
       OR (OLD.status='submitted' AND NEW.status='revision_required'
        AND OLD.reviewed_by IS NULL AND OLD.reviewed_at IS NULL
        AND NEW.reviewed_by IS NOT NULL AND NEW.reviewed_at IS NOT NULL
@@ -167,7 +167,7 @@ BEGIN
     IF NOT (OLD.status='submitted' AND NEW.status IN ('approved','rejected')
       AND NEW.reviewed_by IS NOT NULL AND NEW.reviewed_at IS NOT NULL
       AND NEW.decided_by IS NOT NULL AND NEW.decided_at IS NOT NULL
-      AND NEW.decided_by<>NEW.submitted_by AND NEW.decided_by<>NEW.reviewed_by) THEN
+      AND NEW.decided_by<>NEW.submitted_by AND NEW.decided_by<>NEW.reviewed_by AND NEW.decided_by<>NEW.created_by) THEN
       RAISE EXCEPTION 'Pembina decision requires prior review and a distinct decision actor';
     END IF;
   END IF;
