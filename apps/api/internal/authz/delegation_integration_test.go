@@ -538,3 +538,34 @@ func TestDelegationGrantorIdentityIsImmutableAndTimeWindowIsEnforced(t *testing.
 		t.Fatal("expired delegation must not grant access")
 	}
 }
+
+
+func TestDelegationWithoutExplicitExpiryEndsWhenGrantPeriodCloses(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	service := configuredDelegationService(t, f, executive)
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+	scope := Scope{Type: ScopePeriod, PeriodID: executive.periodID}
+
+	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET ends_at = NULL WHERE id = $1::uuid", executive.delegationID); err != nil {
+		t.Fatalf("remove optional explicit expiry: %v", err)
+	}
+	decision, err := service.Authorize(ctx, f.userID, f.permissionCode, scope)
+	if err != nil {
+		t.Fatalf("authorize delegation without explicit expiry: %v", err)
+	}
+	if !decision.Allowed || !decision.Delegated {
+		t.Fatalf("delegation should remain active while its grant period is active: %+v", decision)
+	}
+
+	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+		t.Fatalf("close original grant period: %v", err)
+	}
+	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, scope)
+	if err != nil {
+		t.Fatalf("authorize after grant period closes: %v", err)
+	}
+	if decision.Allowed {
+		t.Fatal("delegation without explicit expiry must stop when its grant period closes")
+	}
+}
