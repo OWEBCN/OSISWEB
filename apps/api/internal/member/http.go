@@ -30,6 +30,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/organization/members", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.activePeriodScope)(http.HandlerFunc(h.list)))
 	mux.Handle("GET /api/v1/organization/members/{memberID}", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.memberPeriodScope)(http.HandlerFunc(h.detail)))
 	mux.Handle("GET /api/v1/organization/members/{memberID}/appointment-history", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.memberPeriodScope)(http.HandlerFunc(h.appointmentHistory)))
+	mux.Handle("GET /api/v1/organization/members/{memberID}/membership-change-history", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.memberPeriodScope)(http.HandlerFunc(h.membershipChangeHistory)))
 	mux.Handle("GET /api/v1/organization/members/{memberID}/division-placement", authz.RequirePermission(h.sessions, h.authorization, "member.division_placement.execute", h.memberPeriodScope)(http.HandlerFunc(h.divisionPlacementOptions)))
 	mux.Handle("GET /api/v1/organization/division-placement/capability", authz.RequirePermission(h.sessions, h.authorization, "member.division_placement.execute", h.activePeriodScope)(http.HandlerFunc(h.divisionPlacementCapability)))
 	mux.Handle("GET /api/v1/organization/division-placement/member-search", authz.RequirePermission(h.sessions, h.authorization, "member.division_placement.execute", h.activePeriodScope)(http.HandlerFunc(h.searchDivisionPlacementMembers)))
