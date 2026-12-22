@@ -291,3 +291,37 @@ The following source files were inspected for transaction starts, parent-row loc
 - No production period close route or period status writer was found in the inspected Operations route registration/source search.
 - The Operations route table includes explicit period-scoped checklist-template, correspondence, document, budget, and fund-request endpoints plus Proker-scoped write families. The route inventory must be treated as a route-to-handler map, not just a package list.
 - All findings above are source-inspection results on the current main branch. They do not establish production database grants, external workers, or deployed runtime behavior.
+
+
+## Membership, authorization, and migration-trigger audit
+
+### Membership mutation routes
+The registered member route family is in `apps/api/internal/member/http.go`; it includes division-placement execution and member change-request submission, direct profile/number changes, approval/rejection/revision, cancellation, and resubmission (registered through `registerMutationRoutes`).
+
+Source inspection of `apps/api/internal/member/mutations.go` confirms:
+- Division placement starts a transaction and selects the membership joined to its period with `p.status='active'`, but locks only `FOR UPDATE OF ms,m`. It then locks appointments and writes appointment history, change-request records/events, and audit. The period row is not locked first.
+- Membership status-change submission and direct profile/number changes similarly validate `p.status='active'` in the transaction but lock only membership/member rows, not the period.
+- Approval/rejection/revision/cancel/resubmit paths lock the change request, membership, and/or member rows. They resolve the period through the request/membership relationship and check active status in their SQL predicates, but no period-first row lock was found in the inspected paths.
+- Division-placement authority remains the already approved Ketua OSIS / Sekretaris BPH scope. This audit does not alter who may execute it.
+- The authorization middleware resolves scope before handler execution; it is not a substitute for locking and revalidating the period inside the mutation transaction.
+
+### Role assignment routes
+- `GET/POST /api/v1/admin/role-assignments` and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke` are registered in `authz/assignment_http.go`.
+- Creation uses a serializable transaction, evaluates the existing `access.role_assignment.manage` permission and target membership/appointment scope, then inserts the assignment and audit event. The authority-period check is part of the authorization query, but the period row is not explicitly locked before the insert.
+- Revocation uses a serializable transaction and locks the assignment row `FOR UPDATE OF assignment`, then evaluates the existing scoped permission and writes revocation/audit. It does not lock the associated period row first.
+- Whether post-close revocation is allowed remains a policy decision. Do not silently expand or remove the current role-assignment permission; no new permission grant is approved.
+
+### Migration-level guard review
+The inspected migrations confirm the following:
+- `00002_create_identity_organization_tables.sql` defines only the allowed-status CHECK and a partial unique index allowing at most one active period. No period lifecycle trigger or close metadata exists in this migration.
+- `00032_finance_budget_foundation.sql` triggers guard budget identity, revision state, line mutability, and immutable events; they do not guard the parent period's lifecycle.
+- `00033_finance_fund_requests.sql` triggers guard revision insertion, fund-request workflow state, and immutable request events; they do not lock/check `organization.periods`.
+- `00034_finance_cashbook.sql` guards cashbook transaction source consistency and append-only behavior; its inspected source locks the source request/reversal source, not the owning period.
+- `00035_finance_cashbook_events.sql` records immutable cashbook events and rejects event mutation; it does not guard period status.
+- This is a targeted review of the period and finance migrations, not yet an exhaustive scan of every migration function/trigger across the repository. No database-level period close/no-reopen guard was found in the inspected definitions or repository searches.
+
+### Historical read boundary
+Member list and current-organization structure routes resolve the active period. Several history endpoints also currently join/filter `periods.status='active'`, so authorized historical reads are not yet consistently available for archived periods. The closure implementation must explicitly identify which existing reads should remain available and add narrowly scoped period-specific historical reads where needed; it must not bypass `member.read` or grant new access.
+
+### Consolidated blocker
+A period-close runtime implementation cannot safely be a single endpoint-only change. It needs a common transaction helper/protocol used by every period-bound writer, a DB-level one-way lifecycle guard, and explicit treatment of read paths and system security processing. All writes must acquire the authoritative period row first, verify active status, then lock parent/child rows and append audit/events in the same transaction. The close command must acquire the same row lock before archiving. This serializes close-vs-write and prevents a mutation from committing after closure wins.
