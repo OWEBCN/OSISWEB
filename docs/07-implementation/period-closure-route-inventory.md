@@ -884,3 +884,16 @@ History should show, where recorded, the grantor and delegate identities, permis
 - Read access never enables create, amend, or revoke actions.
 
 This approves the product direction and visibility boundaries only; it does not authorize runtime endpoints, schema changes, permission grants, or production implementation by itself.
+
+
+## Governance decision recorded — delegation history export
+
+**Approved direction:** provide PDF export for delegation history for documentation and audit purposes.
+
+- Export supports filtering by organizational period and delegation lifecycle status.
+- Export content is limited to records the requesting actor is authorized to view under the approved delegation-history visibility rules.
+- Ketua OSIS export scope is limited to delegations personally issued by that authenticated Ketua OSIS; Wakil Ketua export scope is limited to delegations for which they are the recorded delegate.
+- Export must preserve historical distinctions and must not fabricate missing grant, amendment, revocation, expiry, or period-closure facts.
+- Every export request/result must be recorded in the audit trail with authenticated actor, timestamp, applied filters/scope, and outcome. Audit records must not contain the exported document contents or sensitive secrets.
+- Export is read-only and does not create, amend, revoke, or reactivate a delegation.
+- This decision does not select a PDF generation library, storage provider, delivery channel, or production infrastructure, and does not authorize a runtime implementation or new permission grant by itself.
