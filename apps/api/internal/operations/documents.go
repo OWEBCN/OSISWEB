@@ -2,8 +2,8 @@ package operations
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
+	"encoding/json"
 	"io"
 	"net/http"
 	"regexp"
@@ -124,9 +124,10 @@ func (h *Handler) createDocumentVersion(w http.ResponseWriter,r *http.Request) {
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable})
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
-	var exists bool
-	if err:=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM operations.document_records WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE)`,documentID,scope.PeriodID).Scan(&exists); err!=nil || !exists {
-		writeOperationsError(w,http.StatusNotFound); return
+	var lockedDocumentID string
+	if err:=tx.QueryRowContext(r.Context(),`SELECT id::text FROM operations.document_records WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE`,documentID,scope.PeriodID).Scan(&lockedDocumentID); err!=nil {
+		if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound) } else { writeOperationsError(w,http.StatusServiceUnavailable) }
+		return
 	}
 	var version int
 	if err:=tx.QueryRowContext(r.Context(),`SELECT COALESCE(MAX(version_number),0)+1 FROM operations.document_versions WHERE document_id=$1::uuid`,documentID).Scan(&version); err!=nil {
@@ -177,4 +178,3 @@ func (h *Handler) listDocumentVersions(w http.ResponseWriter,r *http.Request) {
 	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":100})
 }
 
-var _ = errors.Is
