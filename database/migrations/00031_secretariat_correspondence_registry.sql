@@ -88,6 +88,10 @@ CREATE TABLE operations.document_versions (
 CREATE INDEX document_versions_history_idx
   ON operations.document_versions(document_id, version_number DESC);
 
+CREATE TRIGGER document_versions_immutable
+BEFORE UPDATE OR DELETE ON operations.document_versions
+FOR EACH ROW EXECUTE FUNCTION operations.reject_immutable_history_mutation();
+
 INSERT INTO access.permissions(permission_code, resource, action, description, is_delegable)
 VALUES
  ('secretariat.correspondence.read','correspondence','read','Read period-scoped incoming and outgoing correspondence register.',FALSE),
@@ -104,6 +108,7 @@ WHERE p.permission_code IN ('secretariat.correspondence.read','secretariat.corre
 AND NOT EXISTS (SELECT 1 FROM access.role_permissions rp WHERE rp.permission_id=p.id)
 AND NOT EXISTS (SELECT 1 FROM access.delegation_permissions dp WHERE dp.permission_id=p.id);
 DROP TRIGGER IF EXISTS correspondence_events_immutable ON operations.correspondence_events;
+DROP TRIGGER IF EXISTS document_versions_immutable ON operations.document_versions;
 DROP TABLE IF EXISTS operations.document_versions;
 DROP TABLE IF EXISTS operations.document_records;
 DROP TABLE IF EXISTS operations.correspondence_events;
