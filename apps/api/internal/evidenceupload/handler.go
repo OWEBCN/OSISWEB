@@ -166,8 +166,8 @@ func (h *Handler) createUploadSession(w http.ResponseWriter, r *http.Request) {
 // uploadContent accepts the browser body through a hard byte limit, then
 // writes it to R2 using server-held credentials. The signed storage URL never
 // leaves this process. A session-row lock serializes retries; if storage
-// succeeds but the DB commit fails, a retry may safely replace the same
-// server-generated object key while the session remains in created state.
+// succeeds but the DB commit fails, a retry reconciles the existing object
+// by bounded GET and exact byte comparison; the object key is never overwritten.
 func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 	if h.presigner == nil || h.uploadSlots == nil {
 		writeError(w, http.StatusServiceUnavailable)
