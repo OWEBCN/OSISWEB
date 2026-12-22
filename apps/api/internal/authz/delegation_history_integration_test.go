@@ -14,7 +14,7 @@ func TestDelegationHistoryIsVisibleOnlyToGrantorAndDelegate(t *testing.T) {
 		t.Fatalf("enable approved test permission: %v", err)
 	}
 
-	history, err := NewDelegationHistoryService(f.db)
+	history, err := NewDelegationHistoryService(f.db, executive.config)
 	if err != nil {
 		t.Fatalf("NewDelegationHistoryService: %v", err)
 	}
