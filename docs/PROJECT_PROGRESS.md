@@ -2,7 +2,7 @@
 
 > Dokumen ini adalah satu-satunya ringkasan progres aktif proyek OWEB. Perbarui dokumen ini setiap kali milestone, keputusan, atau status implementasi berubah.
 >
-> **Terakhir diperbarui:** 22 Desember 2026
+> **Terakhir diperbarui:** 23 Desember 2026
 
 ## 1. Ringkasan proyek
 
@@ -414,3 +414,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Validasi PDF memeriksa header, EOF, `startxref`, dan referensi xref/trailer atau xref stream. Ini pemeriksaan struktur konservatif, bukan parser PDF lengkap, semantic validator, polyglot detector, atau malware scanner.
 - Kebijakan bukti tetap maksimum 5.000.000 byte, hanya PDF/JPEG/PNG, validasi berdasarkan bytes, dan wajib malware scan sebelum status clean. Scanner provider belum dikonfigurasi sehingga finalisasi tetap fail-closed.
 - Gate operasional yang masih terbuka: R2 private bucket/credentials/jurisdiction, CORS yang disetujui, scanner provider, effective DB privileges/ownership produksi, backup/restore, retensi/penghapusan, serta verifikasi batas ingress/timeouts/concurrency di deployment. Tidak ada permission/role organisasi baru; pencairan tetap terkunci.
+
+
+## 4. Pembaruan 23 Desember 2026 — ClamAV scanner adapter
+
+- Keputusan provider: ClamAV disetujui sebagai pilihan scanner malware untuk bukti keuangan OWEB, dengan deployment worker terisolasi.
+- PR implementasi adapter sedang disiapkan pada branch `feat/m2-4-clamav-scanner-adapter`. Adapter memakai clamd INSTREAM, batas 5.000.000 byte, deadline dua menit, dan hanya menerima respons terminal `OK` sebagai clean; `FOUND` menjadi rejected. Error jaringan, timeout, respons malformed/tidak lengkap, dan scanner yang tidak dikonfigurasi tetap fail-closed.
+- `CLAMAV_ADDRESS` opsional. Default kosong berarti scanner tidak tersedia dan finalisasi bukti tidak dapat menjadi clean. Endpoint TCP hanya boleh private-only; Unix socket direkomendasikan bila satu host. Tidak ada konfigurasi produksi atau endpoint scanner yang dibuat.
+- Identitas audit terminal tetap `finance-evidence-scanner`; tidak ada akun pengguna palsu maupun permission organisasi baru.
+- Dokumen deployment gate: `docs/07-implementation/m2.4-clamav-scanner.md`.
+- **Belum selesai:** menjalankan CI PR, meninjau hasil test, deploy ClamAV + freshclam secara terisolasi, menguji smoke test target, serta memverifikasi audit/timeout pada environment deployment. ClamAV belum aktif untuk produksi.
