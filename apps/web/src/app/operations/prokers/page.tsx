@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { ProkerChecklistPanel } from "./checklist-panel";
 
 type Proker = {
   id: string;
@@ -717,6 +718,7 @@ export default function ProkerPage() {
         <p className="auth-description">
           Kelola daftar Proker pada periode aktif. Perubahan data mengikuti izin dan lingkup organisasi akun.
         </p>
+        <p><a className="directory-back-link" href="/operations/secretariat">Buka Dashboard Sekretariat →</a></p>
 
         {loading && <p className="placement-message" role="status">Memuat Proker…</p>}
         {error && <p className="auth-error" role="alert">{error}</p>}
@@ -828,6 +830,7 @@ export default function ProkerPage() {
                           aria-label={`Alasan tindakan untuk ${item.title}`} />
                       </label>
                     )}
+                    <ProkerChecklistPanel prokerId={item.id} periodId={item.period_id} />
                     {rolesOpen[item.id] && (
                       <section className="member-detail-section" aria-label={"Peran Proker " + item.title}>
                         <h3>Penanggung jawab Proker</h3>

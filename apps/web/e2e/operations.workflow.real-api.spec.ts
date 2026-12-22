@@ -84,6 +84,239 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     expect(actorIDs.every(Boolean)).toBe(true);
     expect(new Set(actorIDs).size, "submission, administrative review, and approval must have distinct actors").toBe(3);
 
+    // Administrative checklist items are period-bound, auditable, and concurrency-safe.
+    const checklistCreate = await apiRequest(approverPage, `${base}/checklist`, "POST", {
+      item_key: "proposal-document",
+      title: "Dokumen proposal",
+      description: "Lampiran administrasi untuk pengajuan.",
+      is_required: true,
+      status: "not_started",
+    });
+    expect(checklistCreate.status, JSON.stringify(checklistCreate)).toBe(201);
+    expect(checklistCreate.data?.status).toBe("not_started");
+    const dashboard = await apiRequest(approverPage, "/api/v1/operations/secretariat/overview?page=1&page_size=100");
+    expect(dashboard.status, JSON.stringify(dashboard)).toBe(200);
+    expect(dashboard.data?.summary?.total_prokers).toBeGreaterThan(0);
+    expect(dashboard.data?.pagination?.total).toBeGreaterThan(0);
+    expect(dashboard.data?.pagination?.total_pages).toBeGreaterThan(0);
+
+    const correspondencePath = `/api/v1/operations/periods/${dashboard.data?.period_id ?? ""}/correspondence`;
+    const incomingReference = `E2E-IN-${Date.now()}`;
+    const incoming = await apiRequest(approverPage, correspondencePath, "POST", {
+      direction: "incoming",
+      reference_number: incomingReference,
+      subject: "Surat masuk E2E",
+      counterparty_name: "Pengirim sintetis",
+      correspondence_date: "2026-12-22",
+      received_at: "2026-12-22",
+      notes: "Metadata-only E2E record.",
+    });
+    expect(incoming.status, JSON.stringify(incoming)).toBe(201);
+    expect(incoming.data?.id).toBeTruthy();
+    const duplicateReference = await apiRequest(approverPage, correspondencePath, "POST", {
+      direction: "incoming",
+      reference_number: incomingReference,
+      subject: "Nomor duplikat harus ditolak",
+    });
+    expect(duplicateReference.status).toBe(409);
+    const outgoing = await apiRequest(approverPage, correspondencePath, "POST", {
+      direction: "outgoing",
+      subject: "Surat keluar E2E tanpa nomor final",
+      counterparty_name: "Penerima sintetis",
+      correspondence_date: "2026-12-22",
+      sent_at: "2026-12-22",
+    });
+    expect(outgoing.status, JSON.stringify(outgoing)).toBe(201);
+    const correspondenceList = await apiRequest(approverPage, correspondencePath);
+    expect(correspondenceList.status).toBe(200);
+    expect(correspondenceList.data?.items?.length).toBeGreaterThanOrEqual(2);
+    const incomingHistory = await apiRequest(approverPage, `${correspondencePath}/${incoming.data.id}/history`);
+    expect(incomingHistory.status).toBe(200);
+    expect(incomingHistory.data?.items?.[0]?.event_type).toBe("created");
+    expect(incomingHistory.data?.items?.[0]?.after_state?.subject).toBe("Surat masuk E2E");
+
+    const documentPath = `/api/v1/operations/periods/${dashboard.data.period_id}/documents`;
+    const document = await apiRequest(approverPage, documentPath, "POST", {
+      correspondence_id: incoming.data.id,
+      title: "Dokumen surat masuk E2E",
+      category: "correspondence",
+      description: "Logical document record; no binary uploaded.",
+    });
+    expect(document.status, JSON.stringify(document)).toBe(201);
+    const invalidDocumentChecksum = await apiRequest(approverPage, `${documentPath}/${document.data.id}/versions`, "POST", {
+      file_name: "invalid-checksum.pdf",
+      media_type: "application/pdf",
+      checksum_sha256: "not-a-sha256",
+    });
+    expect(invalidDocumentChecksum.status).toBe(400);
+    const documentVersionOne = await apiRequest(approverPage, `${documentPath}/${document.data.id}/versions`, "POST", {
+      file_name: "surat-masuk-v1.pdf",
+      media_type: "application/pdf",
+      byte_size: 1024,
+      checksum_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      metadata_note: "Metadata only; object storage is not enabled.",
+    });
+    expect(documentVersionOne.status, JSON.stringify(documentVersionOne)).toBe(201);
+    expect(documentVersionOne.data?.version_number).toBe(1);
+    const documentVersionTwo = await apiRequest(approverPage, `${documentPath}/${document.data.id}/versions`, "POST", {
+      file_name: "surat-masuk-v2.pdf",
+      media_type: "application/pdf",
+      byte_size: 2048,
+      metadata_note: "New immutable metadata version.",
+    });
+    expect(documentVersionTwo.status, JSON.stringify(documentVersionTwo)).toBe(201);
+    expect(documentVersionTwo.data?.version_number).toBe(2);
+    const documentVersions = await apiRequest(approverPage, `${documentPath}/${document.data.id}/versions`);
+    expect(documentVersions.status).toBe(200);
+    expect(documentVersions.data?.items?.map((item: { version_number: number }) => item.version_number)).toEqual([2, 1]);
+    const documents = await apiRequest(approverPage, documentPath);
+    expect(documents.status).toBe(200);
+    expect(documents.data?.items?.some((item: { id: string; version_count: number }) => item.id === document.data.id && item.version_count === 2)).toBe(true);
+
+    await approverPage.goto("/operations/secretariat/registers");
+    await expect(approverPage.getByRole("heading", { name: "Register Surat & Dokumen" })).toBeVisible();
+    await expect(approverPage.getByRole("heading", { name: "Catat surat masuk / keluar" })).toBeVisible();
+    await expect(approverPage.getByText("File tidak diunggah", { exact: false })).toBeVisible();
+    const correspondenceSearch = approverPage.getByRole("textbox", { name: "Cari surat" });
+    await correspondenceSearch.fill("Surat masuk E2E");
+    await expect(approverPage.getByRole("heading", { name: /Daftar surat/ })).toBeVisible();
+    await expect(approverPage.getByRole("cell", { name: "Surat masuk E2E", exact: true })).toBeVisible();
+    await approverPage.getByRole("textbox", { name: "Cari dokumen" }).fill("Dokumen surat masuk E2E");
+    await expect(approverPage.getByRole("heading", { name: /Daftar dokumen/ })).toBeVisible();
+    await expect(approverPage.getByRole("cell", { name: "Dokumen surat masuk E2E", exact: true })).toBeVisible();
+    expect(dashboard.data?.items?.some((item: { id: string }) => item.id === created.data.id)).toBe(true);
+    const incompleteQueue = await apiRequest(approverPage, "/api/v1/operations/secretariat/overview?queue=incomplete");
+    expect(incompleteQueue.status, JSON.stringify(incompleteQueue)).toBe(200);
+    expect(incompleteQueue.data?.items?.some((item: { id: string }) => item.id === created.data.id)).toBe(true);
+    const invalidDashboardPage = await apiRequest(approverPage, "/api/v1/operations/secretariat/overview?page=0");
+    expect(invalidDashboardPage.status).toBe(400);
+    const checklistSubmit = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}`, "PUT", {
+      title: checklistCreate.data.title,
+      description: checklistCreate.data.description,
+      is_required: checklistCreate.data.is_required,
+      status: "in_progress",
+      expected_updated_at: checklistCreate.data.updated_at,
+    });
+    expect(checklistSubmit.status, JSON.stringify(checklistSubmit)).toBe(200);
+    const checklistSent = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}`, "PUT", {
+      title: checklistSubmit.data.title,
+      description: checklistSubmit.data.description,
+      is_required: checklistSubmit.data.is_required,
+      status: "submitted",
+      expected_updated_at: checklistSubmit.data.updated_at,
+    });
+    expect(checklistSent.status, JSON.stringify(checklistSent)).toBe(200);
+    const checklistAccepted = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}`, "PUT", {
+      title: checklistSent.data.title,
+      description: checklistSent.data.description,
+      is_required: checklistSent.data.is_required,
+      status: "accepted",
+      expected_updated_at: checklistSent.data.updated_at,
+    });
+    expect(checklistAccepted.status, JSON.stringify(checklistAccepted)).toBe(200);
+    const checklistReopen = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}`, "PUT", {
+      title: checklistAccepted.data.title,
+      description: checklistAccepted.data.description,
+      is_required: checklistAccepted.data.is_required,
+      status: "needs_revision",
+      expected_updated_at: checklistAccepted.data.updated_at,
+    });
+    expect(checklistReopen.status, JSON.stringify(checklistReopen)).toBe(409);
+    const checklistList = await apiRequest(approverPage, `${base}/checklist`);
+    expect(checklistList.status, JSON.stringify(checklistList)).toBe(200);
+    expect(checklistList.data?.items?.some((item: { id: string }) => item.id === checklistCreate.data.id)).toBe(true);
+    expect(checklistList.data?.summary).toEqual({
+      required_total: 1,
+      required_accepted: 1,
+      required_complete: true,
+    });
+    const checklistHistory = await apiRequest(approverPage, `${base}/checklist/${checklistCreate.data.id}/history`);
+    expect(checklistHistory.status, JSON.stringify(checklistHistory)).toBe(200);
+    expect(checklistHistory.data?.items?.map((item: { event_type: string }) => item.event_type)).toEqual([
+      "created", "updated", "updated", "updated",
+    ]);
+
+    // Period templates are draft-editable, immutable after publish, versioned,
+    // and applied as independent Proker checklist snapshots.
+    const templatesBase = `/api/v1/operations/periods/${checklistCreate.data.period_id}/checklist-templates`;
+    const template = await apiRequest(approverPage, templatesBase, "POST", {
+      template_key: `E2E-CHECKLIST-${Date.now()}`,
+      name: "E2E administrative checklist",
+      description: "Synthetic period template.",
+    });
+    expect(template.status, JSON.stringify(template)).toBe(201);
+    const templateItem = await apiRequest(approverPage, `${templatesBase}/${template.data.id}/items`, "POST", {
+      item_key: "budget-plan",
+      title: "Rencana anggaran",
+      description: "Lampiran anggaran kegiatan.",
+      is_required: true,
+      due_offset_days: 14,
+      sort_order: 1,
+    });
+    expect(templateItem.status, JSON.stringify(templateItem)).toBe(201);
+    const templateDraftEdit = await apiRequest(approverPage,
+      `${templatesBase}/${template.data.id}/items/${templateItem.data.id}`, "PUT", {
+        item_key: "budget-plan",
+        title: "Rencana anggaran draft",
+        description: "Lampiran anggaran kegiatan.",
+        is_required: true,
+        due_offset_days: 14,
+        sort_order: 1,
+      });
+    expect(templateDraftEdit.status, JSON.stringify(templateDraftEdit)).toBe(200);
+    const deniedTemplateRead = await apiRequest(submitterPage, templatesBase);
+    expect(deniedTemplateRead.status, JSON.stringify(deniedTemplateRead)).toBe(403);
+    const templatePublish = await apiRequest(approverPage, `${templatesBase}/${template.data.id}/publish`, "POST", {});
+    expect(templatePublish.status, JSON.stringify(templatePublish)).toBe(200);
+    const publishedList = await apiRequest(approverPage, templatesBase);
+    expect(publishedList.status, JSON.stringify(publishedList)).toBe(200);
+    expect(publishedList.data?.items?.find((item: { id: string }) => item.id === template.data.id)?.status).toBe("published");
+    const publishedItemMutation = await apiRequest(approverPage,
+      `${templatesBase}/${template.data.id}/items/${templateItem.data.id}`, "PUT", {
+        item_key: "budget-plan",
+        title: "Must not mutate published item",
+        description: "Immutable check.",
+        is_required: true,
+        due_offset_days: 14,
+        sort_order: 1,
+      });
+    expect(publishedItemMutation.status, JSON.stringify(publishedItemMutation)).toBe(409);
+
+    const templateVersion = await apiRequest(approverPage, `${templatesBase}/${template.data.id}/versions`, "POST", {});
+    expect(templateVersion.status, JSON.stringify(templateVersion)).toBe(201);
+    expect(templateVersion.data?.version_number).toBe(2);
+    const copiedDraftItems = await apiRequest(approverPage, templatesBase);
+    const copiedTemplate = copiedDraftItems.data?.items?.find((item: { id: string }) => item.id === templateVersion.data.id);
+    expect(copiedTemplate?.items).toHaveLength(1);
+    const changedTemplateItem = await apiRequest(approverPage,
+      `${templatesBase}/${templateVersion.data.id}/items/${copiedTemplate.items[0].id}`, "PUT", {
+        item_key: "budget-plan",
+        title: "Rencana anggaran diperbarui",
+        description: "Versi kedua.",
+        is_required: false,
+        due_offset_days: 21,
+        sort_order: 1,
+      });
+    expect(changedTemplateItem.status, JSON.stringify(changedTemplateItem)).toBe(200);
+    const versionPublish = await apiRequest(approverPage, `${templatesBase}/${templateVersion.data.id}/publish`, "POST", {});
+    expect(versionPublish.status, JSON.stringify(versionPublish)).toBe(200);
+    const versionsAfterPublish = await apiRequest(approverPage, templatesBase);
+    expect(versionsAfterPublish.data?.items?.find((item: { id: string }) => item.id === template.data.id)?.status).toBe("retired");
+    expect(versionsAfterPublish.data?.items?.find((item: { id: string }) => item.id === templateVersion.data.id)?.status).toBe("published");
+
+    const appliedTemplate = await apiRequest(approverPage, `${base}/checklist/apply-template`, "POST", {
+      template_id: templateVersion.data.id,
+    });
+    expect(appliedTemplate.status, JSON.stringify(appliedTemplate)).toBe(201);
+    expect(appliedTemplate.data?.created_items).toBe(1);
+    const checklistAfterTemplate = await apiRequest(approverPage, `${base}/checklist`);
+    expect(checklistAfterTemplate.data?.items?.some((item: { item_key: string; title: string }) =>
+      item.item_key === "budget-plan" && item.title === "Rencana anggaran diperbarui")).toBe(true);
+    const duplicateTemplateApply = await apiRequest(approverPage, `${base}/checklist/apply-template`, "POST", {
+      template_id: templateVersion.data.id,
+    });
+    expect(duplicateTemplateApply.status, JSON.stringify(duplicateTemplateApply)).toBe(409);
+
     // Approved-Proker amendments create a new immutable version only after final approval.
     const amendment = await apiRequest(submitterPage, `${base}/amendments`, "POST", {
       reason: "Synthetic schedule and purpose adjustment.",
