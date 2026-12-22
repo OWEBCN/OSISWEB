@@ -42,12 +42,11 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 	err := f.db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&periodID)
 	if errors.Is(err, sql.ErrNoRows) {
 		periodCode := "azd_" + positionSuffix
-		if err := f.db.QueryRowContext(ctx, `
-			INSERT INTO organization.periods (period_code, name, starts_on, status)
-			VALUES ($1, 'Authorization delegation test period', CURRENT_DATE, 'active')
-			RETURNING id::text
-		`, periodCode).Scan(&periodID); err != nil {
-			t.Fatalf("create active authorization test period: %v", err)
+		if _, err := f.db.ExecContext(ctx, "INSERT INTO organization.periods (period_code,name,starts_on,status) VALUES ($1,'Authorization delegation test period',CURRENT_DATE,'active') ON CONFLICT (status) WHERE status='active' DO NOTHING", periodCode); err != nil {
+			t.Fatalf("ensure active authorization test period: %v", err)
+		}
+		if err := f.db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&periodID); err != nil {
+			t.Fatalf("resolve active authorization test period: %v", err)
 		}
 	} else if err != nil {
 		t.Fatalf("lookup active organization period: %v", err)

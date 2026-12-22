@@ -66,14 +66,13 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 	}
 
 	f := &memberHTTPFixture{db: db}
-	err = db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active'").Scan(&f.periodID)
+	err = db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&f.periodID)
 	if errors.Is(err, sql.ErrNoRows) {
 		code := fmt.Sprintf("member_test_%d", time.Now().UnixNano())
-		err = db.QueryRowContext(ctx, `
-			INSERT INTO organization.periods (period_code, name, starts_on, status)
-			VALUES ($1, 'Member HTTP integration test period', CURRENT_DATE, 'active')
-			RETURNING id::text
-		`, code).Scan(&f.periodID)
+		_, err = db.ExecContext(ctx, "INSERT INTO organization.periods (period_code,name,starts_on,status) VALUES ($1,'Member HTTP integration test period',CURRENT_DATE,'active') ON CONFLICT (status) WHERE status='active' DO NOTHING", code)
+		if err == nil {
+			err = db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&f.periodID)
+		}
 	}
 	if err != nil {
 		t.Fatalf("resolve active test period: %v", err)
@@ -93,7 +92,9 @@ func newMemberHTTPFixture(t *testing.T) *memberHTTPFixture {
 	}
 	f.outsideID = f.createMember(t, draftPeriodID, "active", false)
 
-	f.ketuaPositionCode = fmt.Sprintf("ketua_test_%d", time.Now().UnixNano())
+	positionSuffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	if len(positionSuffix) > 8 { positionSuffix = positionSuffix[len(positionSuffix)-8:] }
+	f.ketuaPositionCode = "ketua_test_" + positionSuffix
 	var positionID string
 	if err := db.QueryRowContext(ctx, `
 		INSERT INTO organization.positions (period_id, position_code, name, status)
@@ -222,10 +223,76 @@ func (f *memberHTTPFixture) request(t *testing.T, userID, path string) *httptest
 func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) {
 	f := newMemberHTTPFixture(t)
 
-	for _, userID := range []string{f.pembinaID, f.ketuaID} {
+	// A member's current-period history retains both ended and active appointment rows.
+	var membershipID, positionID string
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT id::text FROM organization.memberships
+		WHERE member_id=$1::uuid AND period_id=$2::uuid AND status='active'
+	`, f.targetID, f.periodID).Scan(&membershipID); err != nil {
+		t.Fatalf("lookup target membership: %v", err)
+	}
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT id::text FROM organization.positions
+		WHERE period_id=$1::uuid AND position_code=$2
+	`, f.periodID, f.ketuaPositionCode).Scan(&positionID); err != nil {
+		t.Fatalf("lookup test position: %v", err)
+	}
+	if _, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO organization.member_appointments
+			(membership_id, period_id, position_id, status, starts_on, ends_on)
+		VALUES
+			($1::uuid, $2::uuid, $3::uuid, 'ended', CURRENT_DATE - 10, CURRENT_DATE - 1),
+			($1::uuid, $2::uuid, $3::uuid, 'active', CURRENT_DATE, NULL)
+	`, membershipID, f.periodID, positionID); err != nil {
+		t.Fatalf("create appointment history fixtures: %v", err)
+	}
+
+	var changeRequestID string
+	if err := f.db.QueryRowContext(context.Background(), `
+		INSERT INTO organization.member_change_requests
+			(membership_id, period_id, submitted_by, requested_changes, reason, status, submitted_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, '{"membership_status":"completed"}'::jsonb,
+		        'Masa keanggotaan telah selesai', 'awaiting_approval', CURRENT_TIMESTAMP)
+		RETURNING id::text
+	`, membershipID, f.periodID, f.ketuaID).Scan(&changeRequestID); err != nil {
+		t.Fatalf("create membership change history fixture: %v", err)
+	}
+	if _, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO organization.member_change_request_events
+			(request_id, actor_user_id, event_type, from_status, to_status, reason)
+		VALUES ($1::uuid, $2::uuid, 'submitted', 'draft', 'awaiting_approval',
+		        'Diajukan untuk ditinjau Pembina')
+	`, changeRequestID, f.ketuaID); err != nil {
+		t.Fatalf("create membership change event fixture: %v", err)
+	}
+
+	for _, actor := range []struct { label, userID string }{
+		{label: "Pembina", userID: f.pembinaID},
+		{label: "Ketua OSIS", userID: f.ketuaID},
+	} {
+		userID := actor.userID
+		authorization, err := authz.NewServiceWithConfig(f.db, authz.Config{
+			KetuaPositionCode: f.ketuaPositionCode,
+			WakilPositionCode: "wakil_ketua_osis",
+		})
+		if err != nil { t.Fatal(err) }
+		decision, err := authorization.Authorize(context.Background(), userID, "member.read", authz.Scope{Type: authz.ScopePeriod, PeriodID: f.periodID})
+		if err != nil || !decision.Allowed {
+			t.Fatalf("%s direct authorization failed: decision=%+v err=%v period=%s user=%s", actor.label, decision, err, f.periodID, userID)
+		}
+		handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID:userID}}, authorization)
+		if err != nil { t.Fatal(err) }
+		resolvedScope, scopeErr := handler.activePeriodScope(httptest.NewRequest(http.MethodGet, "/api/v1/organization/members", nil))
+		if scopeErr != nil || resolvedScope.PeriodID != f.periodID {
+			t.Fatalf("%s HTTP scope resolution mismatch: scope=%+v err=%v fixture_period=%s", actor.label, resolvedScope, scopeErr, f.periodID)
+		}
+		capability := f.request(t, userID, "/api/v1/organization/members/capability")
+		if capability.Code != http.StatusOK || !strings.Contains(capability.Body.String(), `"can_read":true`) {
+			t.Fatalf("%s member-read capability status=%d body=%s", actor.label, capability.Code, capability.Body.String())
+		}
 		list := f.request(t, userID, "/api/v1/organization/members")
 		if list.Code != http.StatusOK {
-			t.Fatalf("approved role list status=%d body=%s, want 200", list.Code, list.Body.String())
+			t.Fatalf("%s approved role list status=%d body=%s, want 200", actor.label, list.Code, list.Body.String())
 		}
 		if !strings.Contains(list.Body.String(), f.targetID) {
 			t.Fatalf("active member missing from list: %s", list.Body.String())
@@ -239,6 +306,24 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		if detail.Code != http.StatusOK {
 			t.Fatalf("approved role detail status=%d body=%s, want 200", detail.Code, detail.Body.String())
 		}
+		history := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/appointment-history")
+		if history.Code != http.StatusOK {
+			t.Fatalf("approved role appointment history status=%d body=%s, want 200", history.Code, history.Body.String())
+		}
+		changeHistory := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/membership-change-history")
+		if changeHistory.Code != http.StatusOK {
+			t.Fatalf("approved role membership change history status=%d body=%s, want 200", changeHistory.Code, changeHistory.Body.String())
+		}
+		if !strings.Contains(changeHistory.Body.String(), changeRequestID) ||
+			!strings.Contains(changeHistory.Body.String(), "Masa keanggotaan telah selesai") ||
+			!strings.Contains(changeHistory.Body.String(), `"event_type":"submitted"`) {
+			t.Fatalf("membership change history must include request and immutable events: %s", changeHistory.Body.String())
+		}
+		if !strings.Contains(history.Body.String(), `"status":"ended"`) ||
+			!strings.Contains(history.Body.String(), `"status":"active"`) ||
+			!strings.Contains(history.Body.String(), "Ketua OSIS test") {
+			t.Fatalf("appointment history must retain ended and active placements: %s", history.Body.String())
+		}
 	}
 
 	for role, userID := range map[string]string{
@@ -247,6 +332,10 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		"technical admin": f.adminID,
 		"inactive account": f.disabledID,
 	} {
+		capability := f.request(t, userID, "/api/v1/organization/members/capability")
+		if capability.Code != http.StatusForbidden {
+			t.Errorf("%s capability status=%d body=%s, want 403", role, capability.Code, capability.Body.String())
+		}
 		response := f.request(t, userID, "/api/v1/organization/members")
 		if response.Code != http.StatusForbidden {
 			t.Errorf("%s list status=%d body=%s, want 403", role, response.Code, response.Body.String())
@@ -254,6 +343,14 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		detail := f.request(t, userID, "/api/v1/organization/members/"+f.targetID)
 		if detail.Code != http.StatusForbidden {
 			t.Errorf("%s detail status=%d body=%s, want 403", role, detail.Code, detail.Body.String())
+		}
+		history := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/appointment-history")
+		if history.Code != http.StatusForbidden {
+			t.Errorf("%s appointment history status=%d body=%s, want 403", role, history.Code, history.Body.String())
+		}
+		changeHistory := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/membership-change-history")
+		if changeHistory.Code != http.StatusForbidden {
+			t.Errorf("%s membership change history status=%d body=%s, want 403", role, changeHistory.Code, changeHistory.Body.String())
 		}
 	}
 

@@ -120,26 +120,23 @@ func TestCanonicalRoleAndPermissionCatalogSeed(t *testing.T) {
 
 func TestOrganizationCatalogIsScopedAndCandidateSearchIsEligible(t *testing.T) {
 	f := newFixture(t)
-	periodID, divisionID := f.periodAndDivision(t, "organization_catalog")
-	var previousActivePeriod sql.NullString
-	if err := f.db.QueryRowContext(context.Background(), "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&previousActivePeriod); err != nil { t.Fatal(err) }
-	if previousActivePeriod.Valid {
-		if _, err := f.db.ExecContext(context.Background(), "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", previousActivePeriod.String); err != nil { t.Fatal(err) }
+	ctx := context.Background()
+	var periodID string
+	err := f.db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&periodID)
+	if errors.Is(err, sql.ErrNoRows) {
+		code := "catalog_active_" + time.Now().Format("150405.000000000")
+		_, err = f.db.ExecContext(ctx, "INSERT INTO organization.periods (period_code,name,starts_on,status) VALUES ($1,$1,CURRENT_DATE,'active') ON CONFLICT (status) WHERE status='active' DO NOTHING", code)
+		if err != nil { t.Fatalf("ensure active test period: %v",err) }
+		err = f.db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' LIMIT 1").Scan(&periodID)
 	}
-	if _, err := f.db.ExecContext(context.Background(), "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", periodID); err != nil { t.Fatal(err) }
-	t.Cleanup(func() {
-		_, _ = f.db.ExecContext(context.Background(), "UPDATE organization.periods SET status='draft' WHERE id=$1::uuid", periodID)
-		if previousActivePeriod.Valid {
-			_, _ = f.db.ExecContext(context.Background(), "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", previousActivePeriod.String)
-		}
-	})
+	if err != nil { t.Fatalf("resolve active test period: %v",err) }
+	divisionID := f.divisionInPeriod(t, periodID)
 	otherPeriodID, _ := f.periodAndDivision(t, "organization_catalog_other")
 	enableRoleAssignmentManagement(t, f, periodID)
 	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
 
 	service, err := NewAssignmentService(f.db, NewService(f.db))
 	if err != nil { t.Fatal(err) }
-	ctx := context.Background()
 
 	periods, err := service.ListManageablePeriods(ctx, f.userID)
 	if err != nil { t.Fatalf("ListManageablePeriods: %v", err) }
@@ -148,14 +145,25 @@ func TestOrganizationCatalogIsScopedAndCandidateSearchIsEligible(t *testing.T) {
 	}
 	divisions, err := service.ListManageableDivisions(ctx, f.userID, periodID)
 	if err != nil { t.Fatalf("ListManageableDivisions: %v", err) }
-	if len(divisions) != 1 || divisions[0].ID != divisionID {
-		t.Fatalf("unexpected division catalog: %+v", divisions)
+	foundDivision := false
+	for _, division := range divisions {
+		if division.PeriodID != periodID {
+			t.Fatalf("division catalog leaked another period: %+v", division)
+		}
+		if division.ID == divisionID { foundDivision = true }
+	}
+	if !foundDivision {
+		t.Fatalf("manageable division %s missing from catalog: %+v", divisionID, divisions)
 	}
 	candidates, err := service.SearchAssignmentCandidates(ctx, f.userID,
-		Scope{Type: ScopePeriod, PeriodID: periodID}, "Assignment Target", 10, 0)
+		Scope{Type: ScopePeriod, PeriodID: periodID}, "Assignment Target", 100, 0)
 	if err != nil { t.Fatalf("SearchAssignmentCandidates: %v", err) }
-	if len(candidates.Items) != 1 || candidates.Items[0].UserID != targetID {
-		t.Fatalf("unexpected candidate search result: %+v", candidates)
+	foundCandidate := false
+	for _, candidate := range candidates.Items {
+		if candidate.UserID == targetID { foundCandidate = true }
+	}
+	if !foundCandidate {
+		t.Fatalf("target candidate %s missing from search: %+v", targetID, candidates.Items)
 	}
 	if _, err := service.ListManageableDivisions(ctx, f.userID, otherPeriodID); !errors.Is(err, ErrAssignmentDenied) {
 		t.Fatalf("out-of-scope division catalog error=%v, want ErrAssignmentDenied", err)
