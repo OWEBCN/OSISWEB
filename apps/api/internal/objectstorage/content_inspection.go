@@ -84,8 +84,8 @@ var AllowedEvidenceMediaTypes = []string{
 // limit before malware scanning. The media type and digest are derived from
 // the bytes; caller-provided filenames and MIME headers are not consulted.
 // Image formats are fully decoded to reject truncated/corrupt image payloads.
-// PDF validation here checks the signature only; malware scanning and any
-// deeper document parsing remain separate required stages.
+// PDF validation performs conservative structural checks; it is not a complete
+// PDF parser, semantic validator, or malware scanner.
 func InspectEvidenceContent(body []byte) (InspectedContent, error) {
 	if len(body) == 0 {
 		return InspectedContent{}, ErrEmptyObject
@@ -105,14 +105,8 @@ func InspectEvidenceContent(body []byte) (InspectedContent, error) {
 			return InspectedContent{}, fmt.Errorf("%w: malformed %s image", ErrMediaTypeRejected, content.MediaType)
 		}
 	case "application/pdf":
-		// DetectContentType recognizes the PDF signature. Require the signature
-		// near the beginning as specified by the PDF header convention.
-		header := body
-		if len(header) > 1024 {
-			header = header[:1024]
-		}
-		if !strings.Contains(string(header), "%PDF-") {
-			return InspectedContent{}, fmt.Errorf("%w: malformed PDF signature", ErrMediaTypeRejected)
+		if err := validateEvidencePDF(body); err != nil {
+			return InspectedContent{}, fmt.Errorf("%w: malformed PDF structure", ErrMediaTypeRejected)
 		}
 	}
 	return content, nil
@@ -139,6 +133,70 @@ func validateEvidenceImage(body []byte, mediaType string) error {
 	}
 	if decodedFormat != expected {
 		return errors.New("decoded image format does not match detected media type")
+	}
+	return nil
+}
+
+
+// validateEvidencePDF rejects truncated or internally inconsistent PDF
+// containers. It verifies the header, terminal EOF marker, startxref offset,
+// and the referenced classic xref table or xref-stream object. This is a
+// conservative structural gate, not a full implementation of ISO 32000.
+func validateEvidencePDF(body []byte) error {
+	headerEnd := len(body)
+	if headerEnd > 1024 {
+		headerEnd = 1024
+	}
+	header := body[:headerEnd]
+	if !bytes.Contains(header, []byte("%PDF-1.")) && !bytes.Contains(header, []byte("%PDF-2.0")) {
+		return errors.New("PDF header is missing or unsupported")
+	}
+
+	eof := bytes.LastIndex(body, []byte("%%EOF"))
+	if eof < 0 {
+		return errors.New("PDF EOF marker is missing")
+	}
+	for _, b := range body[eof+len("%%EOF"):] {
+		if b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != '\f' && b != 0 {
+			return errors.New("non-whitespace data follows PDF EOF")
+		}
+	}
+
+	startxref := bytes.LastIndex(body[:eof], []byte("startxref"))
+	if startxref < 0 {
+		return errors.New("PDF startxref is missing")
+	}
+	cursor := startxref + len("startxref")
+	for cursor < eof && (body[cursor] == ' ' || body[cursor] == '\t' || body[cursor] == '\r' || body[cursor] == '\n') {
+		cursor++
+	}
+	digitStart := cursor
+	for cursor < eof && body[cursor] >= '0' && body[cursor] <= '9' {
+		cursor++
+	}
+	if cursor == digitStart {
+		return errors.New("PDF startxref offset is invalid")
+	}
+	offset := uint64(0)
+	for _, digit := range body[digitStart:cursor] {
+		if offset > (^uint64(0)-uint64(digit-'0'))/10 {
+			return errors.New("PDF startxref offset overflows")
+		}
+		offset = offset*10 + uint64(digit-'0')
+	}
+	if offset >= uint64(len(body)) || offset >= uint64(startxref) {
+		return errors.New("PDF startxref offset is outside the cross-reference section")
+	}
+	section := body[offset:startxref]
+	trimmed := bytes.TrimLeft(section, " \t\r\n")
+	if bytes.HasPrefix(trimmed, []byte("xref")) {
+		if !bytes.Contains(section, []byte("trailer")) || !bytes.Contains(section, []byte("/Root")) {
+			return errors.New("PDF xref table or trailer is incomplete")
+		}
+		return nil
+	}
+	if !bytes.Contains(section, []byte("/Type /XRef")) || !bytes.Contains(section, []byte("endobj")) {
+		return errors.New("PDF startxref does not reference an xref table or xref stream")
 	}
 	return nil
 }

@@ -3,6 +3,7 @@ package evidencescan
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -230,7 +231,7 @@ func TestHeadInspectAndScanRejectsLengthChangeBetweenHeadAndGet(t *testing.T) {
 
 
 func TestHeadInspectApprovedEvidenceAndScanUsesApprovedPolicy(t *testing.T) {
-	content := []byte("%PDF-1.7\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n%%EOF")
+	content := validPipelinePDF()
 	scanner := &readingScanner{verdict: VerdictClean}
 	var methods []string
 	client := &http.Client{Transport: r2PipelineRoundTripper(func(r *http.Request) (*http.Response, error) {
@@ -290,4 +291,17 @@ func TestFetchInspectApprovedEvidenceRejectsOversizedObject(t *testing.T) {
 	if scanner.read != 0 {
 		t.Fatal("oversized content must not be scanned")
 	}
+}
+
+func validPipelinePDF() []byte {
+	var b strings.Builder
+	b.WriteString("%PDF-1.7\n")
+	objectOffset := b.Len()
+	b.WriteString("1 0 obj\n<< /Type /Catalog >>\nendobj\n")
+	xrefOffset := b.Len()
+	b.WriteString("xref\n0 2\n0000000000 65535 f \n")
+	fmt.Fprintf(&b, "%010d 00000 n \n", objectOffset)
+	b.WriteString("trailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n")
+	fmt.Fprintf(&b, "%d\n%%%%EOF\n", xrefOffset)
+	return []byte(b.String())
 }

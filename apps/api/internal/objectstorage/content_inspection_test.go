@@ -2,6 +2,7 @@ package objectstorage
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -60,7 +61,7 @@ func TestInspectContentNormalizesAllowlistParametersAndCase(t *testing.T) {
 
 
 func TestInspectEvidenceContentEnforcesApprovedPDFPolicy(t *testing.T) {
-	body := []byte("%PDF-1.7\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n%%EOF")
+	body := minimalValidPDF()
 	got, err := InspectEvidenceContent(body)
 	if err != nil {
 		t.Fatal(err)
@@ -102,13 +103,48 @@ func TestInspectEvidenceContentRejectsEmptyAndOversizedFiles(t *testing.T) {
 }
 
 func TestInspectEvidenceContentAcceptsExactlyFiveMillionBytesWhenContentIsValid(t *testing.T) {
-	// A PDF's trailing whitespace is valid; keep the header and EOF marker.
-	body := make([]byte, MaxEvidenceFileBytes)
-	copy(body, []byte("%PDF-1.7\\n%%EOF"))
-	for i := len("%PDF-1.7\\n%%EOF"); i < len(body); i++ {
-		body[i] = ' '
-	}
+	// PDF trailing whitespace is valid; retain the valid cross-reference section.
+	body := minimalValidPDF()
+	body = append(body, bytesRepeat(' ', int(MaxEvidenceFileBytes)-len(body))...)
 	if _, err := InspectEvidenceContent(body); err != nil {
 		t.Fatalf("5,000,000-byte PDF should be within policy: %v", err)
 	}
+}
+
+func TestInspectEvidenceContentRejectsMalformedPDFStructure(t *testing.T) {
+	valid := minimalValidPDF()
+	cases := map[string][]byte{
+		"missing EOF": []byte(strings.Replace(string(valid), "%%EOF", "", 1)),
+		"missing startxref": []byte(strings.Replace(string(valid), "startxref", "startref", 1)),
+		"wrong xref offset": []byte(strings.Replace(string(valid), fmt.Sprintf("startxref\n%d", strings.Index(string(valid), "xref")), "startxref\n1", 1)),
+		"missing trailer root": []byte(strings.Replace(string(valid), "/Root 1 0 R", "/Info 1 0 R", 1)),
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := InspectEvidenceContent(body); !errors.Is(err, ErrMediaTypeRejected) {
+				t.Fatalf("error = %v, want ErrMediaTypeRejected", err)
+			}
+		})
+	}
+}
+
+func minimalValidPDF() []byte {
+	var b strings.Builder
+	b.WriteString("%PDF-1.7\n")
+	objectOffset := b.Len()
+	b.WriteString("1 0 obj\n<< /Type /Catalog >>\nendobj\n")
+	xrefOffset := b.Len()
+	b.WriteString("xref\n0 2\n0000000000 65535 f \n")
+	fmt.Fprintf(&b, "%010d 00000 n \n", objectOffset)
+	b.WriteString("trailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n")
+	fmt.Fprintf(&b, "%d\n%%%%EOF\n", xrefOffset)
+	return []byte(b.String())
+}
+
+func bytesRepeat(value byte, count int) []byte {
+	out := make([]byte, count)
+	for i := range out {
+		out[i] = value
+	}
+	return out
 }
