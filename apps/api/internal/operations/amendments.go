@@ -435,3 +435,50 @@ func (h *Handler) getProkerAmendment(w http.ResponseWriter, r *http.Request) {
 	if decidedAt.Valid { item.DecidedAt = &decidedAt.String }
 	writeOperationsJSON(w, http.StatusOK, item)
 }
+
+func (h *Handler) listProkerAmendments(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopeProject || !validOperationsUUID(scope.ProjectID) {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT id::text,base_version_id::text,proposed_snapshot,reason,status,created_by::text,
+		       reviewed_by::text,decided_by::text,
+		       to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+		       to_char(reviewed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+		       to_char(decided_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+		FROM operations.proker_amendments
+		WHERE proker_id=$1::uuid
+		ORDER BY created_at DESC,id DESC
+	`, scope.ProjectID)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer rows.Close()
+	items := make([]prokerAmendmentDetail, 0)
+	for rows.Next() {
+		var item prokerAmendmentDetail
+		var snapshot []byte
+		var reviewedBy, decidedBy, reviewedAt, decidedAt sql.NullString
+		if err := rows.Scan(
+			&item.ID,&item.BaseVersionID,&snapshot,&item.Reason,&item.Status,&item.CreatedBy,
+			&reviewedBy,&decidedBy,&item.CreatedAt,&reviewedAt,&decidedAt,
+		); err != nil {
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		item.ProposedSnapshot = append(json.RawMessage(nil), snapshot...)
+		if reviewedBy.Valid { item.ReviewedBy = &reviewedBy.String }
+		if decidedBy.Valid { item.DecidedBy = &decidedBy.String }
+		if reviewedAt.Valid { item.ReviewedAt = &reviewedAt.String }
+		if decidedAt.Valid { item.DecidedAt = &decidedAt.String }
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeOperationsJSON(w, http.StatusOK, map[string]any{"items": items})
+}
