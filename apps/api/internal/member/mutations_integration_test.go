@@ -424,8 +424,9 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 		var lookupName string
 		if err := f.db.QueryRow("SELECT full_name FROM organization.members WHERE id=$1::uuid", f.targetID).Scan(&lookupName); err != nil { t.Fatal(err) }
 		lookupRunes := []rune(lookupName)
-		if len(lookupRunes) < 2 { t.Fatalf("fixture member name too short: %q", lookupName) }
-		lookupQuery := url.QueryEscape(string(lookupRunes[:2]))
+		if len(lookupRunes) < 6 { t.Fatalf("fixture member name too short: %q", lookupName) }
+		// Use the unique generated suffix so the target is not pushed out by the 10-result cap.
+		lookupQuery := url.QueryEscape(string(lookupRunes[len(lookupRunes)-6:]))
 		lookup := mutationRequest(t, f, actor.userID, http.MethodGet,
 			"/api/v1/organization/division-placement/member-search?q="+lookupQuery, "")
 		if lookup.Code != http.StatusOK { t.Fatalf("%s member search status=%d body=%s", actor.name, lookup.Code, lookup.Body.String()) }
