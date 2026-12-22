@@ -37,6 +37,18 @@ func TestParseOptionalDate(t *testing.T) {
 	})
 }
 
+func TestValidMilestoneDateRange(t *testing.T) {
+	start, _ := time.Parse(time.DateOnly, "2026-12-22")
+	later, _ := time.Parse(time.DateOnly, "2026-12-23")
+	earlier, _ := time.Parse(time.DateOnly, "2026-12-21")
+	if !validMilestoneDateRange(nil, nil) || !validMilestoneDateRange(&start, nil) || !validMilestoneDateRange(nil, &start) || !validMilestoneDateRange(&start, &later) || !validMilestoneDateRange(&start, &start) {
+		t.Fatal("valid milestone date range was rejected")
+	}
+	if validMilestoneDateRange(&start, &earlier) {
+		t.Fatal("start date after due date was accepted")
+	}
+}
+
 func TestValidOperationsUUID(t *testing.T) {
 	if !validOperationsUUID("11111111-1111-4111-8111-111111111111") {
 		t.Fatal("valid UUID was rejected")
