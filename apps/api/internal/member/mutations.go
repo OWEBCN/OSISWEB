@@ -148,13 +148,13 @@ func (h *Handler) executeDivisionPlacementChange(w http.ResponseWriter, r *http.
 	var appointmentCount int
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT COUNT(*),
-		       COALESCE(jsonb_agg(jsonb_build_object(
+		       jsonb_build_object('appointments', COALESCE(jsonb_agg(jsonb_build_object(
 		         'appointment_id', ap.id::text,
 		         'division_id', ap.division_id::text,
 		         'position_id', ap.position_id::text,
 		         'starts_on', ap.starts_on,
 		         'ends_on', ap.ends_on
-		       ) ORDER BY ap.id), '[]'::jsonb)
+		        ) ORDER BY ap.id), '[]'::jsonb))
 		FROM organization.member_appointments ap
 		WHERE ap.membership_id=$1::uuid AND ap.period_id=$2::uuid
 		  AND ap.status='active'
@@ -199,13 +199,13 @@ func (h *Handler) executeDivisionPlacementChange(w http.ResponseWriter, r *http.
 
 	var after []byte
 	if err := tx.QueryRowContext(r.Context(), `
-		SELECT COALESCE(jsonb_agg(jsonb_build_object(
+		SELECT jsonb_build_object('appointments', COALESCE(jsonb_agg(jsonb_build_object(
 		  'appointment_id', ap.id::text,
 		  'division_id', ap.division_id::text,
 		  'position_id', ap.position_id::text,
 		  'starts_on', ap.starts_on,
 		  'ends_on', ap.ends_on
-		) ORDER BY ap.id), '[]'::jsonb)
+		 ) ORDER BY ap.id), '[]'::jsonb))
 		FROM organization.member_appointments ap
 		WHERE ap.membership_id=$1::uuid AND ap.period_id=$2::uuid
 		  AND ap.status='active'
