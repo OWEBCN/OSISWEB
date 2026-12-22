@@ -71,17 +71,18 @@ func fundRequestActor(r *http.Request, action string) (auditlog.Event, bool) {
 }
 
 func (h *Handler) listFundRequests(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	periodID, ok := fundRequestPeriod(r)
 	if !ok {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	rows, err := h.db.QueryContext(r.Context(), `
-		SELECT id::text,purpose,category_code,requested_amount,evidence_status,status,
+		SELECT id::text,budget_plan_id::text,budget_revision_id::text,budget_line_id::text,
+		       purpose,category_code,requested_amount,evidence_status,status,
 		       created_by::text,created_at::text,submitted_by::text,submitted_at::text,
 		       reviewed_by::text,reviewed_at::text,decided_by::text,decided_at::text,
-		       verified_by::text,verified_at::text,disbursed_by::text,disbursed_at::text
+		       verified_by::text,verified_at::text,disbursed_by::text,disbursed_at::text,disbursement_reference
 		FROM finance.fund_requests
 		WHERE period_id=$1::uuid
 		ORDER BY created_at DESC,id DESC
@@ -93,19 +94,27 @@ func (h *Handler) listFundRequests(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, purpose, category, evidence, status, creator, created string
+		var id, budgetPlanID, budgetRevisionID, budgetLineID string
+		var purpose, category, evidence, status, creator, created string
 		var amount int64
+		var disbursementReference sql.NullString
 		var submittedBy, submittedAt, reviewedBy, reviewedAt, decidedBy, decidedAt sql.NullString
 		var verifiedBy, verifiedAt, disbursedBy, disbursedAt sql.NullString
-		if err := rows.Scan(&id, &purpose, &category, &amount, &evidence, &status,
-			&creator, &created, &submittedBy, &submittedAt, &reviewedBy, &reviewedAt,
-			&decidedBy, &decidedAt, &verifiedBy, &verifiedAt, &disbursedBy, &disbursedAt); err != nil {
+		if err := rows.Scan(&id, &budgetPlanID, &budgetRevisionID, &budgetLineID,
+			&purpose, &category, &amount, &evidence, &status, &creator, &created,
+			&submittedBy, &submittedAt, &reviewedBy, &reviewedAt, &decidedBy, &decidedAt,
+			&verifiedBy, &verifiedAt, &disbursedBy, &disbursedAt, &disbursementReference); err != nil {
 			writeOperationsError(w, http.StatusServiceUnavailable)
 			return
 		}
 		item := map[string]any{
-			"id": id, "purpose": purpose, "category_code": category, "requested_amount": amount,
-			"evidence_status": evidence, "status": status, "created_by": creator, "created_at": created,
+			"id": id, "budget_plan_id": budgetPlanID, "budget_revision_id": budgetRevisionID,
+			"budget_line_id": budgetLineID, "purpose": purpose, "category_code": category,
+			"requested_amount": amount, "evidence_status": evidence, "status": status,
+			"created_by": creator, "created_at": created,
+		}
+		if disbursementReference.Valid {
+			item["disbursement_reference"] = disbursementReference.String
 		}
 		for key, value := range map[string]sql.NullString{
 			"submitted_by": submittedBy, "submitted_at": submittedAt, "reviewed_by": reviewedBy,
@@ -127,6 +136,7 @@ func (h *Handler) listFundRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) createFundRequest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	periodID, ok := fundRequestPeriod(r)
 	if !ok {
 		writeOperationsError(w, http.StatusBadRequest)
@@ -216,6 +226,7 @@ func (h *Handler) createFundRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) updateFundRequest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	periodID, ok := fundRequestPeriod(r)
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
 	if !ok || !validOperationsUUID(requestID) {
@@ -288,6 +299,7 @@ func (h *Handler) updateFundRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) submitFundRequest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	periodID, ok := fundRequestPeriod(r)
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
 	if !ok || !validOperationsUUID(requestID) {
@@ -349,6 +361,7 @@ func (h *Handler) submitFundRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) reviewFundRequest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	periodID, ok := fundRequestPeriod(r)
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
 	if !ok || !validOperationsUUID(requestID) {
@@ -421,6 +434,7 @@ func (h *Handler) reviewFundRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) decideFundRequest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	periodID, ok := fundRequestPeriod(r)
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
 	if !ok || !validOperationsUUID(requestID) {
@@ -496,6 +510,7 @@ func (h *Handler) decideFundRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) verifyFundRequest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	periodID, ok := fundRequestPeriod(r)
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
 	if !ok || !validOperationsUUID(requestID) {
@@ -554,6 +569,7 @@ func (h *Handler) verifyFundRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) disburseFundRequest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	periodID, ok := fundRequestPeriod(r)
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
 	if !ok || !validOperationsUUID(requestID) {
