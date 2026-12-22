@@ -12,9 +12,13 @@ import (
 const (
 	MaxDelegationHistoryPageSize = 100
 	DefaultDelegationHistoryPageSize = 25
+	MaxDelegationHistoryEventsPerPage = 5000
 )
 
-var ErrInvalidDelegationHistoryFilter = errors.New("delegation history filter is invalid")
+var (
+	ErrInvalidDelegationHistoryFilter = errors.New("delegation history filter is invalid")
+	ErrDelegationHistoryEventsExceeded = errors.New("delegation history event count exceeds the bounded page limit")
+)
 
 type DelegationHistoryFilter struct {
 	GrantPeriodID string
@@ -278,14 +282,55 @@ func (s *DelegationHistoryService) ListVisible(
 		cursorTime, cursorID := last.CreatedAt, last.ID
 		page.NextCreatedAt, page.NextID = &cursorTime, cursorID
 	}
+	totalEvents := 0
 	for index := range page.Items {
-		events, err := s.listEvents(ctx, page.Items[index].ID)
+		remaining := MaxDelegationHistoryEventsPerPage - totalEvents
+		events, err := s.listEvents(ctx, page.Items[index].ID, remaining)
 		if err != nil {
 			return DelegationHistoryPage{}, err
 		}
+		totalEvents += len(events)
 		page.Items[index].Events = events
 	}
 	return page, nil
+}
+
+func (s *DelegationHistoryService) listEvents(ctx context.Context, delegationID string, remaining int) ([]DelegationHistoryEvent, error) {
+	if remaining < 0 {
+		return nil, ErrDelegationHistoryEventsExceeded
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT event.revision_number, event.event_type,
+		       COALESCE(NULLIF(BTRIM(member.full_name), ''), 'Pengguna') AS actor_name,
+		       event.occurred_at, event.reason
+		FROM access.delegation_events AS event
+		LEFT JOIN identity.users AS account ON account.id = event.actor_user_id
+		LEFT JOIN organization.members AS member ON member.id = account.member_id
+		WHERE event.delegation_id = $1::uuid
+		ORDER BY event.revision_number ASC
+		LIMIT $2
+	`, delegationID, remaining+1)
+	if err != nil {
+		return nil, fmt.Errorf("query delegation history events: %w", err)
+	}
+	defer rows.Close()
+	events := make([]DelegationHistoryEvent, 0, min(remaining, 16))
+	for rows.Next() {
+		var event DelegationHistoryEvent
+		if err := rows.Scan(&event.RevisionNumber, &event.EventType,
+			&event.ActorName, &event.OccurredAt, &event.Reason); err != nil {
+			return nil, fmt.Errorf("scan delegation history event: %w", err)
+		}
+		events = append(events, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate delegation history events: %w", err)
+	}
+	if len(events) > remaining {
+		return nil, ErrDelegationHistoryEventsExceeded
+	}
+	return events, nil
+}
 }
 
 func (s *DelegationHistoryService) listEvents(ctx context.Context, delegationID string) ([]DelegationHistoryEvent, error) {
