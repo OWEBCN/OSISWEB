@@ -19,7 +19,7 @@ ALTER TABLE finance.fund_request_evidence_versions
       AND scanned_by IS NULL AND scanned_at IS NULL
       AND scanned_actor_type IS NULL AND scanned_actor_label IS NULL)
     OR
-    (scan_status IN ('clean','rejected') AND scanned_at IS NOT NULL AND (
+    (scan_status IN ('clean','rejected') AND scanned_at IS NOT NULL AND scanned_actor_type IS NOT NULL AND (
       (scanned_actor_type='user' AND scanned_by IS NOT NULL AND scanned_actor_label IS NULL)
       OR
       (scanned_actor_type='system' AND scanned_by IS NULL
