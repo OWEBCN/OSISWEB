@@ -303,6 +303,7 @@ export default function LoginPage() {
         {step === "authenticated" && user && (
           <div className="auth-form">
             <p className="auth-note">Login sebagai <strong>{user.username}</strong>.</p>
+            <a className="home-login-link" href="/organization/member-change-requests">Lihat permintaan perubahan keanggotaan →</a>
             {canReadMembers && (
               <>
                 <a className="home-login-link" href="/organization/members">Buka direktori anggota →</a>
