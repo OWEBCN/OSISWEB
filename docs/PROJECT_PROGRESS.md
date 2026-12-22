@@ -181,3 +181,12 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Filter antrean dan pagination dibatasi di server (maksimal 100 baris per permintaan), mengembalikan jumlah hasil dan total halaman yang akurat; respons menggunakan no-store. Tenggat berikutnya hanya dihitung dari item checklist wajib yang belum diterima.
 - Kelengkapan checklist dihitung dari data yang sudah ada dan tidak mengubah workflow Proker.
 - E2E ditambahkan untuk akses dashboard, filter incomplete, validasi pagination, dan default-deny akun biasa. Status CI untuk commit dashboard masih menunggu hasil.
+
+
+## Pembaruan M2.3 — Register surat dan metadata dokumen
+
+- Migration `00031` menambahkan register surat masuk/keluar period-scoped dan metadata register dokumen beserta versi immutable.
+- API baca/buat register surat tersedia dengan permission katalog baru; nomor surat tidak digenerate dan nomor referensi duplikat per arah/periode ditolak.
+- Belum ada upload/download file atau penyimpanan binary. Storage ditahan sampai kebijakan provider, scanning, batas file, retensi, dan penghapusan diputuskan.
+- Tidak ada grant role produksi; E2E memakai grant sintetis hanya pada database disposable.
+- Real-API E2E mencakup surat masuk/keluar, konflik nomor duplikat, dan default-deny. CI commit terbaru masih berjalan.
