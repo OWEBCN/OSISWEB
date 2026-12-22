@@ -150,11 +150,26 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $delegation_event_insert$
 DECLARE
+    period_status VARCHAR(16);
     effective_grant_period UUID;
+    effective_grantor UUID;
+    effective_creator UUID;
+    effective_revoked_at TIMESTAMPTZ;
     previous_revision BIGINT;
 BEGIN
-    SELECT grant_period_id
-      INTO effective_grant_period
+    -- Lock the period before the delegation row, matching the lifecycle lock order.
+    SELECT status
+      INTO period_status
+      FROM organization.periods
+     WHERE id = NEW.grant_period_id
+     FOR UPDATE;
+
+    IF NOT FOUND OR period_status <> 'active' THEN
+        RAISE EXCEPTION 'delegation lifecycle events require an active grant period';
+    END IF;
+
+    SELECT grant_period_id, grantor_user_id, created_by, revoked_at
+      INTO effective_grant_period, effective_grantor, effective_creator, effective_revoked_at
       FROM access.delegations
      WHERE id = NEW.delegation_id
      FOR UPDATE;
@@ -163,6 +178,14 @@ BEGIN
        OR effective_grant_period IS DISTINCT FROM NEW.grant_period_id THEN
         RAISE EXCEPTION 'delegation event grant period must match its delegation';
     END IF;
+
+    IF effective_creator IS DISTINCT FROM effective_grantor
+       OR NEW.actor_user_id IS DISTINCT FROM effective_grantor THEN
+        RAISE EXCEPTION 'delegation lifecycle actor must be the original grantor';
+    END IF;
+
+    -- Event timestamps are database-authored, never caller supplied.
+    NEW.occurred_at := clock_timestamp();
 
     SELECT COALESCE(MAX(revision_number), 0)
       INTO previous_revision
@@ -181,13 +204,19 @@ BEGIN
         RAISE EXCEPTION 'delegation lifecycle must begin with a creation event';
     END IF;
 
-    IF EXISTS (
-        SELECT 1
-          FROM access.delegation_events
-         WHERE delegation_id = NEW.delegation_id
-           AND event_type = 'revoked'
-    ) THEN
+    IF effective_revoked_at IS NOT NULL THEN
         RAISE EXCEPTION 'revoked delegation cannot receive further lifecycle events';
+    END IF;
+
+    IF NEW.event_type = 'revoked' THEN
+        UPDATE access.delegations
+           SET revoked_at = NEW.occurred_at
+         WHERE id = NEW.delegation_id
+           AND revoked_at IS NULL;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'delegation is already revoked';
+        END IF;
     END IF;
 
     RETURN NEW;
