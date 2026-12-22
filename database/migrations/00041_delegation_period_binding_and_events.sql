@@ -227,6 +227,27 @@ CREATE TRIGGER delegation_events_no_truncate
 BEFORE TRUNCATE ON access.delegation_events
 FOR EACH STATEMENT EXECUTE FUNCTION access.reject_delegation_event_mutation();
 
+-- Delegation rows are retained as the effective projection of an auditable
+-- grant. Revocation is a terminal state transition, never physical deletion.
+-- +goose StatementBegin
+CREATE FUNCTION access.reject_delegation_record_deletion()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $delegation_record_delete_guard$
+BEGIN
+    RAISE EXCEPTION 'delegation records are retained; revoke instead of deleting';
+END;
+$delegation_record_delete_guard$;
+-- +goose StatementEnd
+
+CREATE TRIGGER delegations_no_delete
+BEFORE DELETE ON access.delegations
+FOR EACH ROW EXECUTE FUNCTION access.reject_delegation_record_deletion();
+
+CREATE TRIGGER delegations_no_truncate
+BEFORE TRUNCATE ON access.delegations
+FOR EACH STATEMENT EXECUTE FUNCTION access.reject_delegation_record_deletion();
+
 -- +goose Down
 DO $delegation_stage_a_rollback_guard$
 BEGIN
@@ -239,6 +260,10 @@ BEGIN
     END IF;
 END;
 $delegation_stage_a_rollback_guard$;
+
+DROP TRIGGER IF EXISTS delegations_no_truncate ON access.delegations;
+DROP TRIGGER IF EXISTS delegations_no_delete ON access.delegations;
+DROP FUNCTION IF EXISTS access.reject_delegation_record_deletion();
 
 DROP TRIGGER IF EXISTS delegation_events_no_truncate ON access.delegation_events;
 DROP TRIGGER IF EXISTS delegation_events_no_update_or_delete ON access.delegation_events;
