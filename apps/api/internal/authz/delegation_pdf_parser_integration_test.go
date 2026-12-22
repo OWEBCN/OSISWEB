@@ -245,3 +245,51 @@ func TestIndependentPDFParserDetectsAdditionalActions(t *testing.T) {
 		t.Fatalf("independent parser did not report additional actions: %+v", report.Notices())
 	}
 }
+
+func TestIndependentPDFParserDetectsNamedJavaScript(t *testing.T) {
+	fixture := bytes.Replace(
+		minimalJavaScriptPDF(),
+		[]byte("/OpenAction 5 0 R"),
+		[]byte("/Names << /JavaScript << /Names [(script) 5 0 R] >> >>"),
+		1,
+	)
+	report, err := api.ValidateWithReport(
+		context.Background(),
+		bytes.NewReader(fixture),
+		model.NewDefaultConfiguration(),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("validate named-JavaScript fixture: %v", err)
+	}
+	for _, notice := range report.Notices() {
+		if strings.Contains(strings.ToLower(notice.Message), "javascript") {
+			return
+		}
+	}
+	t.Fatalf("independent parser did not report named JavaScript: %+v", report.Notices())
+}
+
+func TestIndependentPDFParserDetectsPDFCollection(t *testing.T) {
+	fixture := bytes.Replace(
+		minimalJavaScriptPDF(),
+		[]byte("/OpenAction 5 0 R"),
+		[]byte("/Collection << >>"),
+		1,
+	)
+	report, err := api.ValidateWithReport(
+		context.Background(),
+		bytes.NewReader(fixture),
+		model.NewDefaultConfiguration(),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("validate collection fixture: %v", err)
+	}
+	for _, notice := range report.Notices() {
+		if strings.Contains(strings.ToLower(notice.Message), "collection") {
+			return
+		}
+	}
+	t.Fatalf("independent parser did not report PDF collection: %+v", report.Notices())
+}
