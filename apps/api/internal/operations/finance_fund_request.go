@@ -688,3 +688,74 @@ func (h *Handler) listFundRequestEvents(w http.ResponseWriter, r *http.Request) 
 	}
 	writeOperationsJSON(w, http.StatusOK, map[string]any{"items": items, "limit": 200})
 }
+
+
+type fundRequestCancelInput struct {
+	Reason string `json:"reason"`
+}
+
+func (h *Handler) cancelFundRequest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	periodID, ok := fundRequestPeriod(r)
+	requestID := strings.TrimSpace(r.PathValue("requestID"))
+	if !ok || !validOperationsUUID(requestID) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	var input fundRequestCancelInput
+	if !decodeBudgetJSON(w, r, &input) {
+		return
+	}
+	input.Reason = strings.TrimSpace(input.Reason)
+	if input.Reason == "" || len(input.Reason) > 4000 {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	actor, ok := fundRequestActor(r, "finance.fund_request.cancelled")
+	if !ok {
+		writeOperationsError(w, http.StatusUnauthorized)
+		return
+	}
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer tx.Rollback()
+	var status string
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT status FROM finance.fund_requests
+		WHERE id=$1::uuid AND period_id=$2::uuid AND created_by=$3::uuid
+		FOR UPDATE`, requestID, periodID, actor.ActorUserID).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if status != "draft" && status != "revision_required" {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	if _, err = tx.ExecContext(r.Context(), "UPDATE finance.fund_requests SET status='cancelled' WHERE id=$1::uuid", requestID); err != nil {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	if err = writeFundRequestEvent(r.Context(), tx, requestID, periodID, actor.ActorUserID, "cancelled",
+		map[string]any{"status": status}, map[string]any{"status": "cancelled"}, input.Reason); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	actor.EntityType, actor.EntityID = "fund_request", requestID
+	if err = auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err = tx.Commit(); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeOperationsJSON(w, http.StatusOK, map[string]string{"id": requestID, "status": "cancelled"})
+}
