@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/signintech/gopdf v0.40.0
+	github.com/pdfcpu/pdfcpu v0.16.4
 	golang.org/x/crypto v0.58.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
