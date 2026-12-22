@@ -145,6 +145,11 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     expect(issueHistory.status, JSON.stringify(issueHistory)).toBe(200);
     expect(issueHistory.data?.items?.[0]?.event_type).toBe("reported");
 
+    const eligibleMembers = await apiRequest(approverPage, `${base}/eligible-members/roles`);
+    expect(eligibleMembers.status, JSON.stringify(eligibleMembers)).toBe(200);
+    const operationalMembershipID = eligibleMembers.data?.items?.[0]?.membership_id;
+    expect(operationalMembershipID).toBeTruthy();
+
     const committeeSection = await apiRequest(approverPage, `${base}/committee/sections`, "POST", {
       name: "E2E Committee Section",
       description: "Synthetic committee section.",
@@ -152,7 +157,7 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     });
     expect(committeeSection.status, JSON.stringify(committeeSection)).toBe(201);
     const committeeMember = await apiRequest(approverPage, `${base}/committee/members`, "POST", {
-      membership_id: process.env.E2E_OPERATIONS_MEMBER_ID ?? "",
+      membership_id: operationalMembershipID,
       section_id: committeeSection.data.id,
       role_label: "PIC E2E",
       is_person_in_charge: true,
