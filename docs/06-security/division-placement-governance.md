@@ -6,31 +6,31 @@
 
 A division-placement review applies to the member's complete set of active appointments in the active organizational period. It is not a request to move one appointment or position independently.
 
-The review must consider whether the member should move at all. Submitting a request does not itself move the member, change a position, or end an appointment.
+The review must consider whether the member should move at all. A proposal does not itself move the member, change a position, or end an appointment.
 
-If a move is ultimately approved, all affected active placements are transitioned together as one atomic operation. Existing appointment rows remain as history; the system must not overwrite or delete the old placement. Position identity is preserved unless a separate, explicitly authorized appointment/position decision is made.
+If a move is decided, all affected active placements are transitioned together as one atomic operation. Existing appointment rows remain as history; the system must not overwrite or delete the old placement. Position identity is preserved unless a separate, explicitly authorized appointment/position decision is made.
 
-## 2. Organizational consideration
+## 2. Organizational consideration and authority
 
-A proposed move is subject to organizational consideration by the BPH and the relevant Division Head (Kadiv). They consider organizational needs and whether a move is appropriate; a move may be declined.
+A proposed move is considered by the BPH together with the relevant Division Head (Kadiv). They assess organizational needs and whether the move is appropriate; the outcome may be to keep the member in the current division or move the member.
 
 The organizational leadership hierarchy is:
 - The Chairperson and Vice Chairperson of OSIS select the BPH.
 - The BPH selects Division Heads (Kadiv).
 
-This hierarchy determines organizational leadership selection. It does not by itself grant application permissions or technical access; those remain server-enforced through current role assignments and resource scopes.
+The BPH and relevant Kadiv handle this organizational consideration. **Pembina approval is not a required step** in this division-placement workflow. The workflow should remain simple and should not introduce an additional Pembina approval queue.
 
-## 3. Approval and execution boundary
+The hierarchy above describes organizational selection and consideration; it does not automatically grant every office-holder unrestricted technical access. OWEB must still enforce the current role assignments and resource scopes on the server.
 
-The existing M2.1 security policy designates division-placement changes as approval-required. Therefore, the existing distinct Pembina approval requirement remains in force unless a later explicit policy decision changes it.
+## 3. Execution boundary
 
-Organizational consideration by BPH/Kadiv and formal Pembina approval are separate concerns:
-- BPH/Kadiv consideration determines the organizational recommendation.
-- Pembina approval authorizes the protected system mutation under the currently approved M2.1 policy.
-- No requester may approve their own request.
-- Pending, revised, rejected, or cancelled requests leave all active appointments unchanged.
+- A decision to keep the member in the current division leaves all appointments unchanged.
+- A decision to move the member updates the complete set of affected active placements together.
+- The system must not change positions as a side effect of a division move.
+- The application must record who submitted and executed the change, the organizational reason, the before/after placement, and the time.
+- An AI assistant or chat response is not itself an organizational decision or authorization.
 
-The system must not treat an AI assistant, a chat response, or a submitted form as approval.
+The implementation should use a straightforward organizational workflow without a separate Pembina approval stage. The policy and permissions can be revised later if the organization changes its governance.
 
 ## 4. Data integrity requirements
 
@@ -44,4 +44,4 @@ The system must not treat an AI assistant, a chat response, or a submitted form 
 
 ## 5. Implementation boundary
 
-This document records the clarified business rule. The division-placement API, organizational-consideration recording, and integration tests must be implemented before the feature is considered complete. Existing role-specific scope limits remain in force: Ketua PSDM is limited to PSDM scope; Sekretaris BPH may submit an eligible division-placement request but may not change positions or appointment history; Ketua OSIS has the wider organizational scope; Pembina retains the separate approval permission.
+This document records the clarified business rule. The division-placement API, the simple BPH/Kadiv consideration flow, and integration tests must be implemented before the feature is considered complete. Existing role-specific scope limits remain in force: Ketua PSDM is limited to PSDM scope; Sekretaris BPH may submit an eligible division-placement change but may not change positions or independently rewrite appointment history; Ketua OSIS has the wider organizational scope. Pembina's separate permission remains available for other designated workflows but is not required for division placement.
