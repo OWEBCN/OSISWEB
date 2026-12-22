@@ -130,6 +130,38 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     const correspondenceList = await apiRequest(approverPage, correspondencePath);
     expect(correspondenceList.status).toBe(200);
     expect(correspondenceList.data?.items?.length).toBeGreaterThanOrEqual(2);
+
+    const documentPath = `/api/v1/operations/periods/${dashboard.data.period_id}/documents`;
+    const document = await apiRequest(approverPage, documentPath, "POST", {
+      correspondence_id: incoming.data.id,
+      title: "Dokumen surat masuk E2E",
+      category: "correspondence",
+      description: "Logical document record; no binary uploaded.",
+    });
+    expect(document.status, JSON.stringify(document)).toBe(201);
+    const documentVersionOne = await apiRequest(approverPage, `${documentPath}/${document.data.id}/versions`, "POST", {
+      file_name: "surat-masuk-v1.pdf",
+      media_type: "application/pdf",
+      byte_size: 1024,
+      checksum_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      metadata_note: "Metadata only; object storage is not enabled.",
+    });
+    expect(documentVersionOne.status, JSON.stringify(documentVersionOne)).toBe(201);
+    expect(documentVersionOne.data?.version_number).toBe(1);
+    const documentVersionTwo = await apiRequest(approverPage, `${documentPath}/${document.data.id}/versions`, "POST", {
+      file_name: "surat-masuk-v2.pdf",
+      media_type: "application/pdf",
+      byte_size: 2048,
+      metadata_note: "New immutable metadata version.",
+    });
+    expect(documentVersionTwo.status, JSON.stringify(documentVersionTwo)).toBe(201);
+    expect(documentVersionTwo.data?.version_number).toBe(2);
+    const documentVersions = await apiRequest(approverPage, `${documentPath}/${document.data.id}/versions`);
+    expect(documentVersions.status).toBe(200);
+    expect(documentVersions.data?.items?.map((item: { version_number: number }) => item.version_number)).toEqual([2, 1]);
+    const documents = await apiRequest(approverPage, documentPath);
+    expect(documents.status).toBe(200);
+    expect(documents.data?.items?.some((item: { id: string; version_count: number }) => item.id === document.data.id && item.version_count === 2)).toBe(true);
     expect(dashboard.data?.items?.some((item: { id: string }) => item.id === created.data.id)).toBe(true);
     const incompleteQueue = await apiRequest(approverPage, "/api/v1/operations/secretariat/overview?queue=incomplete");
     expect(incompleteQueue.status, JSON.stringify(incompleteQueue)).toBe(200);
