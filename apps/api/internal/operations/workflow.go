@@ -129,10 +129,10 @@ func (h *Handler) transitionProker(w http.ResponseWriter, r *http.Request, actio
 		versionID = createdVersionID
 	}
 	if _, err := tx.ExecContext(r.Context(), `UPDATE operations.prokers
-		SET workflow_status=$2,
+		SET workflow_status=$2::text,
 		    status=CASE
-		      WHEN $2='approved' THEN 'planned'
-		      WHEN $2='cancelled' THEN 'cancelled'
+		      WHEN $2::text='approved' THEN 'planned'::varchar
+		      WHEN $2::text='cancelled' THEN 'cancelled'::varchar
 		      ELSE status
 		    END,
 		    updated_at=CURRENT_TIMESTAMP
