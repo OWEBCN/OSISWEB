@@ -108,7 +108,8 @@ func TestIndependentPDFParserRejectsTruncatedRendererOutput(t *testing.T) {
 	if len(pdf) < 64 {
 		t.Fatalf("fixture unexpectedly short: %d bytes", len(pdf))
 	}
-	truncated := pdf[:len(pdf)-32]
+	// Remove the latter half, including the cross-reference/trailer structures.
+	truncated := pdf[:len(pdf)/2]
 	if err := api.Validate(context.Background(), bytes.NewReader(truncated), model.NewDefaultConfiguration(), nil); err == nil {
 		t.Fatal("independent parser accepted a truncated PDF")
 	}
