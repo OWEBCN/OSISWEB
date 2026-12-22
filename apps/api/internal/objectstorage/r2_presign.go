@@ -42,6 +42,8 @@ type PresignedObjectURL struct {
 	URL string
 	ExpiresAt time.Time
 	Method string
+	// RequiredHeaders must be sent verbatim by the client and are covered by SigV4.
+	RequiredHeaders map[string]string
 }
 
 func NewR2Presigner(cfg R2Config) (*R2Presigner, error) {
@@ -74,22 +76,24 @@ func NewR2Presigner(cfg R2Config) (*R2Presigner, error) {
 
 // PresignUpload returns a PUT URL for exactly one opaque object UUID.
 func (p *R2Presigner) PresignUpload(objectID string, ttl time.Duration) (PresignedObjectURL, error) {
-	return p.presign("PUT", objectID, ttl)
+	// R2 permits replaying a presigned PUT until expiry. This signed condition
+	// makes the key write-once while the object exists, rejecting replays atomically.
+	return p.presign("PUT", objectID, ttl, map[string]string{"if-none-match": "*"})
 }
 
 // PresignDownload returns a GET URL for exactly one opaque object UUID.
 // Callers must authorize the user before asking for this URL.
 func (p *R2Presigner) PresignDownload(objectID string, ttl time.Duration) (PresignedObjectURL, error) {
-	return p.presign("GET", objectID, ttl)
+	return p.presign("GET", objectID, ttl, nil)
 }
 
 // PresignHead returns a HEAD URL for server-side verification of one opaque object UUID.
 // Callers must authorize and scope the evidence record before asking for this URL.
 func (p *R2Presigner) PresignHead(objectID string, ttl time.Duration) (PresignedObjectURL, error) {
-	return p.presign("HEAD", objectID, ttl)
+	return p.presign("HEAD", objectID, ttl, nil)
 }
 
-func (p *R2Presigner) presign(method, objectID string, ttl time.Duration) (PresignedObjectURL, error) {
+func (p *R2Presigner) presign(method, objectID string, ttl time.Duration, requiredHeaders map[string]string) (PresignedObjectURL, error) {
 	if p == nil || p.now == nil || p.host == "" || p.bucket == "" {
 		return PresignedObjectURL{}, errors.New("R2 presigner is not configured")
 	}
@@ -113,12 +117,13 @@ func (p *R2Presigner) presign(method, objectID string, ttl time.Duration) (Presi
 		"X-Amz-Credential": credential,
 		"X-Amz-Date": dateTime,
 		"X-Amz-Expires": fmt.Sprintf("%d", int64(ttl/time.Second)),
-		"X-Amz-SignedHeaders": "host",
+		"X-Amz-SignedHeaders": signedHeaderNames(requiredHeaders),
 	}
 	canonicalQuery := encodeQuery(params)
 	canonicalURI := "/" + awsEncode(p.bucket) + "/" + awsEncode(objectID)
-	canonicalHeaders := "host:" + p.host + "\n"
-	canonicalRequest := method + "\n" + canonicalURI + "\n" + canonicalQuery + "\n" + canonicalHeaders + "\nhost\nUNSIGNED-PAYLOAD"
+	canonicalHeaders := canonicalHeaderBlock(p.host, requiredHeaders)
+	signedHeaders := signedHeaderNames(requiredHeaders)
+	canonicalRequest := method + "\n" + canonicalURI + "\n" + canonicalQuery + "\n" + canonicalHeaders + "\n" + signedHeaders + "\nUNSIGNED-PAYLOAD"
 	requestHash := sha256.Sum256([]byte(canonicalRequest))
 	stringToSign := "AWS4-HMAC-SHA256\n" + dateTime + "\n" + scope + "\n" + hex.EncodeToString(requestHash[:])
 
@@ -134,7 +139,31 @@ func (p *R2Presigner) presign(method, objectID string, ttl time.Duration) (Presi
 		Path: "/" + p.bucket + "/" + objectID,
 		RawQuery: canonicalQuery + "&X-Amz-Signature=" + signature,
 	}
-	return PresignedObjectURL{URL: u.String(), ExpiresAt: expiresAt, Method: method}, nil
+	headers := make(map[string]string, len(requiredHeaders))
+	for name, value := range requiredHeaders { headers[name] = value }
+	return PresignedObjectURL{URL: u.String(), ExpiresAt: expiresAt, Method: method, RequiredHeaders: headers}, nil
+}
+
+
+func signedHeaderNames(requiredHeaders map[string]string) string {
+	names := make([]string, 0, len(requiredHeaders)+1)
+	names = append(names, "host")
+	for name := range requiredHeaders { names = append(names, strings.ToLower(strings.TrimSpace(name))) }
+	sort.Strings(names)
+	return strings.Join(names, ";")
+}
+
+func canonicalHeaderBlock(host string, requiredHeaders map[string]string) string {
+	headers := map[string]string{"host": strings.TrimSpace(host)}
+	for name, value := range requiredHeaders {
+		headers[strings.ToLower(strings.TrimSpace(name))] = strings.TrimSpace(value)
+	}
+	names := make([]string, 0, len(headers))
+	for name := range headers { names = append(names, name) }
+	sort.Strings(names)
+	var b strings.Builder
+	for _, name := range names { b.WriteString(name); b.WriteByte(':'); b.WriteString(headers[name]); b.WriteByte('\n') }
+	return b.String()
 }
 
 func hmacSHA256(key []byte, value string) []byte {

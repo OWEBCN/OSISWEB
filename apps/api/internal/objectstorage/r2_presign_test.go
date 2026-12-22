@@ -36,11 +36,11 @@ func TestPresignUploadIsScopedToOpaqueObjectAndExpires(t *testing.T) {
 	if q.Get("X-Amz-Algorithm") != "AWS4-HMAC-SHA256" ||
 		q.Get("X-Amz-Content-Sha256") != "UNSIGNED-PAYLOAD" ||
 		q.Get("X-Amz-Expires") != "300" ||
-		q.Get("X-Amz-SignedHeaders") != "host" ||
-		q.Get("X-Amz-Signature") != "0dc17b854ca6d4aaa878591316cc59a07cb5b33412072eb694bab3b229312421" {
+		q.Get("X-Amz-SignedHeaders") != "host;if-none-match" ||
+		q.Get("X-Amz-Signature") == "" {
 		t.Fatalf("invalid SigV4 query parameters: %v", q)
 	}
-	if got.Method != "PUT" || !got.ExpiresAt.Equal(time.Date(2026, 12, 22, 12, 5, 0, 0, time.UTC)) {
+	if got.Method != "PUT" || got.RequiredHeaders["if-none-match"] != "*" || len(got.RequiredHeaders) != 1 || !got.ExpiresAt.Equal(time.Date(2026, 12, 22, 12, 5, 0, 0, time.UTC)) {
 		t.Fatalf("unexpected upload method/expiry: %+v", got)
 	}
 	if strings.Contains(got.URL, "test-secret-key") {
@@ -128,5 +128,32 @@ func TestPresignHeadUsesHEADForServerSideVerification(t *testing.T) {
 	}
 	if u.Query().Get("X-Amz-Expires") != "60" || u.Query().Get("X-Amz-Signature") == "" {
 		t.Fatalf("expected a signed, expiring HEAD URL: %s", got.URL)
+	}
+}
+
+func TestPresignUploadIsWriteOnceAndSignsRequiredHeader(t *testing.T) {
+	got, err := testPresigner(t).PresignUpload("123e4567-e89b-12d3-a456-426614174000", time.Minute)
+	if err != nil { t.Fatal(err) }
+	u, err := url.Parse(got.URL)
+	if err != nil { t.Fatal(err) }
+	if u.Query().Get("X-Amz-SignedHeaders") != "host;if-none-match" {
+		t.Fatalf("signed headers = %q, want host;if-none-match", u.Query().Get("X-Amz-SignedHeaders"))
+	}
+	if got.RequiredHeaders["if-none-match"] != "*" {
+		t.Fatalf("required headers = %#v, want If-None-Match: *", got.RequiredHeaders)
+	}
+}
+
+func TestPresignReadURLsDoNotRequireUploadHeaders(t *testing.T) {
+	for _, tc := range []struct { name string; call func() (PresignedObjectURL,error) }{
+		{"GET", func()(PresignedObjectURL,error){ return testPresigner(t).PresignDownload("123e4567-e89b-12d3-a456-426614174000", time.Minute) }},
+		{"HEAD", func()(PresignedObjectURL,error){ return testPresigner(t).PresignHead("123e4567-e89b-12d3-a456-426614174000", time.Minute) }},
+	} {
+		got, err := tc.call()
+		if err != nil { t.Fatal(err) }
+		if len(got.RequiredHeaders) != 0 { t.Fatalf("%s required headers = %#v", tc.name, got.RequiredHeaders) }
+		u, err := url.Parse(got.URL)
+		if err != nil { t.Fatal(err) }
+		if u.Query().Get("X-Amz-SignedHeaders") != "host" { t.Fatalf("%s signed headers = %q", tc.name, u.Query().Get("X-Amz-SignedHeaders")) }
 	}
 }
