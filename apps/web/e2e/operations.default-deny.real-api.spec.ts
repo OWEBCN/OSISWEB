@@ -37,10 +37,11 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
       `/api/v1/operations/prokers/${ids.proker}/issues/${ids.issue}/history`,
       `/api/v1/operations/prokers/${ids.proker}/roles`,
     ];
-    const responses = await Promise.all(paths.map(async (path) => {
+    const responses: Array<{ path: string; status: number }> = [];
+    for (const path of paths) {
       const response = await fetch(path, { credentials: "include" });
-      return { path, status: response.status };
-    }));
+      responses.push({ path, status: response.status });
+    }
     return responses;
   }, {
     proker: prokerID,
@@ -49,6 +50,7 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
     issue: issueID,
   });
 
+  expect(results).toHaveLength(13);
   expect(results, "all Operational Core read endpoints must deny an ordinary account").toEqual(
     results.map((result) => ({ ...result, status: 403 })),
   );
