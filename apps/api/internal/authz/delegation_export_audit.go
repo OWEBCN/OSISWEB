@@ -47,7 +47,8 @@ func RecordDelegationExportAttempt(ctx context.Context, db *sql.DB, record Deleg
 	default:
 		return "", ErrInvalidDelegationExportAudit
 	}
-	if record.ResultCount < 0 || (record.Outcome != "success" && record.ResultCount != 0) {
+	if record.ResultCount < 0 || record.ResultCount > MaxDelegationPDFExportRecords ||
+		(record.Outcome != "success" && record.ResultCount != 0) {
 		return "", ErrInvalidDelegationExportAudit
 	}
 	if record.CreatedFrom != nil && record.CreatedUntil != nil && !record.CreatedUntil.After(*record.CreatedFrom) {
