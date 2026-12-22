@@ -101,6 +101,33 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	var filteredTotal int
+	err = h.db.QueryRowContext(r.Context(), `
+		SELECT COUNT(*)::int
+		FROM operations.prokers p
+		LEFT JOIN (
+			SELECT proker_id,
+			       COUNT(*) FILTER (WHERE is_required)::int AS required_total,
+			       COUNT(*) FILTER (WHERE is_required AND status='accepted')::int AS required_accepted,
+			       COUNT(*) FILTER (WHERE is_required AND status<>'accepted' AND due_on<CURRENT_DATE)::int AS overdue_items
+			FROM operations.proker_checklist_items
+			WHERE period_id=$1::uuid
+			GROUP BY proker_id
+		) c ON c.proker_id=p.id
+		WHERE p.period_id=$1::uuid
+		  AND ($2='all'
+		    OR ($2='admin_review' AND p.workflow_status='submitted')
+		    OR ($2='decision' AND p.workflow_status='admin_reviewed')
+		    OR ($2='changes_requested' AND p.workflow_status='changes_requested')
+		    OR ($2='incomplete' AND COALESCE(c.required_total,0)>COALESCE(c.required_accepted,0))
+		    OR ($2='not_initialized' AND COALESCE(c.required_total,0)=0)
+		    OR ($2='overdue' AND COALESCE(c.overdue_items,0)>0))
+	`, scope.PeriodID, queue).Scan(&filteredTotal)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT p.id::text,p.code,p.title,d.name,p.workflow_status,p.starts_on::text,p.ends_on::text,
 		       COALESCE(c.required_total,0),COALESCE(c.required_accepted,0),
@@ -161,7 +188,7 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 	writeOperationsJSON(w,http.StatusOK,map[string]any{
 		"summary":summary,
 		"items":items,
-		"pagination":map[string]int{"page":page,"page_size":pageSize,"returned":len(items),"offset":offset},
+		"pagination":map[string]int{"page":page,"page_size":pageSize,"returned":len(items),"offset":offset,"total":filteredTotal,"total_pages":(filteredTotal+pageSize-1)/pageSize},
 		"queue":queue,
 	})
 }
