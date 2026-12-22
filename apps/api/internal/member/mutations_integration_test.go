@@ -400,14 +400,14 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 	unauthorizedPSDM := f.createRoleUser(t, "ketua_psdm", "")
 	var fromDivision, toDivision string
 	for _, item := range []struct{ code, name string }{
-		{"move_from", "Move From"}, {"move_to", "Move To"},
+		{fmt.Sprintf("move_from_%d", time.Now().UnixNano()), "Move From"}, {fmt.Sprintf("move_to_%d", time.Now().UnixNano()), "Move To"},
 	} {
 		var id string
 		if err := f.db.QueryRow(`
 			INSERT INTO organization.divisions (period_id,division_code,name,status)
 			VALUES ($1::uuid,$2,$3,'active') RETURNING id::text
 		`, f.periodID, item.code, item.name).Scan(&id); err != nil { t.Fatal(err) }
-		if item.code == "move_from" { fromDivision = id } else { toDivision = id }
+		if strings.HasPrefix(item.code, "move_from_") { fromDivision = id } else { toDivision = id }
 	}
 	for _, actor := range []struct{ name, userID string }{
 		{"Ketua OSIS", f.ketuaID},
