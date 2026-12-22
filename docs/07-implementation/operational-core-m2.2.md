@@ -55,6 +55,11 @@ All are non-delegable at this stage. This is a catalog only, not an authorizatio
 
 The sequence may be delivered in a small number of cohesive PRs, but each PR must leave `main` deployable and all CI checks green.
 
+## Validation completed
+
+- GitHub Actions run #331 passed all three jobs: Web checks, Go API/database checks, and browser E2E against the real Go API and PostgreSQL.
+- The Proker list/detail endpoints and persisted project-scope authorization changes are included in that validated branch state.
+
 ## Deferred authority decisions
 
 Before role grants are added, approve a role-to-action matrix for:
