@@ -47,6 +47,9 @@ export default function SecretariatRegistersPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [correspondenceQuery, setCorrespondenceQuery] = useState("");
+  const [correspondenceFilter, setCorrespondenceFilter] = useState<"all" | "incoming" | "outgoing">("all");
+  const [documentQuery, setDocumentQuery] = useState("");
 
   const [direction, setDirection] = useState<"incoming" | "outgoing">("incoming");
   const [reference, setReference] = useState("");
@@ -68,6 +71,18 @@ export default function SecretariatRegistersPage() {
   const [versionNote, setVersionNote] = useState("");
 
   const base = periodID ? `/api/v1/operations/periods/${periodID}` : "";
+
+  const normalizedCorrespondenceQuery = correspondenceQuery.trim().toLocaleLowerCase("id-ID");
+  const filteredCorrespondence = correspondence.filter((item) => {
+    const matchesDirection = correspondenceFilter === "all" || item.direction === correspondenceFilter;
+    const searchable = [item.reference_number ?? "", item.subject, item.counterparty_name, item.status]
+      .join(" ").toLocaleLowerCase("id-ID");
+    return matchesDirection && (!normalizedCorrespondenceQuery || searchable.includes(normalizedCorrespondenceQuery));
+  });
+  const normalizedDocumentQuery = documentQuery.trim().toLocaleLowerCase("id-ID");
+  const filteredDocuments = documents.filter((item) =>
+    [item.title, item.category, item.description].join(" ").toLocaleLowerCase("id-ID").includes(normalizedDocumentQuery)
+  );
   const refresh = useCallback(async () => {
     if (!periodID) return;
     const [letters, files] = await Promise.all([
@@ -191,10 +206,16 @@ export default function SecretariatRegistersPage() {
         </section>
 
         <section className="member-detail-section">
-          <div className="directory-pagination"><h2>Daftar surat</h2><button type="button" onClick={() => void refresh()} disabled={busy}>Muat ulang</button></div>
-          {correspondence.length === 0 ? <p>Belum ada surat tercatat atau akun tidak memiliki akses baca.</p> : (
+          <div className="directory-pagination"><h2>Daftar surat ({filteredCorrespondence.length} dari {correspondence.length})</h2><button type="button" onClick={() => void refresh()} disabled={busy}>Muat ulang</button></div>
+          <div className="auth-form">
+            <label>Cari surat<input value={correspondenceQuery} onChange={(event) => setCorrespondenceQuery(event.target.value)} placeholder="Nomor, perihal, pihak, atau status" /></label>
+            <label>Filter arah<select value={correspondenceFilter} onChange={(event) => setCorrespondenceFilter(event.target.value as "all" | "incoming" | "outgoing")}>
+              <option value="all">Semua surat</option><option value="incoming">Surat masuk</option><option value="outgoing">Surat keluar</option>
+            </select></label>
+          </div>
+          {correspondence.length === 0 ? <p>Belum ada surat tercatat.</p> : filteredCorrespondence.length === 0 ? <p>Tidak ada surat yang cocok dengan pencarian dan filter.</p> : (
             <div style={{ overflowX: "auto" }}><table><thead><tr><th>Arah</th><th>Nomor</th><th>Perihal</th><th>Pihak</th><th>Tanggal</th><th>Status</th><th>Riwayat</th></tr></thead>
-              <tbody>{correspondence.map((item) => <tr key={item.id}>
+              <tbody>{filteredCorrespondence.map((item) => <tr key={item.id}>
                 <td>{item.direction === "incoming" ? "Masuk" : "Keluar"}</td><td>{item.reference_number ?? "—"}</td>
                 <td>{item.subject}</td><td>{item.counterparty_name || "—"}</td><td>{item.correspondence_date ?? "—"}</td><td>{item.status}</td>
                 <td><button type="button" onClick={() => void loadHistory(item.id)}>Lihat riwayat</button>
@@ -218,10 +239,11 @@ export default function SecretariatRegistersPage() {
         </section>
 
         <section className="member-detail-section">
-          <h2>Daftar dokumen</h2>
-          {documents.length === 0 ? <p>Belum ada dokumen tercatat atau akun tidak memiliki akses baca.</p> : (
+          <h2>Daftar dokumen ({filteredDocuments.length} dari {documents.length})</h2>
+          <label>Cari dokumen<input value={documentQuery} onChange={(event) => setDocumentQuery(event.target.value)} placeholder="Judul, kategori, atau deskripsi" /></label>
+          {documents.length === 0 ? <p>Belum ada dokumen tercatat.</p> : filteredDocuments.length === 0 ? <p>Tidak ada dokumen yang cocok dengan pencarian.</p> : (
             <div style={{ overflowX: "auto" }}><table><thead><tr><th>Judul</th><th>Kategori</th><th>Versi</th><th>Riwayat versi</th></tr></thead>
-              <tbody>{documents.map((item) => <tr key={item.id}><td>{item.title}</td><td>{item.category}</td>
+              <tbody>{filteredDocuments.map((item) => <tr key={item.id}><td>{item.title}</td><td>{item.category}</td>
                 <td>{item.version_count} versi · terbaru {item.latest_version || "—"}</td>
                 <td><button type="button" onClick={() => { setVersionDocumentID(item.id); void loadVersions(item.id); }}>Lihat versi</button>
                   {versions[item.id]?.map((version) => <p key={version.id}>v{version.version_number} · {version.file_name} · {version.media_type}</p>)}</td>
