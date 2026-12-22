@@ -157,7 +157,7 @@ func validateEvidencePDF(body []byte) error {
 		return errors.New("PDF EOF marker is missing")
 	}
 	for _, b := range body[eof+len("%%EOF"):] {
-		if b != ' ' && b != '\\t' && b != '\\r' && b != '\\n' && b != '\\f' && b != 0 {
+		if b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != '\\f' && b != 0 {
 			return errors.New("non-whitespace data follows PDF EOF")
 		}
 	}
@@ -167,7 +167,7 @@ func validateEvidencePDF(body []byte) error {
 		return errors.New("PDF startxref is missing")
 	}
 	cursor := startxref + len("startxref")
-	for cursor < eof && (body[cursor] == ' ' || body[cursor] == '\\t' || body[cursor] == '\\r' || body[cursor] == '\\n') {
+	for cursor < eof && (body[cursor] == ' ' || body[cursor] == '\t' || body[cursor] == '\r' || body[cursor] == '\n') {
 		cursor++
 	}
 	digitStart := cursor
@@ -188,7 +188,7 @@ func validateEvidencePDF(body []byte) error {
 		return errors.New("PDF startxref offset is outside the cross-reference section")
 	}
 	section := body[offset:startxref]
-	trimmed := bytes.TrimLeft(section, " \\t\\r\\n")
+	trimmed := bytes.TrimLeft(section, " \t\r\n")
 	if bytes.HasPrefix(trimmed, []byte("xref")) {
 		if !bytes.Contains(section, []byte("trailer")) || !bytes.Contains(section, []byte("/Root")) {
 			return errors.New("PDF xref table or trailer is incomplete")
