@@ -31,6 +31,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/operations/divisions", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listDivisions)))
 	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
 	mux.Handle("GET /api/v1/operations/secretariat/overview", authz.RequirePermission(h.sessions, h.authorization, "proker.checklist.read", h.activePeriodScope)(http.HandlerFunc(h.getSecretariatOverview)))
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/correspondence", authz.RequirePermission(h.sessions, h.authorization, "secretariat.correspondence.read", h.correspondencePeriodScope)(http.HandlerFunc(h.listCorrespondence)))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/correspondence", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "secretariat.correspondence.manage", h.correspondencePeriodScope)(http.HandlerFunc(h.createCorrespondence))))
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.update", h.projectScope)(http.HandlerFunc(h.updateProker))))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/submit", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.submit", h.projectScope)(http.HandlerFunc(h.submitProker))))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/administrative-review", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.admin_review", h.projectScope)(http.HandlerFunc(h.reviewProker))))
