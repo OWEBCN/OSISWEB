@@ -294,3 +294,14 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Endpoint hanya memakai permission `finance.cashbook.read`; tidak ada production role grants. Pengujian browser default-deny diperluas untuk memastikan akun biasa tetap menerima 403.
 - PostgreSQL integration test mencakup saldo setelah pencairan dan reversal. Endpoint posting, pencatatan income/adjustment, integrasi posting otomatis ke alur pencairan, UI, dan rekonsiliasi belum dibuka. Kode akun dan kebijakan rekening belum diasumsikan.
 - PR ini belum dinyatakan selesai sebelum seluruh CI pada head terbaru lulus.
+
+
+## M2.4 — Cashbook read API merged & immutable transaction history (22 Desember 2026)
+
+- PR #63 — [Cashbook Read API](https://github.com/OWEBCN/OSISWEB/pull/63) telah merged ke `main` pada merge commit `b6fd88b72fbf260165a9c72f72dd6a9585983155`.
+- CI run `51040261822` lulus 3/3: Web checks, Go API/database, dan Browser E2E real API + PostgreSQL.
+- Endpoint cashbook read menyediakan transaksi dan running balance terpisah per account/currency; permission tetap default-deny tanpa production role grants.
+- Branch lanjutan `feat/m2.4-cashbook-history` menambahkan migration `00035_finance_cashbook_events.sql`: setiap insert ledger otomatis menghasilkan event `posted` atau `reversed` dalam transaksi database yang sama. Snapshot event dibatasi pada field transaksi yang diizinkan; event tidak dapat diubah, dihapus, atau di-truncate.
+- Endpoint `GET /api/v1/operations/periods/{periodID}/cashbook/{transactionID}/history` membaca riwayat per transaksi dengan permission `finance.cashbook.read`. Browser E2E default-deny mencakup endpoint ini.
+- PostgreSQL integration test memverifikasi event otomatis untuk transaksi dan reversal serta penolakan mutasi event.
+- Batasan tetap: posting melalui API dan integrasi ke disbursement belum diaktifkan; kode rekening belum ditetapkan; evidence upload/private storage belum tersedia. Jangan membuka pencairan atau memberi production role grants sampai prasyarat tersebut diselesaikan dan disetujui.

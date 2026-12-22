@@ -2,6 +2,7 @@ package operations
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -73,18 +74,10 @@ func (h *Handler) listCashbookTransactions(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		item := map[string]any{
-			"id": id,
-			"transaction_number": transactionNumber,
-			"transaction_type": transactionType,
-			"direction": direction,
-			"amount": amount,
-			"currency_code": currency,
-			"account_code": account,
-			"category_code": category,
-			"description": description,
-			"occurred_at": occurredAt,
-			"created_by": createdBy,
-			"created_at": createdAt,
+			"id": id, "transaction_number": transactionNumber, "transaction_type": transactionType,
+			"direction": direction, "amount": amount, "currency_code": currency,
+			"account_code": account, "category_code": category, "description": description,
+			"occurred_at": occurredAt, "created_by": createdBy, "created_at": createdAt,
 			"running_balance": runningBalance,
 		}
 		if sourceRequestID.Valid {
@@ -101,8 +94,61 @@ func (h *Handler) listCashbookTransactions(w http.ResponseWriter, r *http.Reques
 	}
 
 	writeOperationsJSON(w, http.StatusOK, map[string]any{
-		"period_id": strings.TrimSpace(scope.PeriodID),
-		"items": items,
-		"limit": 300,
+		"period_id": strings.TrimSpace(scope.PeriodID), "items": items, "limit": 300,
+	})
+}
+
+// listCashbookTransactionEvents exposes the immutable event automatically
+// created by the database for each ledger transaction.
+func (h *Handler) listCashbookTransactionEvents(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	scope, ok := authz.ScopeFromContext(r.Context())
+	transactionID := strings.TrimSpace(r.PathValue("transactionID"))
+	if !ok || scope.Type != authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) || !validOperationsUUID(transactionID) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT id::text,event_type,after_state,actor_user_id::text,created_at::text
+		FROM finance.cashbook_events
+		WHERE transaction_id=$1::uuid AND period_id=$2::uuid
+		ORDER BY created_at ASC,id ASC
+		LIMIT 100
+	`, transactionID, scope.PeriodID)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer rows.Close()
+
+	items := make([]map[string]any, 0, 1)
+	for rows.Next() {
+		var id, eventType, actorID, createdAt string
+		var afterState []byte
+		if err := rows.Scan(&id, &eventType, &afterState, &actorID, &createdAt); err != nil {
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		var snapshot any
+		if err := json.Unmarshal(afterState, &snapshot); err != nil {
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		items = append(items, map[string]any{
+			"id": id, "event_type": eventType, "after_state": snapshot,
+			"actor_user_id": actorID, "created_at": createdAt,
+		})
+	}
+	if rows.Err() != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if len(items) == 0 {
+		writeOperationsError(w, http.StatusNotFound)
+		return
+	}
+	writeOperationsJSON(w, http.StatusOK, map[string]any{
+		"transaction_id": transactionID, "period_id": scope.PeriodID, "items": items, "limit": 100,
 	})
 }

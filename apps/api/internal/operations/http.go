@@ -42,6 +42,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/v1/operations/periods/{periodID}/fund-requests", authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.budgetPeriodScope)(http.HandlerFunc(h.listFundRequests)))
 	mux.Handle("GET /api/v1/operations/periods/{periodID}/cashbook", authz.RequirePermission(h.sessions, h.authorization, "finance.cashbook.read", h.budgetPeriodScope)(http.HandlerFunc(h.listCashbookTransactions)))
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/cashbook/{transactionID}/history", authz.RequirePermission(h.sessions, h.authorization, "finance.cashbook.read", h.budgetPeriodScope)(http.HandlerFunc(h.listCashbookTransactionEvents)))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.budgetPeriodScope)(http.HandlerFunc(h.createFundRequest))))
 	mux.Handle("PUT /api/v1/operations/periods/{periodID}/fund-requests/{requestID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.budgetPeriodScope)(http.HandlerFunc(h.updateFundRequest))))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/submit", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.budgetPeriodScope)(http.HandlerFunc(h.submitFundRequest))))
