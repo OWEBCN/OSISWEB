@@ -58,7 +58,7 @@ func TestDelegationHistoryShowsClosedPeriodAndSupportsFilters(t *testing.T) {
 		t.Fatalf("archive grant period: %v", err)
 	}
 
-	history, err := NewDelegationHistoryService(f.db)
+	history, err := NewDelegationHistoryService(f.db, executive.config)
 	if err != nil {
 		t.Fatalf("NewDelegationHistoryService: %v", err)
 	}
