@@ -130,7 +130,7 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - `GET /api/v1/operations/prokers/{prokerID}/milestones`, `POST .../milestones`, and `PUT .../milestones/{milestoneID}` support list/create/update/status with optimistic concurrency.
 - Dependency endpoints add/remove edges only within the same Proker. A recursive graph check rejects cycles; a milestone cannot be marked done while any active dependency is unfinished.
 - All writes require an approved Proker, serializable transaction, audit event, trusted-origin guard and `milestone.manage`; reads use `milestone.read`.
-- Initial UI supports timeline listing, milestone creation and status progression. The UI supports adding and retiring dependencies; a richer visual Gantt presentation and drag-to-reorder remain pending.
+- Initial UI supports timeline listing, milestone creation, inline editing of milestone title/description/due date, status progression, and adding/retiring dependencies. Milestone edits use the existing optimistic-concurrency token and append-only before/after history. A richer visual Gantt presentation and drag-to-reorder remain pending.
 
 
 ## Activity, needs and rundown slice
