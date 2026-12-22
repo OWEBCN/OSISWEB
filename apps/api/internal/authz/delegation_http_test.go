@@ -27,6 +27,8 @@ func TestDelegationJSONRequiresSingleStrictJSONObject(t *testing.T) {
 	}{
 		{name: "trailing object", body: `{"reason":"first"} {"reason":"second"}`},
 		{name: "unknown field", body: `{"reason":"test","unexpected":true}`},
+		{name: "duplicate top-level key", body: `{"reason":"first","reason":"second"}`},
+		{name: "duplicate nested key", body: `{"reason":"test","extra":{"x":1,"x":2}}`},
 		{name: "malformed json", body: `{"reason":`},
 	}
 	for _, test := range cases {
