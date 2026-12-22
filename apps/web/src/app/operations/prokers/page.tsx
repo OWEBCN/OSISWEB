@@ -32,6 +32,7 @@ type Task = {
   due_at: string | null; completed_at: string | null; updated_at: string;
 };
 type TaskDraft = { title: string; description: string; priority: string; due_at: string; assignee_membership_id: string };
+type Milestone = { id: string; proker_id: string; title: string; description: string; due_on: string | null; status: string; sort_order: number; completed_at: string | null; updated_at: string; depends_on: string[] };
 type CommitteeSection = { id: string; proker_id: string; name: string; description: string; sort_order: number };
 type CommitteeMember = { id: string; membership_id: string; member_name: string; member_number: string | null; section_id: string | null; section_name: string | null; role_label: string; is_person_in_charge: boolean; ends_at: string | null };
 type CommitteeData = { sections: CommitteeSection[]; members: CommitteeMember[] };
@@ -91,6 +92,10 @@ export default function ProkerPage() {
   const [committeeByProker, setCommitteeByProker] = useState<Record<string, CommitteeData>>({});
   const [committeeDrafts, setCommitteeDrafts] = useState<Record<string, { section_name: string; section_description: string; membership_id: string; section_id: string; role_label: string; is_person_in_charge: boolean }>>({});
   const [committeeBusy, setCommitteeBusy] = useState<string | null>(null);
+  const [milestonesOpen, setMilestonesOpen] = useState<Record<string, boolean>>({});
+  const [milestonesByProker, setMilestonesByProker] = useState<Record<string, Milestone[]>>({});
+  const [milestoneDrafts, setMilestoneDrafts] = useState<Record<string, { title: string; description: string; due_on: string }>>({});
+  const [milestoneBusy, setMilestoneBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -140,6 +145,33 @@ export default function ProkerPage() {
     setCommitteeBusy(member.id);setError("");setNotice("");
     try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/committee/members/"+encodeURIComponent(member.id)+"/end",{method:"POST",body:"{}"});await loadCommittee(item);setNotice("Penugasan diakhiri; riwayat tetap tersimpan.");}
     catch(cause){setError(cause instanceof Error?cause.message:"Penugasan gagal diakhiri.");}finally{setCommitteeBusy(null);}
+  }
+
+  async function loadMilestones(item: Proker) {
+    const result = await apiRequest<ListResponse<Milestone>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones");
+    setMilestonesByProker((current) => ({ ...current, [item.id]: result.items }));
+  }
+  async function toggleMilestones(item: Proker) {
+    const opening = !milestonesOpen[item.id]; setMilestonesOpen((current) => ({ ...current, [item.id]: opening }));
+    if (opening && !milestonesByProker[item.id]) { try { await loadMilestones(item); } catch (cause) { setError(cause instanceof Error ? cause.message : "Timeline gagal dimuat."); setMilestonesOpen((current) => ({ ...current, [item.id]: false })); } }
+  }
+  async function createMilestone(item: Proker) {
+    const draft = milestoneDrafts[item.id] ?? { title: "", description: "", due_on: "" };
+    if (!draft.title.trim()) { setError("Nama milestone wajib diisi."); return; }
+    setMilestoneBusy(item.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones", { method: "POST", body: JSON.stringify({ title: draft.title, description: draft.description, due_on: draft.due_on || null }) });
+      await loadMilestones(item); setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", due_on: "" } })); setNotice("Milestone berhasil dibuat.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Milestone gagal dibuat."); }
+    finally { setMilestoneBusy(null); }
+  }
+  async function changeMilestoneStatus(item: Proker, milestone: Milestone, status: string) {
+    setMilestoneBusy(milestone.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones/" + encodeURIComponent(milestone.id), { method: "PUT", body: JSON.stringify({ title: milestone.title, description: milestone.description, due_on: milestone.due_on, status, expected_updated_at: milestone.updated_at }) });
+      await loadMilestones(item); setNotice("Status milestone diperbarui.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Status milestone gagal diperbarui."); }
+    finally { setMilestoneBusy(null); }
   }
 
   function updateTaskDraft(prokerID: string, field: keyof TaskDraft, value: string) {
@@ -454,6 +486,11 @@ export default function ProkerPage() {
                         </button>
                       )}
                       {item.workflow_status === "approved" && (
+                        <button className="directory-action" type="button" onClick={() => void toggleMilestones(item)}>
+                          {milestonesOpen[item.id] ? "Tutup timeline" : "Kelola timeline"}
+                        </button>
+                      )}
+                      {item.workflow_status === "approved" && (
                         <button className="directory-action" type="button" onClick={() => void toggleTasks(item)}>
                           {tasksOpen[item.id] ? "Tutup tugas" : "Kelola tugas"}
                         </button>
@@ -476,6 +513,30 @@ export default function ProkerPage() {
                           onChange={(event) => setWorkflowReasons((current) => ({ ...current, [item.id]: event.target.value }))}
                           aria-label={`Alasan tindakan untuk ${item.title}`} />
                       </label>
+                    )}
+                    {milestonesOpen[item.id] && (
+                      <section className="member-detail-section" aria-label={"Timeline " + item.title}>
+                        <h3>Milestone dan dependensi</h3>
+                        {(milestonesByProker[item.id] ?? []).length === 0 ? <p>Belum ada milestone.</p> : (milestonesByProker[item.id] ?? []).map((milestone) => (
+                          <article className="directory-item" key={milestone.id}>
+                            <div className="directory-item-heading"><strong>{milestone.title}</strong><span className="directory-status">{milestone.status.replaceAll("_", " ")}</span></div>
+                            {milestone.description && <p>{milestone.description}</p>}
+                            <p className="directory-no-appointment">Tenggat: {milestone.due_on ?? "Belum ditentukan"} · Dependensi: {milestone.depends_on.length}</p>
+                            <div className="directory-pagination">
+                              {milestone.status === "pending" && <button className="directory-action" type="button" disabled={milestoneBusy !== null} onClick={() => void changeMilestoneStatus(item, milestone, "in_progress")}>Mulai</button>}
+                              {milestone.status === "in_progress" && <button className="directory-action" type="button" disabled={milestoneBusy !== null} onClick={() => void changeMilestoneStatus(item, milestone, "done")}>Tandai selesai</button>}
+                              {milestone.status === "done" && <button className="directory-action" type="button" disabled={milestoneBusy !== null} onClick={() => void changeMilestoneStatus(item, milestone, "in_progress")}>Buka kembali</button>}
+                            </div>
+                          </article>
+                        ))}
+                        <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createMilestone(item); }}>
+                          <h3>Tambah milestone</h3>
+                          <label className="auth-label">Nama milestone<input required maxLength={180} value={milestoneDrafts[item.id]?.title ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: event.target.value, description: current[item.id]?.description ?? "", due_on: current[item.id]?.due_on ?? "" } }))} /></label>
+                          <label className="auth-label">Deskripsi<textarea rows={2} value={milestoneDrafts[item.id]?.description ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: current[item.id]?.title ?? "", description: event.target.value, due_on: current[item.id]?.due_on ?? "" } }))} /></label>
+                          <label className="auth-label">Tenggat<input type="date" value={milestoneDrafts[item.id]?.due_on ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: current[item.id]?.title ?? "", description: current[item.id]?.description ?? "", due_on: event.target.value } }))} /></label>
+                          <button className="directory-action" type="submit" disabled={milestoneBusy !== null}>{milestoneBusy === item.id ? "Menyimpan…" : "Tambah milestone"}</button>
+                        </form>
+                      </section>
                     )}
                     {committeeOpen[item.id] && (
                       <section className="member-detail-section" aria-label={"Kepanitiaan " + item.title}>
