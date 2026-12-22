@@ -35,7 +35,9 @@ func TestDelegationPDFTextSanitizationPreservesUnicodeAndRemovesControls(t *test
 
 func TestDelegationPDFRendererRejectsOversizedSourceBeforeRendering(t *testing.T) {
 	item := DelegationHistoryItem{
-		ID: "delegation-1",
+		ID: "00000000-0000-4000-8000-000000000033",
+		GrantPeriodID: exportPeriodID,
+		Status: "active",
 		GrantorName: strings.Repeat("A", MaxDelegationPDFSourceBytes+1),
 		StartsAt: time.Now().UTC(),
 		CreatedAt: time.Now().UTC(),
@@ -62,5 +64,61 @@ func TestDelegationPDFRendererRejectsOversizedFontBeforeParsing(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "bounded font size") {
 		t.Fatalf("expected bounded font size error, got %v", err)
+	}
+}
+
+func TestGoPDFRendererRejectsOutOfScopeAndDuplicateItems(t *testing.T) {
+	valid := DelegationHistoryItem{
+		ID: "00000000-0000-4000-8000-000000000033",
+		GrantPeriodID: exportPeriodID,
+		Status: "active",
+		StartsAt: time.Now().UTC(),
+		CreatedAt: time.Now().UTC(),
+	}
+	cases := map[string][]DelegationHistoryItem{
+		"cross-period": {{
+			ID: valid.ID,
+			GrantPeriodID: "00000000-0000-4000-8000-000000000044",
+			Status: "active",
+		}},
+		"duplicate": {valid, valid},
+		"unknown-status": {{
+			ID: valid.ID,
+			GrantPeriodID: exportPeriodID,
+			Status: "unknown",
+		}},
+	}
+	for name, items := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := (GoPDFRenderer{FontData: []byte("test font bytes")}).Render(context.Background(), DelegationPDFDocument{
+				GeneratedAt: time.Now().UTC(),
+				ActorUserID: exportActorID,
+				Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+				Items: items,
+			})
+			if err == nil {
+				t.Fatal("expected invalid PDF projection to be rejected")
+			}
+		})
+	}
+}
+
+func TestGoPDFRendererRejectsExcessiveLifecycleEvents(t *testing.T) {
+	item := DelegationHistoryItem{
+		ID: "00000000-0000-4000-8000-000000000033",
+		GrantPeriodID: exportPeriodID,
+		Status: "active",
+		StartsAt: time.Now().UTC(),
+		CreatedAt: time.Now().UTC(),
+		Events: make([]DelegationHistoryEvent, MaxDelegationPDFEvents+1),
+	}
+	_, err := (GoPDFRenderer{FontData: []byte("test font bytes")}).Render(context.Background(), DelegationPDFDocument{
+		GeneratedAt: time.Now().UTC(),
+		ActorUserID: exportActorID,
+		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+		Items: []DelegationHistoryItem{item},
+	})
+	if err == nil || !strings.Contains(err.Error(), "bounded event count") {
+		t.Fatalf("expected bounded event count error, got %v", err)
 	}
 }

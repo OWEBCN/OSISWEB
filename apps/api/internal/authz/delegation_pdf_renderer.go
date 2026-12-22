@@ -16,6 +16,7 @@ const (
 	MaxDelegationPDFSourceBytes = 256 * 1024
 	MaxDelegationPDFOutputBytes = 8 * 1024 * 1024
 	MaxDelegationPDFFontBytes = 16 * 1024 * 1024
+	MaxDelegationPDFEvents = 5000
 	delegationPDFPageWidth = 595.0
 	delegationPDFPageHeight = 842.0
 	delegationPDFLeft = 40.0
@@ -67,13 +68,32 @@ func (r GoPDFRenderer) Render(ctx context.Context, document DelegationPDFDocumen
 	}
 	textLines = append(textLines, strings.Repeat("-", 72))
 
-	totalBytes := 0
+	seen := make(map[string]struct{}, len(document.Items))
+	totalEvents := 0
 	for _, item := range document.Items {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		id := strings.TrimSpace(item.ID)
+		if !isUUIDLike(id) || !strings.EqualFold(strings.TrimSpace(item.GrantPeriodID), strings.TrimSpace(document.Filter.GrantPeriodID)) {
+			return nil, errors.New("delegation PDF item is outside the requested grant period")
+		}
+		if _, exists := seen[id]; exists {
+			return nil, errors.New("delegation PDF contains a duplicate delegation")
+		}
+		seen[id] = struct{}{}
+		switch item.Status {
+		case "active", "scheduled", "expired", "revoked", "period_closed":
+		default:
+			return nil, errors.New("delegation PDF item has an invalid derived status")
+		}
+		totalEvents += len(item.Events)
+		if totalEvents > MaxDelegationPDFEvents {
+			return nil, errors.New("delegation PDF exceeds the bounded event count")
+		}
 		fields := []string{
-			"ID delegasi: " + item.ID,
+			"ID delegasi: " + id,
+			"Periode: " + item.PeriodName + " (" + item.GrantPeriodID + ")",
 			"Status: " + item.Status,
 			"Pemberi: " + item.GrantorName,
 			"Penerima: " + item.DelegateName,
@@ -94,17 +114,21 @@ func (r GoPDFRenderer) Render(ctx context.Context, document DelegationPDFDocumen
 			))
 		}
 		for _, field := range fields {
-			clean := sanitizeDelegationPDFText(field)
-			totalBytes += len(clean)
-			if totalBytes > MaxDelegationPDFSourceBytes {
-				return nil, errors.New("delegation PDF text exceeds the bounded source size")
-			}
-			textLines = append(textLines, clean)
+			textLines = append(textLines, sanitizeDelegationPDFText(field))
 		}
 		textLines = append(textLines, strings.Repeat("-", 72))
 	}
 	if len(document.Items) == 0 {
 		textLines = append(textLines, "Tidak ada delegasi untuk filter yang dipilih.")
+	}
+	totalBytes := 0
+	for index, line := range textLines {
+		clean := sanitizeDelegationPDFText(line)
+		textLines[index] = clean
+		totalBytes += len(clean)
+		if totalBytes > MaxDelegationPDFSourceBytes {
+			return nil, errors.New("delegation PDF text exceeds the bounded source size")
+		}
 	}
 
 	pdf := &gopdf.GoPdf{}
