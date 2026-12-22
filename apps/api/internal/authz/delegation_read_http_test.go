@@ -82,6 +82,9 @@ func TestDelegationReadHandlersRejectNonGETMethods(t *testing.T) {
 			if response.Header().Get("Allow") != http.MethodGet {
 				t.Fatalf("Allow = %q, want GET", response.Header().Get("Allow"))
 			}
+			if response.Header().Get("Cache-Control") != "private, no-store" || response.Header().Get("X-Content-Type-Options") != "nosniff" {
+				t.Fatalf("private response headers missing: %#v", response.Header())
+			}
 		})
 	}
 }
