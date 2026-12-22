@@ -304,7 +304,7 @@ export default function ProkerPage() {
                         {historyOpen[item.id] ? "Tutup riwayat" : "Lihat riwayat"}
                       </button>
                     </div>
-                    {["submitted", "admin_reviewed", "approved"].includes(item.workflow_status) && (
+                    {!["cancelled", "rejected"].includes(item.workflow_status) && (
                       <label className="auth-label">
                         Alasan tindakan (wajib untuk revisi, penolakan, pembatalan, dan keputusan)
                         <textarea rows={2} value={workflowReasons[item.id] ?? ""}
