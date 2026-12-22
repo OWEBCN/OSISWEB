@@ -375,6 +375,54 @@ func TestDelegatedMiddlewareAddsGrantorAndDelegationToAuditActorLabel(t *testing
 }
 
 
+
+func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	insertEvent := func(eventType string, revision int, beforeState, afterState string) error {
+		_, err := f.db.ExecContext(ctx, `
+			INSERT INTO access.delegation_events (
+				delegation_id, event_type, actor_user_id, grant_period_id,
+				revision_number, before_state, after_state, reason
+			)
+			VALUES (
+				$1::uuid, $2, $3::uuid, $4::uuid, $5,
+				NULLIF($6, '')::jsonb, $7::jsonb, 'Integration test lifecycle event'
+			)
+		`, executive.delegationID, eventType, executive.grantorID, executive.periodID,
+			revision, beforeState, afterState)
+		return err
+	}
+
+	if err := insertEvent("created", 1, "", `{"state":"created"}`); err != nil {
+		t.Fatalf("insert creation event: %v", err)
+	}
+	if err := insertEvent("amended", 3, `{"state":"created"}`, `{"state":"amended"}`); err == nil {
+		t.Fatal("event ledger must reject skipped revision numbers")
+	}
+	if err := insertEvent("amended", 2, `{"state":"created"}`, `{"state":"amended"}`); err != nil {
+		t.Fatalf("insert amendment event: %v", err)
+	}
+	if err := insertEvent("revoked", 3, `{"state":"amended"}`, `{"state":"revoked"}`); err != nil {
+		t.Fatalf("insert revocation event: %v", err)
+	}
+	if err := insertEvent("amended", 4, `{"state":"revoked"}`, `{"state":"invalid"}`); err == nil {
+		t.Fatal("revoked delegation must reject subsequent lifecycle events")
+	}
+
+	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegation_events SET reason='tampered' WHERE delegation_id=$1::uuid", executive.delegationID); err == nil {
+		t.Fatal("event ledger must reject UPDATE")
+	}
+	if _, err := f.db.ExecContext(ctx, "DELETE FROM access.delegation_events WHERE delegation_id=$1::uuid", executive.delegationID); err == nil {
+		t.Fatal("event ledger must reject DELETE")
+	}
+	if _, err := f.db.ExecContext(ctx, "TRUNCATE access.delegation_events"); err == nil {
+		t.Fatal("event ledger must reject TRUNCATE")
+	}
+}
+
 func TestGlobalDelegationUsesOriginalGrantPeriodNotResourcePeriod(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopeGlobal, true)
