@@ -60,7 +60,7 @@ Rules:
 
 1. Every mutation records its actor, target membership, active-period scope, requested field/value, reason, timestamps, and final status.
 2. Routine administrative corrections to concrete fields already present in the schema (`full_name` and `member_number`) are directly executable by officers holding the matching field permission. They do not enter the Pembina review queue.
-3. Changes explicitly designated as approval-required (including membership status changes, division placement, and appointment/position changes) remain unapplied until a distinct authorized Pembina approves them. Ketua OSIS, Ketua PSDM, and Sekretaris BPH may submit such requests within their assigned scope; none may self-approve.
+3. Changes explicitly designated as approval-required (including membership status changes, division placement, and appointment/position changes) remain unapplied until a distinct authorized Pembina approves them. Ketua OSIS, Ketua PSDM, and Sekretaris BPH may submit only the designated request types within their assigned scope; none may self-approve. This general submission rule does not grant every role authority over every change category. In particular, Sekretaris BPH may submit a division-placement request within the administrative scope assigned to the role, but may not submit or execute appointment/position changes, determine appointments, or alter appointment history. Ketua PSDM is limited to PSDM division/position scope; Ketua OSIS may act within the wider organizational scope. Pembina approval is still required before any designated division or appointment change takes effect.
 4. Directly executable changes require server-side authority, active appointment/scope, and field-level validation at execution time.
 5. A revision request must include a reason. Resubmission is revalidated for approval-required workflows.
 6. The submitter may cancel only while an approval-required request is in a pre-decision state. Directly applied mutations and other final states cannot be reopened or rewritten.
@@ -100,7 +100,7 @@ The JSONB envelope is storage only, not an authorization boundary. The API must 
 
 1. Complete CI and fix any migration, API, integration-test, or browser-test failures.
 2. Extend integration coverage for audit rollback/atomicity, inactive actors and memberships, and concurrent review/cancellation.
-3. Implement division placement and appointment/position requests with Pembina approval and preserved appointment history.
+3. Implement division-placement requests first, with server-derived role scope and Pembina approval. Then implement appointment/position requests for Ketua OSIS and Ketua PSDM only, with explicit target-appointment handling and append-preserving history transitions. Sekretaris BPH must remain excluded from appointment/position request and history mutation routes.
 4. Add concrete administrative and coaching domain fields only after their exact meaning and data types are grounded in the approved organization model; do not store arbitrary JSON.
 5. Build the UI after the API contracts and integration tests are stable.
 
