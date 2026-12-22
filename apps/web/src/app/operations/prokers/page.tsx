@@ -31,6 +31,7 @@ type Task = {
   assignee_membership_id: string | null; priority: string; status: string; progress_percent: number;
   due_at: string | null; completed_at: string | null; updated_at: string;
 };
+type TaskDraft = { title: string; description: string; priority: string; due_at: string; assignee_membership_id: string };
 type ListResponse<T> = { items: T[] };
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
@@ -102,6 +103,13 @@ export default function ProkerPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  function updateTaskDraft(prokerID: string, field: keyof TaskDraft, value: string) {
+    setTaskDrafts((current) => {
+      const draft = current[prokerID] ?? { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "" };
+      return { ...current, [prokerID]: { ...draft, [field]: value } };
+    });
+  }
+
 
   function beginEdit(item: Proker) {
     setEditing(item);
@@ -448,21 +456,21 @@ export default function ProkerPage() {
                         <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createTask(item); }}>
                           <h3>Tambah tugas</h3>
                           <label className="auth-label">Nama tugas
-                            <input required maxLength={180} value={taskDrafts[item.id]?.title ?? ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], title: event.target.value } }))} />
+                            <input required maxLength={180} value={taskDrafts[item.id]?.title ?? ""} onChange={(event) => updateTaskDraft(item.id, "title", event.target.value)} />
                           </label>
                           <label className="auth-label">Deskripsi
-                            <textarea rows={2} value={taskDrafts[item.id]?.description ?? ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], description: event.target.value } }))} />
+                            <textarea rows={2} value={taskDrafts[item.id]?.description ?? ""} onChange={(event) => updateTaskDraft(item.id, "description", event.target.value)} />
                           </label>
                           <label className="auth-label">Prioritas
-                            <select value={taskDrafts[item.id]?.priority ?? "normal"} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], priority: event.target.value } }))}>
+                            <select value={taskDrafts[item.id]?.priority ?? "normal"} onChange={(event) => updateTaskDraft(item.id, "priority", event.target.value)}>
                               <option value="low">Rendah</option><option value="normal">Normal</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option>
                             </select>
                           </label>
                           <label className="auth-label">Tenggat
-                            <input type="datetime-local" value={taskDrafts[item.id]?.due_at ?? ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], due_at: event.target.value } }))} />
+                            <input type="datetime-local" value={taskDrafts[item.id]?.due_at ?? ""} onChange={(event) => updateTaskDraft(item.id, "due_at", event.target.value)} />
                           </label>
                           <label className="auth-label">ID keanggotaan penanggung jawab (opsional)
-                            <input placeholder="UUID keanggotaan pada periode ini" value={taskDrafts[item.id]?.assignee_membership_id ?? ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "", ...current[item.id], assignee_membership_id: event.target.value } }))} />
+                            <input placeholder="UUID keanggotaan pada periode ini" value={taskDrafts[item.id]?.assignee_membership_id ?? ""} onChange={(event) => updateTaskDraft(item.id, "assignee_membership_id", event.target.value)} />
                           </label>
                           <button className="directory-action" type="submit" disabled={taskBusy !== null}>{taskBusy === item.id ? "Menyimpan…" : "Tambah tugas"}</button>
                         </form>
