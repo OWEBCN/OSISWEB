@@ -448,3 +448,47 @@ This pass inspected the current member-history readers and representative Operat
 - Authorized Finance history remains readable after close; unclean evidence remains unavailable.
 - Read access never enables a mutation; all archived-period writes fail at the transaction/database lifecycle boundary.
 - No new role, permission code, or scope grant is introduced by archive-read implementation.
+
+
+## Registered HTTP route matrix (source-verified)
+
+The following route families were extracted from the actual Go `ServeMux` registrations in `operations/http.go`, `member/http.go`, `evidenceupload/handler.go`, and `authz/assignment_http.go`. This list is a route-family matrix; handlers still require line-by-line transaction review before implementation.
+
+### Member and organization
+| Route | Method | Permission / scope | Classification |
+|---|---|---|---|
+| `/api/v1/organization/structure` | GET | `member.read`, active period | Operational structure read; currently rejects archived period. |
+| `/api/v1/organization/members` | GET | `member.read`, active period | Current member directory. |
+| `/api/v1/organization/members/{memberID}` | GET | `member.read`, member period scope | Detail read; resolver and archived behavior must be verified. |
+| `/api/v1/organization/members/{memberID}/appointment-history` | GET | `member.read`, member period scope | Historical read, currently active-period filtered in SQL. |
+| `/api/v1/organization/members/{memberID}/membership-change-history` | GET | `member.read`, member period scope | Historical read, currently active-period filtered in SQL. |
+| `/api/v1/organization/members/{memberID}/division-placement` | GET | `member.division_placement.execute`, member period scope | Operational placement options; not archive history. |
+| `/api/v1/organization/division-placement/*` | GET | `member.division_placement.execute`, active period | Operational capability/search; active-only. |
+
+### Operations and Proker
+- Active-period operational selectors: `GET /api/v1/operations/divisions`, `GET /api/v1/operations/prokers`, `GET /api/v1/operations/secretariat/overview`.
+- Proker reads: `GET /api/v1/operations/prokers/{prokerID}`, `/history`, `/checklist`, `/checklist/{itemID}/history`, `/amendments`, `/amendments/{amendmentID}`, `/activities`, activity `/rundown`, activity `/needs`, `/milestones`, `/issues`, issue `/history`, `/roles`, `/committee`, `/tasks`, task `/history`. All use existing resource permission and `projectScope`; archive read semantics should be explicit and tested.
+- Proker/operational writes: create/update, submit, administrative review, decision, request changes, reject, cancel, checklist/template create/update/publish/version/apply, amendment create/review/approve/reject, activities/rundown/needs, milestones/dependencies, issues, roles, committee, and tasks. Every one must synchronize against the authoritative period row in its write transaction; middleware-only checks are insufficient.
+
+### Finance
+| Route family | Read permission | Write permissions / methods |
+|---|---|---|
+| `/periods/{periodID}/budgets`, revisions, lines, revision history | `finance.budget.read` | create/manage via `finance.budget.manage`; submit/review/decision via their respective permissions |
+| `/periods/{periodID}/fund-requests`, request history | `finance.fund_request.read` | create/edit/submit/cancel, review, decision, verify, disburse via existing distinct permissions |
+| `/periods/{periodID}/cashbook`, transaction history | `finance.cashbook.read` | ledger writes are separate source-driven workflows; keep append-only controls |
+| Evidence metadata/session/content/finalize | existing `finance.fund_request.create` | user-driven evidence/session creation and finalization must be period-synchronized |
+| Private evidence version download | `finance.fund_request.read` | read-only; preserve clean-only and exact request/period/version binding |
+
+### Secretariat
+- Reads: `GET /periods/{periodID}/correspondence`, correspondence `/history`, `/documents`, document `/versions` with existing `secretariat.correspondence.read` or `secretariat.documents.read`.
+- Writes: correspondence create, document create, document-version create with existing manage permissions. These require period-first transaction locking and atomic audit where the operation writes audit events.
+
+### Authorization administration
+- `GET /api/v1/admin/role-assignments`, `POST /api/v1/admin/role-assignments`, and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke` are registered separately. Creation already validates active authority period but needs transactionally synchronized period locking. Post-close revocation remains an unresolved policy exception; do not change it without approval.
+
+### Important route-level gaps
+1. Member history routes currently use `memberPeriodScope`, while the corresponding SQL requires active parent period. A future archive reader must accept an explicit period/member identity and validate the existing permission scope against that exact period without requiring current membership status.
+2. Proker detail/history and several nested read routes use project scope and currently do not uniformly require parent period active. Treat this as existing authorized resource reads to preserve; make archive semantics explicit rather than accidentally changing them.
+3. Finance and Secretariat use explicit period scope and many GETs intentionally remain queryable after closure. Keep those reads; period lifecycle checks belong on writes, not indiscriminately in shared scope middleware.
+4. Do not apply one global archived-period denial to all routes. It would break required historical reads. Conversely, do not rely on current accidental read availability as a substitute for a documented archive contract.
+5. All registered write route families must be included in the final test matrix, including less obvious nested writes (rundown, needs, dependencies, committee end, role end, template versions, upload-session transitions).
