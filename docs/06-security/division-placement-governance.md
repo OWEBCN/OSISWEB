@@ -47,3 +47,10 @@ The implementation uses a direct execution endpoint after the BPH/Kadiv organiza
 ## 5. Implementation boundary
 
 This document records the clarified business rule. The endpoint, permission migration, and integration coverage are present in PR #55. The organizational consideration itself remains an operational BPH/Kadiv process; OWEB records the executor and reason rather than introducing a second approval queue. The feature is not considered complete until CI and database-backed integration tests pass. Existing role-specific scope limits remain in force: Ketua PSDM is limited to PSDM scope and may participate in consideration but is not an executor under this decision; Ketua OSIS and Sekretaris BPH may execute division-placement changes within their authorized period/resource scope. Neither executor may change positions or independently rewrite/delete appointment history. Pembina's separate permission remains available for other designated workflows but is not required for division placement.
+
+
+## 6. Read-only structure catalog
+
+The active-period structure catalog is exposed at `GET /api/v1/organization/structure` under the existing `member.read` permission. It returns the active period's division and position catalog, including inactive entries, descriptions, status, and sort order. It does not return member assignments, appointment history, or contact data, and it does not grant create/update/deactivate permissions. Access therefore remains limited to the existing member-read roles; the endpoint does not expand Sekretaris BPH or Ketua PSDM directory access.
+
+This read view is a foundation for later structure-management workflows. Create, edit, deactivate, reorder, and appointment-position assignment operations remain disabled until their actor-specific authority, lifecycle rules, and audit behavior are separately approved.
