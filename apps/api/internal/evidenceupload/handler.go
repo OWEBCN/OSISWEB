@@ -316,7 +316,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	if scanErr != nil {
 		if isRejectedEvidenceContent(scanErr) {
 			event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.rejected", auditlog.OutcomeFailure, evidenceFailureCode(scanErr)
-			if err := h.finishFinalization(sessionID, token, event.ActorUserID, event, func(tx *sql.Tx) error {
+			if err := h.finishFinalization(r.Context(), sessionID, token, event, func(tx *sql.Tx) error {
 				_, err := tx.ExecContext(r.Context(), `
 					UPDATE finance.fund_request_evidence_upload_sessions
 					SET state='rejected',failure_code=$3,finalization_token=NULL,finalization_lease_until=NULL
@@ -330,7 +330,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		// Scanner/network failures are retryable: release the lease but never
 		// convert an unavailable or incomplete scan into a rejection or clean result.
 		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.failed", auditlog.OutcomeFailure, "verification_unavailable"
-		if err := h.releaseFinalizationLease(sessionID, token, event); err != nil {
+		if err := h.releaseFinalizationLease(r.Context(), sessionID, token, event); err != nil {
 			writeError(w, http.StatusServiceUnavailable); return
 		}
 		writeError(w, http.StatusServiceUnavailable)
@@ -371,20 +371,32 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	event.EntityType, event.EntityID = "finance_evidence_version", versionID
 	if verified.Verdict == evidencescan.VerdictClean {
 		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.completed", auditlog.OutcomeSuccess, ""
-		_, err = tx.ExecContext(r.Context(), `
+		var result sql.Result
+		result, err = tx.ExecContext(r.Context(), `
 			UPDATE finance.fund_request_evidence_upload_sessions
 			SET state='completed',completed_version_id=$3::uuid,
 			    finalization_token=NULL,finalization_lease_until=NULL
 			WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 		`, sessionID,token,versionID)
+		if err == nil {
+			var affected int64
+			affected, err = result.RowsAffected()
+			if err == nil && affected != 1 { err = errors.New("finalization lease was lost") }
+		}
 	} else {
 		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.rejected", auditlog.OutcomeFailure, "malware_detected"
-		_, err = tx.ExecContext(r.Context(), `
+		var result sql.Result
+		result, err = tx.ExecContext(r.Context(), `
 			UPDATE finance.fund_request_evidence_upload_sessions
 			SET state='rejected',failure_code='malware_detected',
 			    finalization_token=NULL,finalization_lease_until=NULL
 			WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 		`, sessionID,token)
+		if err == nil {
+			var affected int64
+			affected, err = result.RowsAffected()
+			if err == nil && affected != 1 { err = errors.New("finalization lease was lost") }
+		}
 	}
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	if err := auditlog.NewWriter(tx).Write(r.Context(), event); err != nil {
@@ -398,21 +410,21 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"completed","version_id":versionID})
 }
 
-func (h *Handler) finishFinalization(sessionID, token, actorID string, event auditlog.Event, mutate func(*sql.Tx) error) error {
-	tx, err := h.db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+func (h *Handler) finishFinalization(ctx context.Context, sessionID, token string, event auditlog.Event, mutate func(*sql.Tx) error) error {
+	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return err }
 	defer tx.Rollback()
 	if err := mutate(tx); err != nil { return err }
 	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
-	if err := auditlog.NewWriter(tx).Write(context.Background(), event); err != nil { return err }
+	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil { return err }
 	return tx.Commit()
 }
 
-func (h *Handler) releaseFinalizationLease(sessionID, token string, event auditlog.Event) error {
-	tx, err := h.db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+func (h *Handler) releaseFinalizationLease(ctx context.Context, sessionID, token string, event auditlog.Event) error {
+	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return err }
 	defer tx.Rollback()
-	result, err := tx.Exec(`
+	result, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state='uploaded',finalization_token=NULL,finalization_lease_until=NULL
 		WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
