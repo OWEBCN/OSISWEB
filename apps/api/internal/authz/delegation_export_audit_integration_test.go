@@ -69,3 +69,18 @@ func TestDelegationExportAuditRejectsInvalidOrSensitiveShape(t *testing.T) {
 		t.Fatalf("expected negative count to be rejected, got %v", err)
 	}
 }
+
+func TestDelegationExportAuditRejectsCountsAbovePDFLimit(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	_, err := RecordDelegationExportAttempt(context.Background(), f.db, DelegationExportAuditRecord{
+		ActorUserID: executive.grantorID,
+		GrantPeriodID: executive.periodID,
+		StatusFilter: "all",
+		Outcome: "success",
+		ResultCount: MaxDelegationPDFExportRecords + 1,
+	})
+	if err != ErrInvalidDelegationExportAudit {
+		t.Fatalf("expected export audit count above PDF limit to be rejected, got %v", err)
+	}
+}
