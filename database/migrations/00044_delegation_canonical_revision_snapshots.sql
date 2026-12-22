@@ -103,6 +103,14 @@ BEGIN
         RETURN NEW;
     END IF;
 
+    IF NEW.scope_type = 'project' THEN
+        RAISE EXCEPTION 'project-scoped delegations are not supported';
+    END IF;
+    IF NEW.scope_type IN ('period', 'division')
+       AND NEW.period_id IS DISTINCT FROM NEW.grant_period_id THEN
+        RAISE EXCEPTION 'delegation resource period must remain its original grant period';
+    END IF;
+
     IF NEW.scope_type IS DISTINCT FROM OLD.scope_type
        OR NEW.period_id IS DISTINCT FROM OLD.period_id
        OR NEW.division_id IS DISTINCT FROM OLD.division_id
@@ -186,7 +194,10 @@ BEGIN
         RAISE EXCEPTION 'delegation permission changes require a same-transaction lifecycle event';
     END IF;
 
-    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
 END;
 $delegation_permission_mutation_guard$;
 
