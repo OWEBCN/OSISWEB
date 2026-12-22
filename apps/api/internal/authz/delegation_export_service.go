@@ -96,7 +96,7 @@ func (s *DelegationExportService) Export(
 
 	page, err := s.history.ListVisible(ctx, actorUserID, filter)
 	if err != nil {
-		if _, _, auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID); auditErr != nil {
+		if _, auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID); auditErr != nil {
 			return result, fmt.Errorf("read delegation history and persist export failure audit: %w", auditErr)
 		}
 		return result, fmt.Errorf("read delegation history for export: %w", err)
