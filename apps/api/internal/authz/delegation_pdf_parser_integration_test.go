@@ -126,7 +126,7 @@ func minimalJavaScriptPDF() []byte {
 		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>",
 		"<< /Length 0 >>\nstream\n\nendstream",
-		"<< /Type /Action /S /JavaScript /JS (app.alert\\(\\\\\\\"test\\\\\\\"\\)) >>",
+		"<< /Type /Action /S /JavaScript /JS (app.alert('test')) >>",
 	}
 	var out bytes.Buffer
 	out.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
