@@ -57,15 +57,18 @@ BEGIN
     END IF;
 
     IF NEW.event_type = 'created' THEN
-        IF NEW.before_state IS NOT NULL OR NEW.after_state IS DISTINCT FROM current_state THEN
-            RAISE EXCEPTION 'creation event must contain the canonical committed state';
+        IF NEW.before_state IS NOT NULL THEN
+            RAISE EXCEPTION 'creation event before_state must be NULL';
         END IF;
+        -- Derive the complete initial state after the initial permission set
+        -- has been written in this transaction.
+        NEW.after_state := current_state;
     ELSIF NEW.event_type = 'revoked' THEN
-        IF NEW.before_state IS DISTINCT FROM jsonb_set(current_state, '{revoked_at}', 'null'::jsonb, TRUE)
-           OR NEW.after_state IS DISTINCT FROM current_state
-           OR NEW.occurred_at IS DISTINCT FROM (current_state->>'revoked_at')::timestamptz THEN
-            RAISE EXCEPTION 'revocation event must match the database-authored terminal state';
+        IF NEW.occurred_at IS DISTINCT FROM (current_state->>'revoked_at')::timestamptz THEN
+            RAISE EXCEPTION 'revocation event timestamp must match the database-authored terminal state';
         END IF;
+        NEW.before_state := jsonb_set(current_state, '{revoked_at}', 'null'::jsonb, TRUE);
+        NEW.after_state := current_state;
     ELSE
         IF NEW.before_state IS DISTINCT FROM current_state THEN
             RAISE EXCEPTION 'delegation event before_state must match the locked current state';
@@ -86,6 +89,15 @@ AS $delegation_effective_update_guard$
 DECLARE
     has_matching_event BOOLEAN;
 BEGIN
+    -- The existing event-insert trigger performs this nested terminal update
+    -- before its event row is inserted. No caller-issued UPDATE has this depth.
+    IF pg_trigger_depth() >= 2
+       AND OLD.revoked_at IS NULL
+       AND NEW.revoked_at IS NOT NULL
+       AND (to_jsonb(NEW) - 'revoked_at') = (to_jsonb(OLD) - 'revoked_at') THEN
+        RETURN NEW;
+    END IF;
+
     IF NEW.scope_type IS DISTINCT FROM OLD.scope_type
        OR NEW.period_id IS DISTINCT FROM OLD.period_id
        OR NEW.division_id IS DISTINCT FROM OLD.division_id
