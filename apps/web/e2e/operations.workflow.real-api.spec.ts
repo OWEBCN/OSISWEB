@@ -97,6 +97,8 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     const dashboard = await apiRequest(approverPage, "/api/v1/operations/secretariat/overview?page=1&page_size=100");
     expect(dashboard.status, JSON.stringify(dashboard)).toBe(200);
     expect(dashboard.data?.summary?.total_prokers).toBeGreaterThan(0);
+    expect(dashboard.data?.pagination?.total).toBeGreaterThan(0);
+    expect(dashboard.data?.pagination?.total_pages).toBeGreaterThan(0);
     expect(dashboard.data?.items?.some((item: { id: string }) => item.id === created.data.id)).toBe(true);
     const incompleteQueue = await apiRequest(approverPage, "/api/v1/operations/secretariat/overview?queue=incomplete");
     expect(incompleteQueue.status, JSON.stringify(incompleteQueue)).toBe(200);
