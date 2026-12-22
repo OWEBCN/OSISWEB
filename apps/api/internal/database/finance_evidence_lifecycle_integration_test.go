@@ -39,7 +39,7 @@ func TestFinanceEvidenceInsertLifecycleFollowsFundRequestState(t *testing.T) {
 	var periodID, planID, revisionID, lineID, requestID string
 	if err := tx.QueryRowContext(ctx,
 		"INSERT INTO organization.periods (period_code,name,starts_on,status) VALUES ($1,'Evidence lifecycle integration test',CURRENT_DATE,'draft') RETURNING id::text",
-		"evidence_lifecycle_"+suffix,
+		"evl_"+suffix,
 	).Scan(&periodID); err != nil {
 		t.Fatalf("create test period: %v", err)
 	}
