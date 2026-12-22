@@ -195,3 +195,7 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 
 - M2.3 follow-up: correspondence history read endpoint added (`GET .../correspondence/{correspondenceID}/history`, bounded to 200 immutable events); E2E verifies the created event and its snapshot.
 - Default-deny E2E also covers correspondence history and document-version reads. CI on latest code commits is queued/running; no green claim until all jobs complete.
+
+
+- M2.3 follow-up: halaman `/operations/secretariat/registers` tersedia dan ditautkan dari dashboard; mencakup form/list surat, riwayat surat, metadata dokumen, serta daftar/pencatatan metadata versi. Tidak melakukan binary upload/download.
+- Browser E2E ditambah untuk memeriksa halaman register ter-render. Hasil CI head terbaru masih menunggu.
