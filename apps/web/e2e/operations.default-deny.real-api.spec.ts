@@ -4,7 +4,7 @@ test.use({ trace: "off", screenshot: "off", video: "off" });
 
 const username = process.env.E2E_LOGIN_TEST_USERNAME ?? "oweb-e2e-login-user";
 const password = process.env.E2E_TEST_PASSWORD ?? "only-for-ephemeral-test-database";
-const prokerID = "11111111-1111-4111-8111-111111111111";
+const prokerID = "77777777-7777-4777-8777-777777777777";
 const activityID = "22222222-2222-4222-8222-222222222222";
 const taskID = "33333333-3333-4333-8333-333333333333";
 const issueID = "55555555-5555-4555-8555-555555555555";
