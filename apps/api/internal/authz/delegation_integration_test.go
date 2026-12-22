@@ -445,6 +445,36 @@ func TestNewDelegationsRequireActiveMatchingGrantPeriod(t *testing.T) {
 	}
 }
 
+func TestDelegationCreationWithoutLifecycleEventCannotCommit(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin direct delegation insert: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO access.delegations (
+			grantor_user_id, delegate_user_id, scope_type, period_id,
+			grant_period_id, starts_at, ends_at, created_by, reason
+		)
+		VALUES (
+			$1::uuid, $2::uuid, 'period', $3::uuid, $3::uuid,
+			clock_timestamp(), clock_timestamp() + INTERVAL '1 hour',
+			$1::uuid, 'Direct insert without lifecycle event'
+		)
+	`, executive.grantorID, executive.delegateID, executive.periodID)
+	if err != nil {
+		t.Fatalf("insert valid delegation row inside transaction: %v", err)
+	}
+	if err := tx.Commit(); err == nil {
+		t.Fatal("database must reject a delegation committed without revision 1 creation event")
+	}
+}
+
 func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
