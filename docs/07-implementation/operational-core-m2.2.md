@@ -148,7 +148,7 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - Migration 00026 adds immutable Proker role assignment source fields and append-only assignment/end events. A role can be ended once with actor and reason; active role uniqueness remains enforced by the base schema.
 - Proker role APIs list, assign and end the period-bound roles `ketua_pelaksana`, `wakil_pelaksana`, and `sekretaris_proker`. Assignment requires active membership in the same Proker period. No role grants are seeded.
 - Migration 00027 adds append-only issue history. Issue APIs list, report, update, escalate, resolve and close issues within an approved Proker, with audit events and optimistic concurrency.
-- Initial UI panels support role assignment/history and issue reporting/status progression. A dedicated owner picker, richer issue comments/evidence, and end-to-end scenarios remain pending.
+- Initial UI panels support role assignment/history and issue reporting/status progression. Issue owners can now be selected from active memberships in the same Proker period; the API independently validates that scope on create/update. Rich issue evidence/document attachment is intentionally deferred to the shared evidence/document library milestone rather than accepting arbitrary URLs or unverified files.
 
 
 ## Minimal membership picker and issue history
