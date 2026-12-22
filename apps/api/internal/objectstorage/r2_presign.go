@@ -160,16 +160,7 @@ func awsEncode(value string) string {
 func validAccountID(value string) bool {
 	if len(value) != 32 { return false }
 	for _, c := range value {
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { return false }
-	}
-	return true
-}
-
-func validToken(value string) bool {
-	if value == "" { return false }
-	for _, c := range value {
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-			(c >= '0' && c <= '9') || c == '-') { return false }
+		if !((c >= 'a' && c <= 'f') || (c >= '0' && c <= '9')) { return false }
 	}
 	return true
 }
