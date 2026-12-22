@@ -115,7 +115,7 @@ export default function SecretariatDashboardPage() {
             <Metric label="Perlu perbaikan" value={data.summary.changes_requested} />
             <Metric label="Checklist belum lengkap" value={data.summary.incomplete_checklists} />
             <Metric label="Belum memiliki checklist wajib" value={data.summary.checklists_not_initialized} />
-            <Metric label="Item checklist terlambat" value={data.summary.overdue_checklist_items} />
+            <Metric label="Item checklist wajib terlambat" value={data.summary.overdue_checklist_items} />
           </section>
         )}
 
