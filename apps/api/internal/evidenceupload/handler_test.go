@@ -54,6 +54,18 @@ func TestReadEvidenceUploadBodyAcceptsExactFiveMegabytes(t *testing.T) {
 	}
 }
 
+func TestReadEvidenceUploadBodyAcceptsExactFiveMegabytesWithoutContentLength(t *testing.T) {
+	body := strings.Repeat("b", int(objectstorage.MaxEvidenceFileBytes))
+	req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body))
+	req.ContentLength = -1
+	rec := httptest.NewRecorder()
+	got, err := readEvidenceUploadBody(rec, req)
+	if err != nil { t.Fatal(err) }
+	if int64(len(got)) != objectstorage.MaxEvidenceFileBytes {
+		t.Fatalf("body length = %d, want %d", len(got), objectstorage.MaxEvidenceFileBytes)
+	}
+}
+
 func TestReadEvidenceUploadBodyRejectsFiveMegabytesPlusOne(t *testing.T) {
 	body := strings.Repeat("a", int(objectstorage.MaxEvidenceFileBytes+1))
 	req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body))
