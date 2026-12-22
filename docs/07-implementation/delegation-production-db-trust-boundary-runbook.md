@@ -77,16 +77,17 @@ SELECT
     relation.relkind
 FROM pg_class AS relation
 JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-WHERE namespace.nspname IN ('access', 'organization', 'identity')
+WHERE namespace.nspname IN ('access', 'audit', 'organization', 'identity')
   AND (
-      relation.relname IN (
+      (namespace.nspname = 'access' AND relation.relname IN (
           'delegations',
           'delegation_permissions',
           'delegation_events',
           'periods',
           'users',
           'audit_events'
-      )
+      ))
+      OR (namespace.nspname = 'audit' AND relation.relname = 'delegation_export_events')
       OR relation.relname LIKE 'delegation%'
   )
 ORDER BY namespace.nspname, relation.relname;
@@ -101,8 +102,8 @@ WITH target_objects AS (
     SELECT c.oid, n.nspname, c.relname
     FROM pg_class AS c
     JOIN pg_namespace AS n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'access'
-      AND c.relname IN ('delegations', 'delegation_permissions', 'delegation_events')
+    WHERE (n.nspname = 'access' AND c.relname IN ('delegations', 'delegation_permissions', 'delegation_events'))
+       OR (n.nspname = 'audit' AND c.relname = 'delegation_export_events')
 )
 SELECT
     target_objects.nspname,
@@ -136,7 +137,7 @@ WHERE privilege.grantee = 0
 ORDER BY target_objects.relname, grantee.rolname, privilege.privilege_type;
 ```
 
-Also inspect column-level grants and grants to any service roles used by the API, migration runner, background workers, or operators. In particular, determine whether the runtime can directly INSERT/UPDATE/DELETE/TRUNCATE delegation tables or alter their triggers.
+Also inspect column-level grants and grants to any service roles used by the API, migration runner, background workers, or operators. In particular, determine whether the runtime can directly INSERT/UPDATE/DELETE/TRUNCATE delegation tables, the `audit.delegation_export_events` ledger, or alter their triggers.
 
 ## 5. Inspect function ownership and SECURITY DEFINER surface
 
@@ -207,12 +208,14 @@ JOIN pg_class AS relation ON relation.oid = trigger.tgrelid
 JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
 JOIN pg_proc AS procedure ON procedure.oid = trigger.tgfoid
 WHERE NOT trigger.tgisinternal
-  AND namespace.nspname = 'access'
-  AND relation.relname IN ('delegations', 'delegation_permissions', 'delegation_events')
+  AND (
+      (namespace.nspname = 'access' AND relation.relname IN ('delegations', 'delegation_permissions', 'delegation_events'))
+      OR (namespace.nspname = 'audit' AND relation.relname = 'delegation_export_events')
+  )
 ORDER BY relation.relname, trigger.tgname;
 ```
 
-Verify all expected lifecycle, immutable-event, canonical-snapshot, and deferred creation-event triggers exist and are enabled. Compare definitions to the deployed migration revision; catalog presence alone does not prove the definitions match the reviewed source.
+Verify all expected lifecycle, immutable-event, canonical-snapshot, deferred creation-event, and export-audit append-only triggers exist and are enabled. Compare definitions to the deployed migration revision; catalog presence alone does not prove the definitions match the reviewed source.
 
 ## 8. Inspect external and manual writer paths
 
@@ -231,7 +234,7 @@ Attach a sanitized evidence bundle containing the outputs above, deployment revi
 Mark the gate **PASS** only when all of the following are demonstrated:
 1. The actual API runtime principal and every inherited/effective role are known.
 2. The runtime cannot own, alter, disable, replace, or bypass the delegation guards.
-3. Direct effective-table and event-ledger DML is denied to untrusted runtime paths, or a separately reviewed, unforgeable actor channel is proven.
+3. Direct effective-table DML on delegation state and export-audit ledger is denied to untrusted runtime paths, or a separately reviewed, unforgeable actor channel is proven.
 4. SECURITY DEFINER functions and other database entry points cannot forge an actor or bypass lifecycle checks.
 5. Migration/admin identities and external/manual writers are separately controlled and audited.
 6. The authenticated HTTP actor is derived from the server session; request payloads cannot supply grantor, creator, or event actor identity.
