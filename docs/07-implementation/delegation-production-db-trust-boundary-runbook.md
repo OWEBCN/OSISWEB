@@ -263,3 +263,30 @@ If any item is unknown, mark **NOT VERIFIED** and keep delegation routes and `ac
 ## Completion record
 
 Record the reviewer, date, deployment revision, database identity fingerprint, evidence location, findings, exceptions, and explicit PASS/NOT VERIFIED decision. Do not include passwords, connection strings, access tokens, or raw personal data.
+
+
+## 10. Repository-side runtime identity findings
+
+Reviewed against the repository source on the branch used for this inspection:
+
+- `apps/api/cmd/api/main.go` loads one `DATABASE_URL` from the process environment and passes it to `database.Open`. The API does not select a named database runtime role in application code, and startup does not record `session_user` or `current_user`.
+- `apps/api/internal/database/postgres.go` opens a pgx `database/sql` pool with up to 20 open and 5 idle connections. The pool uses the supplied connection URL; this source alone does not reveal the actual database principal, inherited memberships, object ownership, grants, pooler behavior, or deployment secret value.
+- The API startup path shown in `main.go` does not run database migrations. This is useful separation at the process-code level, but it does not prove that the deployed migration runner uses a distinct identity or that operators cannot assume the runtime identity.
+- The delegation mutation and read/export handlers are not passed to `newRouter` in the current API startup path. The history/export endpoints therefore remain unregistered by default; this source review does not authorize registering them.
+- The current code does not provide evidence of the production database role, so the production trust-boundary gate remains **NOT VERIFIED** until the read-only catalog inspection and writer inventory in this runbook are completed against the actual target database.
+
+### What this source review establishes — and does not establish
+
+| Finding | Evidence status |
+|---|---|
+| API obtains its database connection string from `DATABASE_URL` | Verified in repository source |
+| API uses pgx through `database/sql` | Verified in repository source |
+| API startup path does not invoke migrations | Verified in repository source |
+| Delegation read/export handlers are not registered by current startup path | Verified in repository source |
+| Actual production `session_user` / `current_user` | Not verified |
+| Effective production role memberships and grants | Not verified |
+| Production object ownership and trigger ownership/enablement | Not verified |
+| Migration/admin/runtime identity separation in deployment | Not verified |
+| Complete external/manual writer inventory | Not verified |
+
+Do not add a role name, grant statement, credential, startup identity assertion, or deployment configuration based on this source review. Once a deployment target exists, the operator can supply sanitized read-only catalog evidence and the deployment revision; the review can then be completed without exposing credentials.
