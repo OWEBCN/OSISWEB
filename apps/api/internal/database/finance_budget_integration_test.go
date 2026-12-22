@@ -242,6 +242,51 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 		t.Fatalf("record disbursement: %v", err)
 	}
 
+	// A completed disbursement can be posted once to the append-only cashbook.
+	var cashbookID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,source_fund_request_id,created_by
+		) VALUES($1::uuid,'fund_disbursement','out',700,'IDR','cash','facility',
+			'Venue disbursement',CURRENT_TIMESTAMP,'cashbook-'||$2,$3::uuid,$4::uuid)
+		RETURNING id::text`, periodID, suffix, requestID, disburserID).Scan(&cashbookID); err != nil {
+		t.Fatalf("post completed fund disbursement to cashbook: %v", err)
+	}
+	assertRejected(t, `INSERT INTO finance.cashbook_transactions(
+		period_id,transaction_type,direction,amount,currency_code,account_code,
+		category_code,description,occurred_at,idempotency_key,source_fund_request_id,created_by
+	) VALUES($1::uuid,'fund_disbursement','out',700,'IDR','cash','facility',
+		'Duplicate disbursement',CURRENT_TIMESTAMP,'cashbook-duplicate-'||$2,$3::uuid,$4::uuid)`,
+		periodID, suffix, requestID, disburserID)
+	assertRejected(t, `INSERT INTO finance.cashbook_transactions(
+		period_id,transaction_type,direction,amount,currency_code,account_code,
+		category_code,description,occurred_at,idempotency_key,created_by
+	) VALUES($1::uuid,'income','in',100,'IDR','cash','other',
+		'Duplicate idempotency key',CURRENT_TIMESTAMP,'cashbook-'||$2,$3::uuid)`,
+		periodID, suffix, disburserID)
+
+	// Reversals exactly offset the original entry, in the same period and currency.
+	var reversalID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,reverses_transaction_id,created_by
+		) VALUES($1::uuid,'reversal','in',700,'IDR','cash','facility',
+			'Reversal of venue disbursement',CURRENT_TIMESTAMP,'cashbook-reversal-'||$2,$3::uuid,$4::uuid)
+		RETURNING id::text`, periodID, suffix, cashbookID, disburserID).Scan(&reversalID); err != nil {
+		t.Fatalf("create exact cashbook reversal: %v", err)
+	}
+	assertRejected(t, `INSERT INTO finance.cashbook_transactions(
+		period_id,transaction_type,direction,amount,currency_code,account_code,
+		category_code,description,occurred_at,idempotency_key,reverses_transaction_id,created_by
+	) VALUES($1::uuid,'reversal','in',700,'IDR','cash','facility',
+		'Second reversal',CURRENT_TIMESTAMP,'cashbook-reversal-duplicate-'||$2,$3::uuid,$4::uuid)`,
+		periodID, suffix, cashbookID, disburserID)
+	assertRejected(t, "UPDATE finance.cashbook_transactions SET description='rewritten' WHERE id=$1::uuid", cashbookID)
+	assertRejected(t, "DELETE FROM finance.cashbook_transactions WHERE id=$1::uuid", cashbookID)
+	assertRejected(t, "UPDATE finance.cashbook_transactions SET description='rewritten' WHERE id=$1::uuid", reversalID)
+
 	// A request explicitly waiting for evidence may be reviewed and approved, but cannot be disbursed.
 	var waitingRequestID string
 	if err := tx.QueryRowContext(ctx, `
