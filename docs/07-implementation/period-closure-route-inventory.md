@@ -777,3 +777,15 @@ To preserve accountability while supporting direct edits, implementation must tr
 - No amendment endpoint, schema change, permission grant, or runtime behavior is authorized by recording this policy alone; implementation remains gated on the complete delegation contract and tests.
 
 This resolves the edit-versus-recreate decision. Revoke-and-recreate remains required when the grantor or delegate identity changes.
+
+
+## Governance decision recorded — delegation recipient acceptance
+
+**Approved choice:** recipient acceptance is not required. A delegation becomes effective once the authorized Ketua OSIS creates it successfully and the creation transaction commits.
+
+- The authenticated Ketua OSIS grantor remains accountable for issuing the delegation; creation must pass the existing authority, scope, period, and delegable-permission checks.
+- The delegate does not need to accept, confirm, or activate the delegation in a separate step.
+- The application must make the delegation visible to the recipient and clearly show its grantor, permission, resource scope, grant period, effective state, and expiry/revocation state where applicable. Visibility does not confer additional permissions.
+- The recipient's awareness or lack of awareness does not change the authorization result. The evaluator uses the persisted valid grant and all existing authorization conditions.
+- This decision does not allow self-delegation, change eligible grantors/delegates, expand delegable permissions, or extend a delegation beyond its grant period.
+- No new runtime endpoint, notification requirement, permission, or schema change is authorized by recording this policy alone.
