@@ -143,6 +143,12 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
       description: "Logical document record; no binary uploaded.",
     });
     expect(document.status, JSON.stringify(document)).toBe(201);
+    const invalidDocumentChecksum = await apiRequest(approverPage, `${documentPath}/${document.data.id}/versions`, "POST", {
+      file_name: "invalid-checksum.pdf",
+      media_type: "application/pdf",
+      checksum_sha256: "not-a-sha256",
+    });
+    expect(invalidDocumentChecksum.status).toBe(400);
     const documentVersionOne = await apiRequest(approverPage, `${documentPath}/${document.data.id}/versions`, "POST", {
       file_name: "surat-masuk-v1.pdf",
       media_type: "application/pdf",
