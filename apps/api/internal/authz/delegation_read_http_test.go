@@ -1,7 +1,8 @@
 package authz
 
 import (
-	"net/http"\n\t"net/http/httptest"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
