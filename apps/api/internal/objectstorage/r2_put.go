@@ -11,9 +11,9 @@ import (
 
 // PutObject writes bounded bytes to one server-generated UUID key. The signed
 // URL is used only by this server and must never be returned to a browser.
-// Repeating a write is safe for recovery when an object write succeeds but
-// the surrounding database transaction does not commit; callers serialize
-// writes by locking the owning upload-session row.
+// The signed If-None-Match condition makes the object key write-once. If a
+// prior PUT succeeded but its DB commit failed, callers must GET and compare
+// the existing bounded bytes before treating a retry as idempotent success.
 func (p *R2Presigner) PutObject(ctx context.Context, client *http.Client, objectID string, ttl time.Duration, body []byte, maxBytes int64) error {
 	if client == nil {
 		return errors.New("R2 HTTP client is required")
