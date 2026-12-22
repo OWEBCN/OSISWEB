@@ -133,14 +133,14 @@ func (s *ClamAVScanner) Scan(ctx context.Context, content io.Reader) (Verdict, e
 	}
 
 	reader := bufio.NewReaderSize(conn, clamAVResponseLimit)
-	response, err := reader.ReadString('\n')
+	responseBytes, err := reader.ReadSlice('\n')
 	if err != nil {
 		return "", fmt.Errorf("read complete ClamAV verdict: %w", err)
 	}
-	if len(response) > clamAVResponseLimit {
+	if len(responseBytes) > clamAVResponseLimit {
 		return "", errors.New("ClamAV response exceeds limit")
 	}
-	response = strings.TrimSpace(response)
+	response := strings.TrimSpace(string(responseBytes))
 	if !strings.HasPrefix(response, "stream: ") {
 		return "", fmt.Errorf("invalid ClamAV response: %q", response)
 	}
