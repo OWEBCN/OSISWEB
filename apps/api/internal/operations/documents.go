@@ -45,7 +45,7 @@ func (h *Handler) listDocuments(w http.ResponseWriter,r *http.Request) {
 	if !ok || scope.Type!=authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	rows,err:=h.db.QueryContext(r.Context(),`
 		SELECT d.id::text,d.period_id::text,d.correspondence_id::text,d.title,d.category,d.description,
-		       d.created_at::text,COUNT(v.id)::int,MAX(v.version_number)::int
+		       d.created_at::text,COUNT(v.id)::int,COALESCE(MAX(v.version_number),0)::int
 		FROM operations.document_records d
 		LEFT JOIN operations.document_versions v ON v.document_id=d.id
 		WHERE d.period_id=$1::uuid
