@@ -170,7 +170,7 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Instansiasi mensyaratkan periode template sama dengan periode Proker. Setiap checklist Proker menjadi snapshot mandiri dengan referensi template, versi, dan item asal.
 - Endpoint memakai permission checklist yang sudah ada dengan scope periode/Proker; tidak ada role grant produksi baru. E2E memakai role sintetis hanya di database disposable.
 - CI: migration 00030, migration status, Go tests, Go vet, dan Web checks telah lulus pada validasi kode terbaru yang diuji. Browser E2E real API + PostgreSQL masih berjalan; jangan tandai seluruh M2.3 selesai sebelum lulus.
-- Berikutnya setelah validasi: dashboard Sekretariat dan queue period-wide. Correspondence register/penomoran surat dan binary document storage tetap menunggu keputusan kebijakan serta provider pada spesifikasi M2.3.
+- Dashboard Sekretariat dan antrean period-wide sudah diimplementasikan; status validasi CI terbaru tetap harus lulus sebelum dinyatakan selesai. Berikutnya: finalisasi kebijakan pembagian kewenangan penugasan checklist, kemudian register surat/dokumen setelah kebijakan penomoran dan retensi disepakati.
 
 
 ## Pembaruan M2.3 — Dashboard Sekretariat
@@ -178,6 +178,6 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Dashboard baca-saja tersedia pada `/operations/secretariat`, dengan tautan dari daftar Proker.
 - API ringkasan dikunci ke permission `proker.checklist.read` pada periode aktif. Tidak ada grant role baru dan tidak ada endpoint mutasi pada dashboard.
 - Ringkasan menampilkan antrean pemeriksaan administrasi, keputusan, perbaikan, checklist wajib belum lengkap, checklist wajib belum disiapkan, dan item checklist wajib yang terlambat.
-- Filter antrean dan pagination dibatasi di server (maksimal 100 baris per permintaan); respons menggunakan no-store.
+- Filter antrean dan pagination dibatasi di server (maksimal 100 baris per permintaan), mengembalikan jumlah hasil dan total halaman yang akurat; respons menggunakan no-store. Tenggat berikutnya hanya dihitung dari item checklist wajib yang belum diterima.
 - Kelengkapan checklist dihitung dari data yang sudah ada dan tidak mengubah workflow Proker.
 - E2E ditambahkan untuk akses dashboard, filter incomplete, validasi pagination, dan default-deny akun biasa. Status CI untuk commit dashboard masih menunggu hasil.
