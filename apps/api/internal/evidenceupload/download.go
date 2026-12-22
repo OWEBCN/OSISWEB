@@ -64,6 +64,8 @@ func (h *Handler) downloadEvidence(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable)
 		return
 	}
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"download_url": signed.URL,
 		"method": signed.Method,
