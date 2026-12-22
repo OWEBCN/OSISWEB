@@ -84,7 +84,7 @@ func (h *Handler) updateProker(w http.ResponseWriter, r *http.Request) {
 		SET title=$2, purpose=$3, description=$4, starts_on=$5::date, ends_on=$6::date,
 		    updated_at=CURRENT_TIMESTAMP
 		WHERE proker.id=$1::uuid AND proker.updated_at=$7::timestamptz
-		  AND proker.status='draft'
+		  AND proker.status='draft' AND proker.workflow_status IN ('draft','changes_requested')
 		  AND EXISTS (SELECT 1 FROM organization.periods p WHERE p.id=proker.period_id AND p.status='active')
 		RETURNING id::text
 	`, scope.ProjectID, request.Title, request.Purpose, request.Description,
