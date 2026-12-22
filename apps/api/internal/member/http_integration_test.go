@@ -247,6 +247,25 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		t.Fatalf("create appointment history fixtures: %v", err)
 	}
 
+	var changeRequestID string
+	if err := f.db.QueryRowContext(context.Background(), `
+		INSERT INTO organization.member_change_requests
+			(membership_id, period_id, submitted_by, requested_changes, reason, status, submitted_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, '{"membership_status":"completed"}'::jsonb,
+		        'Masa keanggotaan telah selesai', 'awaiting_approval', CURRENT_TIMESTAMP)
+		RETURNING id::text
+	`, membershipID, f.periodID, f.ketuaID).Scan(&changeRequestID); err != nil {
+		t.Fatalf("create membership change history fixture: %v", err)
+	}
+	if _, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO organization.member_change_request_events
+			(request_id, actor_user_id, event_type, from_status, to_status, reason)
+		VALUES ($1::uuid, $2::uuid, 'submitted', 'draft', 'awaiting_approval',
+		        'Diajukan untuk ditinjau Pembina')
+	`, changeRequestID, f.ketuaID); err != nil {
+		t.Fatalf("create membership change event fixture: %v", err)
+	}
+
 	for _, actor := range []struct { label, userID string }{
 		{label: "Pembina", userID: f.pembinaID},
 		{label: "Ketua OSIS", userID: f.ketuaID},
@@ -291,6 +310,15 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		if history.Code != http.StatusOK {
 			t.Fatalf("approved role appointment history status=%d body=%s, want 200", history.Code, history.Body.String())
 		}
+		changeHistory := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/membership-change-history")
+		if changeHistory.Code != http.StatusOK {
+			t.Fatalf("approved role membership change history status=%d body=%s, want 200", changeHistory.Code, changeHistory.Body.String())
+		}
+		if !strings.Contains(changeHistory.Body.String(), changeRequestID) ||
+			!strings.Contains(changeHistory.Body.String(), "Masa keanggotaan telah selesai") ||
+			!strings.Contains(changeHistory.Body.String(), `"event_type":"submitted"`) {
+			t.Fatalf("membership change history must include request and immutable events: %s", changeHistory.Body.String())
+		}
 		if !strings.Contains(history.Body.String(), `"status":"ended"`) ||
 			!strings.Contains(history.Body.String(), `"status":"active"`) ||
 			!strings.Contains(history.Body.String(), "Ketua OSIS test") {
@@ -319,6 +347,10 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		history := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/appointment-history")
 		if history.Code != http.StatusForbidden {
 			t.Errorf("%s appointment history status=%d body=%s, want 403", role, history.Code, history.Body.String())
+		}
+		changeHistory := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/membership-change-history")
+		if changeHistory.Code != http.StatusForbidden {
+			t.Errorf("%s membership change history status=%d body=%s, want 403", role, changeHistory.Code, changeHistory.Body.String())
 		}
 	}
 
