@@ -59,6 +59,7 @@ export default function MemberChangeRequestsPage() {
   const [queue, setQueue] = useState<ChangeRequest[]>([]);
   const [mineTotal, setMineTotal] = useState(0);
   const [queueTotal, setQueueTotal] = useState(0);
+  const [queueMessage, setQueueMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({});
@@ -76,9 +77,13 @@ export default function MemberChangeRequestsPage() {
         const review = await request<RequestList>("/api/v1/organization/member-change-requests/review-queue?limit=50&offset=0");
         setQueue(review.items);
         setQueueTotal(review.total);
-      } catch {
+        setQueueMessage("");
+      } catch (cause) {
         setQueue([]);
         setQueueTotal(0);
+        setQueueMessage(cause instanceof Error && cause.message.includes("izin")
+          ? "Antrean hanya tersedia bagi Pembina yang memiliki kewenangan persetujuan."
+          : cause instanceof Error ? cause.message : "Antrean keputusan tidak dapat dimuat.");
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Gagal memuat permintaan perubahan.");
@@ -150,7 +155,7 @@ export default function MemberChangeRequestsPage() {
 
             <section className="member-detail-section">
               <h2>Antrean keputusan Pembina ({queueTotal})</h2>
-              {queue.length === 0 ? <p className="directory-empty">Tidak ada permintaan yang menunggu keputusan atau akun ini tidak memiliki akses peninjauan.</p> : (
+              {queueMessage ? <p className="directory-empty" role="status">{queueMessage}</p> : queue.length === 0 ? <p className="directory-empty">Tidak ada permintaan yang menunggu keputusan.</p> : (
                 <div className="directory-list">
                   {queue.map((item) => {
                     const [field, value] = Object.entries(item.changes)[0] ?? ["", ""];
