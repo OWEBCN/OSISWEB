@@ -49,7 +49,7 @@ func budgetActor(r *http.Request, action string)(auditlog.Event,bool) {
 	e:=auditlog.EventFromContext(r.Context(),action,auditlog.OutcomeSuccess)
 	return e,e.ActorType==auditlog.ActorUser && validOperationsUUID(e.ActorUserID)
 }
-func writeBudgetEvent(ctx interface{ Done() <-chan struct{} }, tx *sql.Tx, planID,revisionID,periodID,actorID,eventType string,before,after any,reason string) error {
+func writeBudgetEvent(ctx context.Context, tx *sql.Tx, planID,revisionID,periodID,actorID,eventType string,before,after any,reason string) error {
 	b,err:=json.Marshal(after); if err!=nil{return err}
 	var beforeJSON any
 	if before!=nil { raw,e:=json.Marshal(before); if e!=nil{return e}; beforeJSON=string(raw) }
