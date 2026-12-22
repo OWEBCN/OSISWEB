@@ -82,6 +82,30 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     expect(actorIDs.every(Boolean)).toBe(true);
     expect(new Set(actorIDs).size, "submission, administrative review, and approval must have distinct actors").toBe(3);
 
+    // Approved-Proker amendments create a new immutable version only after final approval.
+    const amendment = await apiRequest(submitterPage, `${base}/amendments`, "POST", {
+      reason: "Synthetic schedule and purpose adjustment.",
+      title: "Positive Proker workflow E2E — amended",
+      purpose: "Verify approved amendment creates a new version.",
+      description: "Amended synthetic record in disposable test database.",
+    });
+    expect(amendment.status, JSON.stringify(amendment)).toBe(201);
+    expect(amendment.data?.status).toBe("submitted");
+    const amendmentReview = await apiRequest(reviewerPage, `${base}/amendments/${amendment.data.id}/administrative-review`, "POST", {
+      reason: "Amendment administrative review passed.",
+    });
+    expect(amendmentReview.status, JSON.stringify(amendmentReview)).toBe(200);
+    expect(amendmentReview.data?.status).toBe("admin_reviewed");
+    const amendmentApproval = await apiRequest(approverPage, `${base}/amendments/${amendment.data.id}/approve`, "POST", {
+      reason: "Amendment approved after review.",
+    });
+    expect(amendmentApproval.status, JSON.stringify(amendmentApproval)).toBe(200);
+    expect(amendmentApproval.data?.status).toBe("approved");
+    const amendmentDetail = await apiRequest(approverPage, `${base}/amendments/${amendment.data.id}`);
+    expect(amendmentDetail.status, JSON.stringify(amendmentDetail)).toBe(200);
+    expect(amendmentDetail.data?.status).toBe("approved");
+    expect(amendmentDetail.data?.proposed_snapshot?.title).toContain("amended");
+
     const task = await apiRequest(approverPage, `${base}/tasks`, "POST", {
       title: "E2E operational task",
       description: "Verify task creation and immutable event history.",
@@ -102,6 +126,53 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     expect(milestone.status, JSON.stringify(milestone)).toBe(201);
     expect(milestone.data?.starts_on).toBe("2026-12-20");
     expect(milestone.data?.due_on).toBe("2026-12-25");
+    const dependentMilestone = await apiRequest(approverPage, `${base}/milestones`, "POST", {
+      title: "E2E dependent milestone",
+      description: "Must wait for prerequisite completion.",
+      starts_on: "2026-12-26",
+      due_on: "2026-12-27",
+    });
+    expect(dependentMilestone.status, JSON.stringify(dependentMilestone)).toBe(201);
+    const dependency = await apiRequest(approverPage, `${base}/milestones/${dependentMilestone.data.id}/dependencies/${milestone.data.id}`, "POST", {});
+    expect(dependency.status, JSON.stringify(dependency)).toBe(201);
+    const cycle = await apiRequest(approverPage, `${base}/milestones/${milestone.data.id}/dependencies/${dependentMilestone.data.id}`, "POST", {});
+    expect(cycle.status, JSON.stringify(cycle)).toBe(409);
+    const blockedCompletion = await apiRequest(approverPage, `${base}/milestones/${dependentMilestone.data.id}`, "PUT", {
+      title: dependentMilestone.data.title,
+      description: dependentMilestone.data.description,
+      starts_on: dependentMilestone.data.starts_on,
+      due_on: dependentMilestone.data.due_on,
+      status: "done",
+      expected_updated_at: dependentMilestone.data.updated_at,
+    });
+    expect(blockedCompletion.status, JSON.stringify(blockedCompletion)).toBe(409);
+    const prerequisiteDone = await apiRequest(approverPage, `${base}/milestones/${milestone.data.id}`, "PUT", {
+      title: milestone.data.title,
+      description: milestone.data.description,
+      starts_on: milestone.data.starts_on,
+      due_on: milestone.data.due_on,
+      status: "done",
+      expected_updated_at: milestone.data.updated_at,
+    });
+    expect(prerequisiteDone.status, JSON.stringify(prerequisiteDone)).toBe(200);
+    const dependentDone = await apiRequest(approverPage, `${base}/milestones/${dependentMilestone.data.id}`, "PUT", {
+      title: dependentMilestone.data.title,
+      description: dependentMilestone.data.description,
+      starts_on: dependentMilestone.data.starts_on,
+      due_on: dependentMilestone.data.due_on,
+      status: "done",
+      expected_updated_at: dependentMilestone.data.updated_at,
+    });
+    expect(dependentDone.status, JSON.stringify(dependentDone)).toBe(200);
+    const staleMilestoneUpdate = await apiRequest(approverPage, `${base}/milestones/${milestone.data.id}`, "PUT", {
+      title: "Stale overwrite must fail",
+      description: milestone.data.description,
+      starts_on: milestone.data.starts_on,
+      due_on: milestone.data.due_on,
+      status: "done",
+      expected_updated_at: milestone.data.updated_at,
+    });
+    expect(staleMilestoneUpdate.status, JSON.stringify(staleMilestoneUpdate)).toBe(409);
 
     const activity = await apiRequest(approverPage, `${base}/activities`, "POST", {
       title: "E2E activity",
@@ -144,6 +215,37 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     const issueHistory = await apiRequest(approverPage, `${base}/issues/${issue.data.id}/history`);
     expect(issueHistory.status, JSON.stringify(issueHistory)).toBe(200);
     expect(issueHistory.data?.items?.[0]?.event_type).toBe("reported");
+    const resolvedIssue = await apiRequest(approverPage, `${base}/issues/${issue.data.id}`, "PUT", {
+      title: issue.data.title,
+      description: issue.data.description,
+      severity: issue.data.severity,
+      status: "resolved",
+      follow_up: "Resolution verified by synthetic E2E.",
+      expected_updated_at: issue.data.updated_at,
+    });
+    expect(resolvedIssue.status, JSON.stringify(resolvedIssue)).toBe(200);
+    expect(resolvedIssue.data?.resolved_at).toBeTruthy();
+    const closedIssue = await apiRequest(approverPage, `${base}/issues/${issue.data.id}`, "PUT", {
+      title: resolvedIssue.data.title,
+      description: resolvedIssue.data.description,
+      severity: resolvedIssue.data.severity,
+      status: "closed",
+      follow_up: "Closure verified by synthetic E2E.",
+      expected_updated_at: resolvedIssue.data.updated_at,
+    });
+    expect(closedIssue.status, JSON.stringify(closedIssue)).toBe(200);
+    const reopenedIssue = await apiRequest(approverPage, `${base}/issues/${issue.data.id}`, "PUT", {
+      title: closedIssue.data.title,
+      description: closedIssue.data.description,
+      severity: closedIssue.data.severity,
+      status: "open",
+      follow_up: "A closed issue must not reopen.",
+      expected_updated_at: closedIssue.data.updated_at,
+    });
+    expect(reopenedIssue.status, JSON.stringify(reopenedIssue)).toBe(409);
+    const finalIssueHistory = await apiRequest(approverPage, `${base}/issues/${issue.data.id}/history`);
+    expect(finalIssueHistory.status, JSON.stringify(finalIssueHistory)).toBe(200);
+    expect(finalIssueHistory.data?.items?.map((item: { event_type: string }) => item.event_type)).toEqual(["reported", "resolved", "closed"]);
 
     const eligibleMembers = await apiRequest(approverPage, `${base}/eligible-members/roles`);
     expect(eligibleMembers.status, JSON.stringify(eligibleMembers)).toBe(200);
