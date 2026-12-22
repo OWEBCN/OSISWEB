@@ -231,6 +231,11 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 		}
 	}
 
+	assertRejected(t, "UPDATE finance.fund_request_evidence SET label='rewritten' WHERE id=$1::uuid", evidenceID)
+	assertRejected(t, "UPDATE finance.fund_request_evidence_versions SET checksum_sha256=repeat('b',64) WHERE id=$1::uuid", evidenceVersionID)
+	assertRejected(t, "DELETE FROM finance.fund_request_evidence_versions WHERE id=$1::uuid", evidenceVersionID)
+	assertRejected(t, "UPDATE finance.fund_request_evidence_versions SET scan_status='rejected',scanned_by=$2::uuid,scanned_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", evidenceVersionID, disburserID)
+
 	var draftRevisionID, draftLineID string
 	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.budget_revisions (budget_plan_id,period_id,revision_number,currency_code,created_by) VALUES ($1::uuid,$2::uuid,2,'IDR',$3::uuid) RETURNING id::text", planID, periodID, requesterID).Scan(&draftRevisionID); err != nil {
 		t.Fatalf("create unapproved draft revision: %v", err)
