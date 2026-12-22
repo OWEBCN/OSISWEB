@@ -3,6 +3,7 @@ package authz
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -47,7 +48,7 @@ func (h *DelegationReadHTTPHandler) historyPage(w http.ResponseWriter, r *http.R
 		writeDelegationAuthenticationError(w, err)
 		return
 	}
-	filter, err := parseDelegationReadFilter(r, true)
+	filter, err := parseDelegationReadFilter(r, true, false)
 	if err != nil {
 		writeDelegationHTTPError(w, http.StatusBadRequest, "invalid history filter")
 		return
@@ -70,7 +71,7 @@ func (h *DelegationReadHTTPHandler) historyPage(w http.ResponseWriter, r *http.R
 	w.Header().Set("Pragma", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
-	if err := jsonEncode(w, page); err != nil {
+	if err := json.NewEncoder(w).Encode(page); err != nil {
 		// Headers are already committed; do not expose internal database details.
 		return
 	}
@@ -82,7 +83,7 @@ func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Req
 		writeDelegationAuthenticationError(w, err)
 		return
 	}
-	filter, err := parseDelegationReadFilter(r, false)
+	filter, err := parseDelegationReadFilter(r, false, true)
 	if err != nil {
 		writeDelegationHTTPError(w, http.StatusBadRequest, "invalid export filter")
 		return
@@ -119,7 +120,7 @@ func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Req
 	_, _ = w.Write(result.PDF)
 }
 
-func parseDelegationReadFilter(r *http.Request, allowCursor bool) (DelegationHistoryFilter, error) {
+func parseDelegationReadFilter(r *http.Request, allowCursor bool, requirePeriod bool) (DelegationHistoryFilter, error) {
 	var filter DelegationHistoryFilter
 	query := r.URL.Query()
 	allowed := map[string]bool{
@@ -154,7 +155,7 @@ func parseDelegationReadFilter(r *http.Request, allowCursor bool) (DelegationHis
 		return filter, ErrInvalidDelegationHistoryFilter
 	}
 	if allowCursor {
-		if raw := query.Get("limit"); raw != "" {
+		if raw, exists := query["limit"]; exists {\n\t\t\tif raw[0] == "" { return filter, ErrInvalidDelegationHistoryFilter }
 			filter.Limit, err = strconv.Atoi(raw)
 			if err != nil || filter.Limit < 1 || filter.Limit > MaxDelegationHistoryPageSize {
 				return filter, ErrInvalidDelegationHistoryFilter
@@ -171,7 +172,7 @@ func parseDelegationReadFilter(r *http.Request, allowCursor bool) (DelegationHis
 			return filter, ErrInvalidDelegationHistoryFilter
 		}
 	}
-	if filter.GrantPeriodID == "" {
+	if requirePeriod && filter.GrantPeriodID == "" {
 		return filter, ErrInvalidDelegationHistoryFilter
 	}
 	return filter, nil
