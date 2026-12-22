@@ -2,9 +2,12 @@ package evidenceupload
 
 import (
 	"net/http"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/objectstorage"
 )
 
 func TestValidFileNameRejectsPathAndControlCharacters(t *testing.T) {
@@ -38,4 +41,45 @@ func TestDecodeJSONAcceptsSingleKnownObject(t *testing.T) {
 	var input createEvidenceRequest
 	if !decodeJSON(rec, req, &input) { t.Fatalf("decodeJSON rejected valid request: %d", rec.Code) }
 	if input.Label != "nota kas" { t.Fatalf("label = %q", input.Label) }
+}
+
+func TestReadEvidenceUploadBodyAcceptsExactFiveMegabytes(t *testing.T) {
+	body := strings.Repeat("a", int(objectstorage.MaxEvidenceFileBytes))
+	req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	got, err := readEvidenceUploadBody(rec, req)
+	if err != nil { t.Fatal(err) }
+	if int64(len(got)) != objectstorage.MaxEvidenceFileBytes {
+		t.Fatalf("body length = %d, want %d", len(got), objectstorage.MaxEvidenceFileBytes)
+	}
+}
+
+func TestReadEvidenceUploadBodyRejectsFiveMegabytesPlusOne(t *testing.T) {
+	body := strings.Repeat("a", int(objectstorage.MaxEvidenceFileBytes+1))
+	req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body))
+	req.ContentLength = -1 // Exercise a streamed/chunked body without a trusted length.
+	rec := httptest.NewRecorder()
+	_, err := readEvidenceUploadBody(rec, req)
+	if !errors.Is(err, errEvidenceUploadTooLarge) {
+		t.Fatalf("error = %v, want hard size-limit rejection", err)
+	}
+}
+
+func TestReadEvidenceUploadBodyRejectsDeclaredOversizeBeforeReading(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader("small"))
+	req.ContentLength = objectstorage.MaxEvidenceFileBytes + 1
+	rec := httptest.NewRecorder()
+	_, err := readEvidenceUploadBody(rec, req)
+	if !errors.Is(err, errEvidenceUploadTooLarge) {
+		t.Fatalf("error = %v, want declared oversize rejection", err)
+	}
+}
+
+func TestReadEvidenceUploadBodyRejectsEmpty(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(""))
+	rec := httptest.NewRecorder()
+	_, err := readEvidenceUploadBody(rec, req)
+	if !errors.Is(err, errEvidenceUploadEmpty) {
+		t.Fatalf("error = %v, want empty-body rejection", err)
+	}
 }
