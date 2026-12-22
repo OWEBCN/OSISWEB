@@ -124,7 +124,7 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 			revision_number, before_state, after_state, reason
 		)
 		VALUES ($1::uuid, 'created', $2::uuid, $3::uuid, 1, NULL,
-			jsonb_build_object('fixture', 'created'), 'Integration fixture creation')
+			access.delegation_state_snapshot($1::uuid), 'Integration fixture creation')
 	`, delegationID, grantorID, periodID); err != nil {
 		t.Fatalf("append delegation creation event: %v", err)
 	}
@@ -445,6 +445,91 @@ func TestNewDelegationsRequireActiveMatchingGrantPeriod(t *testing.T) {
 	}
 }
 
+func TestDelegationAmendmentRequiresCanonicalAtomicRevision(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin amendment transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.ExecContext(ctx, `
+		WITH before_state AS (
+			SELECT access.delegation_state_snapshot($1::uuid) AS snapshot
+		)
+		INSERT INTO access.delegation_events (
+			delegation_id, event_type, actor_user_id, grant_period_id,
+			revision_number, before_state, after_state, reason
+		)
+		SELECT $1::uuid, 'amended', $2::uuid, $3::uuid, 2,
+			 snapshot,
+			 jsonb_set(snapshot, '{reason}', to_jsonb('Approved amended reason'::text), TRUE),
+			 'Integration test atomic amendment'
+		FROM before_state
+	`, executive.delegationID, executive.grantorID, executive.periodID)
+	if err != nil {
+		t.Fatalf("insert canonical amendment event: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE access.delegations
+		SET reason = 'Approved amended reason'
+		WHERE id = $1::uuid
+	`, executive.delegationID); err != nil {
+		t.Fatalf("apply amendment terms: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit atomic amendment: %v", err)
+	}
+
+	var reason string
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT reason FROM access.delegations WHERE id = $1::uuid
+	`, executive.delegationID).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	if reason != "Approved amended reason" {
+		t.Fatalf("amended reason=%q", reason)
+	}
+}
+
+func TestDelegationPermissionMembershipCannotChangeWithoutRevision(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE access.delegation_permissions
+		SET created_at = created_at + INTERVAL '1 second'
+		WHERE delegation_id = $1::uuid
+	`, executive.delegationID); err == nil {
+		t.Fatal("direct permission membership mutation must be rejected")
+	}
+}
+
+func TestDelegationMutableTermsCannotBeChangedWithoutAtomicRevision(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE access.delegations
+		SET reason = 'unversioned direct mutation'
+		WHERE id = $1::uuid
+	`, executive.delegationID); err == nil {
+		t.Fatal("direct mutable-term update must be rejected")
+	}
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE access.delegations
+		SET ends_at = ends_at + INTERVAL '1 day'
+		WHERE id = $1::uuid
+	`, executive.delegationID); err == nil {
+		t.Fatal("direct expiry update must be rejected")
+	}
+}
+
 func TestDelegationCreationWithoutLifecycleEventCannotCommit(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
@@ -503,11 +588,11 @@ func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 	if err := insertEvent("amended", 3, `{"state":"created"}`, `{"state":"amended"}`); err == nil {
 		t.Fatal("event ledger must reject skipped revision numbers")
 	}
-	if err := insertEvent("amended", 2, `{"state":"created"}`, `{"state":"amended"}`); err != nil {
-		t.Fatalf("insert amendment event: %v", err)
+	if err := insertEvent("amended", 2, `{"state":"created"}`, `{"state":"amended"}`); err == nil {
+		t.Fatal("amendment with a forged before-state snapshot must be rejected")
 	}
-	if err := insertEvent("revoked", 3, `{"state":"amended"}`, `{"state":"revoked"}`); err != nil {
-		t.Fatalf("insert revocation event: %v", err)
+	if err := insertEvent("revoked", 2, `{"state":"caller supplied"}`, `{"state":"caller supplied"}`); err != nil {
+		t.Fatalf("insert revocation event with database-derived snapshots: %v", err)
 	}
 	var revokedAt sql.NullTime
 	if err := f.db.QueryRowContext(ctx, "SELECT revoked_at FROM access.delegations WHERE id=$1::uuid", executive.delegationID).Scan(&revokedAt); err != nil {
@@ -516,7 +601,7 @@ func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 	if !revokedAt.Valid {
 		t.Fatal("revocation event must atomically mark the effective delegation revoked")
 	}
-	if err := insertEvent("amended", 4, `{"state":"revoked"}`, `{"state":"invalid"}`); err == nil {
+	if err := insertEvent("amended", 3, `{"state":"revoked"}`, `{"state":"invalid"}`); err == nil {
 		t.Fatal("revoked delegation must reject subsequent lifecycle events")
 	}
 
@@ -589,15 +674,15 @@ func TestDelegationGrantorIdentityIsImmutableAndTimeWindowIsEnforced(t *testing.
 		SET starts_at = clock_timestamp() - INTERVAL '2 hours',
 		    ends_at = clock_timestamp() - INTERVAL '1 hour'
 		WHERE id = $1::uuid
-	`, executive.delegationID); err != nil {
-		t.Fatal(err)
+	`, executive.delegationID); err == nil {
+		t.Fatal("direct time-window mutation must be rejected without an immutable amendment event")
 	}
 	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, scope)
 	if err != nil {
-		t.Fatalf("Authorize expired delegation: %v", err)
+		t.Fatalf("Authorize after rejected time-window mutation: %v", err)
 	}
-	if decision.Allowed {
-		t.Fatal("expired delegation must not grant access")
+	if !decision.Allowed {
+		t.Fatal("rejected time-window mutation must leave the original delegation effective")
 	}
 }
 
@@ -609,8 +694,32 @@ func TestDelegationWithoutExplicitExpiryEndsWhenGrantPeriodCloses(t *testing.T) 
 	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
 	scope := Scope{Type: ScopePeriod, PeriodID: executive.periodID}
 
-	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET ends_at = NULL WHERE id = $1::uuid", executive.delegationID); err != nil {
-		t.Fatalf("remove optional explicit expiry: %v", err)
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin no-expiry amendment: %v", err)
+	}
+	_, err = tx.ExecContext(ctx, `
+		WITH before_state AS (
+			SELECT access.delegation_state_snapshot($1::uuid) AS snapshot
+		)
+		INSERT INTO access.delegation_events (
+			delegation_id, event_type, actor_user_id, grant_period_id,
+			revision_number, before_state, after_state, reason
+		)
+		SELECT $1::uuid, 'amended', $2::uuid, $3::uuid, 2,
+			snapshot, jsonb_set(snapshot, '{ends_at}', 'null'::jsonb, TRUE),
+			'No explicit expiry; bounded by grant period'
+		FROM before_state
+	`, executive.delegationID, executive.grantorID, executive.periodID)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, "UPDATE access.delegations SET ends_at = NULL WHERE id = $1::uuid", executive.delegationID)
+	}
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("write no-expiry amendment: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit no-expiry amendment: %v", err)
 	}
 	decision, err := service.Authorize(ctx, f.userID, f.permissionCode, scope)
 	if err != nil {

@@ -1,6 +1,6 @@
 # Delegation Stage B2b — Atomic Mutation Boundary
 
-**Status:** Implementation contract; no runtime or schema changes in this document-only stage.
+**Status:** Contract plus partial database enforcement landed in Stage B2b foundation. Canonical creation/revocation snapshots and unversioned effective-state mutation guards are implemented; atomic amendment routines and production-role verification remain outstanding.
 
 ## Purpose
 
@@ -94,6 +94,20 @@ Tests must exercise the actual least-privilege runtime role, not only the migrat
 ## Enablement gate
 
 Delegation management remains disabled. Do not grant `access.delegation.manage`, add CRUD routes, or expose UI until canonical snapshots, routines, direct-DML denial, lifecycle tests, and production role/ownership verification are complete. The existing approval of Ketua-only management and immutable revisions is a policy boundary, not evidence that the implementation is ready.
+
+## Current implementation boundary (Stage B2b foundation)
+
+Migration `00044_delegation_canonical_revision_snapshots.sql` adds a versioned canonical JSON snapshot containing delegation identity, original grant period, resource scope, effective dates, revocation marker, reason, creation timestamp, and the sorted permission-code set.
+
+- Creation and revocation snapshots are derived and checked by database triggers; caller-supplied snapshots are not trusted for those event types. The database-authored revocation timestamp must match the terminal `revoked_at`.
+- The deferred creation constraint requires revision 1 and the canonical after-state to match the committed delegation and initial permission set.
+- Term changes and permission-set changes require a same-transaction `amended` event. The event before-state must match the stored pre-mutation state; the deferred constraint checks its after-state against the final committed state.
+- Direct term or permission-set DML without a matching lifecycle event is rejected. Atomic amendment is supported at the database transaction boundary; an application mutation API and narrowly scoped production runtime grants are not yet implemented.
+- Initial permission membership is permitted in the creation transaction and is still checked against the revision-1 snapshot at commit.
+- The existing revocation event path remains terminal and database-timestamped. Revoked grants cannot receive later revisions.
+- These triggers do not prove that an event actor ID was sourced from an authenticated server session. A principal with broad DML rights could attempt to insert a forged same-transaction event. Production role ownership, grants, inherited memberships, default privileges, and external writers must be inspected and narrowed before management can be enabled. No runtime DB role or grant is assumed or created.
+
+Required next work: add the authenticated application mutation boundary, verify exact role/ownership constraints in the actual deployment context, and expand rollback/concurrency/period-close race tests (including the real least-privilege runtime role). Keep delegation management disabled until those gates pass.
 
 ## Explicitly out of scope
 
