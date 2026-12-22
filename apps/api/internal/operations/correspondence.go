@@ -174,3 +174,46 @@ func (h *Handler) createCorrespondence(w http.ResponseWriter, r *http.Request) {
 	writeOperationsJSON(w,http.StatusCreated,map[string]string{"id":id,"status":"registered"})
 }
 
+
+func (h *Handler) listCorrespondenceHistory(w http.ResponseWriter,r *http.Request) {
+	scope,ok:=authz.ScopeFromContext(r.Context())
+	recordID:=strings.TrimSpace(r.PathValue("correspondenceID"))
+	if !ok || scope.Type!=authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) || !validOperationsUUID(recordID) {
+		writeOperationsError(w,http.StatusBadRequest)
+		return
+	}
+	rows,err:=h.db.QueryContext(r.Context(),`
+		SELECT e.id::text,e.event_type,e.before_state,e.after_state,e.reason,
+		       e.actor_user_id::text,
+		       to_char(e.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+		FROM operations.correspondence_events e
+		INNER JOIN operations.correspondence_records c ON c.id=e.correspondence_id
+		WHERE c.id=$1::uuid AND c.period_id=$2::uuid
+		ORDER BY e.created_at DESC,e.id DESC
+		LIMIT 200
+	`,recordID,scope.PeriodID)
+	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	defer rows.Close()
+	items:=make([]map[string]any,0)
+	for rows.Next() {
+		var id,eventType,actorID,createdAt,reason string
+		var beforeState,afterState []byte
+		if err:=rows.Scan(&id,&eventType,&beforeState,&afterState,&reason,&actorID,&createdAt); err!=nil {
+			writeOperationsError(w,http.StatusServiceUnavailable)
+			return
+		}
+		item:=map[string]any{"id":id,"event_type":eventType,"reason":reason,"actor_user_id":actorID,"created_at":createdAt}
+		if len(beforeState)>0 {
+			var value any
+			if err:=json.Unmarshal(beforeState,&value); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+			item["before_state"]=value
+		}
+		var after any
+		if err:=json.Unmarshal(afterState,&after); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+		item["after_state"]=after
+		items=append(items,item)
+	}
+	if err:=rows.Err(); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	w.Header().Set("Cache-Control","no-store")
+	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":200})
+}
