@@ -81,3 +81,18 @@ func TestDelegationHistoryShowsClosedPeriodAndSupportsFilters(t *testing.T) {
 		t.Fatalf("invalid filter must not return partial results: %+v", invalid.Items)
 	}
 }
+
+func TestDelegationHistoryEventQueryRejectsResultsBeyondRemainingBudget(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	history, err := NewDelegationHistoryService(f.db, executive.config)
+	if err != nil {
+		t.Fatalf("NewDelegationHistoryService: %v", err)
+	}
+	if _, err := history.listEvents(context.Background(), executive.delegationID, 0); err != ErrDelegationHistoryEventsExceeded {
+		t.Fatalf("expected event budget overflow, got %v", err)
+	}
+	if events, err := history.listEvents(context.Background(), executive.delegationID, 1); err != nil || len(events) != 1 {
+		t.Fatalf("expected one event within budget, got events=%+v err=%v", events, err)
+	}
+}
