@@ -50,7 +50,7 @@ func TestClamAVScannerCleanAndRejected(t *testing.T) {
 func TestClamAVScannerFailsClosedOnInvalidOrIncompleteResponse(t *testing.T) {
 	for _, response := range []string{"stream: ERROR", "unexpected", ""} {
 		address := startClamAVTestServer(t, response)
-		scanner := &ClamAVScanner{network:"tcp", address:address, maxBytes:1024, timeout:time.Second}
+		scanner := &ClamAVScanner{network:"unix", address:strings.TrimPrefix(address, "unix://"), maxBytes:1024, timeout:time.Second}
 		got, err := scanner.Scan(context.Background(), strings.NewReader("content"))
 		if err == nil || got == VerdictClean { t.Fatalf("response %q returned (%q,%v), want error/no clean",response,got,err) }
 	}
@@ -58,7 +58,7 @@ func TestClamAVScannerFailsClosedOnInvalidOrIncompleteResponse(t *testing.T) {
 
 func TestClamAVScannerEnforcesByteLimit(t *testing.T) {
 	address := startClamAVTestServer(t, "stream: OK")
-	scanner := &ClamAVScanner{network:"tcp", address:address, maxBytes:3, timeout:time.Second}
+	scanner := &ClamAVScanner{network:"unix", address:strings.TrimPrefix(address, "unix://"), maxBytes:3, timeout:time.Second}
 	got, err := scanner.Scan(context.Background(), strings.NewReader("four"))
 	if err == nil || got == VerdictClean { t.Fatalf("oversize Scan()=(%q,%v), want error/no clean",got,err) }
 }
