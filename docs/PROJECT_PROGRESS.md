@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. PR #55 (M2.1 Member Mutation Foundation) merged pada 22 Desember 2026 dengan commit `b49e1ef8e1471d4a3022fbf6a47bc0ab4224ef66`; CI push `main` #322 lulus seluruh job. M2.2 Operational Core dimulai pada branch `feat/m2.2-operational-core-foundation`: migration #19 dan spesifikasi domain awal tersedia; otorisasi scope proyek kini memetakan Proker ke periode/divisi dari database dan memiliki uji batas lintas divisi. Workflow UI/API operasional belum dinyatakan selesai; tidak ada role-permission grant. PR #56 roadmap masih draft dan belum merged. BUMF tetap setelah sistem inti stabil.
+- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. PR #55 (M2.1 Member Mutation Foundation) merged pada 22 Desember 2026 dengan commit `b49e1ef8e1471d4a3022fbf6a47bc0ab4224ef66`; CI push `main` #322 lulus seluruh job. M2.2 Operational Core dimulai pada branch `feat/m2.2-operational-core-foundation`: migration #19 dan spesifikasi domain awal tersedia; otorisasi scope proyek kini memetakan Proker ke periode/divisi dari database, diuji lintas divisi, dan API baca daftar/detail Proker tersedia dengan permission `proker.read` (tetap default-deny tanpa grant). API tulis dan UI belum selesai. PR #56 roadmap masih draft dan belum merged. BUMF tetap setelah sistem inti stabil.
 
 ## 2. Status milestone
 
