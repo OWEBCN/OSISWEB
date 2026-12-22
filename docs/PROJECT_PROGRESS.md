@@ -315,5 +315,16 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Database kini menolak perubahan fund request menjadi `evidence_status='provided'` bila belum ada evidence atau versi terbaru salah satu item evidence belum berstatus `clean`.
 - Integration test diperluas untuk membuktikan penolakan tanpa evidence, penolakan ketika scan masih pending, keberhasilan setelah scan clean, dan perlindungan metadata/versi dari perubahan atau penghapusan.
 - Dokumen batas keamanan: `docs/07-implementation/m2.4-finance-evidence.md`. Slice ini **belum** menyediakan binary upload/download, storage adapter, malware scanner, API evidence, atau production grants. Tidak ada URL/storage key publik yang diterima.
-- Provider storage, batas ukuran file, allowlist MIME, scanner, backup/restore, dan prosedur penghapusan/retensi operasional belum dipilih; tidak boleh diasumsikan. Pencairan tetap tidak boleh dibuka sampai private storage dan verifikasi benar-benar berjalan.
+- Cloudflare R2 telah dipilih sebelumnya sebagai provider object storage OWEB; dokumentasi implementasi diperbarui untuk mencerminkan keputusan tersebut. Pilihan provider tidak berarti bucket/akun/credentials sudah diprovisikan. Kebijakan bucket privat, batas ukuran, allowlist MIME, scanner, backup/restore, dan prosedur penghapusan/retensi operasional masih harus dikonfigurasi/disetujui. Pencairan tetap terkunci sampai private storage dan verifikasi benar-benar berjalan.
 - Validasi CI untuk branch evidence belum dijalankan; status implementasi masih menunggu migration/integration test, vet, web checks, dan Browser E2E.
+
+
+## M2.4 — Evidence metadata foundation merged (22 Desember 2026)
+
+- PR #65 — [Private Finance Evidence Metadata Foundation](https://github.com/OWEBCN/OSISWEB/pull/65) telah merged ke `main` setelah seluruh 3 job CI lulus: Go API/database, Web checks, dan Browser E2E real API + PostgreSQL.
+- Head yang divalidasi: `89bc930d51be1a179f89363110ffa9f2b1cafd30`; merge commit: `3294f0b9db9965d1a97c77cf3b6d8543eff27f85`.
+- Migration `00036_finance_evidence_metadata.sql` menyediakan evidence per fund request, versi append-only, opaque storage object UUID, checksum SHA-256, metadata file, dan scan state pending/clean/rejected. Database menolak status evidence provided jika evidence belum ada atau versi terbaru item belum clean.
+- Integration tests mencakup gate evidence, terminal scan result satu kali, dan immutability metadata/version.
+- Slice ini tetap hanya fondasi metadata. Belum ada binary upload/download, storage adapter, API evidence, malware scanner, backup/restore, atau production role grants. Pencairan tetap terkunci.
+- Cloudflare R2 adalah provider object storage yang telah dipilih pada keputusan arsitektur sebelumnya. Bucket privat, konfigurasi akses, batas ukuran, MIME allowlist, scanner, backup/restore, serta kontrol retensi/penghapusan tetap menjadi gerbang operasional yang harus diselesaikan; jangan mengasumsikan nilai atau konfigurasi yang belum ditetapkan.
+- Tahap berikutnya: implementasikan private storage adapter Cloudflare R2, authenticated upload/download dengan presigned URL berumur pendek, verifikasi upload sisi server, content sniffing, checksum sisi server, malware scanning, dan audit akses. Selesaikan konfigurasi bucket privat, kebijakan ukuran/MIME, backup/restore, retensi, serta dual approval penghapusan sebelum produksi. Pencairan tetap terkunci sampai seluruh alur aman dan teruji.
