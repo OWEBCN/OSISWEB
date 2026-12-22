@@ -259,3 +259,35 @@ The following source files were inspected for transaction starts, parent-row loc
 - For Proker-scoped routes, first resolve proker.period_id without locking, then begin/continue the transaction, lock that period, re-read/lock the Proker, and confirm its period did not change.
 - Preserve all current workflow/document guards and append-only event behavior. This audit does not authorize weakening triggers, granting permissions, or bypassing finance state machines.
 - Before coding, inspect omitted write paths in checklist.go, checklist_templates_admin.go, amendments.go, and all helpers called by the files above, then add table/handler-level integration coverage for each route family.
+
+
+## Checklist, amendment, issue, and evidence-upload handler audit
+
+### Checklist items
+- `createProkerChecklistItem` opens a serializable transaction and locks the Proker row before inserting the period-scoped checklist item and its checklist event/audit row. It does not lock the parent period first.
+- `updateProkerChecklistItem` opens a serializable transaction and locks the checklist item, then updates it and appends checklist/audit events. It does not lock the parent period first.
+- Existing accepted/terminal-state and transition guards must remain intact when adding period lifecycle checks.
+
+### Checklist templates
+- Template creation inserts directly using the route-scoped period ID; its audit writer is called separately using the DB handle rather than the same transaction. No period lock is present.
+- Template item create/update use period-scoped SQL predicates and template draft-state checks, but no transaction or period-row lock is visible in the inspected handlers; audit is written separately.
+- Publishing and version creation use serializable transactions and lock the template row, but do not lock the period row first.
+- Template item updates and publication state transitions must remain consistent with their existing draft/published/retired/version rules. Period lifecycle protection must not replace these document lifecycle rules.
+- The non-transactional separation between some template writes and their audit writes is an existing atomicity concern discovered during this review. Track it for a narrowly scoped remediation; do not silently broaden this period-closure PR into unrelated refactoring without tests.
+
+### Amendments and issues
+- Amendment creation and review/approval paths use serializable transactions and lock the Proker and/or amendment rows before updating the Proker, creating versions, and appending workflow events. They do not lock the period row first.
+- Issue creation writes a period-scoped issue row and event/audit information; issue update locks the issue row and updates event history. The compact source file uses transaction logic, but no period-first lock was found.
+- Keep amendment workflow decisions, version snapshots, issue history, and all current authorization checks unchanged when adding a shared period guard.
+
+### Evidence upload lifecycle
+- Evidence metadata creation and upload-session creation each start transactions and insert records scoped to a fund request and period. The inspected insert paths do not first lock and verify the authoritative period row as active.
+- Content upload and confirmation mutate upload-session state and external private object storage. These are period-bound user operations and need explicit coordination with closure. If closure wins after bytes reach object storage but before the DB transition, preserve traceability and reconcile the untrusted/orphaned object safely; never mark it clean or trusted.
+- Finalization locks the upload session, fund request, and evidence record before inserting the evidence version. The inspected path does not first lock the parent period row. This is a closure race.
+- Expiration/lease cleanup and terminal scanner verdict processing are system lifecycle/security operations, not equivalent to a user starting a new evidence upload. They need an explicit, narrow post-close policy so closure does not strand pending security processing. Preserve the immutable scanner actor and terminal audit event; do not give the scanner authority to create new evidence, upload sessions, or user-authored changes.
+- Private download remains a read operation governed by existing `finance.fund_request.read` scope and clean-only rules. Do not block authorized historical reads merely because the period is archived.
+
+### Period lifecycle protection coverage status
+- No production period close route or period status writer was found in the inspected Operations route registration/source search.
+- The Operations route table includes explicit period-scoped checklist-template, correspondence, document, budget, and fund-request endpoints plus Proker-scoped write families. The route inventory must be treated as a route-to-handler map, not just a package list.
+- All findings above are source-inspection results on the current main branch. They do not establish production database grants, external workers, or deployed runtime behavior.
