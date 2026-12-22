@@ -63,7 +63,7 @@ Do not expose session tokens, internal credential data, IP addresses, user-agent
 - Use server-side generation. Return as a private, non-cacheable attachment; do not publish a public URL or place the file in object storage by default.
 - Bound the number of records and output size. If the requested range exceeds the configured bound, return a clear validation error and require narrower filters; never silently truncate.
 - Escape/encode user-controlled reason and display-name text for PDF rendering. Do not allow user content to inject markup, links, or document actions.
-- Audit each export attempt with authenticated actor, timestamp, selected period, normalized status/date filters, outcome, and result count. Do not place document contents, reasons, names, or secrets into audit metadata.
+- Audit each export attempt with authenticated actor, timestamp, selected period, normalized status/date filters, outcome, and result count. The current generic audit writer has no structured filter metadata field, so implementation must add a dedicated append-only export audit record (or a separately reviewed structured audit extension) rather than packing filters into reason_code. Do not place document contents, reasons, names, or secrets into audit metadata. The record must be immutable and access-controlled; export must fail closed if it cannot be written.
 - A failed render or audit write must not return a successful export. Audit failures fail closed.
 - Do not persist generated PDFs unless a separate retention/security policy explicitly approves that storage path.
 
