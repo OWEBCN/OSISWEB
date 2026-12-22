@@ -151,10 +151,15 @@ func (h *Handler) endProkerCommitteeMember(w http.ResponseWriter,r *http.Request
 	event:=auditlog.EventFromContext(r.Context(),"operations.committee.member_ended",auditlog.OutcomeSuccess)
 	if event.ActorType!=auditlog.ActorUser || !validOperationsUUID(event.ActorUserID) { writeOperationsError(w,http.StatusUnauthorized); return }
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable}); if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; defer tx.Rollback()
-	var before json.RawMessage
+	var approved bool
+	err=tx.QueryRowContext(r.Context(),"SELECT workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE",scope.ProjectID).Scan(&approved)
+	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
+	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if !approved { writeOperationsError(w,http.StatusConflict); return }
+	var before []byte
 	err=tx.QueryRowContext(r.Context(),`SELECT jsonb_build_object('id',id,'membership_id',membership_id,'section_id',section_id,'role_label',role_label,'is_person_in_charge',is_person_in_charge,'starts_at',starts_at,'ends_at',ends_at) FROM operations.committee_members WHERE id=$1::uuid AND proker_id=$2::uuid AND ends_at IS NULL FOR UPDATE`,memberID,scope.ProjectID).Scan(&before)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }; if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	var after json.RawMessage
+	var after []byte
 	err=tx.QueryRowContext(r.Context(),`UPDATE operations.committee_members SET ends_at=CURRENT_TIMESTAMP,ended_by=$3::uuid WHERE id=$1::uuid AND proker_id=$2::uuid AND ends_at IS NULL RETURNING jsonb_build_object('id',id,'membership_id',membership_id,'section_id',section_id,'role_label',role_label,'is_person_in_charge',is_person_in_charge,'starts_at',starts_at,'ends_at',ends_at,'ended_by',ended_by)`,memberID,scope.ProjectID,event.ActorUserID).Scan(&after)
 	if err!=nil { writeOperationsError(w,http.StatusConflict); return }
 	if _,err=tx.ExecContext(r.Context(),`INSERT INTO operations.committee_events(proker_id,committee_member_id,actor_user_id,event_type,before_state,after_state) VALUES($1::uuid,$2::uuid,$3::uuid,'member_ended',$4::jsonb,$5::jsonb)`,scope.ProjectID,memberID,event.ActorUserID,string(before),string(after)); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
