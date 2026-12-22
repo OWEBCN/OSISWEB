@@ -398,16 +398,18 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 	f := newMemberHTTPFixture(t)
 	secretaryBPH := f.createRoleUser(t, "sekretaris_bph", "")
 	unauthorizedPSDM := f.createRoleUser(t, "ketua_psdm", "")
-	var fromDivision, toDivision string
+	var fromDivision, otherSourceDivision, toDivision string
 	for _, item := range []struct{ code, name string }{
-		{fmt.Sprintf("move_from_%d", time.Now().UnixNano()), "Move From"}, {fmt.Sprintf("move_to_%d", time.Now().UnixNano()), "Move To"},
+		{fmt.Sprintf("move_from_%d", time.Now().UnixNano()), "Move From"},
+		{fmt.Sprintf("move_other_%d", time.Now().UnixNano()), "Move Other Source"},
+		{fmt.Sprintf("move_to_%d", time.Now().UnixNano()), "Move To"},
 	} {
 		var id string
 		if err := f.db.QueryRow(`
 			INSERT INTO organization.divisions (period_id,division_code,name,status)
 			VALUES ($1::uuid,$2,$3,'active') RETURNING id::text
 		`, f.periodID, item.code, item.name).Scan(&id); err != nil { t.Fatal(err) }
-		if strings.HasPrefix(item.code, "move_from_") { fromDivision = id } else { toDivision = id }
+		if strings.HasPrefix(item.code, "move_from_") { fromDivision = id } else if strings.HasPrefix(item.code, "move_other_") { otherSourceDivision = id } else { toDivision = id }
 	}
 	for _, actor := range []struct{ name, userID string }{
 		{"Ketua OSIS", f.ketuaID},
@@ -432,7 +434,7 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 				INSERT INTO organization.member_appointments
 				  (membership_id,period_id,division_id,position_id,status,starts_on)
 				VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'active',CURRENT_DATE)
-			`, membershipID, f.periodID, fromDivision, positionID); err != nil { t.Fatal(err) }
+			`, membershipID, f.periodID, map[bool]string{true: fromDivision, false: otherSourceDivision}[n == 0], positionID); err != nil { t.Fatal(err) }
 		}
 		response := mutationRequest(t, f, actor.userID, http.MethodPost,
 			"/api/v1/organization/members/"+memberID+"/change-requests/division-placement",
