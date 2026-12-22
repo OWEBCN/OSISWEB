@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,6 +119,56 @@ func TestIndependentPDFParserRejectsTruncatedRendererOutput(t *testing.T) {
 
 // TestDefaultGoPDFRendererContainsNoActiveContent asks pdfcpu for its
 // semantic validation report and fails closed on any active-content finding.
+
+func minimalJavaScriptPDF() []byte {
+	objects := []string{
+		"<< /Type /Catalog /Pages 2 0 R /OpenAction 5 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>",
+		"<< /Length 0 >>\nstream\n\nendstream",
+		"<< /Type /Action /S /JavaScript /JS (app.alert\\(\\\\\\\"test\\\\\\\"\\)) >>",
+	}
+	var out bytes.Buffer
+	out.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+	offsets := []int{0}
+	for i, object := range objects {
+		offsets = append(offsets, out.Len())
+		fmt.Fprintf(&out, "%d 0 obj\n%s\nendobj\n", i+1, object)
+	}
+	xrefOffset := out.Len()
+	fmt.Fprintf(&out, "xref\n0 %d\n", len(offsets))
+	out.WriteString("0000000000 65535 f \n")
+	for _, offset := range offsets[1:] {
+		fmt.Fprintf(&out, "%010d 00000 n \n", offset)
+	}
+	fmt.Fprintf(&out, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offsets), xrefOffset)
+	return out.Bytes()
+}
+
+// TestIndependentPDFParserDetectsJavaScript proves the independent validator
+// actually reports active content instead of merely accepting the clean output.
+func TestIndependentPDFParserDetectsJavaScript(t *testing.T) {
+	report, err := api.ValidateWithReport(
+		context.Background(),
+		bytes.NewReader(minimalJavaScriptPDF()),
+		model.NewDefaultConfiguration(),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("validate JavaScript fixture: %v", err)
+	}
+	found := false
+	for _, notice := range report.Notices() {
+		if strings.Contains(strings.ToLower(notice.Message), "active content") &&
+			strings.Contains(strings.ToLower(notice.Message), "javascript") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("independent parser did not report JavaScript active content: %+v", report.Notices())
+	}
+}
+
 func TestDefaultGoPDFRendererContainsNoActiveContent(t *testing.T) {
 	now := time.Date(2026, time.December, 23, 3, 0, 0, 0, time.UTC)
 	item := DelegationHistoryItem{
