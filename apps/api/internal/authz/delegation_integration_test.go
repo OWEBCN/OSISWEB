@@ -124,7 +124,7 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 			revision_number, before_state, after_state, reason
 		)
 		VALUES ($1::uuid, 'created', $2::uuid, $3::uuid, 1, NULL,
-			jsonb_build_object('fixture', 'created'), 'Integration fixture creation')
+			access.delegation_state_snapshot($1::uuid), 'Integration fixture creation')
 	`, delegationID, grantorID, periodID); err != nil {
 		t.Fatalf("append delegation creation event: %v", err)
 	}
@@ -442,6 +442,55 @@ func TestNewDelegationsRequireActiveMatchingGrantPeriod(t *testing.T) {
 	}
 	if err := insert(executive.periodID, executive.periodID, f.userID); err == nil {
 		t.Fatal("creator different from original grantor must be rejected")
+	}
+}
+
+func TestDelegationAmendmentRequiresCanonicalAtomicRevision(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin amendment transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.ExecContext(ctx, `
+		WITH before_state AS (
+			SELECT access.delegation_state_snapshot($1::uuid) AS snapshot
+		)
+		INSERT INTO access.delegation_events (
+			delegation_id, event_type, actor_user_id, grant_period_id,
+			revision_number, before_state, after_state, reason
+		)
+		SELECT $1::uuid, 'amended', $2::uuid, $3::uuid, 2,
+			 snapshot,
+			 jsonb_set(snapshot, '{reason}', to_jsonb('Approved amended reason'::text), TRUE),
+			 'Integration test atomic amendment'
+		FROM before_state
+	`, executive.delegationID, executive.grantorID, executive.periodID)
+	if err != nil {
+		t.Fatalf("insert canonical amendment event: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE access.delegations
+		SET reason = 'Approved amended reason'
+		WHERE id = $1::uuid
+	`, executive.delegationID); err != nil {
+		t.Fatalf("apply amendment terms: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit atomic amendment: %v", err)
+	}
+
+	var reason string
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT reason FROM access.delegations WHERE id = $1::uuid
+	`, executive.delegationID).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	if reason != "Approved amended reason" {
+		t.Fatalf("amended reason=%q", reason)
 	}
 }
 
