@@ -37,6 +37,7 @@ func TestDelegationPDFRendererRejectsOversizedSourceBeforeRendering(t *testing.T
 	item := DelegationHistoryItem{
 		ID: "00000000-0000-4000-8000-000000000033",
 		GrantPeriodID: exportPeriodID,
+		Status: "active",
 		GrantorName: strings.Repeat("A", MaxDelegationPDFSourceBytes+1),
 		StartsAt: time.Now().UTC(),
 		CreatedAt: time.Now().UTC(),
