@@ -36,6 +36,8 @@ type Milestone = { id: string; proker_id: string; title: string; description: st
 type CommitteeSection = { id: string; proker_id: string; name: string; description: string; sort_order: number };
 type CommitteeMember = { id: string; membership_id: string; member_name: string; member_number: string | null; section_id: string | null; section_name: string | null; role_label: string; is_person_in_charge: boolean; ends_at: string | null };
 type CommitteeData = { sections: CommitteeSection[]; members: CommitteeMember[] };
+type ProkerRole = { id: string; membership_id: string; member_name: string; role_code: string; starts_at: string; ends_at: string | null; ended_reason: string | null };
+type Issue = { id: string; title: string; description: string; severity: string; status: string; owner_membership_id: string | null; follow_up: string; resolved_at: string | null; updated_at: string };
 type Activity = { id: string; proker_id: string; title: string; concept: string; starts_at: string | null; ends_at: string | null; venue: string; status: string; readiness_percent: number; updated_at: string };
 type ActivityNeed = { id: string; item_name: string; description: string; quantity: number | null; unit: string | null; status: string; responsible_membership_id: string | null };
 type RundownItem = { id: string; title: string; description: string; starts_at: string | null; ends_at: string | null; location: string; sort_order: number; updated_at: string };
@@ -107,6 +109,13 @@ export default function ProkerPage() {
   const [activityNeedDrafts, setActivityNeedDrafts] = useState<Record<string, { item_name: string; description: string; quantity: string; unit: string }>>({});
   const [rundownDrafts, setRundownDrafts] = useState<Record<string, { title: string; description: string; starts_at: string; ends_at: string; location: string; sort_order: string }>>({});
   const [activityBusy, setActivityBusy] = useState<string | null>(null);
+  const [rolesOpen, setRolesOpen] = useState<Record<string, boolean>>({});
+  const [rolesByProker, setRolesByProker] = useState<Record<string, ProkerRole[]>>({});
+  const [roleDrafts, setRoleDrafts] = useState<Record<string, { membership_id: string; role_code: string }>>({});
+  const [issuesOpen, setIssuesOpen] = useState<Record<string, boolean>>({});
+  const [issuesByProker, setIssuesByProker] = useState<Record<string, Issue[]>>({});
+  const [issueDrafts, setIssueDrafts] = useState<Record<string, { title: string; description: string; severity: string }>>({});
+  const [operationsBusy, setOperationsBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -233,6 +242,15 @@ export default function ProkerPage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Rundown gagal ditambahkan."); }
     finally { setActivityBusy(null); }
   }
+
+  async function loadRoles(item: Proker) { const result=await apiRequest<ListResponse<ProkerRole>>("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/roles");setRolesByProker((current)=>({...current,[item.id]:result.items})); }
+  async function toggleRoles(item: Proker) { const opening=!rolesOpen[item.id];setRolesOpen((current)=>({...current,[item.id]:opening}));if(opening&&!rolesByProker[item.id]){try{await loadRoles(item);}catch(cause){setError(cause instanceof Error?cause.message:"Peran Proker gagal dimuat.");setRolesOpen((current)=>({...current,[item.id]:false}));}}}
+  async function assignRole(item: Proker) { const d=roleDrafts[item.id]??{membership_id:"",role_code:"ketua_pelaksana"};if(!d.membership_id.trim()){setError("ID keanggotaan wajib diisi.");return;}setOperationsBusy(item.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/roles",{method:"POST",body:JSON.stringify(d)});await loadRoles(item);setRoleDrafts((current)=>({...current,[item.id]:{membership_id:"",role_code:d.role_code}}));setNotice("Peran pelaksana ditetapkan.");}catch(cause){setError(cause instanceof Error?cause.message:"Peran gagal ditetapkan.");}finally{setOperationsBusy(null);}}
+  async function endRole(item: Proker, role: ProkerRole) { const reason=window.prompt("Alasan mengakhiri penugasan (minimal 10 karakter):");if(!reason||reason.trim().length<10)return;setOperationsBusy(role.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/roles/"+encodeURIComponent(role.id)+"/end",{method:"POST",body:JSON.stringify({reason})});await loadRoles(item);setNotice("Penugasan peran diakhiri; riwayat dipertahankan.");}catch(cause){setError(cause instanceof Error?cause.message:"Peran gagal diakhiri.");}finally{setOperationsBusy(null);}}
+  async function loadIssues(item: Proker) { const result=await apiRequest<ListResponse<Issue>>("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues");setIssuesByProker((current)=>({...current,[item.id]:result.items})); }
+  async function toggleIssues(item: Proker) { const opening=!issuesOpen[item.id];setIssuesOpen((current)=>({...current,[item.id]:opening}));if(opening&&!issuesByProker[item.id]){try{await loadIssues(item);}catch(cause){setError(cause instanceof Error?cause.message:"Laporan masalah gagal dimuat.");setIssuesOpen((current)=>({...current,[item.id]:false}));}}}
+  async function createIssue(item: Proker) { const d=issueDrafts[item.id]??{title:"",description:"",severity:"medium"};if(!d.title.trim()){setError("Judul masalah wajib diisi.");return;}setOperationsBusy(item.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues",{method:"POST",body:JSON.stringify(d)});await loadIssues(item);setIssueDrafts((current)=>({...current,[item.id]:{title:"",description:"",severity:"medium"}}));setNotice("Masalah berhasil dilaporkan.");}catch(cause){setError(cause instanceof Error?cause.message:"Laporan masalah gagal dibuat.");}finally{setOperationsBusy(null);}}
+  async function changeIssue(item: Proker, issue: Issue, status: string) { setOperationsBusy(issue.id);setError("");setNotice("");try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/issues/"+encodeURIComponent(issue.id),{method:"PUT",body:JSON.stringify({title:issue.title,description:issue.description,severity:issue.severity,status,owner_membership_id:issue.owner_membership_id,follow_up:status==="resolved"||status==="closed"?(issue.follow_up||"Tindak lanjut selesai dan diverifikasi."):issue.follow_up,expected_updated_at:issue.updated_at})});await loadIssues(item);setNotice("Status masalah diperbarui.");}catch(cause){setError(cause instanceof Error?cause.message:"Status masalah gagal diperbarui.");}finally{setOperationsBusy(null);}}
 
   function updateTaskDraft(prokerID: string, field: keyof TaskDraft, value: string) {
     setTaskDrafts((current) => {
@@ -556,6 +574,12 @@ export default function ProkerPage() {
                         </button>
                       )}
                       {item.workflow_status === "approved" && (
+                        <button className="directory-action" type="button" onClick={() => void toggleRoles(item)}>{rolesOpen[item.id] ? "Tutup peran" : "Kelola peran pelaksana"}</button>
+                      )}
+                      {item.workflow_status === "approved" && (
+                        <button className="directory-action" type="button" onClick={() => void toggleIssues(item)}>{issuesOpen[item.id] ? "Tutup laporan masalah" : "Kelola masalah"}</button>
+                      )}
+                      {item.workflow_status === "approved" && (
                         <button className="directory-action" type="button" onClick={() => void toggleTasks(item)}>
                           {tasksOpen[item.id] ? "Tutup tugas" : "Kelola tugas"}
                         </button>
@@ -578,6 +602,31 @@ export default function ProkerPage() {
                           onChange={(event) => setWorkflowReasons((current) => ({ ...current, [item.id]: event.target.value }))}
                           aria-label={`Alasan tindakan untuk ${item.title}`} />
                       </label>
+                    )}
+                    {rolesOpen[item.id] && (
+                      <section className="member-detail-section" aria-label={"Peran Proker " + item.title}>
+                        <h3>Penanggung jawab Proker</h3>
+                        {(rolesByProker[item.id]??[]).map((role)=><article className="directory-item" key={role.id}><strong>{role.role_code.replaceAll("_"," ")}</strong><p>{role.member_name} · {role.ends_at?"Berakhir":"Aktif"}</p>{!role.ends_at&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void endRole(item,role)}>Akhiri penugasan</button>}</article>)}
+                        <form className="auth-form" onSubmit={(event)=>{event.preventDefault();void assignRole(item);}}>
+                          <h3>Tetapkan peran</h3>
+                          <label className="auth-label">ID keanggotaan aktif<input required placeholder="UUID keanggotaan periode ini" value={roleDrafts[item.id]?.membership_id??""} onChange={(event)=>setRoleDrafts((current)=>({...current,[item.id]:{membership_id:event.target.value,role_code:current[item.id]?.role_code??"ketua_pelaksana"}}))}/></label>
+                          <label className="auth-label">Peran<select value={roleDrafts[item.id]?.role_code??"ketua_pelaksana"} onChange={(event)=>setRoleDrafts((current)=>({...current,[item.id]:{membership_id:current[item.id]?.membership_id??"",role_code:event.target.value}}))}><option value="ketua_pelaksana">Ketua pelaksana</option><option value="wakil_pelaksana">Wakil pelaksana</option><option value="sekretaris_proker">Sekretaris Proker</option></select></label>
+                          <button className="directory-action" type="submit" disabled={operationsBusy!==null}>Tetapkan peran</button>
+                        </form>
+                      </section>
+                    )}
+                    {issuesOpen[item.id] && (
+                      <section className="member-detail-section" aria-label={"Masalah Proker " + item.title}>
+                        <h3>Laporan masalah dan tindak lanjut</h3>
+                        {(issuesByProker[item.id]??[]).map((issue)=><article className="directory-item" key={issue.id}><div className="directory-item-heading"><strong>{issue.title}</strong><span className="directory-status">{issue.severity} · {issue.status}</span></div>{issue.description&&<p>{issue.description}</p>}{issue.follow_up&&<p>Tindak lanjut: {issue.follow_up}</p>}{issue.status!=="closed"&&<div className="directory-pagination">{issue.status==="open"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"in_progress")}>Tangani</button>}{issue.status!=="escalated"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"escalated")}>Eskalasi</button>}{!["resolved","closed"].includes(issue.status)&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"resolved")}>Tandai selesai</button>}{issue.status==="resolved"&&<button className="directory-action" type="button" disabled={operationsBusy!==null} onClick={()=>void changeIssue(item,issue,"closed")}>Tutup</button>}</div>}</article>)}
+                        <form className="auth-form" onSubmit={(event)=>{event.preventDefault();void createIssue(item);}}>
+                          <h3>Laporkan masalah</h3>
+                          <label className="auth-label">Judul<input required maxLength={180} value={issueDrafts[item.id]?.title??""} onChange={(event)=>setIssueDrafts((current)=>({...current,[item.id]:{title:event.target.value,description:current[item.id]?.description??"",severity:current[item.id]?.severity??"medium"}}))}/></label>
+                          <label className="auth-label">Deskripsi<textarea rows={2} value={issueDrafts[item.id]?.description??""} onChange={(event)=>setIssueDrafts((current)=>({...current,[item.id]:{title:current[item.id]?.title??"",description:event.target.value,severity:current[item.id]?.severity??"medium"}}))}/></label>
+                          <label className="auth-label">Tingkat dampak<select value={issueDrafts[item.id]?.severity??"medium"} onChange={(event)=>setIssueDrafts((current)=>({...current,[item.id]:{title:current[item.id]?.title??"",description:current[item.id]?.description??"",severity:event.target.value}}))}><option value="low">Rendah</option><option value="medium">Sedang</option><option value="high">Tinggi</option><option value="critical">Kritis</option></select></label>
+                          <button className="directory-action" type="submit" disabled={operationsBusy!==null}>Kirim laporan</button>
+                        </form>
+                      </section>
                     )}
                     {activitiesOpen[item.id] && (
                       <section className="member-detail-section" aria-label={"Aktivitas " + item.title}>
