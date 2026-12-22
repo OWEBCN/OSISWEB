@@ -178,9 +178,11 @@ export default function ProkerPage() {
                       {item.starts_on ?? "Tanggal mulai belum ditentukan"}
                       {item.ends_on ? ` – ${item.ends_on}` : ""}
                     </p>
-                    <button className="directory-action" type="button" onClick={() => beginEdit(item)}>
-                      Ubah informasi Proker
-                    </button>
+                    {item.status === "draft" && (
+                      <button className="directory-action" type="button" onClick={() => beginEdit(item)}>
+                        Ubah informasi Proker
+                      </button>
+                    )}
                   </article>
                 ))}
               </div>
