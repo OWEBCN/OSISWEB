@@ -47,6 +47,13 @@ BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'Proker amendments are retained as history';
     END IF;
+    IF NEW.status IS DISTINCT FROM OLD.status
+       AND NOT (
+         (OLD.status = 'submitted' AND NEW.status IN ('admin_reviewed','changes_requested'))
+         OR (OLD.status = 'admin_reviewed' AND NEW.status IN ('approved','rejected','changes_requested'))
+       ) THEN
+        RAISE EXCEPTION 'invalid Proker amendment status transition';
+    END IF;
     IF NEW.proker_id IS DISTINCT FROM OLD.proker_id
        OR NEW.base_version_id IS DISTINCT FROM OLD.base_version_id
        OR NEW.proposed_snapshot IS DISTINCT FROM OLD.proposed_snapshot
