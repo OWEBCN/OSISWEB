@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
@@ -182,4 +181,3 @@ func (h *Handler) createCorrespondence(w http.ResponseWriter, r *http.Request) {
 	writeOperationsJSON(w,http.StatusCreated,map[string]string{"id":id,"status":"registered"})
 }
 
-var _ = time.DateOnly
