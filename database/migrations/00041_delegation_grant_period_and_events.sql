@@ -210,6 +210,7 @@ FOR EACH STATEMENT EXECUTE FUNCTION access.reject_delegation_event_mutation();
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE access.delegation_events FROM PUBLIC;
 
 -- +goose Down
+-- +goose StatementBegin
 DO $delegation_stage_a_rollback_guard$
 BEGIN
     IF EXISTS (SELECT 1 FROM access.delegation_events)
@@ -218,6 +219,7 @@ BEGIN
     END IF;
 END;
 $delegation_stage_a_rollback_guard$;
+-- +goose StatementEnd
 
 DROP TRIGGER IF EXISTS delegation_events_no_truncate ON access.delegation_events;
 DROP TRIGGER IF EXISTS delegation_events_no_update_delete ON access.delegation_events;
