@@ -155,7 +155,7 @@ func sanitizeDelegationPDFText(value string) string {
 		if r == '\n' || r == '\t' {
 			return ' '
 		}
-		if unicode.IsControl(r) || !utf8.ValidRune(r) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || !utf8.ValidRune(r) {
 			return -1
 		}
 		return r
