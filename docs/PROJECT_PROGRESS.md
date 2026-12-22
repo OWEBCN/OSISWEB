@@ -273,3 +273,13 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Fund request workflow membatasi pengajuan pada approved budget line, mereservasi pagu secara transaksional, mempertahankan event/audit append-only, dan memisahkan requester, reviewer, Pembina final decision-maker, verifier, serta disburser.
 - Pencairan tetap terkunci sampai evidence berstatus provided. Binary upload/download belum tersedia; tidak ada production role grants finance baru.
 - Tahap berikutnya: ledger/cashbook foundation dengan posting idempotent dan audit atomik. Income/dues yang bergantung pada nominal, jadwal, kewajiban, pengecualian, atau kanal pembayaran tetap tidak diasumsikan; kebijakan tersebut belum disetujui. Evidence metadata/versioning dan private storage controls tetap menjadi prasyarat operasional sebelum pencairan dapat dibuka.
+
+
+## M2.4 — Cashbook foundation (22 Desember 2026)
+
+- PR #61 fund request workflow telah digabung ke `main` pada merge commit `c34348a8712b50ae9e9ea1a06c944a1cd5f284ae`; CI run `51037058649` lulus 3/3.
+- Branch berikutnya: `feat/m2.4-cashbook-ledger`.
+- Migration `00034_finance_cashbook.sql` menambahkan cashbook transaksi per periode, idempotency key unik per periode, referensi unik ke fund request untuk mencegah double posting, reversal penuh yang terhubung ke transaksi asal, serta guard append-only termasuk penolakan TRUNCATE.
+- Posting pencairan hanya dapat merujuk ke fund request yang sudah `disbursed` dan nominal harus sama; reversal wajib membalik arah dengan nominal dan mata uang yang sama. Income dan adjustment memiliki tipe eksplisit.
+- Permission cashbook read/post/adjust hanya masuk katalog; tidak ada production role grants. Belum ada API, UI, saldo read model, atau audit writer integration pada slice fondasi ini. Jangan anggap cashbook operasional sebelum API menulis ledger + audit dalam satu transaksi dan E2E memvalidasinya.
+- CI dan pemeriksaan migration pada branch cashbook masih harus dijalankan sebelum PR dianggap siap.
