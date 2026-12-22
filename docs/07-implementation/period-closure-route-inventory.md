@@ -325,3 +325,36 @@ Member list and current-organization structure routes resolve the active period.
 
 ### Consolidated blocker
 A period-close runtime implementation cannot safely be a single endpoint-only change. It needs a common transaction helper/protocol used by every period-bound writer, a DB-level one-way lifecycle guard, and explicit treatment of read paths and system security processing. All writes must acquire the authoritative period row first, verify active status, then lock parent/child rows and append audit/events in the same transaction. The close command must acquire the same row lock before archiving. This serializes close-vs-write and prevents a mutation from committing after closure wins.
+
+
+## Evidence lifecycle triggers and historical-read detail (follow-up)
+
+### Evidence trigger distinction
+A closer read of migrations 00036–00040 refines the earlier trigger assessment:
+- Migration 00038 locks the owning `finance.fund_requests` row before inserting evidence metadata or an evidence version, and permits insertion only while the request is editable and waiting for evidence. This serializes against fund-request state changes, but it does **not** lock/check the owning `organization.periods` row.
+- Migration 00040 similarly locks the owning fund request before creating an upload session and enforces immutable session identity, valid state transitions, and terminal-session immutability. It does **not** lock/check the owning period. Its update guard does not itself prohibit every in-flight session transition merely because the period closes.
+- Migration 00036 enforces append-only evidence metadata and versions, allows only the one-way pending-to-terminal scan result, and prevents a request from being marked evidence-provided unless its latest versions are clean. These are evidence integrity guards, not period lifecycle guards.
+- Migration 00037 constrains scan-result provenance and one-way terminal processing; migration 00039 records the scanner terminal result as an immutable audit event in the same transaction. Preserve these controls. They are the basis for allowing already-existing pending scans to finish after closure as a narrow security-processing operation.
+- Consequently, period closure needs its own parent-period synchronization rule for new evidence/session creation and user-driven finalization, while preserving the narrowly scoped terminal scanner path. Do not add a blanket period-active condition to the scanner terminal trigger, or already-uploaded pending evidence could be stranded.
+
+### Historical read endpoints inspected
+The following member reads currently depend on an active period:
+- `appointment_history_reads.go`: appointment history joins the membership period with `p.status='active'`.
+- `division_placement_reads.go`: member/placement candidate and current-placement reads use active-period joins/filters. These are operational selection/read paths, not an archive browser.
+- `change_request_reads.go`: the personal change-request list resolves the current active period; shared list query filters `p.status='active'`.
+- `membership_change_history_reads.go`: the timeline requires both active membership and `p.status='active'`.
+- `organization_structure_reads.go` (identified in the prior route search): organization structure read is explicitly active-period scoped.
+These findings mean existing route names containing “history” do not guarantee archived-period visibility. A future archive read must take an explicit period identifier, authorize the existing member-read scope against that period, and preserve the existing field allowlist/pagination. It must not resolve the active period implicitly or grant access to a caller merely because they can see another period.
+
+### Additional implementation acceptance tests
+At minimum, the runtime change should include:
+1. **Close-vs-write serialization:** race period close against every writer family; exactly one ordering wins, and no ordinary write commits after close.
+2. **One-way status enforcement:** direct SQL `archived -> active`, `archived -> draft`, and changes to `closed_at/closed_by` are rejected; duplicate close returns the documented stable conflict.
+3. **Close atomicity:** period status, close timestamp, actor, and audit event commit or roll back together.
+4. **No pending-work blocker:** close succeeds with pending Prokers/tasks/proposals/finance requests; those rows remain visible and traceable.
+5. **Post-close denial:** ordinary create/edit/submit/approve/reject/cancel/reassign actions fail closed across member, operations, finance, correspondence, document, and upload-session families.
+6. **Scanner continuity:** an already-pending evidence version can still receive exactly one terminal clean/rejected result and immutable scanner audit after closure; scanner cannot create evidence, versions, or sessions.
+7. **External object reconciliation:** if storage upload succeeds but the DB finalization loses to closure, the object remains untrusted and is safely reconciled without losing audit trace.
+8. **Historical reads:** authorized explicit-period reads remain possible for archived periods; unauthorized callers remain denied; active-period operational pickers do not silently become archive access.
+9. **Role revocation policy:** test only after an explicit decision on whether a narrowly scoped security-administration revocation is permitted after closure.
+10. **Deadlock/lock-order tests:** all period-bound writers acquire the period row before resource/child locks, and concurrent operations follow one documented order.
