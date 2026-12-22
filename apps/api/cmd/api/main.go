@@ -129,7 +129,7 @@ func run() error {
 		})
 		if err != nil { return fmt.Errorf("configure private evidence object storage: %w", err) }
 	}
-	evidenceUploadHandler, err := evidenceupload.NewHandler(db, sessionService, authorizationService, originGuard.Wrap, r2Presigner)
+	evidenceUploadHandler, err := evidenceupload.NewHandler(db, sessionService, authorizationService, originGuard.Wrap, r2Presigner, nil)
 	if err != nil { return fmt.Errorf("configure evidence upload HTTP handler: %w", err) }
 
 	port := os.Getenv("PORT")
