@@ -140,8 +140,6 @@ func TestDefaultGoPDFRendererContainsNoActiveContent(t *testing.T) {
 		t.Fatalf("independent PDF validation failed: %v", err)
 	}
 	for _, notice := range report.Notices() {
-		if strings.Contains(strings.ToLower(notice.Message), "active content") {
-			t.Errorf("generated delegation PDF contains active content: %s", notice.Message)
-		}
+		t.Errorf("independent PDF parser reported a validation notice; fail closed: %s", notice.Message)
 	}
 }
