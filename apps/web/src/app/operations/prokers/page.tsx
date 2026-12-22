@@ -102,6 +102,7 @@ export default function ProkerPage() {
   const [milestonesOpen, setMilestonesOpen] = useState<Record<string, boolean>>({});
   const [milestonesByProker, setMilestonesByProker] = useState<Record<string, Milestone[]>>({});
   const [milestoneDrafts, setMilestoneDrafts] = useState<Record<string, { title: string; description: string; due_on: string }>>({});
+  const [milestoneEditDrafts, setMilestoneEditDrafts] = useState<Record<string, { title: string; description: string; due_on: string }>>({});
   const [milestoneBusy, setMilestoneBusy] = useState<string | null>(null);
   const [dependencyDrafts, setDependencyDrafts] = useState<Record<string, string>>({});
   const [activitiesOpen, setActivitiesOpen] = useState<Record<string, boolean>>({});
@@ -203,6 +204,39 @@ export default function ProkerPage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Milestone gagal dibuat."); }
     finally { setMilestoneBusy(null); }
   }
+  function beginMilestoneEdit(milestone: Milestone) {
+    setMilestoneEditDrafts((current) => ({
+      ...current,
+      [milestone.id]: {
+        title: milestone.title,
+        description: milestone.description,
+        due_on: milestone.due_on ?? "",
+      },
+    }));
+  }
+
+  async function saveMilestoneEdit(item: Proker, milestone: Milestone) {
+    const draft = milestoneEditDrafts[milestone.id];
+    if (!draft || !draft.title.trim()) { setError("Nama milestone wajib diisi."); return; }
+    setMilestoneBusy(milestone.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones/" + encodeURIComponent(milestone.id), {
+        method: "PUT",
+        body: JSON.stringify({
+          title: draft.title.trim(),
+          description: draft.description,
+          due_on: draft.due_on || null,
+          status: milestone.status,
+          expected_updated_at: milestone.updated_at,
+        }),
+      });
+      await loadMilestones(item);
+      setMilestoneEditDrafts((current) => { const next = { ...current }; delete next[milestone.id]; return next; });
+      setNotice("Detail milestone diperbarui; riwayat perubahan tetap tersimpan.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Detail milestone gagal diperbarui."); }
+    finally { setMilestoneBusy(null); }
+  }
+
   async function changeMilestoneStatus(item: Proker, milestone: Milestone, status: string) {
     setMilestoneBusy(milestone.id); setError(""); setNotice("");
     try {
@@ -820,6 +854,19 @@ export default function ProkerPage() {
                             <div className="directory-item-heading"><strong>{milestone.title}</strong><span className="directory-status">{milestone.status.replaceAll("_", " ")}</span></div>
                             {milestone.description && <p>{milestone.description}</p>}
                             <p className="directory-no-appointment">Tenggat: {milestone.due_on ?? "Belum ditentukan"} · Dependensi: {milestone.depends_on.length}</p>
+                            {milestoneEditDrafts[milestone.id] ? (
+                              <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void saveMilestoneEdit(item, milestone); }}>
+                                <label className="auth-label">Nama milestone<input required maxLength={180} value={milestoneEditDrafts[milestone.id].title} onChange={(event) => setMilestoneEditDrafts((current) => ({ ...current, [milestone.id]: { ...current[milestone.id], title: event.target.value } }))} /></label>
+                                <label className="auth-label">Deskripsi<textarea rows={2} maxLength={10000} value={milestoneEditDrafts[milestone.id].description} onChange={(event) => setMilestoneEditDrafts((current) => ({ ...current, [milestone.id]: { ...current[milestone.id], description: event.target.value } }))} /></label>
+                                <label className="auth-label">Tenggat<input type="date" value={milestoneEditDrafts[milestone.id].due_on} onChange={(event) => setMilestoneEditDrafts((current) => ({ ...current, [milestone.id]: { ...current[milestone.id], due_on: event.target.value } }))} /></label>
+                                <div className="directory-pagination">
+                                  <button className="directory-action" type="submit" disabled={milestoneBusy !== null}>{milestoneBusy === milestone.id ? "Menyimpan…" : "Simpan perubahan"}</button>
+                                  <button className="directory-action" type="button" onClick={() => setMilestoneEditDrafts((current) => { const next = { ...current }; delete next[milestone.id]; return next; })}>Batal</button>
+                                </div>
+                              </form>
+                            ) : (
+                              <button className="directory-action" type="button" disabled={milestoneBusy !== null} onClick={() => beginMilestoneEdit(milestone)}>Edit detail</button>
+                            )}
                             {milestone.depends_on.map((dependencyID) => <div className="directory-pagination" key={dependencyID}><span>{(milestonesByProker[item.id] ?? []).find((entry) => entry.id === dependencyID)?.title ?? "Milestone terkait"}</span><button className="directory-action" type="button" disabled={milestoneBusy!==null} onClick={() => void changeMilestoneDependency(item,milestone,dependencyID,true)}>Lepas dependensi</button></div>)}
                             <div className="directory-pagination"><select aria-label={"Tambah dependensi untuk " + milestone.title} value={dependencyDrafts[milestone.id] ?? ""} onChange={(event)=>setDependencyDrafts((current)=>({...current,[milestone.id]:event.target.value}))}><option value="">Pilih dependensi</option>{(milestonesByProker[item.id] ?? []).filter((entry)=>entry.id!==milestone.id&&!milestone.depends_on.includes(entry.id)).map((entry)=><option key={entry.id} value={entry.id}>{entry.title}</option>)}</select><button className="directory-action" type="button" disabled={milestoneBusy!==null||!dependencyDrafts[milestone.id]} onClick={()=>void changeMilestoneDependency(item,milestone,dependencyDrafts[milestone.id]??"")}>Tambah dependensi</button></div>
                             <div className="directory-pagination">
