@@ -122,3 +122,28 @@ func TestGoPDFRendererRejectsExcessiveLifecycleEvents(t *testing.T) {
 		t.Fatalf("expected bounded event count error, got %v", err)
 	}
 }
+
+
+func TestGoPDFRendererRejectsMalformedFontBytes(t *testing.T) {
+	_, err := (GoPDFRenderer{FontData: []byte("not-a-TrueType-font")}).Render(context.Background(), DelegationPDFDocument{
+		GeneratedAt: time.Now().UTC(),
+		ActorUserID: exportActorID,
+		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+	})
+	if err == nil {
+		t.Fatal("expected malformed font bytes to fail closed")
+	}
+}
+
+func TestGoPDFRendererHonorsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := (NewDefaultGoPDFRenderer()).Render(ctx, DelegationPDFDocument{
+		GeneratedAt: time.Now().UTC(),
+		ActorUserID: exportActorID,
+		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected canceled context, got %v", err)
+	}
+}
