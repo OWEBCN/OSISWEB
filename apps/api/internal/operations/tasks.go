@@ -108,7 +108,8 @@ func (h *Handler) createProkerTask(w http.ResponseWriter,r *http.Request) {
 		if !active { writeOperationsError(w,http.StatusBadRequest); return }
 	}
 	var item taskResponse
-	var assignee,due string
+	var assignee sql.NullString
+	var due string
 	err=tx.QueryRowContext(r.Context(),`
 		INSERT INTO operations.tasks(proker_id,period_id,title,description,assignee_membership_id,created_by,priority,due_at)
 		VALUES($1::uuid,$2::uuid,$3,$4,$5::uuid,$6::uuid,$7,$8::timestamptz)
@@ -118,7 +119,7 @@ func (h *Handler) createProkerTask(w http.ResponseWriter,r *http.Request) {
 	`,scope.ProjectID,periodID,request.Title,request.Description,nullableString(request.AssigneeMembershipID),event.ActorUserID,request.Priority,dueAt).Scan(
 		&item.ID,&item.ProkerID,&item.PeriodID,&item.Title,&item.Description,&assignee,&item.Priority,&item.Status,&item.ProgressPercent,&due,&item.UpdatedAt)
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	if assignee!="" { item.AssigneeMembershipID=&assignee }
+	if assignee.Valid { item.AssigneeMembershipID=&assignee.String }
 	if due!="" { item.DueAt=&due }
 	after,_:=json.Marshal(item)
 	if _,err=tx.ExecContext(r.Context(),`INSERT INTO operations.task_events(task_id,actor_user_id,event_type,note,after_state) VALUES($1::uuid,$2::uuid,'created','',$3::jsonb)`,item.ID,event.ActorUserID,string(after)); err!=nil {
@@ -182,7 +183,8 @@ func (h *Handler) updateProkerTask(w http.ResponseWriter,r *http.Request) {
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	if assignee.Valid { before.AssigneeMembershipID=&assignee.String }; if due.Valid { before.DueAt=&due.String }; if completed.Valid { before.CompletedAt=&completed.String }
 	var item taskResponse
-	var newAssignee,newDue,newCompleted string
+	var newAssignee sql.NullString
+	var newDue,newCompleted string
 	err=tx.QueryRowContext(r.Context(),`
 		UPDATE operations.tasks SET title=$3,description=$4,assignee_membership_id=$5::uuid,priority=$6,status=$7,
 		progress_percent=$8,due_at=$9::timestamptz,
@@ -197,7 +199,7 @@ func (h *Handler) updateProkerTask(w http.ResponseWriter,r *http.Request) {
 		&item.ID,&item.ProkerID,&item.PeriodID,&item.Title,&item.Description,&newAssignee,&item.Priority,&item.Status,&item.ProgressPercent,&newDue,&newCompleted,&item.UpdatedAt)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusConflict); return }
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	if newAssignee!="" { item.AssigneeMembershipID=&newAssignee }; if newDue!="" { item.DueAt=&newDue }; if newCompleted!="" { item.CompletedAt=&newCompleted }
+	if newAssignee.Valid { item.AssigneeMembershipID=&newAssignee.String }; if newDue!="" { item.DueAt=&newDue }; if newCompleted!="" { item.CompletedAt=&newCompleted }
 	beforeJSON,_:=json.Marshal(before); afterJSON,_:=json.Marshal(item)
 	note:=""
 	if before.Status!=item.Status { note="status: "+before.Status+" -> "+item.Status }
