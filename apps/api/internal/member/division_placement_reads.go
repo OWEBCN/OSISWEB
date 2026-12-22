@@ -184,8 +184,8 @@ func (h *Handler) searchDivisionPlacementMembers(w http.ResponseWriter, r *http.
 		WHERE ms.period_id=$1::uuid AND m.status='active' AND ms.status='active'
 		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
 		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
-		  AND (m.full_name ILIKE '%' || $2 || '%'
-		       OR COALESCE(m.member_number,'') ILIKE '%' || $2 || '%')
+		  AND (strpos(lower(m.full_name), lower($2)) > 0
+		       OR strpos(lower(COALESCE(m.member_number,'')), lower($2)) > 0)
 		ORDER BY m.full_name, m.id
 		LIMIT 10
 	`, scope.PeriodID, query)
