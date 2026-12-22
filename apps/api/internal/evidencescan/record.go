@@ -23,14 +23,14 @@ func RecordTerminalResult(ctx context.Context, tx *sql.Tx, versionID string, ver
 	if ctx == nil {
 		return ErrInvalidInput
 	}
-	if tx == nil {
-		return errors.New("evidence scan database transaction is required")
-	}
 	if !validEvidenceUUID(versionID) {
 		return errors.New("evidence version ID must be a UUID")
 	}
 	if verdict != VerdictClean && verdict != VerdictRejected {
 		return ErrInvalidVerdict
+	}
+	if tx == nil {
+		return errors.New("evidence scan database transaction is required")
 	}
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("evidence scan persistence context: %w", err)
@@ -54,11 +54,10 @@ func RecordTerminalResult(ctx context.Context, tx *sql.Tx, versionID string, ver
 		return fmt.Errorf("record terminal evidence scan result: %w", err)
 	}
 
-	action := "finance.evidence.scan." + string(verdict)
 	event := auditlog.Event{
 		ActorType:  auditlog.ActorSystem,
 		ActorLabel: ScannerActorLabel,
-		Action:     action,
+		Action:     "finance.evidence.scan." + string(verdict),
 		EntityType: "finance_evidence_version",
 		EntityID:   persistedID,
 		Outcome:    auditlog.OutcomeSuccess,
