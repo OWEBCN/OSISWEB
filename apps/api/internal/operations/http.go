@@ -1,0 +1,114 @@
+package operations
+
+import (
+	"database/sql"
+	"errors"\n\t"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+)
+
+// Handler exposes read-only Operational Core endpoints. Writes are intentionally
+// deferred until actor-specific permission policy and transactional workflows
+// are approved and implemented.
+type Handler struct {
+	db *sql.DB
+	sessions authz.SessionAuthenticator
+	authorization *authz.Service
+}
+
+func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *authz.Service) (*Handler, error) {
+	if db == nil || sessions == nil || authorization == nil {
+		return nil, errors.New("operational handler dependencies are required")
+	}
+	return &Handler{db: db, sessions: sessions, authorization: authorization}, nil
+}
+
+func (h *Handler) Register(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
+	mux.Handle("GET /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProker)))
+}
+
+type prokerSummary struct {
+	ID string `json:"id"`
+	PeriodID string `json:"period_id"`
+	DivisionID *string `json:"division_id"`
+	Code string `json:"code"`
+	Title string `json:"title"`
+	Purpose string `json:"purpose"`
+	StartsOn *string `json:"starts_on"`
+	EndsOn *string `json:"ends_on"`
+	Status string `json:"status"`
+	ProgressPercent int `json:"progress_percent"`
+	Outcome string `json:"outcome"`
+}
+
+func (h *Handler) activePeriodScope(_ *http.Request) (authz.Scope, error) {
+	var periodID string
+	err := h.db.QueryRow("SELECT id::text FROM organization.periods WHERE status='active'").Scan(&periodID)
+	if err != nil { return authz.Scope{}, err }
+	return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
+}
+
+func (h *Handler) projectScope(r *http.Request) (authz.Scope, error) {
+	projectID := strings.TrimSpace(r.PathValue("prokerID"))
+	if len(projectID) != 36 { return authz.Scope{}, errors.New("invalid Proker id") }
+	return authz.Scope{Type: authz.ScopeProject, ProjectID: projectID}, nil
+}
+
+func (h *Handler) listProkers(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT id::text, period_id::text, division_id::text, code, title, purpose,
+		       starts_on::text, ends_on::text, status, progress_percent, outcome
+		FROM operations.prokers
+		WHERE period_id=$1::uuid
+		ORDER BY created_at DESC, code ASC
+	`, scope.PeriodID)
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	defer rows.Close()
+	items := make([]prokerSummary, 0)
+	for rows.Next() {
+		var item prokerSummary
+		var divisionID, startsOn, endsOn sql.NullString
+		if err := rows.Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+		if divisionID.Valid { item.DivisionID = &divisionID.String }
+		if startsOn.Valid { item.StartsOn = &startsOn.String }
+		if endsOn.Valid { item.EndsOn = &endsOn.String }
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	writeOperationsJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) getProker(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopeProject { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	var item prokerSummary
+	var divisionID, startsOn, endsOn sql.NullString
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT id::text, period_id::text, division_id::text, code, title, purpose,
+		       starts_on::text, ends_on::text, status, progress_percent, outcome
+		FROM operations.prokers WHERE id=$1::uuid
+	`, scope.ProjectID).Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome)
+	if errors.Is(err, sql.ErrNoRows) { writeOperationsError(w, http.StatusNotFound); return }
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	if divisionID.Valid { item.DivisionID = &divisionID.String }
+	if startsOn.Valid { item.StartsOn = &startsOn.String }
+	if endsOn.Valid { item.EndsOn = &endsOn.String }
+	writeOperationsJSON(w, http.StatusOK, item)
+}
+
+func writeOperationsError(w http.ResponseWriter, status int) {
+	writeOperationsJSON(w, status, map[string]string{"error": "request could not be completed"})
+}
+
+func writeOperationsJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
