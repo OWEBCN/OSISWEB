@@ -161,3 +161,13 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Belum dinyatakan selesai: API/UI authoring dan publishing template, pemilihan template di UI, tes PostgreSQL khusus template, serta CI untuk commit template terbaru.
 - Jangan memberikan role grants produksi baru; endpoint tetap memakai permission checklist yang sudah ada dan default-deny.
 - Pekerjaan lanjutan M2.3 tetap correspondence register dan document metadata setelah alur template checklist lengkap. Penomoran surat dan binary storage tetap menunggu keputusan kebijakan/provider.
+
+
+## Pembaruan M2.3 — checklist template end-to-end
+
+- Template checklist per periode kini memiliki alur draft, authoring item, edit item, publish, rollover versi, dan penerapan ke Proker.
+- Template yang sudah dipublish/retired dan itemnya immutable; satu-satunya perubahan metadata yang diizinkan pada versi published adalah retirement saat versi terbaru diterbitkan.
+- Instansiasi mensyaratkan periode template sama dengan periode Proker. Setiap checklist Proker menjadi snapshot mandiri dengan referensi template, versi, dan item asal.
+- Endpoint memakai permission checklist yang sudah ada dengan scope periode/Proker; tidak ada role grant produksi baru. E2E memakai role sintetis hanya di database disposable.
+- CI: migration 00030, migration status, Go tests, Go vet, dan Web checks telah lulus pada validasi kode terbaru yang diuji. Browser E2E real API + PostgreSQL masih berjalan; jangan tandai seluruh M2.3 selesai sebelum lulus.
+- Berikutnya setelah validasi: dashboard Sekretariat dan queue period-wide. Correspondence register/penomoran surat dan binary document storage tetap menunggu keputusan kebijakan serta provider pada spesifikasi M2.3.
