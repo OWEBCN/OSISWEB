@@ -163,3 +163,27 @@ func TestGoPDFRendererRejectsMoreThanOneHundredRecords(t *testing.T) {
 		t.Fatalf("expected the 100-record export limit error, got %v", err)
 	}
 }
+
+func TestValidateDelegationPDFOutputRejectsEmptyBytes(t *testing.T) {
+	if _, err := validateDelegationPDFOutput(nil); err == nil {
+		t.Fatal("expected empty PDF output to be rejected")
+	}
+}
+
+func TestValidateDelegationPDFOutputAcceptsExactEightMiB(t *testing.T) {
+	data := make([]byte, MaxDelegationPDFOutputBytes)
+	got, err := validateDelegationPDFOutput(data)
+	if err != nil {
+		t.Fatalf("exact 8 MiB output should be accepted: %v", err)
+	}
+	if len(got) != MaxDelegationPDFOutputBytes {
+		t.Fatalf("expected %d bytes, got %d", MaxDelegationPDFOutputBytes, len(got))
+	}
+}
+
+func TestValidateDelegationPDFOutputRejectsAboveEightMiB(t *testing.T) {
+	data := make([]byte, MaxDelegationPDFOutputBytes+1)
+	if _, err := validateDelegationPDFOutput(data); err == nil {
+		t.Fatal("expected output above 8 MiB to be rejected")
+	}
+}
