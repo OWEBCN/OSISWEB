@@ -425,3 +425,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Identitas audit terminal tetap `finance-evidence-scanner`; tidak ada akun pengguna palsu maupun permission organisasi baru.
 - Dokumen deployment gate: `docs/07-implementation/m2.4-clamav-scanner.md`.
 - **Belum selesai:** deploy ClamAV + freshclam sebagai worker terisolasi, mengunci izin socket/network, smoke test target, serta memverifikasi audit/timeout pada environment deployment. ClamAV belum aktif untuk produksi.
+
+## Delegation history/export — PDF security hardening (23 Desember 2026)
+
+- PR #152–#153 menambahkan font Noto Sans yang dipin dari distribusi resmi dan renderer PDF default dengan dukungan teks Unicode Indonesia serta pagination.
+- PR #155 dan #157 memperkuat independent parsing, penolakan PDF terpotong, ekstraksi teks, kelengkapan record/event, serta pengujian karakter Indonesia dan seluruh halaman.
+- PR #160, #162, #168, #171, #173, dan #174 menambah regression coverage untuk active content, JavaScript, malformed font, pembatalan render, nama/alasan panjang, sanitasi karakter format tak terlihat, batas 100/101 record, additional PDF actions, dan batas output 8 MiB. Batas event 5.000 dan source text 256 KiB juga diuji.
+- PR #179 — `security(authz): enforce independent PDF validation at runtime` telah merged pada commit `7fa9e96692360926cb919147c3a3a3d860c1eac3`; seluruh 3 job CI lulus. Setiap output renderer kini diproses oleh parser PDF independen. Error parser atau validation notice apa pun menyebabkan render gagal tertutup; output tidak dikembalikan sebagai PDF yang dianggap valid.
+- PR #180 — `docs(authz): reconcile merged PDF export security gates` masih terbuka. Status CI terakhir: Web checks dan Go API/database lulus; Browser E2E real API + PostgreSQL sedang menjalankan tes. PR ini hanya menyelaraskan checklist dan tidak mengaktifkan route, UI, permission, atau infrastruktur.
+- **Gate yang masih terbuka:** pemeriksaan visual PDF dengan viewer independen untuk clipping, layout, font rendering, dan page breaks; verifikasi read-only effective privilege/ownership pada database deployment yang benar-benar dipilih. Tidak ada provider hosting produksi yang diasumsikan.
+- Export HTTP routes/UI tetap tidak terdaftar; delegation management permission tetap tidak diberikan; fitur tetap default-deny. Jangan mengaktifkan export atau delegation management sebelum seluruh gate keamanan dan trust boundary produksi lulus.
