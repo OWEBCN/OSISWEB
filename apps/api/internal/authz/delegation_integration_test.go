@@ -112,6 +112,17 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 		}
 	}
 
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO access.delegation_events (
+			delegation_id, event_type, actor_user_id, grant_period_id,
+			revision_number, before_state, after_state, reason
+		)
+		VALUES ($1::uuid, 'created', $2::uuid, $3::uuid, 1, NULL,
+			jsonb_build_object('fixture', 'created'), 'Integration fixture creation')
+	`, delegationID, grantorID, periodID); err != nil {
+		t.Fatalf("append delegation creation event: %v", err)
+	}
+
 	var grantorAppointmentID, delegateAppointmentID string
 	if err := f.db.QueryRowContext(ctx, `
 		SELECT id::text FROM organization.member_appointments
@@ -271,7 +282,16 @@ func TestDelegationStopsWhenAppointmentIsEndedOrDelegationIsRevoked(t *testing.T
 	if _, err := f.db.ExecContext(ctx, "UPDATE organization.member_appointments SET status='active', ends_on=NULL WHERE id=$1::uuid", executive.delegateAppointmentID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET revoked_at=clock_timestamp() WHERE id=$1::uuid", executive.delegationID); err != nil {
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO access.delegation_events (
+			delegation_id, event_type, actor_user_id, grant_period_id,
+			revision_number, before_state, after_state, reason
+		)
+		VALUES ($1::uuid, 'revoked', $2::uuid, $3::uuid, 2,
+			jsonb_build_object('fixture', 'created'),
+			jsonb_build_object('fixture', 'revoked'),
+			'Integration test revocation')
+	`, executive.delegationID, executive.grantorID, executive.periodID); err != nil {
 		t.Fatal(err)
 	}
 	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, scope)
@@ -435,8 +455,10 @@ func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 		return err
 	}
 
-	if err := insertEvent("created", 1, "", `{"state":"created"}`); err != nil {
-		t.Fatalf("insert creation event: %v", err)
+	// setupExecutiveDelegation already wrote revision 1. Attempting another
+	// creation event must be rejected as a duplicate.
+	if err := insertEvent("created", 1, "", `{"state":"duplicate"}`); err == nil {
+		t.Fatal("event ledger must reject a duplicate creation event")
 	}
 	if err := insertEvent("amended", 3, `{"state":"created"}`, `{"state":"amended"}`); err == nil {
 		t.Fatal("event ledger must reject skipped revision numbers")
