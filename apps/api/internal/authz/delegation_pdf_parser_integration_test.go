@@ -214,3 +214,58 @@ func TestDefaultGoPDFRendererContainsNoActiveContent(t *testing.T) {
 		t.Errorf("independent PDF parser reported a validation notice; fail closed: %s", notice.Message)
 	}
 }
+
+func TestIndependentPDFParserDetectsAdditionalActions(t *testing.T) {
+	fixture := bytes.Replace(
+		minimalJavaScriptPDF(),
+		[]byte("/OpenAction 5 0 R"),
+		[]byte("/AA << /WC 5 0 R >>"),
+		1,
+	)
+	if bytes.Equal(fixture, minimalJavaScriptPDF()) {
+		t.Fatal("additional-actions fixture was not constructed")
+	}
+	report, err := api.ValidateWithReport(
+		context.Background(),
+		bytes.NewReader(fixture),
+		model.NewDefaultConfiguration(),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("validate additional-actions fixture: %v", err)
+	}
+	found := false
+	for _, notice := range report.Notices() {
+		message := strings.ToLower(notice.Message)
+		if strings.Contains(message, "additional action") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("independent parser did not report additional actions: %+v", report.Notices())
+	}
+}
+
+func TestIndependentPDFParserDetectsNamedJavaScript(t *testing.T) {
+	fixture := bytes.Replace(
+		minimalJavaScriptPDF(),
+		[]byte("/OpenAction 5 0 R"),
+		[]byte("/Names << /JavaScript << /Names [(script) 5 0 R] >> >>"),
+		1,
+	)
+	report, err := api.ValidateWithReport(
+		context.Background(),
+		bytes.NewReader(fixture),
+		model.NewDefaultConfiguration(),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("validate named-JavaScript fixture: %v", err)
+	}
+	for _, notice := range report.Notices() {
+		if strings.Contains(strings.ToLower(notice.Message), "javascript") {
+			return
+		}
+	}
+	t.Fatalf("independent parser did not report named JavaScript: %+v", report.Notices())
+}
