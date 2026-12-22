@@ -49,3 +49,26 @@ func TestDelegationJSONRequiresApplicationJSON(t *testing.T) {
 		t.Fatal("expected non-JSON content type to be rejected")
 	}
 }
+
+func TestDelegationJSONRequiresObjectRoot(t *testing.T) {
+	for _, body := range []string{`null`, `[]`, `"text"`, `123`, `true`} {
+		t.Run(body, func(t *testing.T) {
+			request := httptest.NewRequest("POST", "/", strings.NewReader(body))
+			request.Header.Set("Content-Type", "application/json")
+			var decoded revokeDelegationRequest
+			if err := decodeDelegationJSON(httptest.NewRecorder(), request, &decoded); err == nil {
+				t.Fatalf("expected non-object JSON root %q to be rejected", body)
+			}
+		})
+	}
+}
+
+func TestDelegationJSONEnforcesBodyLimit(t *testing.T) {
+	body := `{"reason":"` + strings.Repeat("x", maxDelegationRequestBody) + `"}`
+	request := httptest.NewRequest("POST", "/", strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	var decoded revokeDelegationRequest
+	if err := decodeDelegationJSON(httptest.NewRecorder(), request, &decoded); err == nil {
+		t.Fatal("expected oversized request body to be rejected")
+	}
+}
