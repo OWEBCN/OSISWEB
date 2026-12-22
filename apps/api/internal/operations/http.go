@@ -27,6 +27,7 @@ func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
+	mux.Handle("POST /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.create", h.activePeriodScope)(http.HandlerFunc(h.createProker)))
 	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProker)))
 }
