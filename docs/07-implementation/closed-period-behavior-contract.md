@@ -34,7 +34,9 @@ The repository contains multiple explicit active-period filters. Examples found 
 - `apps/api/internal/authz/assignments.go` checks that the authority period is active for the relevant assignment path.
 - Operational mutation handlers such as `apps/api/internal/operations/update.go` require the parent Proker's period to remain active.
 
-These are examples, not a complete inventory of every period-bound handler. A route-by-route write-path audit is required before rollout.
+The search also found read paths that explicitly filter to active periods, including `apps/api/internal/member/appointment_history_reads.go`, `apps/api/internal/member/division_placement_reads.go`, `apps/api/internal/member/change_request_reads.go`, and `apps/api/internal/member/membership_change_history_reads.go`. Consequently, the current application cannot yet promise that all historical member/appointment/change-request reads remain available after closure. This is a concrete compatibility gap, not just a UI-selector concern.
+
+These are examples, not a complete inventory of every period-bound handler. A route-by-route read/write/background-job audit is required before rollout.
 
 ### No dedicated closure workflow found
 
