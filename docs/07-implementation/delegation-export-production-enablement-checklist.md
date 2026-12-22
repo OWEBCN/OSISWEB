@@ -13,7 +13,9 @@
 - [x] Independent PDF structural parsing and truncation rejection are covered by PR #155 (merged; CI passed).
 - [x] Independent text extraction, Unicode preservation, and record/event completeness are covered by PR #157 (merged; all three CI checks passed).
 - [x] PDF JavaScript detection, malformed-font rejection, and canceled-render behavior are covered by PR #160 (merged; all three CI jobs passed). Additional-actions detection is covered by PR #171 (merged; CI passed).
-- [ ] Exact 100-record acceptance, 101-record rejection, long-text pagination/sanitization, and additional cap-boundary checks are under test in PRs #161–#163.
+- [x] Long names/reasons, multi-page extraction, and invisible-formatting-character sanitization are covered by PR #162 (merged; all three CI jobs passed).
+- [x] 101-record rejection is covered by PR #168 (merged; all three CI checks passed); exact 100-record acceptance is covered by PR #173 (merged; all three CI checks passed).
+- [x] The 8 MiB output boundary (empty rejection, exact-limit acceptance, over-limit rejection) is covered by PR #174 (merged; all three CI checks passed).
 - [ ] No export HTTP route or UI is registered.
 - [ ] No delegation management permission or route is enabled.
 
@@ -42,7 +44,10 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [x] Verify text extraction preserves Indonesian punctuation/diacritics and expected delegation fields (PR #157; all three CI checks passed).
 - [x] Verify all generated pages are reachable and expected records/events are present after extraction; detect silent truncation (PR #157; all three CI checks passed).
 - [x] Test PDF active-content/JavaScript detection, malformed font rejection, and canceled-render behavior (PR #160; all three CI jobs passed).
-- [ ] Test long names/reasons, pagination boundaries, control/invisible formatting character sanitization, exact 100-record acceptance, 101-record rejection, 5,000-event cap, 256 KiB source-text cap, and 8 MiB output cap. PRs #161–#163 are still awaiting all CI jobs.
+- [x] Test long names/reasons, multi-page extraction, and control/invisible formatting sanitization (PR #162; all CI passed).
+- [x] Test exact 100-record acceptance (PR #173) and 101-record rejection (PR #168); both merged with all three CI checks passed.
+- [x] Test empty output rejection, exact 8 MiB acceptance, and over-8 MiB rejection (PR #174; all three CI checks passed).
+- [x] Test 5,000-event and 256 KiB source-text caps.
 - [ ] Inspect generated PDFs with an independent viewer/parser for clipping, malformed objects, embedded files, and all active-content classes beyond the parser regression coverage.
 - [ ] Keep the renderer fail-closed on parse/render errors; PR #179 adds independent runtime parsing and rejects every validation notice. Await its CI before treating runtime enforcement as complete.
 
