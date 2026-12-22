@@ -687,3 +687,17 @@ Stop and request a policy/architecture decision rather than guessing if:
 - legacy closure timestamp cannot be evidenced;
 - production role ownership/privileges cannot be demonstrated;
 - a post-close system exception needs broader authority than already approved.
+
+
+## Governance decision recorded — post-close role-assignment revocation
+
+Decision approved by the project owner:
+- Role assignments scoped to a closed period cannot be revoked through the ordinary role-assignment workflow after closure.
+- No automatic emergency/security-containment exception is authorized.
+- The period remains final and cannot be reopened to perform the revocation.
+- Any future post-close security exception requires a separate explicit governance decision; implementation must not infer or create one.
+
+Implementation consequences:
+- The role-assignment revoke path must verify that its authoritative period is still active inside the same transaction and participate in the period-first lock protocol.
+- A revoke request racing with closure is serialized by the period row: if revocation commits first, it is a valid pre-close action; if closure commits first, revocation is rejected.
+- Do not create a new permission, emergency actor, override flag, or alternate endpoint for this case.
