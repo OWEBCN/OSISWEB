@@ -183,10 +183,14 @@ BEGIN
   -- status remains "submitted". It may be recorded exactly once per submission.
   IF NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
      OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at THEN
-    IF NOT (OLD.status='submitted' AND NEW.status='submitted'
-      AND OLD.reviewed_by IS NULL AND OLD.reviewed_at IS NULL
-      AND NEW.reviewed_by IS NOT NULL AND NEW.reviewed_at IS NOT NULL) THEN
-      RAISE EXCEPTION 'budget review metadata can only be recorded once on a submitted revision';
+    IF NOT (
+      (OLD.status='submitted' AND NEW.status='submitted'
+       AND OLD.reviewed_by IS NULL AND OLD.reviewed_at IS NULL
+       AND NEW.reviewed_by IS NOT NULL AND NEW.reviewed_at IS NOT NULL)
+      OR (OLD.status='revision_required' AND NEW.status='submitted'
+       AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL)
+    ) THEN
+      RAISE EXCEPTION 'budget review metadata can only be recorded once per submission';
     END IF;
   END IF;
 
