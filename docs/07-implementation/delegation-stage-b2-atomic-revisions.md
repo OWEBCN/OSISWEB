@@ -15,7 +15,7 @@ Specifically, the inspected migrations permit:
 - direct creation of a delegation row without a corresponding creation event;
 - direct setting of `revoked_at` without a revocation event (the event trigger's own revoke path is atomic, but it is not the only current write path).
 
-The current event trigger enforces event actor, grant period, sequential revision number, append-only history, and revocation transition. Those are useful safeguards but do not close the state/event consistency gap. This is a repository-source audit, not a claim about production grants or unmanaged database objects.
+The current event trigger enforces event actor, grant period, sequential revision number, append-only history, and revocation transition. Those are useful safeguards but do not close the state/event consistency gap. Repository search found no production delegation create/update/revoke handler or service; current direct writes are in integration tests. One existing integration test directly updates `access.delegations.revoked_at` to simulate revocation, so it must be replaced with a lifecycle-event-backed revocation fixture when B2 enforcement lands. Repository search found no production `INSERT INTO access.delegation_permissions` or direct permission-set mutation path; the table currently has only the delegable-permission insert/update trigger. These search results are scoped to the inspected repository source and are not proof about production grants, external jobs, manual SQL, or unmanaged database objects.
 
 ## 2. Required invariant
 
