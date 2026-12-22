@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0–M1.7, M2.1, M2.2 (PR #57), dan M2.3 (PR #58) telah digabung ke `main`. M2.4 Finance Core sedang dikerjakan pada PR #59 (`feat/m2.4-finance-core`) dengan fondasi anggaran berversi, API workflow, audit append-only, dan default-deny. CI run `51033768892` pada kode head `acdb9e7aacb013a76265af4a5fbea9b161ae2d83` (perubahan sesudahnya hanya dokumentasi progres): Web checks dan Go API/database checks lulus; Browser E2E real API + PostgreSQL masih berjalan. PR #59 tetap draft dan belum digabung sampai seluruh CI pada head terbaru lulus. Tidak ada production role grants finance baru. BUMF tetap dikerjakan setelah sistem inti stabil.
+- **Status saat ini:** M0–M1.7, M2.1, M2.2 (PR #57), dan M2.3 (PR #58) telah digabung ke `main`. Fondasi anggaran tahap pertama M2.4 telah digabung melalui PR #59; CI run `51033768892` lulus 3/3 (Web, Go API/database, Browser E2E real API + PostgreSQL). Implementasi finance berikutnya masih mencakup pengajuan dana, pencairan, buku kas/ledger, realisasi, laporan, penutupan, serah-terima, dan arsip. Tidak ada production role grants finance baru. BUMF tetap dikerjakan setelah sistem inti stabil.
 
 ## 2. Status milestone
 
@@ -50,7 +50,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |
 | M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Selesai — PR #57 merged; CI 3/3 lulus |
 | M2.3 — Proposal, dokumen & sekretariat | Checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, riwayat surat, metadata dan versi dokumen; binary upload/download ditunda menunggu kebijakan | Selesai — PR #58 merged; binary upload/download tetap ditunda menunggu kebijakan storage |
-| M2.4 — Finance Core | Anggaran, pengajuan dana, persetujuan Pembina, pencairan Bendahara, buku kas digital, laporan, penutupan buku, serah-terima, arsip dan dashboard | Implementasi fondasi anggaran tersedia pada PR #59; CI Web dan Go/database lulus, Browser E2E masih berjalan; PR draft, belum merged |
+| M2.4 — Finance Core | Anggaran dan revisi berversi, pengajuan dana, persetujuan Pembina, pencairan Bendahara, buku kas digital, realisasi, laporan, penutupan buku, serah-terima, arsip dan dashboard | Tahap 1 selesai — PR #59 merged; budget plan/revision API dan approval workflow tersedia. Fitur transaksi dan pelaporan masih berlanjut |
 | M2.5–M2.6 | Operasi bersama dan ekstensi divisi | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -242,4 +242,13 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Browser E2E default-deny diperluas untuk endpoint baca finance termasuk riwayat revision (23 endpoint total). CI run `51032819709` sedang berjalan untuk validasi API dan E2E pada implementasi terbaru.
 
 - Koreksi migrasi: rollback migration 00032 kini membersihkan seluruh empat permission katalog finance budget (read/manage/review/decide), tetap hanya jika permission tidak dipakai role/delegation. Validasi CI untuk commit koreksi sedang berjalan pada run `51033656340`.
-\n\n## Status validasi M2.4 terkini — 22 Desember 2026\n\n- Head kode yang diuji: `acdb9e7aacb013a76265af4a5fbea9b161ae2d83`; commit dokumentasi setelahnya tidak mengubah kode aplikasi atau migrasi.\n- CI run `51033768892`: Web checks dan Go API/database checks sukses; Browser E2E real API + PostgreSQL masih berjalan.\n- PR #59 tetap draft dan belum digabung sampai Browser E2E pada head tersebut sukses.\n- Deskripsi PR diperbarui agar mencerminkan cakupan aktual: budget plan/revision, API, pemisahan submitter-reviewer-final decision actor, append-only event/audit, empat permission catalog tanpa production grants, dan batasan scope.\n- Rollback migration 00032 membersihkan seluruh permission budget read/manage/review/decide dengan tetap melindungi permission yang masih direferensikan.\n
+
+
+## Status validasi M2.4 terkini — 22 Desember 2026
+
+- PR #59 — [M2.4 Finance Core: Budget Foundation](https://github.com/OWEBCN/OSISWEB/pull/59) telah merged ke `main`.
+- Merge commit: `ed13f22f795fdd8c00c6b964c9fe9a64dbc70089`.
+- CI run `51033768892` pada kode aplikasi head `acdb9e7aacb013a76265af4a5fbea9b161ae2d83` lulus seluruh 3 job: Web checks, Go API/database, dan Browser E2E real API + PostgreSQL. Commit dokumentasi setelahnya tidak mengubah kode aplikasi atau migration.
+- Rollback migration 00032 membersihkan permission budget read/manage/review/decide dengan tetap melindungi permission yang masih direferensikan.
+- Tidak ada production role grants finance baru; seluruh permission finance tetap default-deny sampai matriks kewenangan disetujui.
+- Cakupan PR #59 adalah fondasi budget plan/revision, API, review Ketua, keputusan final Pembina dengan pemisahan aktor, dan audit/event append-only. Pengajuan dana, pencairan, ledger, realisasi, laporan, dan closeout belum selesai.
