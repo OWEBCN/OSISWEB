@@ -81,6 +81,69 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     const actorIDs = history.data.items.map((item: { actor_user_id: string }) => item.actor_user_id);
     expect(actorIDs.every(Boolean)).toBe(true);
     expect(new Set(actorIDs).size, "submission, administrative review, and approval must have distinct actors").toBe(3);
+
+    const task = await apiRequest(approverPage, `${base}/tasks`, "POST", {
+      title: "E2E operational task",
+      description: "Verify task creation and immutable event history.",
+      priority: "normal",
+    });
+    expect(task.status, JSON.stringify(task)).toBe(201);
+    expect(task.data?.id).toBeTruthy();
+    const taskHistory = await apiRequest(approverPage, `${base}/tasks/${task.data.id}/history`);
+    expect(taskHistory.status, JSON.stringify(taskHistory)).toBe(200);
+    expect(taskHistory.data?.items?.[0]?.event_type).toBe("created");
+
+    const milestone = await apiRequest(approverPage, `${base}/milestones`, "POST", {
+      title: "E2E milestone",
+      description: "Verify date-bounded milestone creation.",
+      starts_on: "2026-12-20",
+      due_on: "2026-12-25",
+    });
+    expect(milestone.status, JSON.stringify(milestone)).toBe(201);
+    expect(milestone.data?.starts_on).toBe("2026-12-20");
+    expect(milestone.data?.due_on).toBe("2026-12-25");
+
+    const activity = await apiRequest(approverPage, `${base}/activities`, "POST", {
+      title: "E2E activity",
+      concept: "Verify activity, needs, and rundown lifecycle.",
+      venue: "Test venue",
+    });
+    expect(activity.status, JSON.stringify(activity)).toBe(201);
+    const activityBase = `${base}/activities/${activity.data.id}`;
+    const need = await apiRequest(approverPage, `${activityBase}/needs`, "POST", {
+      item_name: "E2E sound system",
+      description: "A synthetic activity need.",
+      status: "needed",
+    });
+    expect(need.status, JSON.stringify(need)).toBe(201);
+    const needUpdate = await apiRequest(approverPage, `${activityBase}/needs/${need.data.id}`, "PUT", {
+      item_name: need.data.item_name,
+      description: need.data.description,
+      status: "available",
+      expected_updated_at: need.data.updated_at,
+    });
+    expect(needUpdate.status, JSON.stringify(needUpdate)).toBe(200);
+    expect(needUpdate.data?.readiness_percent).toBe(100);
+
+    const rundown = await apiRequest(approverPage, `${activityBase}/rundown`, "POST", {
+      title: "E2E rundown item",
+      description: "Verify ordered rundown creation.",
+      location: "Main hall",
+      sort_order: 0,
+    });
+    expect(rundown.status, JSON.stringify(rundown)).toBe(201);
+    expect(rundown.data?.sort_order).toBe(0);
+
+    const issue = await apiRequest(approverPage, `${base}/issues`, "POST", {
+      title: "E2E reported issue",
+      description: "Verify issue report and event history.",
+      severity: "medium",
+      follow_up: "Review during E2E.",
+    });
+    expect(issue.status, JSON.stringify(issue)).toBe(201);
+    const issueHistory = await apiRequest(approverPage, `${base}/issues/${issue.data.id}/history`);
+    expect(issueHistory.status, JSON.stringify(issueHistory)).toBe(200);
+    expect(issueHistory.data?.items?.[0]?.event_type).toBe("reported");
   } finally {
     await Promise.all([submitterPage.close(), reviewerPage.close(), approverPage.close()]);
   }
