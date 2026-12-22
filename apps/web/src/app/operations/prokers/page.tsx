@@ -263,6 +263,33 @@ export default function ProkerPage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Status kebutuhan gagal diperbarui."); }
     finally { setActivityBusy(null); }
   }
+  async function updateRundown(item: Proker, activity: Activity, entry: RundownItem) {
+    const title = window.prompt("Nama agenda rundown:", entry.title);
+    if (title === null) return;
+    const description = window.prompt("Deskripsi agenda:", entry.description);
+    if (description === null) return;
+    const location = window.prompt("Lokasi agenda:", entry.location);
+    if (location === null) return;
+    const orderText = window.prompt("Urutan agenda (angka 0 atau lebih):", String(entry.sort_order));
+    if (orderText === null) return;
+    const sort_order = Number(orderText);
+    if (!title.trim() || !Number.isInteger(sort_order) || sort_order < 0) {
+      setError("Nama dan urutan rundown tidak valid.");
+      return;
+    }
+    setActivityBusy(activity.id); setError(""); setNotice("");
+    try {
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/rundown/" + encodeURIComponent(entry.id), {
+        method: "PUT",
+        body: JSON.stringify({ title, description, starts_at: entry.starts_at, ends_at: entry.ends_at, location, sort_order, expected_updated_at: entry.updated_at }),
+      });
+      const result = await apiRequest<ListResponse<RundownItem>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/activities/" + encodeURIComponent(activity.id) + "/rundown");
+      setActivityRundowns((current) => ({ ...current, [activity.id]: result.items }));
+      setNotice("Agenda rundown diperbarui; riwayat perubahan tetap tersimpan.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Rundown gagal diperbarui."); }
+    finally { setActivityBusy(null); }
+  }
+
   async function createRundown(item: Proker, activity: Activity) {
     const d = rundownDrafts[activity.id] ?? { title: "", description: "", starts_at: "", ends_at: "", location: "", sort_order: String((activityRundowns[activity.id] ?? []).length + 1) };
     if (!d.title.trim()) { setError("Nama agenda rundown wajib diisi."); return; }
@@ -682,7 +709,7 @@ export default function ProkerPage() {
                               <button className="directory-action" type="submit" disabled={activityBusy !== null}>Tambah kebutuhan</button>
                             </form>
                             <h4>Rundown</h4>
-                            {(activityRundowns[activity.id] ?? []).map((entry) => <p key={entry.id}>{entry.sort_order}. {entry.title}{entry.starts_at ? " · " + new Date(entry.starts_at).toLocaleString("id-ID") : ""}</p>)}
+                            {(activityRundowns[activity.id] ?? []).map((entry) => <div className="directory-item" key={entry.id}><p>{entry.sort_order}. {entry.title}{entry.starts_at ? " · " + new Date(entry.starts_at).toLocaleString("id-ID") : ""}</p><button className="directory-action" type="button" disabled={activityBusy !== null} onClick={() => void updateRundown(item, activity, entry)}>Edit agenda</button></div>)}
                             <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createRundown(item, activity); }}>
                               <label className="auth-label">Agenda<input required value={rundownDrafts[activity.id]?.title ?? ""} onChange={(event) => setRundownDrafts((current) => ({ ...current, [activity.id]: { title: event.target.value, description: current[activity.id]?.description ?? "", starts_at: current[activity.id]?.starts_at ?? "", ends_at: current[activity.id]?.ends_at ?? "", location: current[activity.id]?.location ?? "", sort_order: current[activity.id]?.sort_order ?? "1" } }))} /></label>
                               <label className="auth-label">Waktu mulai<input type="datetime-local" value={rundownDrafts[activity.id]?.starts_at ?? ""} onChange={(event) => setRundownDrafts((current) => ({ ...current, [activity.id]: { title: current[activity.id]?.title ?? "", description: current[activity.id]?.description ?? "", starts_at: event.target.value, ends_at: current[activity.id]?.ends_at ?? "", location: current[activity.id]?.location ?? "", sort_order: current[activity.id]?.sort_order ?? "1" } }))} /></label>
