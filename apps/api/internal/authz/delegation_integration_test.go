@@ -73,6 +73,10 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 	if delegationScope == ScopeDivision {
 		divisionID = f.divisionInPeriod(t, periodID)
 	}
+	resourcePeriodID := periodID
+	if delegationScope == ScopeGlobal {
+		resourcePeriodID = ""
+	}
 
 	if _, err := f.db.ExecContext(ctx, "UPDATE access.permissions SET is_delegable=$2 WHERE permission_code=$1", f.permissionCode, delegable); err != nil {
 		t.Fatalf("set test permission delegable=%v: %v", delegable, err)
@@ -92,7 +96,7 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 			$1::uuid, 'Delegation integration test with explicit approval'
 		)
 		RETURNING id::text
-	`, grantorID, f.userID, string(delegationScope), periodID, divisionID, periodID).Scan(&delegationID)
+	`, grantorID, f.userID, string(delegationScope), resourcePeriodID, divisionID, periodID).Scan(&delegationID)
 	if err != nil {
 		t.Fatalf("create delegation: %v", err)
 	}
@@ -367,6 +371,42 @@ func TestDelegatedMiddlewareAddsGrantorAndDelegationToAuditActorLabel(t *testing
 	wantLabel := fmt.Sprintf("delegation:%s;acting_for:%s", executive.delegationID, executive.grantorID)
 	if actorEvent.ActorLabel != wantLabel {
 		t.Fatalf("delegated audit actor label=%q, want %q", actorEvent.ActorLabel, wantLabel)
+	}
+}
+
+
+func TestGlobalDelegationUsesOriginalGrantPeriodNotResourcePeriod(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopeGlobal, true)
+	service := configuredDelegationService(t, f, executive)
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+
+	var otherPeriodID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO organization.periods (period_code, name, starts_on, status)
+		VALUES ($1, 'Other resource period', CURRENT_DATE, 'draft')
+		RETURNING id::text
+	`, "azg_"+fmt.Sprintf("%d", time.Now().UnixNano())).Scan(&otherPeriodID); err != nil {
+		t.Fatalf("create other resource period: %v", err)
+	}
+
+	decision, err := service.Authorize(ctx, f.userID, f.permissionCode, Scope{Type: ScopePeriod, PeriodID: otherPeriodID})
+	if err != nil {
+		t.Fatalf("authorize global delegation against another resource period: %v", err)
+	}
+	if !decision.Allowed {
+		t.Fatal("global resource scope should use the original active grant period for authority, not the resource period")
+	}
+
+	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+		t.Fatalf("close original grant period: %v", err)
+	}
+	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, Scope{Type: ScopePeriod, PeriodID: otherPeriodID})
+	if err != nil {
+		t.Fatalf("authorize after original grant period closes: %v", err)
+	}
+	if decision.Allowed {
+		t.Fatal("global delegation must stop authorizing when its original grant period closes")
 	}
 }
 
