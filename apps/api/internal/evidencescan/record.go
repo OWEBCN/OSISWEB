@@ -69,8 +69,7 @@ func RecordTerminalResult(ctx context.Context, tx *sql.Tx, versionID string, ver
 }
 
 func validEvidenceUUID(value string) bool {
-	value = strings.TrimSpace(value)
-	if len(value) != 36 {
+	if strings.TrimSpace(value) != value || len(value) != 36 {
 		return false
 	}
 	for i, c := range value {
