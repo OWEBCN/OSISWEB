@@ -112,10 +112,25 @@ func (s *Service) evaluate(
 		return Decision{ReasonCode: "permission_code_invalid"}, nil
 	}
 	if err := scope.Validate(); err != nil {
-		if errors.Is(err, ErrProjectScopeUnavailable) {
-			return Decision{ReasonCode: "project_scope_unavailable"}, nil
-		}
 		return Decision{ReasonCode: "invalid_scope"}, nil
+	}
+	// Resolve project scope exclusively from the persisted Proker record.
+	// Client-supplied period/division identifiers are never accepted here.
+	if scope.Type == ScopeProject {
+		var periodID string
+		var divisionID sql.NullString
+		err := queryer.QueryRowContext(ctx, "SELECT period_id::text, division_id::text FROM operations.prokers WHERE id = $1::uuid", scope.ProjectID).Scan(&periodID, &divisionID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return Decision{ReasonCode: "project_not_found"}, nil
+		}
+		if err != nil {
+			return Decision{}, fmt.Errorf("resolve project authorization scope: %w", err)
+		}
+		scope = Scope{Type: ScopePeriod, PeriodID: periodID}
+		if divisionID.Valid {
+			scope.Type = ScopeDivision
+			scope.DivisionID = divisionID.String
+		}
 	}
 
 	var permissionExists bool
