@@ -5,9 +5,9 @@
 ALTER TABLE access.delegation_events
     ADD COLUMN mutation_txid BIGINT NOT NULL DEFAULT txid_current();
 
--- Canonical state deliberately excludes revoked_at: terminal revocation is
--- represented by the immutable event type, while terms and permissions remain
--- available for audit. The permission codes are sorted for stable JSONB equality.
+-- Canonical state includes revoked_at so a terminal revocation snapshot records
+-- the database-authored timestamp. The permission codes are sorted for stable
+-- JSONB equality.
 -- +goose StatementBegin
 CREATE FUNCTION access.delegation_state_snapshot(p_delegation_id UUID)
 RETURNS JSONB
