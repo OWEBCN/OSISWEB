@@ -152,3 +152,12 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 - Dokumen spesifikasi teknis tetap disimpan pada folder dokumentasi sesuai topiknya; file ini hanya ringkasan status dan titik masuk proyek.
 
 UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan periode, dengan data minimum nama dan ID keanggotaan saja. Riwayat issue tersedia sebagai timeline audit baca-saja.
+
+
+## Pembaruan M2.3 — 22 Desember 2026
+
+- PR #58: Web checks, Go API/database checks, dan Browser E2E PostgreSQL berhasil pada run CI terakhir untuk kode checklist awal. PR tetap draft dan belum di-merge.
+- Fondasi template checklist ditambahkan pada branch M2.3: versi template per periode, item template terurut, proteksi immutable setelah publish/retire, snapshot sumber template pada item Proker, primitive instansiasi transaksional, dan endpoint apply-template dengan permission + audit.
+- Belum dinyatakan selesai: API/UI authoring dan publishing template, pemilihan template di UI, tes PostgreSQL khusus template, serta CI untuk commit template terbaru.
+- Jangan memberikan role grants produksi baru; endpoint tetap memakai permission checklist yang sudah ada dan default-deny.
+- Pekerjaan lanjutan M2.3 tetap correspondence register dan document metadata setelah alur template checklist lengkap. Penomoran surat dan binary storage tetap menunggu keputusan kebijakan/provider.
