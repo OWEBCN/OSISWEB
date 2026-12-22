@@ -97,7 +97,7 @@ export default function MemberDirectoryPage() {
               <article className="directory-item" key={member.member_id}>
                 <div className="directory-item-heading">
                   <div>
-                    <strong>{member.full_name}</strong>
+                    <a className="directory-member-link" href={`/organization/members/${encodeURIComponent(member.member_id)}`}>{member.full_name}</a>
                     <span>{member.member_number ? `No. anggota: ${member.member_number}` : "Nomor anggota belum tersedia"}</span>
                   </div>
                   <span className="directory-status">{member.membership_status}</span>
