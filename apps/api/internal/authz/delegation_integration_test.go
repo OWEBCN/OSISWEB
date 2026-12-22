@@ -82,8 +82,14 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 		t.Fatalf("set test permission delegable=%v: %v", delegable, err)
 	}
 
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin delegation fixture transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	var delegationID string
-	err = f.db.QueryRowContext(ctx, `
+	err = tx.QueryRowContext(ctx, `
 		INSERT INTO access.delegations (
 			grantor_user_id, delegate_user_id, scope_type,
 			period_id, division_id, grant_period_id, starts_at, ends_at, created_by, reason
@@ -102,7 +108,7 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 	}
 
 	if delegable {
-		if _, err := f.db.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO access.delegation_permissions (delegation_id, permission_id)
 			SELECT $1::uuid, id
 			FROM access.permissions
@@ -112,7 +118,7 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 		}
 	}
 
-	if _, err := f.db.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO access.delegation_events (
 			delegation_id, event_type, actor_user_id, grant_period_id,
 			revision_number, before_state, after_state, reason
@@ -121,6 +127,10 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 			jsonb_build_object('fixture', 'created'), 'Integration fixture creation')
 	`, delegationID, grantorID, periodID); err != nil {
 		t.Fatalf("append delegation creation event: %v", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit delegation fixture: %v", err)
 	}
 
 	var grantorAppointmentID, delegateAppointmentID string
