@@ -156,3 +156,6 @@ The API also exposes two deliberately separate read views:
 | `GET /api/v1/organization/member-change-requests/review-queue` | `member.change.approve` in active-period scope | Requests awaiting Pembina review in the active period |
 
 Both views are paginated (maximum 100 records per page), return only the supported fields (`full_name`, `member_number`, and approval-required `membership_status`), and exclude inactive member records. Submitter history retains requests for memberships that have since become inactive or completed. The review queue does not grant directory access to Ketua PSDM or Sekretaris BPH. Historical request access across archived periods remains a separate policy decision.
+
+
+The login screen checks `GET /api/v1/organization/members/capability` under `member.read` and displays the member-directory link only when the current user is authorized. The endpoint is a navigation hint only; the directory API independently enforces `member.read` on every request.
