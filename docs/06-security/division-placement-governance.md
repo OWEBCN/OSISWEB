@@ -4,7 +4,7 @@
 
 ## 1. Scope of a division move
 
-A division-placement review applies to the member's complete set of active appointments in the active organizational period. It is not a request to move one appointment or position independently.
+A division-placement review is evaluated independently for each organizational period. Within a given period, it applies to the member's complete set of active appointments in that period; it is not a request to move one appointment or position independently. A decision or placement in one period does not automatically carry over as a decision for a later period. When a new period is established, its appointments and division placements are determined from that period's own organizational structure and needs.
 
 The review must consider whether the member should move at all. A proposal does not itself move the member, change a position, or end an appointment.
 
@@ -34,7 +34,7 @@ The implementation should use a straightforward organizational workflow without 
 
 ## 4. Data integrity requirements
 
-- Resolve the member, active membership, period, and all active appointments from PostgreSQL; do not trust client-supplied scope identifiers.
+- Resolve the member, active membership, period, and all active appointments from PostgreSQL; do not trust client-supplied scope identifiers. The operation must be bound to exactly one active period.
 - Validate every affected appointment belongs to the same membership and active period.
 - Validate the target division belongs to that period and is active.
 - Apply the complete move atomically, with an immutable before/after snapshot and audit event in the same transaction.
