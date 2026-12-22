@@ -317,3 +317,14 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Dokumen batas keamanan: `docs/07-implementation/m2.4-finance-evidence.md`. Slice ini **belum** menyediakan binary upload/download, storage adapter, malware scanner, API evidence, atau production grants. Tidak ada URL/storage key publik yang diterima.
 - Provider storage, batas ukuran file, allowlist MIME, scanner, backup/restore, dan prosedur penghapusan/retensi operasional belum dipilih; tidak boleh diasumsikan. Pencairan tetap tidak boleh dibuka sampai private storage dan verifikasi benar-benar berjalan.
 - Validasi CI untuk branch evidence belum dijalankan; status implementasi masih menunggu migration/integration test, vet, web checks, dan Browser E2E.
+
+
+## M2.4 — Evidence metadata foundation merged (22 Desember 2026)
+
+- PR #65 — [Private Finance Evidence Metadata Foundation](https://github.com/OWEBCN/OSISWEB/pull/65) telah merged ke `main` setelah seluruh 3 job CI lulus: Go API/database, Web checks, dan Browser E2E real API + PostgreSQL.
+- Head yang divalidasi: `89bc930d51be1a179f89363110ffa9f2b1cafd30`; merge commit: `3294f0b9db9965d1a97c77cf3b6d8543eff27f85`.
+- Migration `00036_finance_evidence_metadata.sql` menyediakan evidence per fund request, versi append-only, opaque storage object UUID, checksum SHA-256, metadata file, dan scan state pending/clean/rejected. Database menolak status evidence provided jika evidence belum ada atau versi terbaru item belum clean.
+- Integration tests mencakup gate evidence, terminal scan result satu kali, dan immutability metadata/version.
+- Slice ini tetap hanya fondasi metadata. Belum ada binary upload/download, storage adapter, API evidence, malware scanner, backup/restore, atau production role grants. Pencairan tetap terkunci.
+- Provider storage, batas ukuran, MIME allowlist, scanner, kebijakan retensi/penghapusan, dan backup/restore harus diputuskan sebelum implementasi operasional; jangan mengasumsikannya.
+- Tahap berikutnya: sepakati kebijakan penyimpanan dan validasi file terlebih dahulu, lalu implementasikan private storage adapter, authenticated upload/download, scanning, dan audit akses sebelum membuka pencairan.
