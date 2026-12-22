@@ -20,6 +20,10 @@ type milestoneRequest struct {
 	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 	SortOrder *int `json:"sort_order,omitempty"`
 }
+func validMilestoneSortOrder(value *int) bool {
+	return value == nil || (*value >= 0 && *value <= 1000000)
+}
+
 type milestoneResponse struct {
 	ID string `json:"id"`
 	ProkerID string `json:"proker_id"`
@@ -85,7 +89,7 @@ func (h *Handler) updateProkerMilestone(w http.ResponseWriter,r *http.Request) {
 	if !ok||scope.Type!=authz.ScopeProject||!validOperationsUUID(scope.ProjectID)||!validOperationsUUID(id){writeOperationsError(w,http.StatusBadRequest);return}
 	var req milestoneRequest;if !decodeCommitteeJSON(w,r,&req){return}
 	req.Title=strings.TrimSpace(req.Title);req.Description=strings.TrimSpace(req.Description);req.Status=strings.TrimSpace(req.Status)
-	if req.Title==""||len(req.Title)>180||len(req.Description)>10000||(req.Status!="pending"&&req.Status!="in_progress"&&req.Status!="done"&&req.Status!="cancelled")||strings.TrimSpace(req.ExpectedUpdatedAt)==""||(req.SortOrder!=nil&&(*req.SortOrder<0||*req.SortOrder>1000000)){writeOperationsError(w,http.StatusBadRequest);return}
+	if req.Title==""||len(req.Title)>180||len(req.Description)>10000||(req.Status!="pending"&&req.Status!="in_progress"&&req.Status!="done"&&req.Status!="cancelled")||strings.TrimSpace(req.ExpectedUpdatedAt)==""||!validMilestoneSortOrder(req.SortOrder){writeOperationsError(w,http.StatusBadRequest);return}
 	if _,err:=time.Parse(time.RFC3339Nano,req.ExpectedUpdatedAt);err!=nil{writeOperationsError(w,http.StatusBadRequest);return}
 	due,err:=parseOptionalDate(req.DueOn);if err!=nil{writeOperationsError(w,http.StatusBadRequest);return}
 	event:=auditlog.EventFromContext(r.Context(),"operations.milestone.updated",auditlog.OutcomeSuccess);if event.ActorType!=auditlog.ActorUser||!validOperationsUUID(event.ActorUserID){writeOperationsError(w,http.StatusUnauthorized);return}
