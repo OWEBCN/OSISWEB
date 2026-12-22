@@ -7,7 +7,8 @@ type Summary = {
   awaiting_admin_review: number;
   awaiting_decision: number;
   changes_requested: number;
-  incomplete_checklists: number;\n  checklists_not_initialized: number;
+  incomplete_checklists: number;
+  checklists_not_initialized: number;
   overdue_checklist_items: number;
 };
 type QueueItem = {
@@ -38,7 +39,8 @@ const queueLabels: Record<string, string> = {
   admin_review: "Menunggu pemeriksaan Sekretariat",
   decision: "Menunggu keputusan",
   changes_requested: "Perlu perbaikan",
-  incomplete: "Checklist belum lengkap",\n  not_initialized: "Belum memiliki checklist wajib",
+  incomplete: "Checklist belum lengkap",
+  not_initialized: "Belum memiliki checklist wajib",
   overdue: "Checklist melewati tenggat",
 };
 const workflowLabels: Record<string, string> = {
@@ -94,7 +96,9 @@ export default function SecretariatDashboardPage() {
     <main className="auth-page directory-page">
       <section className="auth-card directory-card" style={{ maxWidth: "1100px" }}>
         <header className="auth-header">
-          <a className="auth-brand" href="/">OWEB</a>\n          <a className="directory-back-link" href="/">← Beranda</a>\n          <p className="auth-eyebrow">Operasional · Administrasi</p>
+          <a className="auth-brand" href="/">OWEB</a>
+          <a className="directory-back-link" href="/">← Beranda</a>
+          <p className="auth-eyebrow">Operasional · Administrasi</p>
           <h1>Dashboard Sekretariat</h1>
           <p>Ringkasan antrean administrasi dan kelengkapan Proker pada periode aktif.</p>
           <nav className="directory-pagination" aria-label="Navigasi operasional">
@@ -109,7 +113,8 @@ export default function SecretariatDashboardPage() {
             <Metric label="Menunggu pemeriksaan" value={data.summary.awaiting_admin_review} />
             <Metric label="Menunggu keputusan" value={data.summary.awaiting_decision} />
             <Metric label="Perlu perbaikan" value={data.summary.changes_requested} />
-            <Metric label="Checklist belum lengkap" value={data.summary.incomplete_checklists} />\n            <Metric label="Belum memiliki checklist wajib" value={data.summary.checklists_not_initialized} />
+            <Metric label="Checklist belum lengkap" value={data.summary.incomplete_checklists} />
+            <Metric label="Belum memiliki checklist wajib" value={data.summary.checklists_not_initialized} />
             <Metric label="Item checklist terlambat" value={data.summary.overdue_checklist_items} />
           </section>
         )}
