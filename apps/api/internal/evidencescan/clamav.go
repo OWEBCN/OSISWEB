@@ -59,7 +59,7 @@ func NewClamAVScanner(address string, maxBytes int64, timeout time.Duration) (*C
 		if err != nil || portNumber < 1 || portNumber > 65535 {
 			return nil, errors.New("ClamAV TCP address has an invalid port")
 		}
-		if ip := net.ParseIP(host); ip != nil && (ip.IsUnspecified() || ip.IsLoopback()) {
+		if ip := net.ParseIP(host); ip != nil && (!ip.IsPrivate() || ip.IsUnspecified() || ip.IsLoopback() || ip.IsMulticast() || ip.IsLinkLocalUnicast()) {
 			return nil, errors.New("ClamAV TCP address must use a private service endpoint, not a wildcard or loopback address")
 		}
 		return &ClamAVScanner{network: "tcp", address: parsed.Host, maxBytes: maxBytes, timeout: timeout}, nil
