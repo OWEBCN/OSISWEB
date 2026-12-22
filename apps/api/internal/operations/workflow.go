@@ -24,6 +24,14 @@ func (h *Handler) reviewProker(w http.ResponseWriter, r *http.Request) {
 	h.transitionProker(w, r, "proker.admin_reviewed", "proker.admin_review", []string{"submitted"}, "admin_reviewed", true, false)
 }
 
+func (h *Handler) requestChangesProker(w http.ResponseWriter, r *http.Request) {
+	h.transitionProker(w, r, "proker.changes_requested", "proker.admin_review", []string{"submitted", "admin_reviewed"}, "changes_requested", true, false)
+}
+
+func (h *Handler) rejectProker(w http.ResponseWriter, r *http.Request) {
+	h.transitionProker(w, r, "proker.rejected", "proker.approve", []string{"admin_reviewed"}, "rejected", true, false)
+}
+
 func (h *Handler) decideProker(w http.ResponseWriter, r *http.Request) {
 	h.transitionProker(w, r, "proker.approved", "proker.approve", []string{"admin_reviewed"}, "approved", true, false)
 }
