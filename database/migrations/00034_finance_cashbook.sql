@@ -52,7 +52,7 @@ CREATE INDEX cashbook_period_type_idx
 -- Corrections are separate reversal/adjustment rows, never updates/deletes.
 -- +goose StatementBegin
 CREATE FUNCTION finance.guard_cashbook_transaction()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $cashbook_guard$
 DECLARE
   request_status VARCHAR(24);
   request_amount BIGINT;
@@ -83,7 +83,7 @@ BEGIN
     IF original_amount IS NULL
        OR NEW.amount<>original_amount
        OR NEW.currency_code<>original_currency
-       OR NEW.direction<>CASE WHEN original_direction='in' THEN 'out' ELSE 'in' END THEN
+       OR NEW.direction<>(CASE WHEN original_direction='in' THEN 'out' ELSE 'in' END) THEN
       RAISE EXCEPTION 'cashbook reversal must exactly offset one original transaction';
     END IF;
   END IF;
@@ -94,14 +94,16 @@ BEGIN
 
   RETURN NEW;
 END;
-$$;
+$cashbook_guard$;
+-- +goose StatementEnd
 
+-- +goose StatementBegin
 CREATE FUNCTION finance.reject_cashbook_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $cashbook_reject$
 BEGIN
   RAISE EXCEPTION 'cashbook history is append-only';
 END;
-$$;
+$cashbook_reject$;
 -- +goose StatementEnd
 
 CREATE TRIGGER cashbook_insert_guard
