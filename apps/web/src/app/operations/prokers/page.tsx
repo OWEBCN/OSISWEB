@@ -32,7 +32,7 @@ type Task = {
   due_at: string | null; completed_at: string | null; updated_at: string;
 };
 type TaskDraft = { title: string; description: string; priority: string; due_at: string; assignee_membership_id: string };
-type Milestone = { id: string; proker_id: string; title: string; description: string; due_on: string | null; status: string; sort_order: number; completed_at: string | null; updated_at: string; depends_on: string[] };
+type Milestone = { id: string; proker_id: string; title: string; description: string; starts_on: string | null; due_on: string | null; status: string; sort_order: number; completed_at: string | null; updated_at: string; depends_on: string[] };
 type CommitteeSection = { id: string; proker_id: string; name: string; description: string; sort_order: number };
 type CommitteeMember = { id: string; membership_id: string; member_name: string; member_number: string | null; section_id: string | null; section_name: string | null; role_label: string; is_person_in_charge: boolean; ends_at: string | null };
 type CommitteeData = { sections: CommitteeSection[]; members: CommitteeMember[] };
@@ -101,7 +101,7 @@ export default function ProkerPage() {
   const [committeeBusy, setCommitteeBusy] = useState<string | null>(null);
   const [milestonesOpen, setMilestonesOpen] = useState<Record<string, boolean>>({});
   const [milestonesByProker, setMilestonesByProker] = useState<Record<string, Milestone[]>>({});
-  const [milestoneDrafts, setMilestoneDrafts] = useState<Record<string, { title: string; description: string; due_on: string }>>({});
+  const [milestoneDrafts, setMilestoneDrafts] = useState<Record<string, { title: string; description: string; starts_on: string; due_on: string }>>({});
   const [milestoneEditDrafts, setMilestoneEditDrafts] = useState<Record<string, { title: string; description: string; due_on: string }>>({});
   const [milestoneBusy, setMilestoneBusy] = useState<string | null>(null);
   const [draggedMilestoneID, setDraggedMilestoneID] = useState<string | null>(null);
@@ -196,12 +196,12 @@ export default function ProkerPage() {
     finally { setMilestoneBusy(null); }
   }
   async function createMilestone(item: Proker) {
-    const draft = milestoneDrafts[item.id] ?? { title: "", description: "", due_on: "" };
+    const draft = milestoneDrafts[item.id] ?? { title: "", description: "", starts_on: "", due_on: "" };
     if (!draft.title.trim()) { setError("Nama milestone wajib diisi."); return; }
     setMilestoneBusy(item.id); setError(""); setNotice("");
     try {
-      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones", { method: "POST", body: JSON.stringify({ title: draft.title, description: draft.description, due_on: draft.due_on || null }) });
-      await loadMilestones(item); setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", due_on: "" } })); setNotice("Milestone berhasil dibuat.");
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones", { method: "POST", body: JSON.stringify({ title: draft.title, description: draft.description, starts_on: draft.starts_on || null, due_on: draft.due_on || null }) });
+      await loadMilestones(item); setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: "", description: "", starts_on: "", due_on: "" } })); setNotice("Milestone berhasil dibuat.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Milestone gagal dibuat."); }
     finally { setMilestoneBusy(null); }
   }
@@ -249,6 +249,7 @@ export default function ProkerPage() {
       [milestone.id]: {
         title: milestone.title,
         description: milestone.description,
+        starts_on: milestone.starts_on ?? "",
         due_on: milestone.due_on ?? "",
       },
     }));
@@ -264,6 +265,7 @@ export default function ProkerPage() {
         body: JSON.stringify({
           title: draft.title.trim(),
           description: draft.description,
+          starts_on: draft.starts_on || null,
           due_on: draft.due_on || null,
           status: milestone.status,
           expected_updated_at: milestone.updated_at,
@@ -279,7 +281,7 @@ export default function ProkerPage() {
   async function changeMilestoneStatus(item: Proker, milestone: Milestone, status: string) {
     setMilestoneBusy(milestone.id); setError(""); setNotice("");
     try {
-      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones/" + encodeURIComponent(milestone.id), { method: "PUT", body: JSON.stringify({ title: milestone.title, description: milestone.description, due_on: milestone.due_on, status, expected_updated_at: milestone.updated_at }) });
+      await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones/" + encodeURIComponent(milestone.id), { method: "PUT", body: JSON.stringify({ title: milestone.title, description: milestone.description, starts_on: milestone.starts_on, due_on: milestone.due_on, status, expected_updated_at: milestone.updated_at }) });
       await loadMilestones(item); setNotice("Status milestone diperbarui.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Status milestone gagal diperbarui."); }
     finally { setMilestoneBusy(null); }
@@ -912,6 +914,7 @@ export default function ProkerPage() {
                               <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void saveMilestoneEdit(item, milestone); }}>
                                 <label className="auth-label">Nama milestone<input required maxLength={180} value={milestoneEditDrafts[milestone.id].title} onChange={(event) => setMilestoneEditDrafts((current) => ({ ...current, [milestone.id]: { ...current[milestone.id], title: event.target.value } }))} /></label>
                                 <label className="auth-label">Deskripsi<textarea rows={2} maxLength={10000} value={milestoneEditDrafts[milestone.id].description} onChange={(event) => setMilestoneEditDrafts((current) => ({ ...current, [milestone.id]: { ...current[milestone.id], description: event.target.value } }))} /></label>
+                                <label className="auth-label">Tanggal mulai<input type="date" value={milestoneEditDrafts[milestone.id].starts_on} onChange={(event) => setMilestoneEditDrafts((current) => ({ ...current, [milestone.id]: { ...current[milestone.id], starts_on: event.target.value } }))} /></label>
                                 <label className="auth-label">Tenggat<input type="date" value={milestoneEditDrafts[milestone.id].due_on} onChange={(event) => setMilestoneEditDrafts((current) => ({ ...current, [milestone.id]: { ...current[milestone.id], due_on: event.target.value } }))} /></label>
                                 <div className="directory-pagination">
                                   <button className="directory-action" type="submit" disabled={milestoneBusy !== null}>{milestoneBusy === milestone.id ? "Menyimpan…" : "Simpan perubahan"}</button>
@@ -932,9 +935,10 @@ export default function ProkerPage() {
                         ))}
                         <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void createMilestone(item); }}>
                           <h3>Tambah milestone</h3>
-                          <label className="auth-label">Nama milestone<input required maxLength={180} value={milestoneDrafts[item.id]?.title ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: event.target.value, description: current[item.id]?.description ?? "", due_on: current[item.id]?.due_on ?? "" } }))} /></label>
-                          <label className="auth-label">Deskripsi<textarea rows={2} value={milestoneDrafts[item.id]?.description ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: current[item.id]?.title ?? "", description: event.target.value, due_on: current[item.id]?.due_on ?? "" } }))} /></label>
-                          <label className="auth-label">Tenggat<input type="date" value={milestoneDrafts[item.id]?.due_on ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: current[item.id]?.title ?? "", description: current[item.id]?.description ?? "", due_on: event.target.value } }))} /></label>
+                          <label className="auth-label">Nama milestone<input required maxLength={180} value={milestoneDrafts[item.id]?.title ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: event.target.value, description: current[item.id]?.description ?? "", starts_on: current[item.id]?.starts_on ?? "", due_on: current[item.id]?.due_on ?? "" } }))} /></label>
+                          <label className="auth-label">Deskripsi<textarea rows={2} value={milestoneDrafts[item.id]?.description ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: current[item.id]?.title ?? "", description: event.target.value, starts_on: current[item.id]?.starts_on ?? "", due_on: current[item.id]?.due_on ?? "" } }))} /></label>
+                          <label className="auth-label">Tanggal mulai<input type="date" value={milestoneDrafts[item.id]?.starts_on ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: current[item.id]?.title ?? "", description: current[item.id]?.description ?? "", starts_on: event.target.value, due_on: current[item.id]?.due_on ?? "" } }))} /></label>
+                          <label className="auth-label">Tenggat<input type="date" value={milestoneDrafts[item.id]?.due_on ?? ""} onChange={(event) => setMilestoneDrafts((current) => ({ ...current, [item.id]: { title: current[item.id]?.title ?? "", description: current[item.id]?.description ?? "", starts_on: current[item.id]?.starts_on ?? "", due_on: event.target.value } }))} /></label>
                           <button className="directory-action" type="submit" disabled={milestoneBusy !== null}>{milestoneBusy === item.id ? "Menyimpan…" : "Tambah milestone"}</button>
                         </form>
                       </section>
