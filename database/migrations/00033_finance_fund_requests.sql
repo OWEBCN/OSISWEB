@@ -183,7 +183,7 @@ BEGIN
   END IF;
 
   IF NEW.status='disbursed' AND NEW.status IS DISTINCT FROM OLD.status THEN
-    IF OLD.status<>'verified' OR NEW.disbursed_by IS NULL OR NEW.disbursed_at IS NULL
+    IF OLD.status<>'verified' OR OLD.evidence_status<>'provided' OR NEW.disbursed_by IS NULL OR NEW.disbursed_at IS NULL
       OR NEW.disbursement_reference IS NULL OR NEW.disbursed_by=NEW.created_by OR NEW.disbursed_by=NEW.submitted_by
       OR NEW.disbursed_by=NEW.reviewed_by OR NEW.disbursed_by=NEW.decided_by
       OR NEW.disbursed_by=NEW.verified_by THEN
