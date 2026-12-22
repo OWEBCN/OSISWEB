@@ -47,6 +47,8 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
       title: "Positive Proker workflow E2E",
       purpose: "Verify separated submit, administrative review, and approval.",
       description: "Synthetic record in disposable test database.",
+      starts_on: "2026-12-20",
+      ends_on: "2026-12-30",
     });
     expect(created.status, JSON.stringify(created)).toBe(201);
     expect(created.data?.id).toBeTruthy();
@@ -88,6 +90,8 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
       title: "Positive Proker workflow E2E — amended",
       purpose: "Verify approved amendment creates a new version.",
       description: "Amended synthetic record in disposable test database.",
+      starts_on: "2026-12-21",
+      ends_on: "2026-12-31",
     });
     expect(amendment.status, JSON.stringify(amendment)).toBe(201);
     expect(amendment.data?.status).toBe("submitted");
