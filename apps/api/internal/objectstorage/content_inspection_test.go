@@ -15,7 +15,7 @@ func TestInspectContentDetectsPDFAndCalculatesSHA256(t *testing.T) {
 	if got.MediaType != "application/pdf" {
 		t.Fatalf("media type = %q, want application/pdf", got.MediaType)
 	}
-	if got.SHA256 != "c8f0fef9f4f2e6f44d6c2a2a5d9a4b4f" && len(got.SHA256) != 64 {
+	if len(got.SHA256) != 64 {
 		t.Fatalf("SHA-256 has invalid length/value: %q", got.SHA256)
 	}
 	if got.Size != int64(len(body)) {
