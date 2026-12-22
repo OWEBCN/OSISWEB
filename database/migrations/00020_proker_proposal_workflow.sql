@@ -32,12 +32,14 @@ CREATE TABLE operations.proker_workflow_events (
 CREATE INDEX proker_workflow_events_history_idx
     ON operations.proker_workflow_events(proker_id, created_at DESC, id);
 
+-- +goose StatementBegin
 CREATE FUNCTION operations.reject_immutable_history_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'operational history is immutable';
 END;
-$$;
+$;
+-- +goose StatementEnd
 
 CREATE TRIGGER proker_versions_immutable
 BEFORE UPDATE OR DELETE ON operations.proker_versions
