@@ -29,7 +29,7 @@ func startClamAVTestServer(t *testing.T, response string) string {
 			if n == 0 { break }
 			if _, err := io.CopyN(io.Discard, conn, int64(n)); err != nil { return }
 		}
-		_, _ = fmt.Fprintln(conn, response)
+		_, _ = io.WriteString(conn, response+"\\x00")
 	}()
 	return listener.Addr().String()
 }
@@ -63,7 +63,7 @@ func TestClamAVScannerEnforcesByteLimit(t *testing.T) {
 }
 
 func TestNewClamAVScannerValidatesEndpoint(t *testing.T) {
-	cases := []string{"", "http://scanner:3310", "tcp://0.0.0.0:3310", "tcp://127.0.0.1:3310", "unix://relative.sock"}
+	cases := []string{"", "http://scanner:3310", "tcp://0.0.0.0:3310", "tcp://127.0.0.1:3310", "tcp://8.8.8.8:3310", "unix://relative.sock"}
 	for _, address := range cases {
 		if _, err := NewClamAVScanner(address, 1024, time.Second); err == nil {
 			t.Errorf("NewClamAVScanner(%q) unexpectedly succeeded",address)
