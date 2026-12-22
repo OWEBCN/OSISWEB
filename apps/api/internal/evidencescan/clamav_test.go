@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +14,8 @@ import (
 
 func startClamAVTestServer(t *testing.T, response string) string {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	socketPath := filepath.Join(t.TempDir(), "clamav.sock")
+	listener, err := net.Listen("unix", socketPath)
 	if err != nil { t.Fatal(err) }
 	t.Cleanup(func(){ _ = listener.Close() })
 	go func() {
@@ -30,7 +33,7 @@ func startClamAVTestServer(t *testing.T, response string) string {
 		}
 		_, _ = io.WriteString(conn, response+"\x00")
 	}()
-	return listener.Addr().String()
+	return "unix://" + socketPath
 }
 
 func TestClamAVScannerCleanAndRejected(t *testing.T) {
@@ -39,7 +42,7 @@ func TestClamAVScannerCleanAndRejected(t *testing.T) {
 		{"stream: Eicar-Test-Signature FOUND", VerdictRejected},
 	} {
 		address := startClamAVTestServer(t, tc.response)
-		scanner := &ClamAVScanner{network:"tcp", address:address, maxBytes:1024, timeout:time.Second}
+		scanner := &ClamAVScanner{network:"unix", address:strings.TrimPrefix(address, "unix://"), maxBytes:1024, timeout:time.Second}
 		got, err := scanner.Scan(context.Background(), strings.NewReader("same evidence bytes"))
 		if err != nil || got != tc.want { t.Fatalf("Scan()=(%q,%v), want (%q,nil)",got,err,tc.want) }
 	}
