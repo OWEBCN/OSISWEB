@@ -56,9 +56,11 @@ func TestOrganizationStructureReadIsActivePeriodScopedAndReadOnly(t *testing.T) 
 		}
 	}
 
-	secretaryID := f.createRoleUser(t,"sekretaris_bph","")
-	denied := mutationRequest(t,f,secretaryID,http.MethodGet,"/api/v1/organization/structure","")
-	if denied.Code != http.StatusForbidden {
-		t.Fatalf("Sekretaris BPH structure status=%d body=%s, want 403 without member.read",denied.Code,denied.Body.String())
+	for _, role := range []string{"sekretaris_bph", "ketua_psdm"} {
+		userID := f.createRoleUser(t,role,"")
+		denied := mutationRequest(t,f,userID,http.MethodGet,"/api/v1/organization/structure","")
+		if denied.Code != http.StatusForbidden {
+			t.Errorf("%s structure status=%d body=%s, want 403 without member.read",role,denied.Code,denied.Body.String())
+		}
 	}
 }
