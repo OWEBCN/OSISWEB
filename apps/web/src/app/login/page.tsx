@@ -304,7 +304,10 @@ export default function LoginPage() {
           <div className="auth-form">
             <p className="auth-note">Login sebagai <strong>{user.username}</strong>.</p>
             {canReadMembers && (
-              <a className="home-login-link" href="/organization/members">Buka direktori anggota →</a>
+              <>
+                <a className="home-login-link" href="/organization/members">Buka direktori anggota →</a>
+                <a className="home-login-link" href="/organization/structure">Lihat struktur organisasi →</a>
+              </>
             )}
             {canExecutePlacement && (
               <a className="home-login-link" href="/organization/division-placement">Cari anggota untuk penempatan divisi →</a>
