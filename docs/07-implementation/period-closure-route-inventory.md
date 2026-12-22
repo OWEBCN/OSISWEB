@@ -150,3 +150,32 @@ The member history handlers inspected so far are explicitly documented/implement
 ## Background processing boundary
 
 Repository searches did not surface a dedicated cron/worker package for period-bound business mutations. The evidence scanner is an externally configured service adapter and its terminal DB persistence is invoked by the evidence finalization flow. This is a search result, not proof that no background writers exist. Before coding, enumerate process entrypoints and all database writers, including operational scripts, seed tools, and maintenance commands; exclude test-only seed code from production policy but record it clearly.
+
+
+## Additional database-writer audit
+
+### Membership and appointment mutations
+
+The inspected member mutation handlers in `apps/api/internal/member/mutations.go` use transactions and often filter `organization.periods.status='active'`, but lock only membership/member/request rows (for example `FOR UPDATE OF ms,m` or `FOR UPDATE OF cr,ms,m`). They do not lock the parent period row first. The division-move path updates/inserts appointment rows after those locks. These are concrete period-close race candidates; the implementation must acquire the period row lock before any child lock, then re-check active status within that transaction.
+
+### Role assignment creation and revocation
+
+`apps/api/internal/authz/assignments.go` creates period-scoped assignments in a serializable transaction after authorization and target-membership checks. The insert is scoped to the requested period, but the inspected path does not explicitly lock the period row and confirm it remains active. A close can therefore race unless the period row is part of the common lock protocol.
+
+Revocation currently locks only the assignment row, evaluates `authz.role_assignment.manage`, then updates `revoked_at`. Whether revocation in a closed period remains permitted is a policy decision with security implications. Do not automatically disable revocation (which may leave stale authority) or allow it as a silent exception. The runtime design must either preserve a clearly defined security-administration exception with immutable audit or request a policy decision before implementation. This does not grant any new role or permission.
+
+### Finance cashbook and fund-request lifecycle
+
+Migration `00034_finance_cashbook.sql` makes cashbook transactions append-only and its insert trigger locks the source fund request (or reversal source) to validate source state and same-period linkage. The inspected trigger does not lock/check `organization.periods`; a cashbook insert can race with period closure unless the writer and trigger share the period-first lock protocol. Cashbook corrections remain append-only reversal/adjustment records; period closure must not make historical rows mutable.
+
+Finance budget/fund-request triggers protect document workflow state and audit/event integrity, but the inspected trigger paths do not establish a universal parent-period lifecycle guard. These document-state guards are complementary, not substitutes for the period-close guard.
+
+### Period lifecycle writes and seed paths
+
+Repository search did not surface an application handler that directly updates `organization.periods.status` or a database trigger enforcing one-way archived status. This is not proof of absence; complete source-level search and migration review remain required before implementation. `apps/api/cmd/e2e-seed/main.go` can create an active period for E2E setup and is test tooling, not an operational period-management interface. Keep such seed behavior isolated from production lifecycle policy.
+
+## Current audit coverage and unresolved policy
+
+The audit has now identified concrete writer families in member appointments/membership changes, role assignments, Proker/operations, finance evidence, and cashbook. It has not yet established a complete table-by-table writer map for every operations and secretariat table, nor confirmed whether external scheduled jobs or operator scripts write period-bound rows. No runtime change should begin until that inventory is closed.
+
+One policy point remains unresolved: post-close role-assignment revocation. All other previously approved closure rules remain unchanged: only Ketua OSIS or Pembina can close independently; closure is final and not blocked by pending work; ordinary business writes stop; existing evidence scanning can finish security processing; audit/history is preserved; no extra organizational permissions are introduced.
