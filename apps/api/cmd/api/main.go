@@ -18,6 +18,7 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/challenge"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/database"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidenceupload"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidencescan"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/objectstorage"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/mfa"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/member"
@@ -129,7 +130,18 @@ func run() error {
 		})
 		if err != nil { return fmt.Errorf("configure private evidence object storage: %w", err) }
 	}
-	evidenceUploadHandler, err := evidenceupload.NewHandler(db, sessionService, authorizationService, originGuard.Wrap, r2Presigner, nil)
+	// The scanner remains unavailable by default. Setting CLAMAV_ADDRESS opts
+	// into a private clamd endpoint; there is deliberately no clean fallback.
+	var evidenceScanner evidencescan.Scanner
+	clamAVAddress := strings.TrimSpace(os.Getenv("CLAMAV_ADDRESS"))
+	if clamAVAddress != "" {
+		clamAVScanner, scannerErr := evidencescan.NewClamAVScanner(
+			clamAVAddress, objectstorage.MaxEvidenceFileBytes, 2*time.Minute,
+		)
+		if scannerErr != nil { return fmt.Errorf("configure ClamAV evidence scanner: %w", scannerErr) }
+		evidenceScanner = clamAVScanner
+	}
+	evidenceUploadHandler, err := evidenceupload.NewHandler(db, sessionService, authorizationService, originGuard.Wrap, r2Presigner, evidenceScanner)
 	if err != nil { return fmt.Errorf("configure evidence upload HTTP handler: %w", err) }
 
 	port := os.Getenv("PORT")
