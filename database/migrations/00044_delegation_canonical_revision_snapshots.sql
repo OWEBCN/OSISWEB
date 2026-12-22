@@ -89,6 +89,11 @@ AS $delegation_effective_update_guard$
 DECLARE
     has_matching_event BOOLEAN;
 BEGIN
+    IF NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'delegation primary identity and creation timestamp are immutable';
+    END IF;
+
     -- The existing event-insert trigger performs this nested terminal update
     -- before its event row is inserted. No caller-issued UPDATE has this depth.
     IF pg_trigger_depth() >= 2
@@ -101,6 +106,7 @@ BEGIN
     IF NEW.scope_type IS DISTINCT FROM OLD.scope_type
        OR NEW.period_id IS DISTINCT FROM OLD.period_id
        OR NEW.division_id IS DISTINCT FROM OLD.division_id
+       OR NEW.project_id IS DISTINCT FROM OLD.project_id
        OR NEW.starts_at IS DISTINCT FROM OLD.starts_at
        OR NEW.ends_at IS DISTINCT FROM OLD.ends_at
        OR NEW.reason IS DISTINCT FROM OLD.reason THEN
@@ -142,6 +148,12 @@ DECLARE
     target_delegation_id UUID;
     has_matching_event BOOLEAN;
 BEGIN
+    IF TG_OP = 'UPDATE'
+       AND (NEW.delegation_id IS DISTINCT FROM OLD.delegation_id
+            OR NEW.created_at IS DISTINCT FROM OLD.created_at) THEN
+        RAISE EXCEPTION 'delegation permission membership identity and creation timestamp are immutable';
+    END IF;
+
     target_delegation_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.delegation_id ELSE NEW.delegation_id END;
 
     SELECT EXISTS (
