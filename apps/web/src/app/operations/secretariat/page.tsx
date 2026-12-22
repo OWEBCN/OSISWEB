@@ -61,7 +61,7 @@ async function loadOverview(queue: string, page: number): Promise<Overview> {
   });
   if (!response.ok) {
     if (response.status === 401) throw new Error("Sesi login berakhir. Silakan masuk kembali.");
-    if (response.status === 403) throw new Error("Akun belum memiliki izin membaca ringkasan Proker periode aktif.");
+    if (response.status === 403) throw new Error("Akun belum memiliki izin membaca checklist administrasi pada periode aktif.");
     throw new Error(`Dashboard Sekretariat gagal dimuat (HTTP ${response.status}).`);
   }
   return (await response.json()) as Overview;
