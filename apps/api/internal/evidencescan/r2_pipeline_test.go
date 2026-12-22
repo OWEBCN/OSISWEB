@@ -295,13 +295,13 @@ func TestFetchInspectApprovedEvidenceRejectsOversizedObject(t *testing.T) {
 
 func validPipelinePDF() []byte {
 	var b strings.Builder
-	b.WriteString("%PDF-1.7\\n")
+	b.WriteString("%PDF-1.7\n")
 	objectOffset := b.Len()
-	b.WriteString("1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n")
+	b.WriteString("1 0 obj\n<< /Type /Catalog >>\nendobj\n")
 	xrefOffset := b.Len()
-	b.WriteString("xref\\n0 2\\n0000000000 65535 f \\n")
-	fmt.Fprintf(&b, "%010d 00000 n \\n", objectOffset)
-	b.WriteString("trailer\\n<< /Size 2 /Root 1 0 R >>\\nstartxref\\n")
-	fmt.Fprintf(&b, "%d\\n%%%%EOF\\n", xrefOffset)
+	b.WriteString("xref\n0 2\n0000000000 65535 f \n")
+	fmt.Fprintf(&b, "%010d 00000 n \n", objectOffset)
+	b.WriteString("trailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n")
+	fmt.Fprintf(&b, "%d\n%%%%EOF\n", xrefOffset)
 	return []byte(b.String())
 }
