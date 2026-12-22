@@ -133,3 +133,49 @@ func TestDefaultGoPDFRendererExtractsEveryRecordAndEventAcrossPages(t *testing.T
 		}
 	}
 }
+
+func TestDefaultGoPDFRendererPreservesLongTextAndSanitizesFormattingControls(t *testing.T) {
+	now := time.Date(2026, time.December, 23, 3, 0, 0, 0, time.UTC)
+	longName := "Ketua OSIS — " + strings.Repeat("Nama-Panjang-", 90) + "AKHIR-NAMA"
+	longReason := "Pertanggungjawaban — " + strings.Repeat("rincian-verifikasi-", 100) + "AKHIR-ALASAN"
+	item := DelegationHistoryItem{
+		ID: "00000000-0000-4000-8000-000000000077",
+		GrantPeriodID: exportPeriodID,
+		PeriodName: "2026/2027",
+		GrantorName: longName + "\u200f",
+		DelegateName: "Wakil\u200b Ketua",
+		PermissionCodes: []string{"proposal.approve.stage"},
+		ScopeType: ScopeType("period"),
+		ScopeLabel: "2026/2027",
+		StartsAt: now,
+		CreatedAt: now,
+		Status: "active",
+		Events: []DelegationHistoryEvent{{
+			RevisionNumber: 1,
+			EventType: "created",
+			ActorName: "Ketua OSIS",
+			OccurredAt: now,
+			Reason: longReason + "\u202e",
+		}},
+	}
+	data, err := NewDefaultGoPDFRenderer().Render(context.Background(), DelegationPDFDocument{
+		GeneratedAt: now,
+		ActorUserID: exportActorID,
+		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+		Items: []DelegationHistoryItem{item},
+	})
+	if err != nil {
+		t.Fatalf("render long-text delegation PDF: %v", err)
+	}
+	extracted := extractDelegationPDFTextStrict(t, data)
+	for _, expected := range []string{"AKHIR-NAMA", "AKHIR-ALASAN", "Nama-Panjang-", "rincian-verifikasi-", "Wakil Ketua"} {
+		if !strings.Contains(extracted, expected) {
+			t.Errorf("extracted PDF text is missing %q", expected)
+		}
+	}
+	for _, forbidden := range []string{"\u200f", "\u200b", "\u202e"} {
+		if strings.Contains(extracted, forbidden) {
+			t.Errorf("PDF retained invisible formatting character %U", []rune(forbidden)[0])
+		}
+	}
+}
