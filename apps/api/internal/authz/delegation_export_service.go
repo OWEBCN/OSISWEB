@@ -96,13 +96,13 @@ func (s *DelegationExportService) Export(
 
 	page, err := s.history.ListVisible(ctx, actorUserID, filter)
 	if err != nil {
-		if auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID); auditErr != nil {
+		if _, _, auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID); auditErr != nil {
 			return result, fmt.Errorf("read delegation history and persist export failure audit: %w", auditErr)
 		}
 		return result, fmt.Errorf("read delegation history for export: %w", err)
 	}
 	if page.HasMore || len(page.Items) > MaxDelegationPDFExportRecords {
-		auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID)
+		_, auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID)
 		if auditErr != nil {
 			return result, fmt.Errorf("%w (audit failed: %v)", ErrDelegationExportTooManyRecords, auditErr)
 		}
@@ -118,14 +118,14 @@ func (s *DelegationExportService) Export(
 	}
 	pdf, err := s.renderer.Render(ctx, document)
 	if err != nil {
-		auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID)
+		_, auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID)
 		if auditErr != nil {
 			return result, fmt.Errorf("%w (audit failed: %v)", ErrDelegationPDFRenderFailed, auditErr)
 		}
 		return result, fmt.Errorf("%w: %v", ErrDelegationPDFRenderFailed, err)
 	}
 	if len(pdf) == 0 || len(pdf) > 8<<20 {
-		auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID)
+		_, auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID)
 		if auditErr != nil {
 			return result, fmt.Errorf("invalid PDF output and audit failed: %w", auditErr)
 		}
