@@ -305,3 +305,15 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Endpoint `GET /api/v1/operations/periods/{periodID}/cashbook/{transactionID}/history` membaca riwayat per transaksi dengan permission `finance.cashbook.read`. Browser E2E default-deny mencakup endpoint ini.
 - PostgreSQL integration test memverifikasi event otomatis untuk transaksi dan reversal serta penolakan mutasi event.
 - Batasan tetap: posting melalui API dan integrasi ke disbursement belum diaktifkan; kode rekening belum ditetapkan; evidence upload/private storage belum tersedia. Jangan membuka pencairan atau memberi production role grants sampai prasyarat tersebut diselesaikan dan disetujui.
+
+
+## M2.4 — Immutable cashbook history merged; evidence metadata foundation in progress (22 Desember 2026)
+
+- PR #64 — [Immutable Cashbook Transaction History](https://github.com/OWEBCN/OSISWEB/pull/64) telah merged setelah seluruh 3 job CI lulus, termasuk Browser E2E real API + PostgreSQL. Merge commit: `0b0a2b994eeffaa4fa5f97af6f4074628306df02`.
+- Migration `00035_finance_cashbook_events.sql` membuat snapshot event `posted` / `reversed` otomatis dan immutable untuk setiap transaksi cashbook. Endpoint riwayat transaksi menggunakan permission baca cashbook dan `Cache-Control: no-store`.
+- Pekerjaan berikutnya berada pada branch `feat/m2.4-private-finance-evidence`. Migration `00036_finance_evidence_metadata.sql` menambahkan metadata evidence per fund request, versi append-only, opaque storage object UUID, checksum SHA-256, serta satu hasil pemindaian terminal (`clean` / `rejected`) setelah status awal `pending`.
+- Database kini menolak perubahan fund request menjadi `evidence_status='provided'` bila belum ada evidence atau versi terbaru salah satu item evidence belum berstatus `clean`.
+- Integration test diperluas untuk membuktikan penolakan tanpa evidence, penolakan ketika scan masih pending, keberhasilan setelah scan clean, dan perlindungan metadata/versi dari perubahan atau penghapusan.
+- Dokumen batas keamanan: `docs/07-implementation/m2.4-finance-evidence.md`. Slice ini **belum** menyediakan binary upload/download, storage adapter, malware scanner, API evidence, atau production grants. Tidak ada URL/storage key publik yang diterima.
+- Provider storage, batas ukuran file, allowlist MIME, scanner, backup/restore, dan prosedur penghapusan/retensi operasional belum dipilih; tidak boleh diasumsikan. Pencairan tetap tidak boleh dibuka sampai private storage dan verifikasi benar-benar berjalan.
+- Validasi CI untuk branch evidence belum dijalankan; status implementasi masih menunggu migration/integration test, vet, web checks, dan Browser E2E.
