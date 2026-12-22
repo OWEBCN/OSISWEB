@@ -194,7 +194,14 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, requesterID); err != nil {
 		t.Fatalf("submit fund request: %v", err)
 	}
-	assertRejected(t, "INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Over budget','facility',400,$5::uuid)", periodID, planID, revisionID, lineID, chairID)
+	var secondRequestID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Second request','facility',400,$5::uuid)
+		RETURNING id::text`, periodID, planID, revisionID, lineID, chairID).Scan(&secondRequestID); err != nil {
+		t.Fatalf("create second draft request: %v", err)
+	}
+	assertRejected(t, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", secondRequestID, chairID)
 
 	// Requester cannot review; reviewer cannot make the final decision.
 	assertRejected(t, "UPDATE finance.fund_requests SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, requesterID)
