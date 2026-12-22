@@ -26,6 +26,7 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
       "/api/v1/operations/prokers",
       "/api/v1/operations/secretariat/overview",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/correspondence",
+      "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/correspondence/22222222-2222-4222-8222-222222222222/history",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/documents",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/documents/22222222-2222-4222-8222-222222222222/versions",
       `/api/v1/operations/prokers/${ids.proker}/history`,
@@ -55,7 +56,7 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
     issue: issueID,
   });
 
-  expect(results).toHaveLength(18);
+  expect(results).toHaveLength(19);
   expect(results, "all Operational Core read endpoints must deny an ordinary account").toEqual(
     results.map((result) => ({ ...result, status: 403 })),
   );
