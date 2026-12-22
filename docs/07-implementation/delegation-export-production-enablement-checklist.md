@@ -12,7 +12,8 @@
 - [ ] Production database trust boundary has not been verified.
 - [x] Independent PDF structural parsing and truncation rejection are covered by PR #155 (merged; CI passed).
 - [x] Independent text extraction, Unicode preservation, and record/event completeness are covered by PR #157 (merged; all three CI checks passed).
-- [ ] Semantic active-content rejection and malformed-font/canceled-render failure tests are proposed in PR #160; initial Go CI exposed and fixed an unused import; rerun CI is pending.
+- [x] PDF active-content detection, JavaScript regression, malformed-font rejection, and canceled-render behavior are covered by PR #160 (merged; all three CI jobs passed).
+- [ ] Exact 100-record acceptance, 101-record rejection, long-text pagination/sanitization, and additional cap-boundary checks are under test in PRs #161–#163.
 - [ ] No export HTTP route or UI is registered.
 - [ ] No delegation management permission or route is enabled.
 
@@ -37,14 +38,12 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [x] Select and pin a maintained TrueType font with Indonesian/Unicode coverage.
 - [x] Verify redistribution/embedding license and record exact font version, upstream source, commit, and SHA-256.
 - [x] Embed font bytes in the application artifact; no request-time font download or external filesystem path.
-
-### Remaining blocking checks
 - [x] Add an independent PDF parser in tests and require it to parse generated documents and page trees successfully (PR #155).
-- [ ] Verify text extraction preserves Indonesian punctuation/diacritics and expected delegation fields (PR #157 merged; all three CI checks passed).
-- [ ] Verify all generated pages are reachable and expected records/events are present after extraction; detect silent truncation (PR #157 merged; all three CI checks passed).
-- [ ] Test long names/reasons, pagination boundaries, control/invisible formatting character sanitization, 100-record cap, 5,000-event cap, 256 KiB source-text cap, and 8 MiB output cap.
-- [ ] Test malformed/empty font bytes and renderer failure behavior (empty-font and canceled-context cases exist; malformed-font test added in PR #159, CI pending).
-- [ ] Inspect generated PDFs with an independent viewer/parser for clipping, malformed objects, embedded files, and all active-content classes (pdfcpu active-content regression test added in PR #159; CI pending).
+- [x] Verify text extraction preserves Indonesian punctuation/diacritics and expected delegation fields (PR #157; all three CI checks passed).
+- [x] Verify all generated pages are reachable and expected records/events are present after extraction; detect silent truncation (PR #157; all three CI checks passed).
+- [x] Test PDF active-content/JavaScript detection, malformed font rejection, and canceled-render behavior (PR #160; all three CI jobs passed).
+- [ ] Test long names/reasons, pagination boundaries, control/invisible formatting character sanitization, exact 100-record acceptance, 101-record rejection, 5,000-event cap, 256 KiB source-text cap, and 8 MiB output cap. PRs #161–#163 are still awaiting all CI jobs.
+- [ ] Inspect generated PDFs with an independent viewer/parser for clipping, malformed objects, embedded files, and all active-content classes beyond the parser regression coverage.
 - [ ] Keep the renderer fail-closed on parse/render errors; do not return partial PDF bytes.
 
 ## Gate C — authenticated read/export HTTP boundary (not yet registered)
