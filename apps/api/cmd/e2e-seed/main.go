@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -108,6 +109,34 @@ func run() error {
 			}
 		}
 	}
-	fmt.Println("isolated browser test accounts and recovery operator roles prepared")
+	// Persist a real Proker so project-scope authorization tests cannot pass
+	// merely because the requested project ID does not exist.
+	var ordinaryUserID string
+	if err := db.QueryRowContext(ctx, "SELECT id::text FROM identity.users WHERE username=$1", usernames[6]).Scan(&ordinaryUserID); err != nil {
+		return fmt.Errorf("resolve ordinary E2E account: %w", err)
+	}
+	var activePeriodID string
+	err = db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active'").Scan(&activePeriodID)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = db.QueryRowContext(ctx, "INSERT INTO organization.periods(period_code,name,starts_on,status) VALUES('E2E-OPERATIONS','Ephemeral Operational E2E',CURRENT_DATE,'active') RETURNING id::text").Scan(&activePeriodID)
+	}
+	if err != nil {
+		return fmt.Errorf("prepare active period for operational E2E: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO operations.prokers(id,period_id,code,title,purpose,description,status,created_by)
+		VALUES('77777777-7777-4777-8777-777777777777'::uuid,$1::uuid,
+		       'E2E-OPS-DEFAULT-DENY','Operational E2E authorization fixture',
+		       'Synthetic project for real API authorization regression tests.',
+		       'Ephemeral fixture only; no production records or grants.',
+		       'draft',$2::uuid)
+		ON CONFLICT (id) DO UPDATE
+		SET period_id=EXCLUDED.period_id, code=EXCLUDED.code, title=EXCLUDED.title,
+		    purpose=EXCLUDED.purpose, description=EXCLUDED.description,
+		    status='draft', updated_at=CURRENT_TIMESTAMP
+	`, activePeriodID, ordinaryUserID); err != nil {
+		return fmt.Errorf("prepare synthetic Operational Core Proker: %w", err)
+	}
+	fmt.Println("isolated browser test accounts, recovery roles, and default-deny Proker fixture prepared")
 	return nil
 }
