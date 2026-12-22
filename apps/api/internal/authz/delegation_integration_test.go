@@ -82,17 +82,17 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 	err = f.db.QueryRowContext(ctx, `
 		INSERT INTO access.delegations (
 			grantor_user_id, delegate_user_id, scope_type,
-			period_id, division_id, starts_at, ends_at, created_by, reason
+			period_id, division_id, grant_period_id, starts_at, ends_at, created_by, reason
 		)
 		VALUES (
 			$1::uuid, $2::uuid, $3,
-			NULLIF($4, '')::uuid, NULLIF($5, '')::uuid,
+			NULLIF($4, '')::uuid, NULLIF($5, '')::uuid, $6::uuid,
 			clock_timestamp() - INTERVAL '1 minute',
 			clock_timestamp() + INTERVAL '1 hour',
 			$1::uuid, 'Delegation integration test with explicit approval'
 		)
 		RETURNING id::text
-	`, grantorID, f.userID, string(delegationScope), periodID, divisionID).Scan(&delegationID)
+	`, grantorID, f.userID, string(delegationScope), periodID, divisionID, periodID).Scan(&delegationID)
 	if err != nil {
 		t.Fatalf("create delegation: %v", err)
 	}
@@ -370,27 +370,24 @@ func TestDelegatedMiddlewareAddsGrantorAndDelegationToAuditActorLabel(t *testing
 	}
 }
 
-func TestDelegationRequiresGrantorCreationAndActiveTimeWindow(t *testing.T) {
+func TestDelegationGrantorIdentityIsImmutableAndTimeWindowIsEnforced(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
 	service := configuredDelegationService(t, f, executive)
 	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
 	scope := Scope{Type: ScopePeriod, PeriodID: executive.periodID}
 
-	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET created_by=$2::uuid WHERE id=$1::uuid", executive.delegationID, f.userID); err != nil {
-		t.Fatal(err)
+	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET created_by=$2::uuid WHERE id=$1::uuid", executive.delegationID, f.userID); err == nil {
+		t.Fatal("database guard must reject changing the original grantor/creator")
 	}
 	decision, err := service.Authorize(ctx, f.userID, f.permissionCode, scope)
 	if err != nil {
-		t.Fatalf("Authorize delegation created by non-grantor: %v", err)
+		t.Fatalf("Authorize delegation after rejected creator mutation: %v", err)
 	}
-	if decision.Allowed {
-		t.Fatal("a technical/delegate-created delegation must not grant access")
+	if !decision.Allowed {
+		t.Fatal("rejected creator mutation must leave the original delegation effective")
 	}
 
-	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET created_by=grantor_user_id WHERE id=$1::uuid", executive.delegationID); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := f.db.ExecContext(ctx, `
 		UPDATE access.delegations
 		SET starts_at = clock_timestamp() - INTERVAL '2 hours',
