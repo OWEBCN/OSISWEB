@@ -96,7 +96,9 @@ func (s *DelegationExportService) Export(
 
 	page, err := s.history.ListVisible(ctx, actorUserID, filter)
 	if err != nil {
-		_ = s.record(ctx, actorUserID, filter, "failure", 0, requestID)
+		if auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID); auditErr != nil {
+			return result, fmt.Errorf("read delegation history and persist export failure audit: %w", auditErr)
+		}
 		return result, fmt.Errorf("read delegation history for export: %w", err)
 	}
 	if page.HasMore || len(page.Items) > MaxDelegationPDFExportRecords {
