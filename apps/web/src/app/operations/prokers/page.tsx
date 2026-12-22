@@ -32,6 +32,9 @@ type Task = {
   due_at: string | null; completed_at: string | null; updated_at: string;
 };
 type TaskDraft = { title: string; description: string; priority: string; due_at: string; assignee_membership_id: string };
+type CommitteeSection = { id: string; proker_id: string; name: string; description: string; sort_order: number };
+type CommitteeMember = { id: string; membership_id: string; member_name: string; member_number: string | null; section_id: string | null; section_name: string | null; role_label: string; is_person_in_charge: boolean; ends_at: string | null };
+type CommitteeData = { sections: CommitteeSection[]; members: CommitteeMember[] };
 type ListResponse<T> = { items: T[] };
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
@@ -84,6 +87,10 @@ export default function ProkerPage() {
   const [tasksByProker, setTasksByProker] = useState<Record<string, Task[]>>({});
   const [taskDrafts, setTaskDrafts] = useState<Record<string, { title: string; description: string; priority: string; due_at: string; assignee_membership_id: string }>>({});
   const [taskBusy, setTaskBusy] = useState<string | null>(null);
+  const [committeeOpen, setCommitteeOpen] = useState<Record<string, boolean>>({});
+  const [committeeByProker, setCommitteeByProker] = useState<Record<string, CommitteeData>>({});
+  const [committeeDrafts, setCommitteeDrafts] = useState<Record<string, { section_name: string; section_description: string; membership_id: string; section_id: string; role_label: string; is_person_in_charge: boolean }>>({});
+  const [committeeBusy, setCommitteeBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -103,6 +110,38 @@ export default function ProkerPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  function updateCommitteeDraft(prokerID: string, field: "section_name" | "section_description" | "membership_id" | "section_id" | "role_label" | "is_person_in_charge", value: string | boolean) {
+    setCommitteeDrafts((current) => { const draft = current[prokerID] ?? { section_name: "", section_description: "", membership_id: "", section_id: "", role_label: "Anggota", is_person_in_charge: false }; return { ...current, [prokerID]: { ...draft, [field]: value } }; });
+  }
+  async function loadCommittee(item: Proker) {
+    const data = await apiRequest<CommitteeData>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/committee");
+    setCommitteeByProker((current) => ({ ...current, [item.id]: data }));
+  }
+  async function toggleCommittee(item: Proker) {
+    const opening = !committeeOpen[item.id]; setCommitteeOpen((current) => ({ ...current, [item.id]: opening }));
+    if (opening && !committeeByProker[item.id]) { try { await loadCommittee(item); } catch (cause) { setError(cause instanceof Error ? cause.message : "Data kepanitiaan gagal dimuat."); setCommitteeOpen((current) => ({ ...current, [item.id]: false })); } }
+  }
+  async function createCommitteeSection(item: Proker) {
+    const d=committeeDrafts[item.id] ?? {section_name:"",section_description:"",membership_id:"",section_id:"",role_label:"Anggota",is_person_in_charge:false};
+    if(!d.section_name.trim()){setError("Nama seksi wajib diisi.");return;}
+    setCommitteeBusy(item.id);setError("");setNotice("");
+    try { await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/committee/sections",{method:"POST",body:JSON.stringify({name:d.section_name,description:d.section_description,sort_order:(committeeByProker[item.id]?.sections.length??0)+1})}); await loadCommittee(item);updateCommitteeDraft(item.id,"section_name","");updateCommitteeDraft(item.id,"section_description","");setNotice("Seksi berhasil dibuat."); }
+    catch(cause){setError(cause instanceof Error?cause.message:"Seksi gagal dibuat.");}finally{setCommitteeBusy(null);}
+  }
+  async function assignCommitteeMember(item: Proker) {
+    const d=committeeDrafts[item.id] ?? {section_name:"",section_description:"",membership_id:"",section_id:"",role_label:"Anggota",is_person_in_charge:false};
+    if(!d.membership_id.trim()||!d.role_label.trim()){setError("ID keanggotaan dan peran wajib diisi.");return;}
+    setCommitteeBusy(item.id);setError("");setNotice("");
+    try { await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/committee/members",{method:"POST",body:JSON.stringify({membership_id:d.membership_id.trim(),section_id:d.section_id||null,role_label:d.role_label,is_person_in_charge:d.is_person_in_charge})});await loadCommittee(item);updateCommitteeDraft(item.id,"membership_id","");setNotice("Anggota ditambahkan ke kepanitiaan."); }
+    catch(cause){setError(cause instanceof Error?cause.message:"Anggota gagal ditambahkan.");}finally{setCommitteeBusy(null);}
+  }
+  async function endCommitteeMember(item: Proker, member: CommitteeMember) {
+    if(!window.confirm("Akhiri penugasan "+member.member_name+"? Riwayat tetap disimpan."))return;
+    setCommitteeBusy(member.id);setError("");setNotice("");
+    try{await apiRequest("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/committee/members/"+encodeURIComponent(member.id)+"/end",{method:"POST",body:"{}"});await loadCommittee(item);setNotice("Penugasan diakhiri; riwayat tetap tersimpan.");}
+    catch(cause){setError(cause instanceof Error?cause.message:"Penugasan gagal diakhiri.");}finally{setCommitteeBusy(null);}
+  }
+
   function updateTaskDraft(prokerID: string, field: keyof TaskDraft, value: string) {
     setTaskDrafts((current) => {
       const draft = current[prokerID] ?? { title: "", description: "", priority: "normal", due_at: "", assignee_membership_id: "" };
@@ -410,6 +449,11 @@ export default function ProkerPage() {
                         </button>
                       )}
                       {item.workflow_status === "approved" && (
+                        <button className="directory-action" type="button" onClick={() => void toggleCommittee(item)}>
+                          {committeeOpen[item.id] ? "Tutup kepanitiaan" : "Kelola kepanitiaan"}
+                        </button>
+                      )}
+                      {item.workflow_status === "approved" && (
                         <button className="directory-action" type="button" onClick={() => void toggleTasks(item)}>
                           {tasksOpen[item.id] ? "Tutup tugas" : "Kelola tugas"}
                         </button>
@@ -432,6 +476,32 @@ export default function ProkerPage() {
                           onChange={(event) => setWorkflowReasons((current) => ({ ...current, [item.id]: event.target.value }))}
                           aria-label={`Alasan tindakan untuk ${item.title}`} />
                       </label>
+                    )}
+                    {committeeOpen[item.id] && (
+                      <section className="member-detail-section" aria-label={"Kepanitiaan " + item.title}>
+                        <h3>Struktur kepanitiaan</h3>
+                        {(committeeByProker[item.id]?.sections ?? []).map((section) => <article className="directory-item" key={section.id}><strong>{section.name}</strong>{section.description && <p>{section.description}</p>}</article>)}
+                        <h3>Daftar anggota</h3>
+                        {(committeeByProker[item.id]?.members ?? []).map((member) => <article className="directory-item" key={member.id}>
+                          <div className="directory-item-heading"><strong>{member.member_name}</strong><span className="directory-status">{member.ends_at ? "Riwayat" : "Aktif"}</span></div>
+                          <p>{member.section_name ?? "Belum ditempatkan pada seksi"} · {member.role_label}{member.is_person_in_charge ? " · Penanggung jawab" : ""}</p>
+                          {!member.ends_at && <button className="directory-action" type="button" disabled={committeeBusy !== null} onClick={() => void endCommitteeMember(item,member)}>Akhiri penugasan</button>}
+                        </article>)}
+                        <form className="auth-form" onSubmit={(event) => {event.preventDefault();void createCommitteeSection(item);}}>
+                          <h3>Tambah seksi</h3>
+                          <label className="auth-label">Nama seksi<input required maxLength={120} value={committeeDrafts[item.id]?.section_name ?? ""} onChange={(event)=>updateCommitteeDraft(item.id,"section_name",event.target.value)}/></label>
+                          <label className="auth-label">Deskripsi<textarea rows={2} value={committeeDrafts[item.id]?.section_description ?? ""} onChange={(event)=>updateCommitteeDraft(item.id,"section_description",event.target.value)}/></label>
+                          <button className="directory-action" type="submit" disabled={committeeBusy!==null}>Tambah seksi</button>
+                        </form>
+                        <form className="auth-form" onSubmit={(event)=>{event.preventDefault();void assignCommitteeMember(item);}}>
+                          <h3>Tambah anggota</h3>
+                          <label className="auth-label">ID keanggotaan aktif<input required placeholder="UUID keanggotaan periode ini" value={committeeDrafts[item.id]?.membership_id ?? ""} onChange={(event)=>updateCommitteeDraft(item.id,"membership_id",event.target.value)}/></label>
+                          <label className="auth-label">Seksi<select value={committeeDrafts[item.id]?.section_id ?? ""} onChange={(event)=>updateCommitteeDraft(item.id,"section_id",event.target.value)}><option value="">Tanpa seksi</option>{(committeeByProker[item.id]?.sections ?? []).map((section)=><option key={section.id} value={section.id}>{section.name}</option>)}</select></label>
+                          <label className="auth-label">Peran<input required maxLength={100} value={committeeDrafts[item.id]?.role_label ?? "Anggota"} onChange={(event)=>updateCommitteeDraft(item.id,"role_label",event.target.value)}/></label>
+                          <label className="auth-label"><input type="checkbox" checked={committeeDrafts[item.id]?.is_person_in_charge ?? false} onChange={(event)=>updateCommitteeDraft(item.id,"is_person_in_charge",event.target.checked)}/> Penanggung jawab seksi</label>
+                          <button className="directory-action" type="submit" disabled={committeeBusy!==null}>Tambah anggota</button>
+                        </form>
+                      </section>
                     )}
                     {tasksOpen[item.id] && (
                       <section className="member-detail-section" aria-label={"Tugas " + item.title}>
