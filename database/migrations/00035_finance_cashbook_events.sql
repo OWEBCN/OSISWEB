@@ -34,10 +34,10 @@ BEGIN
     NEW.created_by,
     CASE WHEN NEW.transaction_type='reversal' THEN 'reversed' ELSE 'posted' END,
     jsonb_build_object(
-      'transaction_number',NEW.transaction_number,
+      'transaction_number',NEW.transaction_number::text,
       'transaction_type',NEW.transaction_type,
       'direction',NEW.direction,
-      'amount',NEW.amount,
+      'amount',NEW.amount::text,
       'currency_code',NEW.currency_code,
       'account_code',NEW.account_code,
       'category_code',NEW.category_code,
