@@ -9,6 +9,7 @@ type Proker = {
   code: string;
   title: string;
   purpose: string;
+  description: string;
   starts_on: string | null;
   ends_on: string | null;
   status: string;
@@ -86,7 +87,7 @@ export default function ProkerPage() {
       ...emptyForm,
       title: item.title,
       purpose: item.purpose,
-      description: "",
+      description: item.description,
       division_id: item.division_id ?? "",
       starts_on: item.starts_on ?? "",
       ends_on: item.ends_on ?? "",
