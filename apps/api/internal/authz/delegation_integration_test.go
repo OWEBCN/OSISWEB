@@ -674,15 +674,15 @@ func TestDelegationGrantorIdentityIsImmutableAndTimeWindowIsEnforced(t *testing.
 		SET starts_at = clock_timestamp() - INTERVAL '2 hours',
 		    ends_at = clock_timestamp() - INTERVAL '1 hour'
 		WHERE id = $1::uuid
-	`, executive.delegationID); err != nil {
-		t.Fatal(err)
+	`, executive.delegationID); err == nil {
+		t.Fatal("direct time-window mutation must be rejected without an immutable amendment event")
 	}
 	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, scope)
 	if err != nil {
-		t.Fatalf("Authorize expired delegation: %v", err)
+		t.Fatalf("Authorize after rejected time-window mutation: %v", err)
 	}
-	if decision.Allowed {
-		t.Fatal("expired delegation must not grant access")
+	if !decision.Allowed {
+		t.Fatal("rejected time-window mutation must leave the original delegation effective")
 	}
 }
 
@@ -694,8 +694,32 @@ func TestDelegationWithoutExplicitExpiryEndsWhenGrantPeriodCloses(t *testing.T) 
 	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
 	scope := Scope{Type: ScopePeriod, PeriodID: executive.periodID}
 
-	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET ends_at = NULL WHERE id = $1::uuid", executive.delegationID); err != nil {
-		t.Fatalf("remove optional explicit expiry: %v", err)
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin no-expiry amendment: %v", err)
+	}
+	_, err = tx.ExecContext(ctx, `
+		WITH before_state AS (
+			SELECT access.delegation_state_snapshot($1::uuid) AS snapshot
+		)
+		INSERT INTO access.delegation_events (
+			delegation_id, event_type, actor_user_id, grant_period_id,
+			revision_number, before_state, after_state, reason
+		)
+		SELECT $1::uuid, 'amended', $2::uuid, $3::uuid, 2,
+			snapshot, jsonb_set(snapshot, '{ends_at}', 'null'::jsonb, TRUE),
+			'No explicit expiry; bounded by grant period'
+		FROM before_state
+	`, executive.delegationID, executive.grantorID, executive.periodID)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, "UPDATE access.delegations SET ends_at = NULL WHERE id = $1::uuid", executive.delegationID)
+	}
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("write no-expiry amendment: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit no-expiry amendment: %v", err)
 	}
 	decision, err := service.Authorize(ctx, f.userID, f.permissionCode, scope)
 	if err != nil {
