@@ -10,6 +10,10 @@ This implementation adds handler factories for the delegation history projection
 - PDF export requires one explicit grant-period ID and accepts only status/date filters. It cannot accept a client-supplied actor or request ID.
 - Export request IDs are generated server-side from cryptographically random bytes.
 
+## HTTP methods
+
+Both handler methods reject every HTTP method except GET and return `405 Method Not Allowed` with `Allow: GET`.
+
 ## Response boundary
 
 - History JSON and PDF responses are private and non-cacheable, with nosniff.
