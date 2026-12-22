@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,5 +113,35 @@ func TestIndependentPDFParserRejectsTruncatedRendererOutput(t *testing.T) {
 	truncated := pdf[:len(pdf)/2]
 	if err := api.Validate(context.Background(), bytes.NewReader(truncated), model.NewDefaultConfiguration(), nil); err == nil {
 		t.Fatal("independent parser accepted a truncated PDF")
+	}
+}
+
+
+// TestDefaultGoPDFRendererContainsNoActiveContent asks pdfcpu for its
+// semantic validation report and fails closed on any active-content finding.
+func TestDefaultGoPDFRendererContainsNoActiveContent(t *testing.T) {
+	now := time.Date(2026, time.December, 23, 3, 0, 0, 0, time.UTC)
+	pdf, err := NewDefaultGoPDFRenderer().Render(context.Background(), DelegationPDFDocument{
+		GeneratedAt: now,
+		ActorUserID: exportActorID,
+		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+	})
+	if err != nil {
+		t.Fatalf("render empty history: %v", err)
+	}
+
+	report, err := api.ValidateWithReport(
+		context.Background(),
+		bytes.NewReader(pdf),
+		model.NewDefaultConfiguration(),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("independent PDF validation failed: %v", err)
+	}
+	for _, notice := range report.Notices() {
+		if strings.Contains(strings.ToLower(notice.Message), "active content") {
+			t.Errorf("generated delegation PDF contains active content: %s", notice.Message)
+		}
 	}
 }
