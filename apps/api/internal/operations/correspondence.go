@@ -85,6 +85,7 @@ func (h *Handler) listCorrespondence(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
+	w.Header().Set("Cache-Control","no-store")
 	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":records,"limit":500})
 }
 
