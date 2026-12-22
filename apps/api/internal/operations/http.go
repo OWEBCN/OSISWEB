@@ -27,6 +27,19 @@ func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/budgets", authz.RequirePermission(h.sessions, h.authorization, "finance.budget.read", h.budgetPeriodScope)(http.HandlerFunc(h.listBudgetPlans)))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/budgets", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.manage", h.budgetPeriodScope)(http.HandlerFunc(h.createBudgetPlan))))
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/budgets/{planID}/revisions", authz.RequirePermission(h.sessions, h.authorization, "finance.budget.read", h.budgetPeriodScope)(http.HandlerFunc(h.listBudgetRevisions)))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/budgets/{planID}/revisions", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.manage", h.budgetPeriodScope)(http.HandlerFunc(h.createBudgetRevision))))
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/lines", authz.RequirePermission(h.sessions, h.authorization, "finance.budget.read", h.budgetPeriodScope)(http.HandlerFunc(h.listBudgetLines)))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/lines", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.manage", h.budgetPeriodScope)(http.HandlerFunc(h.createBudgetLine))))
+	mux.Handle("PUT /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/lines/{lineID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.manage", h.budgetPeriodScope)(http.HandlerFunc(h.updateBudgetLine))))
+	mux.Handle("DELETE /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/lines/{lineID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.manage", h.budgetPeriodScope)(http.HandlerFunc(h.deleteBudgetLine))))
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/history", authz.RequirePermission(h.sessions, h.authorization, "finance.budget.read", h.budgetPeriodScope)(http.HandlerFunc(h.listBudgetEvents)))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/submit", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.manage", h.budgetPeriodScope)(http.HandlerFunc(h.submitBudgetRevision))))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/review", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.review", h.budgetPeriodScope)(http.HandlerFunc(h.reviewBudgetRevision))))
+	mux.Handle("POST /api/v1/operations/periods/{periodID}/budget-revisions/{revisionID}/decision", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.decide", h.budgetPeriodScope)(http.HandlerFunc(h.decideBudgetRevision))))
+
 	mux.Handle("POST /api/v1/operations/prokers", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.create", h.createProkerScope)(http.HandlerFunc(h.createProker))))
 	mux.Handle("GET /api/v1/operations/divisions", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listDivisions)))
 	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
