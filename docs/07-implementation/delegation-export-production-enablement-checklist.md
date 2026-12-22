@@ -48,8 +48,8 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [x] Test exact 100-record acceptance (PR #173) and 101-record rejection (PR #168); both merged with all three CI checks passed.
 - [x] Test empty output rejection, exact 8 MiB acceptance, and over-8 MiB rejection (PR #174; all three CI checks passed).
 - [x] Test 5,000-event and 256 KiB source-text caps.
-- [ ] Inspect generated PDFs with an independent viewer/parser for clipping, malformed objects, embedded files, and all active-content classes beyond the parser regression coverage.
-- [ ] Keep the renderer fail-closed on parse/render errors; PR #179 adds independent runtime parsing and rejects every validation notice. Await its CI before treating runtime enforcement as complete.
+- [ ] Inspect generated PDFs visually in an independent PDF viewer for clipping, layout, font rendering, and page breaks. Automated pdfcpu structural parsing and validation-notice rejection are enforced at runtime (PR #179; all three CI jobs passed).
+- [x] Keep the renderer fail-closed on parse/render errors; PR #179 merged after all three CI jobs passed. Runtime independently parses every generated PDF and rejects parser errors or any validation notice.
 
 ## Gate C — authenticated read/export HTTP boundary (not yet registered)
 - [ ] Build a thin handler that derives actor identity only from the authenticated server session.
