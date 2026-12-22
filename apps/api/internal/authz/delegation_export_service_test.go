@@ -12,20 +12,24 @@ type fakeDelegationHistoryReader struct {
 	err  error
 	filter DelegationHistoryFilter
 	actor string
+	cancel context.CancelFunc
 }
 
 func (f *fakeDelegationHistoryReader) ListVisible(_ context.Context, actor string, filter DelegationHistoryFilter) (DelegationHistoryPage, error) {
 	f.actor, f.filter = actor, filter
+	if f.cancel != nil { f.cancel() }
 	return f.page, f.err
 }
 
 type fakeDelegationExportAudit struct {
 	records []DelegationExportAuditRecord
 	err error
+	ctxErr error
 }
 
-func (f *fakeDelegationExportAudit) Record(_ context.Context, record DelegationExportAuditRecord) (string, error) {
+func (f *fakeDelegationExportAudit) Record(ctx context.Context, record DelegationExportAuditRecord) (string, error) {
 	f.records = append(f.records, record)
+	f.ctxErr = ctx.Err()
 	if f.err != nil {
 		return "", f.err
 	}
@@ -167,5 +171,23 @@ func TestDelegationExportAuditsHistoryFailureAndRejectsOversizedPDF(t *testing.T
 	}
 	if len(audit.records) != 1 || audit.records[0].Outcome != "failure" {
 		t.Fatalf("oversized PDF failure was not audited: %+v", audit.records)
+	}
+}
+
+func TestDelegationExportFailureAuditSurvivesRequestCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	history := &fakeDelegationHistoryReader{err: errors.New("query interrupted"), cancel: cancel}
+	audit := &fakeDelegationExportAudit{}
+	renderer := &fakeDelegationPDFRenderer{pdf: []byte("%PDF-1.7 test")}
+	service, err := NewDelegationExportService(history, audit, renderer)
+	if err != nil { t.Fatalf("NewDelegationExportService: %v", err) }
+
+	_, err = service.Export(ctx, exportActorID, DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"}, "request-cancelled")
+	if err == nil { t.Fatal("expected history query failure") }
+	if len(audit.records) != 1 || audit.records[0].Outcome != "failure" {
+		t.Fatalf("cancelled request failure was not audited: %+v", audit.records)
+	}
+	if audit.ctxErr != nil {
+		t.Fatalf("failure audit inherited cancelled request context: %v", audit.ctxErr)
 	}
 }
