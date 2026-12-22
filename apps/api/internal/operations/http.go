@@ -57,6 +57,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/milestones", authz.RequirePermission(h.sessions, h.authorization, "milestone.read", h.projectScope)(http.HandlerFunc(h.listProkerMilestones)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/milestones", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.createProkerMilestone))))
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}/milestones/{milestoneID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.updateProkerMilestone))))
+	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}/milestones/reorder", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.reorderProkerMilestones))))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/milestones/{milestoneID}/dependencies/{dependsOnID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.addMilestoneDependency))))
 	mux.Handle("DELETE /api/v1/operations/prokers/{prokerID}/milestones/{milestoneID}/dependencies/{dependsOnID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.removeMilestoneDependency))))
 
