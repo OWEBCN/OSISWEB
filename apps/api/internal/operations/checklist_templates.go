@@ -2,6 +2,7 @@ package operations
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 
@@ -32,7 +33,7 @@ func (h *Handler) applyProkerChecklistTemplate(w http.ResponseWriter, r *http.Re
 		return
 	}
 	var trailing any
-	if err := decoder.Decode(&trailing); err == nil {
+	if err := decoder.Decode(&trailing); err != io.EOF {
 		writeOperationsError(w, http.StatusBadRequest)
 		return
 	}
