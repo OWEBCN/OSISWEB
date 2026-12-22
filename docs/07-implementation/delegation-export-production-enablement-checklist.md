@@ -46,7 +46,7 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [x] Verify all generated pages are reachable and expected records/events are present after extraction; detect silent truncation (PR #157; all three CI checks passed).
 - [x] Test PDF active-content/JavaScript detection, malformed font rejection, and canceled-render behavior (PR #160; all three CI jobs passed).
 - [x] Test long names/reasons, multi-page extraction, and control/invisible formatting character sanitization (PR #162; all three CI jobs passed).
-- [ ] Test exact 100-record acceptance and 101-record rejection (PRs #165 and #166; CI pending).
+- [ ] Test exact 100-record acceptance and 101-record rejection (PRs #168 and #169; CI pending).
 - [x] Test rejection above the 5,000-event cap and 256 KiB source-text cap.
 - [ ] Add a focused test for the 8 MiB output cap; implementation bound exists but this boundary lacks a dedicated test.
 - [ ] Perform a manual independent-viewer review for clipping/layout. pdfcpu validation rejects validation notices and the JavaScript active-content regression is covered, but manual visual review and explicit fixtures for every active-content class remain outstanding.
