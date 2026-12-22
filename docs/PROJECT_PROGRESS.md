@@ -199,3 +199,5 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 
 - M2.3 follow-up: halaman `/operations/secretariat/registers` tersedia dan ditautkan dari dashboard; mencakup form/list surat, riwayat surat, metadata dokumen, serta daftar/pencatatan metadata versi. Tidak melakukan binary upload/download.
 - Browser E2E ditambah untuk memeriksa halaman register ter-render. Hasil CI head terbaru masih menunggu.
+
+- Register Sekretariat ditingkatkan dengan pencarian surat/dokumen dan filter arah surat; Browser E2E memverifikasi hasil pencarian serta jumlah hasil terfilter.
