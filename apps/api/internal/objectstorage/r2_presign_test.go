@@ -113,3 +113,20 @@ func TestNewR2PresignerRequiresPrivateConfiguration(t *testing.T) {
 		}
 	}
 }
+
+func TestPresignHeadUsesHEADForServerSideVerification(t *testing.T) {
+	got, err := testPresigner(t).PresignHead("123e4567-e89b-12d3-a456-426614174000", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Method != "HEAD" {
+		t.Fatalf("method = %q, want HEAD", got.Method)
+	}
+	u, err := url.Parse(got.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Query().Get("X-Amz-Expires") != "60" || u.Query().Get("X-Amz-Signature") == "" {
+		t.Fatalf("expected a signed, expiring HEAD URL: %s", got.URL)
+	}
+}
