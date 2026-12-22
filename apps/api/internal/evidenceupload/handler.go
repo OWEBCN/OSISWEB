@@ -317,11 +317,14 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		if isRejectedEvidenceContent(scanErr) {
 			event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.rejected", auditlog.OutcomeFailure, evidenceFailureCode(scanErr)
 			if err := h.finishFinalization(r.Context(), sessionID, token, event, func(tx *sql.Tx) error {
-				_, err := tx.ExecContext(r.Context(), `
+				result, err := tx.ExecContext(r.Context(), `
 					UPDATE finance.fund_request_evidence_upload_sessions
 					SET state='rejected',failure_code=$3,finalization_token=NULL,finalization_lease_until=NULL
 					WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 				`, sessionID, token, event.ReasonCode)
+				if err != nil { return err }
+				affected, err := result.RowsAffected()
+				if err == nil && affected != 1 { return errors.New("finalization lease was lost") }
 				return err
 			}); err != nil { writeError(w, http.StatusServiceUnavailable); return }
 			writeError(w, http.StatusUnprocessableEntity)
@@ -414,6 +417,8 @@ func (h *Handler) finishFinalization(ctx context.Context, sessionID, token strin
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return err }
 	defer tx.Rollback()
+	var lockedID string
+	if err := tx.QueryRowContext(ctx, `SELECT id::text FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid FOR UPDATE`, sessionID, token).Scan(&lockedID); err != nil { return err }
 	if err := mutate(tx); err != nil { return err }
 	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
 	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil { return err }
@@ -432,7 +437,7 @@ func (h *Handler) releaseFinalizationLease(ctx context.Context, sessionID, token
 	if err != nil { return err }
 	if affected, err := result.RowsAffected(); err != nil || affected != 1 { return errors.New("finalization lease was lost") }
 	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
-	if err := auditlog.NewWriter(tx).Write(context.Background(), event); err != nil { return err }
+	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil { return err }
 	return tx.Commit()
 }
 
