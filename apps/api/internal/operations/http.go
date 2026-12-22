@@ -62,6 +62,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/issues", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.listProkerIssues)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/issues", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "issue.manage", h.projectScope)(http.HandlerFunc(h.createProkerIssue))))
+	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/issues/{issueID}/history", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProkerIssueHistory)))
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}/issues/{issueID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "issue.manage", h.projectScope)(http.HandlerFunc(h.updateProkerIssue))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/roles", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.listProkerRoles)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/roles", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.manage_roles", h.projectScope)(http.HandlerFunc(h.assignProkerRole))))
