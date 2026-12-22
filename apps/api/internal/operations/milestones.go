@@ -106,6 +106,149 @@ func (h *Handler) updateProkerMilestone(w http.ResponseWriter,r *http.Request) {
 	event.EntityType="milestone";event.EntityID=id;if err=auditlog.NewWriter(tx).Write(r.Context(),event);err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if err=tx.Commit();err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};writeOperationsJSON(w,http.StatusOK,item)
 }
 
+type milestoneReorderItem struct {
+	ID string `json:"id"`
+	ExpectedUpdatedAt string `json:"expected_updated_at"`
+}
+type milestoneReorderRequest struct {
+	Items []milestoneReorderItem `json:"items"`
+}
+
+func (h *Handler) reorderProkerMilestones(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopeProject || !validOperationsUUID(scope.ProjectID) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	var req milestoneReorderRequest
+	if !decodeCommitteeJSON(w, r, &req) {
+		return
+	}
+	if len(req.Items) == 0 || len(req.Items) > 500 {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	seen := make(map[string]struct{}, len(req.Items))
+	for _, entry := range req.Items {
+		if !validOperationsUUID(entry.ID) || strings.TrimSpace(entry.ExpectedUpdatedAt) == "" {
+			writeOperationsError(w, http.StatusBadRequest)
+			return
+		}
+		if _, err := time.Parse(time.RFC3339Nano, entry.ExpectedUpdatedAt); err != nil {
+			writeOperationsError(w, http.StatusBadRequest)
+			return
+		}
+		if _, exists := seen[entry.ID]; exists {
+			writeOperationsError(w, http.StatusBadRequest)
+			return
+		}
+		seen[entry.ID] = struct{}{}
+	}
+
+	event := auditlog.EventFromContext(r.Context(), "operations.milestones.reordered", auditlog.OutcomeSuccess)
+	if event.ActorType != auditlog.ActorUser || !validOperationsUUID(event.ActorUserID) {
+		writeOperationsError(w, http.StatusUnauthorized)
+		return
+	}
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer tx.Rollback()
+
+	var approved bool
+	err = tx.QueryRowContext(r.Context(), `SELECT workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`, scope.ProjectID).Scan(&approved)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if !approved {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+
+	rows, err := tx.QueryContext(r.Context(), milestoneSelect+` WHERE proker_id=$1::uuid ORDER BY sort_order,due_on NULLS LAST,id FOR UPDATE`, scope.ProjectID)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	current := make(map[string]milestoneResponse, len(req.Items))
+	for rows.Next() {
+		item, scanErr := scanMilestone(rows)
+		if scanErr != nil {
+			rows.Close()
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		current[item.ID] = item
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	rows.Close()
+	if len(current) != len(req.Items) {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	for _, entry := range req.Items {
+		before, exists := current[entry.ID]
+		if !exists || before.UpdatedAt != entry.ExpectedUpdatedAt {
+			writeOperationsError(w, http.StatusConflict)
+			return
+		}
+	}
+
+	updated := make([]milestoneResponse, 0, len(req.Items))
+	for index, entry := range req.Items {
+		before := current[entry.ID]
+		if before.SortOrder == index {
+			updated = append(updated, before)
+			continue
+		}
+		after, updateErr := scanMilestone(tx.QueryRowContext(r.Context(), `
+			UPDATE operations.proker_milestones
+			SET sort_order=$3, updated_at=CURRENT_TIMESTAMP
+			WHERE id=$1::uuid AND proker_id=$2::uuid AND updated_at=$4::timestamptz
+			RETURNING id::text,proker_id::text,title,description,to_char(due_on,'YYYY-MM-DD'),status,sort_order,
+				to_char(completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+				to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+			entry.ID, scope.ProjectID, index, entry.ExpectedUpdatedAt))
+		if errors.Is(updateErr, sql.ErrNoRows) {
+			writeOperationsError(w, http.StatusConflict)
+			return
+		}
+		if updateErr != nil {
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		beforeJSON, _ := json.Marshal(before)
+		afterJSON, _ := json.Marshal(after)
+		if _, err = tx.ExecContext(r.Context(), `INSERT INTO operations.milestone_events(milestone_id,actor_user_id,event_type,before_state,after_state) VALUES($1::uuid,$2::uuid,'updated',$3::jsonb,$4::jsonb)`, entry.ID, event.ActorUserID, string(beforeJSON), string(afterJSON)); err != nil {
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		event.EntityType = "milestone"
+		event.EntityID = entry.ID
+		if err = auditlog.NewWriter(tx).Write(r.Context(), event); err != nil {
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		updated = append(updated, after)
+	}
+	if err = tx.Commit(); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeOperationsJSON(w, http.StatusOK, map[string]any{"items": updated})
+}
+
 func (h *Handler) addMilestoneDependency(w http.ResponseWriter,r *http.Request) {
 	scope,ok:=authz.ScopeFromContext(r.Context());id:=strings.TrimSpace(r.PathValue("milestoneID"));depends:=strings.TrimSpace(r.PathValue("dependsOnID"))
 	if !ok||scope.Type!=authz.ScopeProject||!validOperationsUUID(scope.ProjectID)||!validOperationsUUID(id)||!validOperationsUUID(depends)||id==depends{writeOperationsError(w,http.StatusBadRequest);return}
