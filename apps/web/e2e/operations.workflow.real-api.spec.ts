@@ -99,6 +99,37 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     expect(dashboard.data?.summary?.total_prokers).toBeGreaterThan(0);
     expect(dashboard.data?.pagination?.total).toBeGreaterThan(0);
     expect(dashboard.data?.pagination?.total_pages).toBeGreaterThan(0);
+
+    const correspondencePath = `/api/v1/operations/periods/${dashboard.data?.period_id ?? ""}/correspondence`;
+    const incomingReference = `E2E-IN-${Date.now()}`;
+    const incoming = await apiRequest(approverPage, correspondencePath, "POST", {
+      direction: "incoming",
+      reference_number: incomingReference,
+      subject: "Surat masuk E2E",
+      counterparty_name: "Pengirim sintetis",
+      correspondence_date: "2026-12-22",
+      received_at: "2026-12-22",
+      notes: "Metadata-only E2E record.",
+    });
+    expect(incoming.status, JSON.stringify(incoming)).toBe(201);
+    expect(incoming.data?.id).toBeTruthy();
+    const duplicateReference = await apiRequest(approverPage, correspondencePath, "POST", {
+      direction: "incoming",
+      reference_number: incomingReference,
+      subject: "Nomor duplikat harus ditolak",
+    });
+    expect(duplicateReference.status).toBe(409);
+    const outgoing = await apiRequest(approverPage, correspondencePath, "POST", {
+      direction: "outgoing",
+      subject: "Surat keluar E2E tanpa nomor final",
+      counterparty_name: "Penerima sintetis",
+      correspondence_date: "2026-12-22",
+      sent_at: "2026-12-22",
+    });
+    expect(outgoing.status, JSON.stringify(outgoing)).toBe(201);
+    const correspondenceList = await apiRequest(approverPage, correspondencePath);
+    expect(correspondenceList.status).toBe(200);
+    expect(correspondenceList.data?.items?.length).toBeGreaterThanOrEqual(2);
     expect(dashboard.data?.items?.some((item: { id: string }) => item.id === created.data.id)).toBe(true);
     const incompleteQueue = await apiRequest(approverPage, "/api/v1/operations/secretariat/overview?queue=incomplete");
     expect(incompleteQueue.status, JSON.stringify(incompleteQueue)).toBe(200);
