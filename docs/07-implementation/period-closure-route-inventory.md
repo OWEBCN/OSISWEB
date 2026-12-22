@@ -813,3 +813,17 @@ This resolves the edit-versus-recreate decision. Revoke-and-recreate remains req
 - This does not remove, reduce, or expand Pembina's existing governance and oversight authority; it simply does not create a new mandatory pre-activation approval step for each delegation.
 - Do not infer a new Pembina delegation-management, amendment, or revocation permission from this oversight statement.
 - No approval queue, approval endpoint, new permission grant, or runtime behavior is authorized by recording this decision alone.
+
+
+## Governance decision recorded — delegation notifications
+
+**Approved direction:** send informational notifications for delegation lifecycle events without making notification delivery part of the authorization transaction.
+
+- Notify the Wakil Ketua recipient when a delegation is successfully created for them.
+- Notify the issuing Ketua OSIS when their delegation is successfully created, amended, or revoked.
+- Notifications are informational only; they are not acceptance, approval, or activation steps.
+- A notification delivery failure must not roll back or invalidate a delegation transaction that has already committed. The immutable audit event is authoritative.
+- Notification content must identify the event and relevant delegation context without exposing unrelated or out-of-scope information.
+- Notification retries, if implemented, must not duplicate or mutate the underlying delegation or its audit history.
+- This decision does not select a delivery channel, notification provider, queue infrastructure, or retry schedule. Those are implementation details to be designed against the selected platform and existing notification architecture; do not assume a production provider.
+- No runtime notification integration, endpoint, schema change, permission grant, or provider configuration is authorized by recording this policy alone.
