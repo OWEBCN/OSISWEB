@@ -232,3 +232,47 @@ func validChecklistTransition(from,to string) bool {
 }
 
 var _ = errors.Is
+
+
+type checklistEvent struct {
+	ID string `json:"id"`
+	ActorUserID string `json:"actor_user_id"`
+	EventType string `json:"event_type"`
+	Reason string `json:"reason"`
+	BeforeState json.RawMessage `json:"before_state,omitempty"`
+	AfterState json.RawMessage `json:"after_state"`
+	CreatedAt string `json:"created_at"`
+}
+
+func (h *Handler) getProkerChecklistHistory(w http.ResponseWriter,r *http.Request) {
+	scope,ok:=authz.ScopeFromContext(r.Context())
+	itemID:=strings.TrimSpace(r.PathValue("itemID"))
+	if !ok || scope.Type!=authz.ScopeProject || !validOperationsUUID(scope.ProjectID) || !validOperationsUUID(itemID) {
+		writeOperationsError(w,http.StatusBadRequest); return
+	}
+	rows,err:=h.db.QueryContext(r.Context(),`
+		SELECT event.id::text,event.actor_user_id::text,event.event_type,event.reason,
+		       event.before_state,event.after_state,
+		       to_char(event.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+		FROM operations.proker_checklist_events event
+		INNER JOIN operations.proker_checklist_items item ON item.id=event.checklist_item_id
+		WHERE item.id=$1::uuid AND item.proker_id=$2::uuid
+		ORDER BY event.created_at,event.id
+	`,itemID,scope.ProjectID)
+	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	defer rows.Close()
+	items:=make([]checklistEvent,0)
+	for rows.Next() {
+		var item checklistEvent
+		var before []byte
+		var after []byte
+		if err:=rows.Scan(&item.ID,&item.ActorUserID,&item.EventType,&item.Reason,&before,&after,&item.CreatedAt); err!=nil {
+			writeOperationsError(w,http.StatusServiceUnavailable); return
+		}
+		if len(before)>0 { item.BeforeState=json.RawMessage(append([]byte(nil),before...)) }
+		item.AfterState=json.RawMessage(append([]byte(nil),after...))
+		items=append(items,item)
+	}
+	if err:=rows.Err(); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items})
+}
