@@ -82,8 +82,14 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 		t.Fatalf("set test permission delegable=%v: %v", delegable, err)
 	}
 
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin delegation fixture transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	var delegationID string
-	err = f.db.QueryRowContext(ctx, `
+	err = tx.QueryRowContext(ctx, `
 		INSERT INTO access.delegations (
 			grantor_user_id, delegate_user_id, scope_type,
 			period_id, division_id, grant_period_id, starts_at, ends_at, created_by, reason
@@ -102,7 +108,7 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 	}
 
 	if delegable {
-		if _, err := f.db.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO access.delegation_permissions (delegation_id, permission_id)
 			SELECT $1::uuid, id
 			FROM access.permissions
@@ -110,6 +116,21 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 		`, delegationID, f.permissionCode); err != nil {
 			t.Fatalf("attach delegable permission to delegation: %v", err)
 		}
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO access.delegation_events (
+			delegation_id, event_type, actor_user_id, grant_period_id,
+			revision_number, before_state, after_state, reason
+		)
+		VALUES ($1::uuid, 'created', $2::uuid, $3::uuid, 1, NULL,
+			jsonb_build_object('fixture', 'created'), 'Integration fixture creation')
+	`, delegationID, grantorID, periodID); err != nil {
+		t.Fatalf("append delegation creation event: %v", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit delegation fixture: %v", err)
 	}
 
 	var grantorAppointmentID, delegateAppointmentID string
@@ -271,7 +292,16 @@ func TestDelegationStopsWhenAppointmentIsEndedOrDelegationIsRevoked(t *testing.T
 	if _, err := f.db.ExecContext(ctx, "UPDATE organization.member_appointments SET status='active', ends_on=NULL WHERE id=$1::uuid", executive.delegateAppointmentID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET revoked_at=clock_timestamp() WHERE id=$1::uuid", executive.delegationID); err != nil {
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO access.delegation_events (
+			delegation_id, event_type, actor_user_id, grant_period_id,
+			revision_number, before_state, after_state, reason
+		)
+		VALUES ($1::uuid, 'revoked', $2::uuid, $3::uuid, 2,
+			jsonb_build_object('fixture', 'created'),
+			jsonb_build_object('fixture', 'revoked'),
+			'Integration test revocation')
+	`, executive.delegationID, executive.grantorID, executive.periodID); err != nil {
 		t.Fatal(err)
 	}
 	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, scope)
@@ -415,6 +445,36 @@ func TestNewDelegationsRequireActiveMatchingGrantPeriod(t *testing.T) {
 	}
 }
 
+func TestDelegationCreationWithoutLifecycleEventCannotCommit(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin direct delegation insert: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO access.delegations (
+			grantor_user_id, delegate_user_id, scope_type, period_id,
+			grant_period_id, starts_at, ends_at, created_by, reason
+		)
+		VALUES (
+			$1::uuid, $2::uuid, 'period', $3::uuid, $3::uuid,
+			clock_timestamp(), clock_timestamp() + INTERVAL '1 hour',
+			$1::uuid, 'Direct insert without lifecycle event'
+		)
+	`, executive.grantorID, executive.delegateID, executive.periodID)
+	if err != nil {
+		t.Fatalf("insert valid delegation row inside transaction: %v", err)
+	}
+	if err := tx.Commit(); err == nil {
+		t.Fatal("database must reject a delegation committed without revision 1 creation event")
+	}
+}
+
 func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
@@ -435,8 +495,10 @@ func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 		return err
 	}
 
-	if err := insertEvent("created", 1, "", `{"state":"created"}`); err != nil {
-		t.Fatalf("insert creation event: %v", err)
+	// setupExecutiveDelegation already wrote revision 1. Attempting another
+	// creation event must be rejected as a duplicate.
+	if err := insertEvent("created", 1, "", `{"state":"duplicate"}`); err == nil {
+		t.Fatal("event ledger must reject a duplicate creation event")
 	}
 	if err := insertEvent("amended", 3, `{"state":"created"}`, `{"state":"amended"}`); err == nil {
 		t.Fatal("event ledger must reject skipped revision numbers")
