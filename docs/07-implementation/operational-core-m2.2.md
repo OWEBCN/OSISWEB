@@ -1,7 +1,7 @@
 # M2.2 — Operational Core Foundation
 
 **Status:** schema, persisted Proker authorization-scope resolution, default-deny Proker read API, permission-gated Proker create/update endpoints, initial Proker management UI, and input primitive tests implemented; proposal/review lifecycle and remaining operational modules are in progress.  
-**Migrations:** `00019_create_operational_core.sql`, `00020_proker_proposal_workflow.sql`
+**Migrations:** `00019_create_operational_core.sql`, `00020_proker_proposal_workflow.sql`, `00021_proker_approved_amendments.sql`
 
 ## Purpose
 
