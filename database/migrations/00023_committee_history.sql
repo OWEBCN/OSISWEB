@@ -52,7 +52,7 @@ BEGIN
     RAISE EXCEPTION 'committee assignment can only be ended once' USING ERRCODE='55000';
   END IF;
   RETURN NEW;
-END $;
+END $$;
 -- +goose StatementEnd
 CREATE TRIGGER committee_members_history_guard
 BEFORE UPDATE OR DELETE ON operations.committee_members
