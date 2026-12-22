@@ -56,8 +56,11 @@ BEGIN
      OR NEW.uploaded_at IS DISTINCT FROM OLD.uploaded_at
      OR OLD.scan_status<>'pending'
      OR NEW.scan_status NOT IN ('clean','rejected')
+     OR NEW.scanned_by IS NOT NULL
+     OR NEW.scanned_actor_type<>'system'
+     OR NEW.scanned_actor_label<>'finance-evidence-scanner'
      OR NEW.scanned_at IS NULL THEN
-    RAISE EXCEPTION 'evidence version metadata is immutable; only one scan result may be recorded';
+    RAISE EXCEPTION 'evidence version metadata is immutable; only the approved system scanner may record one terminal result';
   END IF;
   RETURN NEW;
 END;
