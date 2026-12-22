@@ -494,6 +494,20 @@ func TestDelegationAmendmentRequiresCanonicalAtomicRevision(t *testing.T) {
 	}
 }
 
+func TestDelegationPermissionMembershipCannotChangeWithoutRevision(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE access.delegation_permissions
+		SET created_at = created_at + INTERVAL '1 second'
+		WHERE delegation_id = $1::uuid
+	`, executive.delegationID); err == nil {
+		t.Fatal("direct permission membership mutation must be rejected")
+	}
+}
+
 func TestDelegationMutableTermsCannotBeChangedWithoutAtomicRevision(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
@@ -575,7 +589,7 @@ func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
 		t.Fatal("event ledger must reject skipped revision numbers")
 	}
 	if err := insertEvent("amended", 2, `{"state":"created"}`, `{"state":"amended"}`); err == nil {
-		t.Fatal("amendment must fail closed until the atomic amendment routine is installed")
+		t.Fatal("amendment with a forged before-state snapshot must be rejected")
 	}
 	if err := insertEvent("revoked", 2, `{"state":"caller supplied"}`, `{"state":"caller supplied"}`); err != nil {
 		t.Fatalf("insert revocation event with database-derived snapshots: %v", err)
