@@ -128,7 +128,15 @@ func (h *Handler) transitionProker(w http.ResponseWriter, r *http.Request, actio
 		}
 		versionID = createdVersionID
 	}
-	if _, err := tx.ExecContext(r.Context(), `UPDATE operations.prokers SET workflow_status=$2, updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`, scope.ProjectID, nextState); err != nil {
+	if _, err := tx.ExecContext(r.Context(), `UPDATE operations.prokers
+		SET workflow_status=$2,
+		    status=CASE
+		      WHEN $2='approved' THEN 'planned'
+		      WHEN $2='cancelled' THEN 'cancelled'
+		      ELSE status
+		    END,
+		    updated_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid`, scope.ProjectID, nextState); err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
