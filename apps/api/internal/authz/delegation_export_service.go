@@ -2,6 +2,7 @@ package authz
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -159,8 +160,16 @@ func (s *DelegationExportService) record(
 	})
 }
 
-type sqlDelegationExportAuditRecorder struct {
-	db interface {
-		QueryRowContext(context.Context, string, ...any) interface{ Scan(...any) error }
+type SQLDelegationExportAuditRecorder struct {
+	DB *sql.DB
+}
+
+func (r SQLDelegationExportAuditRecorder) Record(
+	ctx context.Context,
+	record DelegationExportAuditRecord,
+) (string, error) {
+	if r.DB == nil {
+		return "", ErrDelegationUnavailable
 	}
+	return RecordDelegationExportAttempt(ctx, r.DB, record)
 }
