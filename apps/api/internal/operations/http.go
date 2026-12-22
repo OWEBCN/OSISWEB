@@ -180,10 +180,10 @@ func (h *Handler) getProker(w http.ResponseWriter, r *http.Request) {
 	var item prokerSummary
 	var divisionID, startsOn, endsOn sql.NullString
 	err := h.db.QueryRowContext(r.Context(), `
-		SELECT id::text, period_id::text, division_id::text, code, title, purpose,
+		SELECT id::text, period_id::text, division_id::text, code, title, purpose, description,
 		       starts_on::text, ends_on::text, status, progress_percent, outcome, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
 		FROM operations.prokers WHERE id=$1::uuid
-	`, scope.ProjectID).Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome, &item.UpdatedAt)
+	`, scope.ProjectID).Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &item.Description, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome, &item.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeOperationsError(w, http.StatusNotFound)
 		return
