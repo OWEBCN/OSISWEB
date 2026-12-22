@@ -62,6 +62,27 @@ BEGIN
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
         RAISE EXCEPTION 'Proker amendment content is immutable';
     END IF;
+    IF NEW.status IS NOT DISTINCT FROM OLD.status
+       AND (
+         NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
+         OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at
+         OR NEW.decided_by IS DISTINCT FROM OLD.decided_by
+         OR NEW.decided_at IS DISTINCT FROM OLD.decided_at
+       ) THEN
+        RAISE EXCEPTION 'Proker amendment decision metadata is immutable';
+    END IF;
+    IF NEW.status IN ('admin_reviewed','changes_requested')
+       AND (NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL
+         OR NEW.decided_by IS DISTINCT FROM OLD.decided_by
+         OR NEW.decided_at IS DISTINCT FROM OLD.decided_at) THEN
+        RAISE EXCEPTION 'invalid Proker amendment review metadata';
+    END IF;
+    IF NEW.status IN ('approved','rejected')
+       AND (NEW.decided_by IS NULL OR NEW.decided_at IS NULL
+         OR NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
+         OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at) THEN
+        RAISE EXCEPTION 'invalid Proker amendment decision metadata';
+    END IF;
     RETURN NEW;
 END;
 $$;
