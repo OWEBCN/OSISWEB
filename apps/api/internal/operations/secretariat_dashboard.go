@@ -141,7 +141,7 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 			       COUNT(*) FILTER (WHERE is_required)::int AS required_total,
 			       COUNT(*) FILTER (WHERE is_required AND status='accepted')::int AS required_accepted,
 			       COUNT(*) FILTER (WHERE is_required AND status<>'accepted' AND due_on<CURRENT_DATE)::int AS overdue_items,
-			       MIN(due_on) FILTER (WHERE status<>'accepted' AND due_on>=CURRENT_DATE) AS next_due_on
+			       MIN(due_on) FILTER (WHERE is_required AND status<>'accepted' AND due_on>=CURRENT_DATE) AS next_due_on
 			FROM operations.proker_checklist_items
 			WHERE period_id=$1::uuid
 			GROUP BY proker_id
