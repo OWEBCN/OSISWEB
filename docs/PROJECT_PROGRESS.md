@@ -47,7 +47,9 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
 | M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata | Selesai — PR #46 dan #49–#52 merged; seluruh CI lulus; issue #47 ditutup |
-| M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |\n| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Berjalan — schema, resolusi scope, API baca/tulis draft Proker, katalog divisi, dan UI awal di branch `feat/m2.2-operational-core-foundation`; CI #349–#353 Go/Web lulus, E2E masih berjalan; validasi head terbaru masih berlangsung |\n| M2.3–M2.6 | Proposal/sekretariat, Finance Core, operasi bersama, ekstensi divisi | Belum dimulai |
+| M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |
+| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Berjalan — schema, resolusi scope, API baca/tulis draft Proker, katalog divisi, dan UI awal di branch `feat/m2.2-operational-core-foundation`; CI #349–#353 Go/Web lulus, E2E masih berjalan; validasi head terbaru masih berlangsung |
+| M2.3–M2.6 | Proposal/sekretariat, Finance Core, operasi bersama, ekstensi divisi | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
