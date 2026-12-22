@@ -92,8 +92,13 @@ export default function DivisionPlacementPage() {
     }
   }
 
-  const currentDivisionIDs = new Set(options?.appointments.map((item) => item.division_id).filter((id): id is string => Boolean(id)) ?? []);
-  const availableDivisions = options?.divisions.filter((item) => !currentDivisionIDs.has(item.id)) ?? [];
+  const firstDivisionID = options?.appointments[0]?.division_id ?? null;
+  const allAppointmentsAlreadyInOneDivision = Boolean(firstDivisionID)
+    && (options?.appointments.length ?? 0) > 0
+    && options?.appointments.every((item) => item.division_id === firstDivisionID);
+  const availableDivisions = options?.divisions.filter(
+    (item) => !(allAppointmentsAlreadyInOneDivision && item.id === firstDivisionID),
+  ) ?? [];
 
   return (
     <main className="auth-page placement-page">
