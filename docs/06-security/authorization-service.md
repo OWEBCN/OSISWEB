@@ -14,7 +14,7 @@ The service evaluates a requested permission against an active user-role assignm
 | Period A | Deny | Allow only Period A | Allow only divisions in Period A |
 | Division A in Period A | Deny | Deny | Allow only that exact division |
 
-Division scope requires both `period_id` and `division_id`. Project scope remains denied until the project-domain table and FK exist.
+Division scope requires both `period_id` and `division_id`. Operational Core project scope is resolved server-side from the persisted `operations.prokers` row into its parent period and optional division; callers cannot supply or override those identifiers. A Proker without a division resolves to period scope, while a division-owned Proker resolves to that exact division scope. Project-scoped role assignments/delegations are not implicitly enabled by this mapping.
 
 ## Ketua-to-Wakil delegation
 

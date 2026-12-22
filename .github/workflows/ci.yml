@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/m2.2-operational-core-foundation]
   push:
     branches: [main, chore/m0-foundation]
 
@@ -34,7 +34,7 @@ jobs:
       - name: Verify preinstalled Playwright browsers
         run: npx playwright install --list
       - name: Browser end-to-end tests
-        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it|real API MFA enrollment, TOTP replay protection, and single-use recovery codes|real API password update rejects invalid current credential and revokes all sessions|real API Admin recovery and distinct Pembina MFA reset approval"
+        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it|real API MFA enrollment, TOTP replay protection, and single-use recovery codes|real API password update rejects invalid current credential and revokes all sessions|real API Admin recovery and distinct Pembina MFA reset approval|real API keeps every Operational Core area default-deny for an ordinary account|real API completes Proker workflow with separate submitter, reviewer, approver, and immutable history"
 
   api:
     name: Go API and database checks
@@ -99,6 +99,9 @@ jobs:
       E2E_PEMBINA_REVIEW_USERNAME: oweb-e2e-pembina-review-user
       E2E_MFA_RESET_TARGET_USERNAME: oweb-e2e-mfa-reset-target-user
       E2E_LOGIN_TEST_USERNAME: oweb-e2e-login-user
+      E2E_OPERATIONS_SUBMITTER_USERNAME: oweb-e2e-operations-submitter
+      E2E_OPERATIONS_REVIEWER_USERNAME: oweb-e2e-operations-reviewer
+      E2E_OPERATIONS_APPROVER_USERNAME: oweb-e2e-operations-approver
       E2E_TEST_PASSWORD: only-for-ephemeral-test-database
       APP_ENV: development
       TRUSTED_ORIGINS: http://localhost:3000
@@ -144,4 +147,4 @@ jobs:
           cat /tmp/oweb-e2e-api.log
           exit 1
       - name: Run real API browser tests
-        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts apps/web/e2e/auth.password-change.real-api.spec.ts apps/web/e2e/auth.recovery.real-api.spec.ts
+        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts apps/web/e2e/auth.password-change.real-api.spec.ts apps/web/e2e/auth.recovery.real-api.spec.ts apps/web/e2e/operations.default-deny.real-api.spec.ts apps/web/e2e/operations.workflow.real-api.spec.ts

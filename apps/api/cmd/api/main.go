@@ -19,6 +19,7 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/database"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/mfa"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/member"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/operations"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 	"github.com/joho/godotenv"
 )
@@ -101,6 +102,11 @@ func run() error {
 		return fmt.Errorf("configure member directory HTTP handler: %w", err)
 	}
 
+	operationsHandler, err := operations.NewHandler(db, sessionService, authorizationService, originGuard.Wrap)
+	if err != nil {
+		return fmt.Errorf("configure operational core HTTP handler: %w", err)
+	}
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -108,7 +114,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           requestLogger(auditlog.HTTPMiddleware(authHandler.Middleware(newRouter(db, authHandler, assignmentHandler, memberHandler)))),
+		Handler:           requestLogger(auditlog.HTTPMiddleware(authHandler.Middleware(newRouter(db, authHandler, assignmentHandler, memberHandler, operationsHandler)))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

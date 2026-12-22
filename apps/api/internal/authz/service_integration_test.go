@@ -292,9 +292,29 @@ func TestUnknownPermissionInvalidScopeAndProjectScopeAreDenied(t *testing.T) {
 	}
 
 	decision, err = f.service.Authorize(ctx, f.userID, f.permissionCode, Scope{Type: ScopeProject, ProjectID: "00000000-0000-4000-8000-000000000001"})
-	if err != nil || decision.Allowed || decision.ReasonCode != "project_scope_unavailable" {
+	if err != nil || decision.Allowed || decision.ReasonCode != "project_not_found" {
 		t.Fatalf("project scope decision=%+v err=%v", decision, err)
 	}
+}
+
+func TestProjectScopeUsesPersistedPeriodAndDivisionForAuthorization(t *testing.T) {
+	f := newFixture(t)
+	periodID, divisionID := f.periodAndDivision(t, "project_scope")
+	otherDivisionID := f.divisionInPeriod(t, periodID)
+	insertProject := func(code, division string) string {
+		t.Helper()
+		var projectID string
+		err := f.db.QueryRowContext(context.Background(), "INSERT INTO operations.prokers (period_id, division_id, code, title, created_by) VALUES ($1::uuid, NULLIF($2, '')::uuid, $3, $3, $4::uuid) RETURNING id::text", periodID, division, code, f.userID).Scan(&projectID)
+		if err != nil { t.Fatalf("create test Proker: %v", err) }
+		return projectID
+	}
+	projectID := insertProject("project_scope_exact", divisionID)
+	otherProjectID := insertProject("project_scope_other", otherDivisionID)
+	f.assign(t, ScopeDivision, periodID, divisionID)
+	decision := f.authorize(t, Scope{Type: ScopeProject, ProjectID: projectID})
+	if !decision.Allowed { t.Fatalf("matching division assignment denied project: %+v", decision) }
+	decision = f.authorize(t, Scope{Type: ScopeProject, ProjectID: otherProjectID})
+	if decision.Allowed { t.Fatal("division assignment must not grant access to a project in another division") }
 }
 
 func TestDeniedAuthorizationIsAudited(t *testing.T) {

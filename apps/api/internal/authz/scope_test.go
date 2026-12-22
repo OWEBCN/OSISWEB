@@ -32,9 +32,9 @@ func TestScopeValidation(t *testing.T) {
 	}
 }
 
-func TestProjectScopeIsExplicitlyUnavailable(t *testing.T) {
+func TestProjectScopeIsValidWithoutClientSuppliedParentScope(t *testing.T) {
 	scope := Scope{Type: ScopeProject, ProjectID: "00000000-0000-4000-8000-000000000001"}
-	if err := scope.Validate(); !errors.Is(err, ErrProjectScopeUnavailable) {
-		t.Fatalf("Validate(project) = %v, want ErrProjectScopeUnavailable", err)
+	if err := scope.Validate(); err != nil {
+		t.Fatalf("Validate(project) = %v, want nil", err)
 	}
 }

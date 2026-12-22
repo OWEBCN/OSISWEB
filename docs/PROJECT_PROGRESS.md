@@ -2,7 +2,7 @@
 
 > Dokumen ini adalah satu-satunya ringkasan progres aktif proyek OWEB. Perbarui dokumen ini setiap kali milestone, keputusan, atau status implementasi berubah.
 >
-> **Terakhir diperbarui:** 21 Desember 2026
+> **Terakhir diperbarui:** 22 Desember 2026
 
 ## 1. Ringkasan proyek
 
@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi, audit log, Authentication M1.5, Authorization M1.6.1–M1.6.13, serta QA browser autentikasi nyata telah digabung ke `main`. PR #46, #49, #50, #51, dan #52 seluruhnya merged dengan CI lulus. Cakupan real API E2E kini mencakup login/session/logout, TOTP enrollment/challenge dan replay prevention, recovery code single-use/rotation, password change dan session revocation, serta pemulihan akun Admin dan review reset MFA oleh Pembina. Issue #47 telah ditutup setelah cakupan QA tersebut selesai. Pekerjaan berikutnya beralih ke integrasi modul bisnis dan penyelesaian kesiapan production; BUMF tetap setelah sistem inti stabil.
+- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. PR #55 (M2.1 Member Mutation Foundation) merged pada 22 Desember 2026 dengan commit `b49e1ef8e1471d4a3022fbf6a47bc0ab4224ef66`; CI push `main` #322 lulus seluruh job. M2.2 Operational Core berjalan pada branch `feat/m2.2-operational-core-foundation`: migration #19–#22, Proker workflow dan amendemen staged, snapshot immutable, API daftar/detail amendemen, UI pengajuan/review/keputusan, serta API tugas (list/create/update/history) dan UI awal pembuatan/progres tugas telah ditambahkan. Riwayat task events dilindungi trigger append-only; penugasan tugas hanya menerima membership aktif dalam periode Proker yang sama; tugas hanya dapat dibuat/diubah setelah Proker disetujui. Permission `task.read` dan `task.manage` tetap catalog-only/default-deny tanpa role grants. API dan UI awal manajemen kepanitiaan kini tersedia: pembuatan seksi, penempatan anggota aktif dari periode yang sama, PIC per seksi, pengakhiran penugasan tanpa menghapus riwayat, serta event/audit append-only. Committee permission tetap catalog-only/default-deny. API dan UI awal timeline milestone kini tersedia: daftar/buat/perbarui status, optimistic concurrency, dependency graph lintas milestone dalam satu Proker, pencegahan siklus, dan larangan menuntaskan milestone sebelum dependensinya selesai. Riwayat dependency dan milestone append-only; izin tetap catalog-only/default-deny. Activity, kebutuhan, dan rundown kini memiliki migration, API, audit/event history, serta UI awal untuk membuat aktivitas, mencatat kebutuhan, dan menyusun agenda. API dan UI awal project-role management serta issue follow-up kini tersedia: penetapan/akhir penugasan peran dengan riwayat permanen, pelaporan masalah, eskalasi, penyelesaian, dan penutupan dengan audit. Visual timeline/Gantt and drag-to-reorder, owner picker untuk kebutuhan/issue, evidence issue, visual timeline/Gantt dan drag-to-reorder, budget approval, report archive, role-to-position validation, serta end-to-end use-case coverage masih pending. Pengubahan rundown sudah ditambahkan dengan optimistic concurrency dan riwayat perubahan append-only. Status dan penambahan kebutuhan otomatis menghitung ulang readiness; menambah kebutuhan yang belum terpenuhi menurunkan aktivitas siap kembali ke tahap persiapan. Aktivitas tidak dapat dinyatakan siap/berjalan/selesai sebelum seluruh kebutuhan aktif tersedia atau terpenuhi. CI run #50997426917 sedang memvalidasi perubahan rundown terbaru pada head `5c4108f`; jangan anggap perubahan terbaru tervalidasi sampai seluruh job CI lulus. PR #57 tetap draft dan belum merged. PR #56 roadmap masih draft dan belum merged. BUMF tetap setelah sistem inti stabil.
 
 ## 2. Status milestone
 
@@ -47,7 +47,9 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
 | M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata | Selesai — PR #46 dan #49–#52 merged; seluruh CI lulus; issue #47 ditutup |
-| M2 — Business Module Integration | Integrasi modul proposal, keuangan, anggota, dan divisi dengan authorization, scope, dan audit log | Berikutnya — belum dimulai dalam rangkaian PR #46–#52 |
+| M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |
+| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Implementasi operasional dan cakupan E2E inti selesai di PR #57; seluruh 3 job CI terbaru lulus (run `51013259755`, termasuk browser E2E real Go API + PostgreSQL); PR masih draft dan belum digabung; permission produksi tetap default-deny sampai role-to-action grants disetujui |
+| M2.3–M2.6 | Proposal/sekretariat, Finance Core, operasi bersama, ekstensi divisi | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
@@ -148,3 +150,5 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 - Catat fakta yang sudah diverifikasi; tandai hal yang masih rencana sebagai belum dimulai/berikutnya.
 - Jangan membuat file progres baru untuk pembaruan rutin.
 - Dokumen spesifikasi teknis tetap disimpan pada folder dokumentasi sesuai topiknya; file ini hanya ringkasan status dan titik masuk proyek.
+
+UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan periode, dengan data minimum nama dan ID keanggotaan saja. Riwayat issue tersedia sebagai timeline audit baca-saja.
