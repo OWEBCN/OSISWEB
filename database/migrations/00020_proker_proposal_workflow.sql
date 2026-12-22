@@ -38,7 +38,7 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'operational history is immutable';
 END;
-$;
+$$;
 -- +goose StatementEnd
 
 CREATE TRIGGER proker_versions_immutable
