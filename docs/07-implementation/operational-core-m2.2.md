@@ -74,6 +74,7 @@ The sequence may be delivered in a small number of cohesive PRs, but each PR mus
 
 - Earlier baseline commit `7ea7a8c` passed all three CI jobs: Web checks, Go API/database checks, and browser E2E against the real Go API and PostgreSQL.
 - Commit `2f8da8d` also completed all three CI jobs successfully (run `51000700319`), including browser E2E against the real Go API and PostgreSQL. This run predates the later inline rundown editor, inline milestone editor, and documentation-only updates.
+- Commit `d6506f1` completed all three CI jobs successfully (run `51001452869`), including browser E2E against the real Go API and PostgreSQL. This run includes the inline rundown and milestone editors, but predates atomic milestone reordering.
 - The current head must receive its own CI run before the latest UI changes are considered validated. Do not treat earlier green runs as validation of later commits.
 
 ## Deferred authority decisions
