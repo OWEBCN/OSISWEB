@@ -116,7 +116,7 @@ func TestInspectEvidenceContentRejectsMalformedPDFStructure(t *testing.T) {
 	cases := map[string][]byte{
 		"missing EOF": []byte(strings.Replace(string(valid), "%%EOF", "", 1)),
 		"missing startxref": []byte(strings.Replace(string(valid), "startxref", "startref", 1)),
-		"wrong xref offset": []byte(strings.Replace(string(valid), fmt.Sprintf("startxref\\n%d", strings.Index(string(valid), "xref")), "startxref\\n1", 1)),
+		"wrong xref offset": []byte(strings.Replace(string(valid), fmt.Sprintf("startxref\n%d", strings.Index(string(valid), "xref")), "startxref\n1", 1)),
 		"missing trailer root": []byte(strings.Replace(string(valid), "/Root 1 0 R", "/Info 1 0 R", 1)),
 	}
 	for name, body := range cases {
@@ -130,14 +130,14 @@ func TestInspectEvidenceContentRejectsMalformedPDFStructure(t *testing.T) {
 
 func minimalValidPDF() []byte {
 	var b strings.Builder
-	b.WriteString("%PDF-1.7\\n")
+	b.WriteString("%PDF-1.7\n")
 	objectOffset := b.Len()
-	b.WriteString("1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n")
+	b.WriteString("1 0 obj\n<< /Type /Catalog >>\nendobj\n")
 	xrefOffset := b.Len()
-	b.WriteString("xref\\n0 2\\n0000000000 65535 f \\n")
-	fmt.Fprintf(&b, "%010d 00000 n \\n", objectOffset)
-	b.WriteString("trailer\\n<< /Size 2 /Root 1 0 R >>\\nstartxref\\n")
-	fmt.Fprintf(&b, "%d\\n%%%%EOF\\n", xrefOffset)
+	b.WriteString("xref\n0 2\n0000000000 65535 f \n")
+	fmt.Fprintf(&b, "%010d 00000 n \n", objectOffset)
+	b.WriteString("trailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n")
+	fmt.Fprintf(&b, "%d\n%%%%EOF\n", xrefOffset)
 	return []byte(b.String())
 }
 
