@@ -662,3 +662,14 @@ h1 {
   .directory-pagination span { order: -1; width: 100%; }
   .directory-pagination button { flex: 1; }
 }
+
+
+.placement-search-form { margin-top: 24px; }
+.placement-search-form input {
+  width: 100%; min-height: 46px; padding: 11px 13px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: #fff; color: var(--foreground); font: inherit;
+}
+.placement-search-form input:focus-visible {
+  outline: 3px solid rgb(23 92 211 / 25%); outline-offset: 2px;
+}
