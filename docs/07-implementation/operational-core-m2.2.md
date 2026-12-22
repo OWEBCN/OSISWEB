@@ -156,3 +156,10 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - Scoped `eligible-members/roles` and `eligible-members/committee` endpoints return only membership UUID and full name for active memberships in the Proker's period (maximum 500); no member number, contact data, or profile details are returned.
 - The UI now uses member selectors instead of requiring users to type raw membership UUIDs for Proker roles and committee assignments.
 - Issue history is exposed as a read-only event timeline with actor, event type, before/after state and timestamp.
+
+
+### Penugasan anggota pada tugas dan kebutuhan aktivitas
+
+- Pemilihan penanggung jawab tugas dan kebutuhan aktivitas menggunakan daftar anggota aktif pada periode Proker yang sama; antarmuka tidak meminta pengguna memasukkan UUID secara manual.
+- Endpoint daftar anggota untuk tugas dilindungi `task.manage`, sedangkan endpoint daftar anggota untuk kebutuhan aktivitas dilindungi `activity.manage`. Keduanya hanya mengembalikan ID keanggotaan dan nama lengkap, dibatasi maksimal 500 anggota.
+- Validasi server tetap menjadi otoritas: penanggung jawab harus merupakan keanggotaan aktif dalam periode Proker. Pengguna yang hanya memiliki akses baca tetap dapat melihat daftar tugas/aktivitas, tetapi tidak memperoleh akses daftar anggota atau kontrol penugasan.
