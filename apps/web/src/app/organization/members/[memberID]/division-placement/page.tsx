@@ -7,7 +7,7 @@ import type { FormEvent } from "react";
 type PlacementOptions = {
   member_id: string;
   full_name: string;
-  appointments: Array<{ position: string; division: string | null }>;
+  appointments: Array<{ position: string; division_id: string | null; division: string | null }>;
   divisions: Array<{ id: string; name: string }>;
 };
 
@@ -92,8 +92,8 @@ export default function DivisionPlacementPage() {
     }
   }
 
-  const currentDivisionNames = Array.from(new Set(options?.appointments.map((item) => item.division ?? "Belum ditempatkan") ?? []));
-  const availableDivisions = options?.divisions.filter((item) => !currentDivisionNames.includes(item.name)) ?? [];
+  const currentDivisionIDs = new Set(options?.appointments.map((item) => item.division_id).filter((id): id is string => Boolean(id)) ?? []);
+  const availableDivisions = options?.divisions.filter((item) => !currentDivisionIDs.has(item.id)) ?? [];
 
   return (
     <main className="auth-page placement-page">
