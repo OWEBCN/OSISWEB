@@ -2,7 +2,7 @@
 
 > Dokumen ini adalah satu-satunya ringkasan progres aktif proyek OWEB. Perbarui dokumen ini setiap kali milestone, keputusan, atau status implementasi berubah.
 >
-> **Terakhir diperbarui:** 21 Desember 2026
+> **Terakhir diperbarui:** 22 Desember 2026
 
 ## 1. Ringkasan proyek
 
@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi, audit log, Authentication M1.5, Authorization M1.6.1–M1.6.13, serta QA browser autentikasi nyata telah digabung ke `main`. PR #46, #49, #50, #51, dan #52 seluruhnya merged dengan CI lulus. Cakupan real API E2E kini mencakup login/session/logout, TOTP enrollment/challenge dan replay prevention, recovery code single-use/rotation, password change dan session revocation, serta pemulihan akun Admin dan review reset MFA oleh Pembina. Issue #47 telah ditutup setelah cakupan QA tersebut selesai. Pekerjaan berikutnya beralih ke integrasi modul bisnis dan penyelesaian kesiapan production; BUMF tetap setelah sistem inti stabil.
+- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. PR #55 (M2.1 Member Mutation Foundation) merged pada 22 Desember 2026 dengan commit `b49e1ef8e1471d4a3022fbf6a47bc0ab4224ef66`; CI push `main` #322 masih berjalan saat pembaruan ini. M2.2 Operational Core dimulai pada branch `feat/m2.2-operational-core-foundation`: migration #19 dan spesifikasi domain awal sudah dibuat; belum ada role-permission grant dan belum ada workflow UI/API operasional yang dinyatakan selesai. PR #56 roadmap masih draft dan belum merged. BUMF tetap setelah sistem inti stabil.
 
 ## 2. Status milestone
 
@@ -47,7 +47,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
 | M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata | Selesai — PR #46 dan #49–#52 merged; seluruh CI lulus; issue #47 ditutup |
-| M2 — Business Module Integration | Integrasi modul proposal, keuangan, anggota, dan divisi dengan authorization, scope, dan audit log | Berikutnya — belum dimulai dalam rangkaian PR #46–#52 |
+| M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; CI push #322 masih berjalan saat dicatat |\n| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Berjalan — migration #19 dan spesifikasi awal di branch `feat/m2.2-operational-core-foundation`; belum siap merge |\n| M2.3–M2.6 | Proposal/sekretariat, Finance Core, operasi bersama, ekstensi divisi | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
