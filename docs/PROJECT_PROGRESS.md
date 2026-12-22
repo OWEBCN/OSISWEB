@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. M2.2 tersedia pada PR #57 (branch `feat/m2.2-operational-core-foundation`); konflik add/add dengan commit terbaru `main` sudah diselesaikan melalui merge-resolution commit `2ad9b41525d375138076ac3cba975cb85fff5742`, dan seluruh CI sinkronisasi lulus 3/3 (run `51027187023`), termasuk 6 Browser E2E real API. M2.3 tersedia pada PR #58 (branch `feat/m2.3-secretariat-administration`) yang ditumpuk di atas PR #57; implementasi checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, dan metadata/versi dokumen telah selesai. CI run `51026094916` lulus seluruh 3 job pada head sebelumnya `c8b7b9d956054575d8a97c714db65086df8799a4`; head tersinkron terbaru `65a824b7e0154d80b93a4b877ba6a7e4306e6609` menambahkan pemeriksaan default-deny riwayat surat dan menunggu validasi ulang. Kedua PR tetap terbuka dan belum digabung. Tidak ada role grants produksi baru; kebijakan penugasan owner checklist dan kebijakan penyimpanan file biner masih menunggu keputusan. BUMF tetap dikerjakan setelah sistem inti stabil.
+- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. M2.2 tersedia pada PR #57 (branch `feat/m2.2-operational-core-foundation`), sinkron dengan `main` (`behind_by=0`), mergeable, dan CI run `51027187023` lulus 3/3 termasuk 6 Browser E2E real API. M2.3 tersedia pada PR #58 (branch `feat/m2.3-secretariat-administration`) yang ditumpuk di atas M2.2; checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, riwayat surat, dan metadata/versi dokumen telah diimplementasikan. CI run `51029732095` pada head terbaru `435fc797d812085b8723709b9b9bd47c2e30bafb` lulus 3/3 (Web, Go/database, Browser E2E real API + PostgreSQL). PR #57 dan #58 tetap terbuka dan belum di-merge. Tidak ada role grants produksi baru; kewenangan owner checklist dan kebijakan penyimpanan file biner tetap menunggu keputusan. M2.4 Finance Core mulai dikerjakan pada branch bertumpuk `feat/m2.4-finance-core`. BUMF tetap dikerjakan setelah sistem inti stabil.
 
 ## 2. Status milestone
 
@@ -48,8 +48,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
 | M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata | Selesai — PR #46 dan #49–#52 merged; seluruh CI lulus; issue #47 ditutup |
 | M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |
-| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Implementasi dan E2E inti tersedia di PR #57; base conflict dengan `main` telah diselesaikan, CI sinkronisasi run `51027187023` sedang berjalan; PR terbuka dan belum digabung; permission produksi tetap default-deny sampai role-to-action grants disetujui |
-| M2.3 — Proposal, dokumen & sekretariat | Checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, metadata dan versi dokumen; binary upload/download ditunda menunggu kebijakan | Implementasi tersedia di PR #58; CI run `51026094916` lulus 3/3 pada head sebelumnya; head terbaru setelah sinkronisasi base menunggu CI ulang; PR draft dan belum digabung |\n| M2.4–M2.6 | Finance Core, operasi bersama, ekstensi divisi | Belum dimulai |
+| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Implementasi dan E2E inti tersedia di PR #57; sinkron dengan `main`, mergeable, CI run `51027187023` lulus 3/3 termasuk 6 Browser E2E; PR terbuka dan belum digabung; permission produksi tetap default-deny sampai role-to-action grants disetujui |
+| M2.3 — Proposal, dokumen & sekretariat | Checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, riwayat surat, metadata dan versi dokumen; binary upload/download ditunda menunggu kebijakan | Implementasi tersedia di PR #58; CI run `51029732095` lulus 3/3 pada head terbaru `435fc797d812085b8723709b9b9bd47c2e30bafb`; PR draft dan belum digabung |\n| M2.4 — Finance Core | Anggaran, pengajuan dana, persetujuan Pembina, pencairan Bendahara, buku kas digital, laporan, penutupan buku, serah-terima, arsip dan dashboard | Implementasi awal sedang dikerjakan pada branch `feat/m2.4-finance-core`; PR #59 draft, menunggu validasi schema dan integration tests |\n| M2.5–M2.6 | Operasi bersama dan ekstensi divisi | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
@@ -220,3 +220,11 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - PR #58 disinkronkan dengan base M2.2 melalui merge commit `65a824b7e0154d80b93a4b877ba6a7e4306e6609`. Validasi sebelumnya tidak otomatis membuktikan head baru; CI sinkronisasi M2.2 pada run `51027187023` lulus 3/3, termasuk Browser E2E real API (6 tes); validasi ulang M2.3 pada run `51027625276` telah lulus Web dan Go/database, sedangkan Browser E2E masih berjalan.
 - Kedua PR tetap terbuka dan belum di-merge. Tidak ada merge yang dilakukan.
 - Batas kebijakan tetap: tidak ada production role grants baru; kewenangan owner checklist belum disetujui; surat memakai nomor referensi manual; binary upload/download menunggu keputusan storage, scanning, batas file, retensi, dan penghapusan.
+
+
+## Pembaruan M2.3 — validasi sinkronisasi CI (22 Desember 2026)
+
+- Workflow CI kini memicu validasi untuk pull request yang base-nya branch M2.3, agar milestone bertumpuk berikutnya juga diuji.
+- CI run `51029732095` pada head `435fc797d812085b8723709b9b9bd47c2e30bafb` lulus seluruh 3 job: Web checks, Go API/database checks, dan Browser E2E real API + PostgreSQL.
+- PR #58 tetap draft dan belum digabung. PR #57 tetap terbuka dan belum digabung.
+- M2.4 dimulai pada branch `feat/m2.4-finance-core`, ditumpuk di atas M2.3. Tidak ada production role grants baru.
