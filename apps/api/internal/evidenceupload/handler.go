@@ -238,7 +238,7 @@ func (h *Handler) finishUploadSession(ctx context.Context, sessionID, actorID, s
 	result, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state=$3,uploaded_at=clock_timestamp(),failure_code=$4
-		WHERE id=$1::uuid AND created_by=$2::uuid AND state='created'
+		WHERE id=$1::uuid AND created_by=$2::uuid AND state IN ('created','uploaded')
 	`, sessionID, actorID, state, failureCode)
 	if err != nil { return fmt.Errorf("record upload session terminal state: %w", err) }
 	affected, err := result.RowsAffected()
@@ -265,23 +265,33 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var evidenceID, requestID, periodID, objectID, fileName, ownerID, state string
-	var expired bool
+	var expired, finalizationLeaseExpired bool
+	var currentToken sql.NullString
 	err := h.db.QueryRowContext(r.Context(), `
 		SELECT evidence_id::text,fund_request_id::text,period_id::text,
 		       storage_object_id::text,original_file_name,created_by::text,state,
-		       expires_at<=clock_timestamp()
+		       expires_at<=clock_timestamp(),finalization_token::text,
+	       COALESCE(finalization_lease_until<=clock_timestamp(),false)
 		FROM finance.fund_request_evidence_upload_sessions
 		WHERE id=$1::uuid
-	`, sessionID).Scan(&evidenceID,&requestID,&periodID,&objectID,&fileName,&ownerID,&state,&expired)
+	`, sessionID).Scan(&evidenceID,&requestID,&periodID,&objectID,&fileName,&ownerID,&state,&expired,&currentToken,&finalizationLeaseExpired)
 	if err != nil || ownerID != event.ActorUserID {
 		writeError(w, http.StatusNotFound)
 		return
 	}
-	if expired && state != "finalizing" {
+	if expired {
 		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.expired", auditlog.OutcomeFailure, "upload_session_expired"
-		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "expired", "upload_session_expired", event); err != nil {
-			writeError(w, http.StatusServiceUnavailable); return
+		var expireErr error
+		if state == "finalizing" {
+			if !finalizationLeaseExpired || !currentToken.Valid { writeError(w, http.StatusConflict); return }
+			expireErr = h.finishFinalization(r.Context(), sessionID, currentToken.String, event, func(tx *sql.Tx) error {
+				result, err := tx.ExecContext(r.Context(), `UPDATE finance.fund_request_evidence_upload_sessions SET state='expired',failure_code='upload_session_expired',finalization_token=NULL,finalization_lease_until=NULL WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid`, sessionID, currentToken.String)
+				if err != nil { return err }; affected, err := result.RowsAffected(); if err == nil && affected != 1 { return errors.New("finalization lease was lost") }; return err
+			})
+		} else {
+			expireErr = h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "expired", "upload_session_expired", event)
 		}
+		if expireErr != nil { writeError(w, http.StatusServiceUnavailable); return }
 		writeError(w, http.StatusGone)
 		return
 	}
