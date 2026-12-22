@@ -1,0 +1,962 @@
+# Period Closure Route and Mutation Inventory
+
+**Status:** implementation-planning inventory  
+**Scope:** Go API operations routes inspected on `main` after the closed-period behavior contract.  
+**Purpose:** provide an auditable route-family checklist before implementing the one-way period closure lifecycle. This document does not change runtime behavior, schema, permissions, or policy.
+
+## Approved behavior carried forward
+
+- A period transitions once from `active` to `archived`; closure is final and cannot be reopened.
+- Ketua OSIS or Pembina may close the period independently. Actor identity comes from the authenticated server session and is audited.
+- Closure is not blocked by incomplete transactions, proposals, tasks, or other operational work.
+- Pending work remains traceable. Corrections after closure must preserve history and must not reactivate the period.
+- Ordinary mutations against a closed period are denied by default. Authorized historical reads remain available.
+- No new organization permissions or role grants are implied.
+
+## Authorization boundary finding
+
+`authz.RequirePermission` authenticates the session, resolves a server-side resource scope, and evaluates the requested permission. It does not itself lock the period row or guarantee that the period remains active until a mutation commits. Scope resolution and permission checks therefore cannot be the sole closed-period enforcement boundary.
+
+For every period-bound write, implementation must validate the authoritative parent period inside the same database transaction as the mutation. The period row must be locked with a consistent lock order shared by closure and all period-bound writers, so a close operation cannot race a mutation. The exact lock mode and retry/error behavior must be tested under PostgreSQL concurrency; do not rely on an earlier middleware check.
+
+## Operations route families
+
+The following families are registered in `apps/api/internal/operations/http.go`. The table groups routes by their handler family; it is not a claim that every handler has already been fully audited line by line.
+
+| Route family | Read paths | Mutation paths | Parent period source / implementation focus |
+|---|---|---|---|
+| Proker root and workflow | Proker list/detail/history | Create, update, submit, administrative review, request changes, decision, reject, cancel | Resolve period from Proker row; creation resolves the target period. Check period in the same transaction. |
+| Proker amendments | List/detail | Create, administrative review, request changes, approve, reject | Resolve and lock Proker, then authoritative period. |
+| Checklist templates | Template list | Create, add/update item, publish, create version | Period comes from route and must be loaded/locked from database. |
+| Proker checklist | Checklist and item history | Create item, apply template, update item | Resolve Proker period; preserve append-only checklist events. |
+| Activities, rundown, needs | Activity/rundown/needs lists | Create/update activity, create/update rundown, create/update needs | Resolve Proker/activity parent period; do not infer from request payload. |
+| Milestones and dependencies | Milestone list | Create/update/reorder milestone, add/remove dependency | Resolve Proker period and lock relevant parent before mutation. |
+| Issues | Issue list/history and eligible-member lookup | Create/update issue | Resolve Proker period; preserve issue event history. |
+| Proker roles | Role list and eligible-member lookup | Assign/end role | Resolve Proker period; keep role scope and appointment rules unchanged. |
+| Committee | Committee list and eligible-member lookup | Create section, assign/end committee member | Resolve Proker period; keep membership eligibility checks. |
+| Tasks | Task list/history and eligible-member lookup | Create/update task | Resolve Proker period; current task handler locks the Proker but period status must also be checked in the transaction. |
+| Finance budget | Budget, revisions, lines, event history | Create plan/revision/line, update/delete line, submit/review/decide revision | Period comes from route; budget document state triggers do not substitute for period state. |
+| Finance fund requests | Request list/history | Create/update/submit/cancel/review/decide/verify/disburse | Period comes from route; lock and validate period before changing request. |
+| Cashbook | Transaction list/history | No ordinary update/delete route; append-only transaction creation is reached through finance workflow | Cashbook DB trigger protects append-only semantics, but the period-bound insertion path must still enforce open-period policy. |
+| Secretariat correspondence | Correspondence list/history | Create correspondence | Period comes from route and database scope resolver. |
+| Secretariat documents | Document list and versions | Create document and document version | Period comes from route; preserve document/version history. |
+| Division and secretariat overview | Division list and overview | No write route in this family | Historical access policy must be considered separately; active-period-only overview may remain current-period-specific. |
+
+## Specific source observations
+
+- `apps/api/internal/authz/middleware.go`: permission middleware resolves scope and calls authorization service; no period-row lock or status recheck is performed there.
+- `apps/api/internal/operations/tasks.go`: task create/update lock the parent Proker and check its workflow status. The inspected queries do not themselves lock and validate `organization.periods.status`.
+- `apps/api/internal/operations/workflow.go`: Proker workflow transitions lock the Proker and validate workflow state; period status must be enforced in the same transaction.
+- `apps/api/internal/operations/finance_budget.go`: `budgetPeriodScope` resolves a period scope from the route parameter. Finance revision/line state guards protect document lifecycle, not the parent period lifecycle.
+- `apps/api/internal/operations/finance_fund_request.go`: fund-request transitions are protected by document-state and audit rules; those rules are not a substitute for checking the parent period.
+- `database/migrations/00032_finance_budget_foundation.sql`: budget triggers enforce identity, editable revision states, and immutable events.
+- `database/migrations/00033_finance_fund_requests.sql`: fund-request trigger enforces workflow and actor separation.
+- `database/migrations/00034_finance_cashbook.sql`: cashbook trigger enforces append-only transaction semantics and source consistency.
+
+These observations identify enforcement work; they do not by themselves prove that every endpoint is currently exploitable. Some handlers may have additional checks in helpers, SQL predicates, or database functions that must be included in the final per-handler audit.
+
+## Required implementation inventory before coding
+
+For each mutating route and any background worker that can change period-bound data:
+
+1. Identify the authoritative period through the database parent chain, never from a caller-supplied period alone.
+2. Identify every transaction boundary and lock order.
+3. Recheck period state under the transaction lock before any insert/update/delete or state transition.
+4. Ensure period closure acquires the same period lock before changing `active` to `archived`.
+5. Keep permission checks and role scopes unchanged; do not grant new permissions to make implementation easier.
+6. Preserve append-only events and audit actor identity.
+7. Verify that historical reads remain available where the existing permission policy allows them; do not widen access.
+8. Add integration tests for closed-period denial, active-period success, stale/mismatched parent IDs, and concurrent close-versus-write outcomes.
+9. Review all member, authorization-assignment, division-placement, and background-job mutation paths separately; this operations route inventory does not claim to cover those packages.
+10. Treat legacy archived periods without an evidence-backed `closed_at` as ineligible for automatic evidence destruction until an approved backfill exists.
+
+## PostgreSQL concurrency test matrix
+
+| Scenario | Expected result |
+|---|---|
+| Write starts and commits before close obtains the period lock | Write may commit; close then archives the period. |
+| Close commits before a new write obtains the period lock | Write is rejected as closed. |
+| Write and close contend for the same period | One serial outcome only; no write may commit after closure commits. |
+| Write targets a Proker/document whose parent belongs to a different period than the route | Reject; no cross-period mutation. |
+| Closed period contains pending task, request, or proposal | Closure succeeds; pending item remains visible in authorized history and cannot be ordinarily mutated. |
+| Historical read for closed period with valid existing permission | Read remains available, subject to existing resource scope and privacy controls. |
+| Generic update attempts to change archived period back to active | Reject at the database/application boundary; no reopen path. |
+
+## Explicitly out of scope
+
+- Production hosting or deployment configuration; the hosting provider remains unselected.
+- R2 provisioning, credentials, bucket policy, or scanner deployment.
+- Backup/RPO/RTO targets, which have not been approved.
+- Retention destruction execution; the approved retention/legal-hold design remains a separate implementation track.
+- Any new permission or organizational authority.
+
+
+## Additional member and authorization assignment audit
+
+A second pass inspected the member HTTP routes and mutation SQL. These are separate from the Operations route families above and must be included in the implementation plan.
+
+| Area | Observed behavior | Closure enforcement requirement |
+|---|---|---|
+| Member listing/detail | `member/http.go` resolves or filters against the active period. Appointment and membership history endpoints are routed through a member-period scope. | Preserve existing authorized historical reads; do not assume current active-period list endpoints are the historical archive interface. |
+| Division placement and member mutations | `member/mutations.go` checks `organization.periods.status='active'` in several membership/appointment and change-request queries. Some statements use `FOR UPDATE OF ms,m`, not a lock on the period row. | A status predicate without locking the period row does not serialize the write against closure. Acquire the period lock first in the transaction, then lock membership/member/request rows. |
+| Member change-request decision and application | Decision/application paths lock request, membership, and member rows and append change-request events. Their selected parent period must be locked and checked before changing membership or member data. | Closed-period pending requests remain visible in permitted history but must not be ordinarily approved/applied/cancelled/edited after closure. Any exceptional correction requires a separately approved workflow. |
+| Role assignment creation | `authz/assignments.go` includes `authority_period.status='active'` in the role-assignment validation query. | This is a useful status check, but verify it is performed inside the write transaction and lock the period row consistently before inserting the assignment. |
+| Role assignment revocation | The inspected revoke path locks the assignment row. It must resolve and lock its period before revoking a period-scoped assignment. | Approved rule: a role assignment in a closed period cannot be revoked through the normal mechanism; no emergency exception is implied. The revoke transaction must lock/check the authoritative period first and reject if it is closed. |
+
+## Additional concurrency and lock-order findings
+
+- Several Operations handlers lock a Proker row with `FOR UPDATE` and then mutate children (committee, project roles, activities, tasks, checklist, rundown, milestones, and similar resources). The Proker lock alone does not block a concurrent update to the parent `organization.periods` row.
+- Member mutation queries that filter on `p.status='active'` but lock only membership/member/request rows can still race with period closure.
+- The implementation must establish one lock order across the whole codebase. Recommended order for a period-bound write: resolve parent IDs without locking; begin transaction; lock the authoritative `organization.periods` row and verify `status='active'`; then lock parent document/Proker, membership, and child rows in a consistent order; perform mutation and append audit event; commit. The close command locks the same period row before archiving. This serializes close versus writes.
+- Before adopting this order, inspect and adjust existing code paths that currently lock child rows before checking the period; otherwise introducing period-first locks in only some handlers may create deadlock cycles. Include lock-order review for all multi-row workflows and database triggers.
+- A status check executed outside the mutation transaction, in middleware, or in a separate query before acquiring the period lock is insufficient.
+
+## Remaining audit boundary
+
+This inventory now covers the registered Operations route families and the inspected member/role-assignment code paths. It is still not a proof of complete repository-wide coverage. Before runtime implementation, search for every write to period-bound tables outside these handlers, including:
+- member, appointment, division placement, and membership-change workflows;
+- access role assignment/revocation;
+- finance evidence lifecycle, cashbook insertion, and evidence destruction worker;
+- scheduled/background jobs and maintenance tasks;
+- database functions/triggers that mutate related rows indirectly.
+
+Record each writer, authoritative parent-period lookup, transaction boundary, lock order, audit behavior, and post-close policy in the final implementation checklist. No production deployment assumptions or new permissions are introduced by this document.
+
+
+## Period schema invariant finding
+
+Migration `00002_create_identity_organization_tables.sql` defines period status as `draft`, `active`, or `archived`, and has a partial unique index allowing at most one active period. The status CHECK constraint validates the allowed values only; it does not enforce one-way transitions. The inspected migration does not add a trigger that prevents `archived -> active` or otherwise makes closure immutable. Therefore, the final lifecycle implementation must enforce no-reopen behavior at the database boundary as well as in the API, while preserving any legitimate draft/activation lifecycle. The unique-active index is not a substitute for a one-way transition guard.
+
+The current table also lacks the approved closure metadata fields `closed_at` and `closed_by`; those remain part of the separately approved lifecycle schema proposal. Do not infer a closure timestamp from `ends_on`, `updated_at`, or migration time.
+
+
+## Finance evidence upload lifecycle audit
+
+Registered evidence routes in `apps/api/internal/evidenceupload/handler.go` are part of the period-bound mutation inventory, not merely storage plumbing:
+
+- `POST .../fund-requests/{requestID}/evidence` creates the evidence metadata row and audit event in a transaction. The inspected insert is scoped by request/period but does not lock and validate the authoritative period as active.
+- `POST .../evidence/{evidenceID}/upload-sessions` creates an upload session and audit event in a transaction. Its `INSERT ... SELECT` ties the evidence/request/period identities together but does not check or lock the period row.
+- Content upload and uploaded confirmation mutate upload-session state and external object storage. They must be treated as period-bound work and coordinated with closure, including cleanup/reconciliation of an object uploaded just as closure wins.
+- Finalization locks the upload session/request and creates an evidence version. The inspected finalization transaction locks request/session/evidence rows but does not first lock and validate the period row.
+- Private evidence download is a read and should remain governed by existing `finance.fund_request.read` scope and clean-only download rules. Do not weaken those rules for archived periods.
+- The scanner's terminal `pending -> clean/rejected` verdict and immutable audit event are security-processing completion for an already-created evidence version. They should be distinguished from user-initiated business mutations: closure must not silently leave a scan permanently pending, and the narrowly scoped system scanner may need to finish terminal processing after closure. This exception must not permit new evidence/session creation, replacement, or ordinary fund-request edits.
+
+Before implementation, define the exact close-vs-upload semantics: if closure commits first, new evidence and upload-session creation/finalization must be denied; if a user upload has already written bytes externally but the DB transition loses to closure, preserve traceability and safely reconcile/delete the orphaned object without marking it trusted. A scanner already processing an existing version may complete its terminal verdict as a system security operation, with the existing immutable scanner audit actor. Add deterministic integration tests for each race.
+
+## Historical-read scope finding
+
+The member history handlers inspected so far are explicitly documented/implemented as current-period views. `appointment_history_reads.go` filters `p.status='active'`; `membership_change_history_reads.go` also filters active periods; `change_request_reads.go` resolves the active period; and the route's `memberPeriodScope` currently resolves a member's active membership period. Therefore, the phrase “preserve authorized historical reads” must not be mistaken for proof that these endpoints already expose closed-period records. The closure implementation must inventory every read endpoint and its scope resolver. Keep existing access restrictions; if authorized users must read records from archived periods, provide an explicitly period-scoped historical read path under the same existing permission policy, without granting new roles or broadening access to unrelated members. Verify appointment, division-placement, membership-change, Proker, finance, and evidence history separately.
+
+## Background processing boundary
+
+Repository searches did not surface a dedicated cron/worker package for period-bound business mutations. The evidence scanner is an externally configured service adapter and its terminal DB persistence is invoked by the evidence finalization flow. This is a search result, not proof that no background writers exist. Before coding, enumerate process entrypoints and all database writers, including operational scripts, seed tools, and maintenance commands; exclude test-only seed code from production policy but record it clearly.
+
+
+## Additional database-writer audit
+
+### Membership and appointment mutations
+
+The inspected member mutation handlers in `apps/api/internal/member/mutations.go` use transactions and often filter `organization.periods.status='active'`, but lock only membership/member/request rows (for example `FOR UPDATE OF ms,m` or `FOR UPDATE OF cr,ms,m`). They do not lock the parent period row first. The division-move path updates/inserts appointment rows after those locks. These are concrete period-close race candidates; the implementation must acquire the period row lock before any child lock, then re-check active status within that transaction.
+
+### Role assignment creation and revocation
+
+`apps/api/internal/authz/assignments.go` creates period-scoped assignments in a serializable transaction after authorization and target-membership checks. The insert is scoped to the requested period, but the inspected path does not explicitly lock the period row and confirm it remains active. A close can therefore race unless the period row is part of the common lock protocol.
+
+Revocation currently locks only the assignment row, evaluates `authz.role_assignment.manage`, then updates `revoked_at`. Approved policy: an assignment scoped to a closed period cannot be revoked after closure through the normal mechanism; no emergency/security-containment exception is created by implication. The runtime design must lock the authoritative period first and reject revocation when that period is closed. A future exception requires a separate explicit governance decision, including scope, authorized actor, and audit model. This does not grant any new role or permission.
+
+### Finance cashbook and fund-request lifecycle
+
+Migration `00034_finance_cashbook.sql` makes cashbook transactions append-only and its insert trigger locks the source fund request (or reversal source) to validate source state and same-period linkage. The inspected trigger does not lock/check `organization.periods`; a cashbook insert can race with period closure unless the writer and trigger share the period-first lock protocol. Cashbook corrections remain append-only reversal/adjustment records; period closure must not make historical rows mutable.
+
+Finance budget/fund-request triggers protect document workflow state and audit/event integrity, but the inspected trigger paths do not establish a universal parent-period lifecycle guard. These document-state guards are complementary, not substitutes for the period-close guard.
+
+### Period lifecycle writes and seed paths
+
+Repository search did not surface an application handler that directly updates `organization.periods.status` or a database trigger enforcing one-way archived status. This is not proof of absence; complete source-level search and migration review remain required before implementation. `apps/api/cmd/e2e-seed/main.go` can create an active period for E2E setup and is test tooling, not an operational period-management interface. Keep such seed behavior isolated from production lifecycle policy.
+
+## Current audit coverage and unresolved policy
+
+The audit has now identified concrete writer families in member appointments/membership changes, role assignments, Proker/operations, finance evidence, and cashbook. It has not yet established a complete table-by-table writer map for every operations and secretariat table, nor confirmed whether external scheduled jobs or operator scripts write period-bound rows. No runtime change should begin until that inventory is closed.
+
+Post-close role-assignment revocation is no longer unresolved: it is prohibited through the normal mechanism, with no implied emergency exception. All other previously approved closure rules remain unchanged: only Ketua OSIS or Pembina can close independently; closure is final and not blocked by pending work; ordinary business writes stop; existing evidence scanning can finish security processing; audit/history is preserved; no extra organizational permissions are introduced.
+
+
+## Operations and secretariat writer-family coverage
+
+A repository-wide source search for direct SQL write statements found these additional production writer files. Each is period-bound through its Proker, template, correspondence, or explicit period identifier and must be included in the implementation's period-first lock inventory:
+
+| Writer file | Write family / lifecycle | Closure requirement |
+|---|---|---|
+| `operations/create.go`, `update.go` | Proker create and draft edits | Lock period before insert/update; only active period accepts business writes. |
+| `operations/workflow.go`, `amendments.go` | Submit/review/approve/reject/cancel and amendment decisions | Lock period before Proker/amendment rows; preserve pending workflow history after close. |
+| `operations/tasks.go`, `checklist.go`, `checklist_templates_admin.go` | Tasks, administrative checklist, template/item maintenance | Lock period before Proker/template/child rows; deny ordinary post-close edits. |
+| `operations/activities.go`, `milestones.go`, `issues.go` | Activities/rundown/needs, milestones/dependencies, issues | Resolve authoritative Proker period, lock it first, revalidate active, then lock parent/child rows. |
+| `operations/committee.go`, `project_roles.go` | Committee and Proker role assignment/history | Same period-first protocol; preserve append-only history. |
+| `operations/documents.go`, `correspondence.go` | Secretariat documents, versions, correspondence registry/events | Lock period before document/correspondence parent and child rows; preserve immutable versions/events. |
+| `operations/finance_budget.go`, `finance_fund_request.go` | Budget plans/revisions/lines and fund-request workflows | Period-first lock must complement existing finance document-state and event guards. |
+| `evidenceupload/handler.go`, `evidencescan/record.go` | Evidence/session/version lifecycle and scanner terminal verdict | Apply the distinct user-write vs security-scanner completion boundary documented above. |
+
+This table is a file-family inventory from SQL-write searches, not a line-by-line proof that every handler in each file is covered. The runtime implementation must still enumerate every handler and any shared helper it calls, including multiple mutation routes in a single file. Existing authorization middleware resolves scope and permissions but is not a transactional period lock.
+
+## Background and operational entrypoints
+
+Searches for `time.NewTicker` and `cron.New` returned no repository matches. A search for `go func()` found concurrent routines in API/authentication, evidence upload, and test code, but did not identify a scheduled period-bound business writer. This supports (but does not prove) that there is no in-repository cron scheduler. The scanner is invoked as part of evidence finalization; it is not a generic period-mutating background worker. Continue to inspect command entrypoints and deployment/runtime scripts before claiming the production writer inventory is exhaustive.
+
+## CI trigger clarification
+
+The current `.github/workflows/ci.yml` declares a `pull_request` trigger targeting `main` (as well as selected feature branches). PR #110 targets `main`, so the absent workflow-run/status records cannot be explained by the target branch filter. No CI run or commit status was returned for the latest PR head during this audit. Do not treat missing checks as success; investigate GitHub Actions availability/permissions or wait for a reported run before merge.
+
+
+## Period lifecycle API and database enforcement audit
+
+A focused inspection of `apps/api/internal/operations/http.go` and repository-wide searches for period status writes found:
+
+- `operations.Handler.Register` registers period-scoped Proker, finance, checklist-template, correspondence, and document routes, but no dedicated period create/activate/close route is registered in this handler.
+- Search for direct `UPDATE organization.periods` found no production application handler that updates period status. The matching application snippets were unrelated updates guarded by `EXISTS (... periods.status='active')`; E2E seed code can create an active period for test setup.
+- Search for `INSERT INTO organization.periods` found E2E seed setup and integration-test fixtures, but no operational period-management endpoint in the inspected results. This is a search finding, not proof that no alternate admin package or external operator path exists.
+- Migration `00002_create_identity_organization_tables.sql` defines the status CHECK constraint (`draft`, `active`, `archived`) and a partial unique index for one active period. It does not define `closed_at` or `closed_by`, and the inspected migration contains no trigger preventing `archived -> active`.
+- Repository code search for `closed_at closed_by periods` returned no matches on the default branch. The lifecycle metadata remains a proposed schema change, not implemented schema.
+- Consequently, the approved final/no-reopen behavior is currently a design contract only. Implementation needs both an authenticated close command with the approved independent Ketua OSIS/Pembina authority and a database-enforced one-way state transition. The database guard must allow legitimate `draft -> active` activation while rejecting any transition out of `archived`; it must not rely solely on API validation.
+- The close command must write server-generated `closed_at` and session-derived `closed_by` atomically with `active -> archived` and the immutable audit event. Duplicate close must be a stable conflict, not a second close event. Do not infer legacy close timestamps from `ends_on`, `updated_at`, or migration time.
+
+### Role assignment details
+
+The registered role-assignment routes are in `apps/api/internal/authz/assignment_http.go` (`GET/POST /api/v1/admin/role-assignments` and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke`). The inspected `AssignmentService.RevokeRoleAssignment` starts a serializable transaction, locks the assignment row, resolves its persisted period scope, evaluates the existing `access.role_assignment.manage` permission in that transaction, then updates `revoked_at` and writes an audit event. It does not lock the authoritative period row before the assignment row. Creation likewise checks active authority-period state in its validation query but needs the same explicit period-first lock before insert.
+
+Post-close revocation policy remains intentionally unresolved. The audit confirms the existing revocation path is permission-gated and audited; it does not establish that post-close revocation should be allowed or denied. Any security exception must be narrowly scoped, preserve the current permission catalog/grants, and be explicitly approved before implementation.
+
+### Audit confidence
+
+These findings come from route registration, schema migration, and source searches described above. Search indexes and selected file inspections are not a substitute for a complete handler-by-handler review. Before the implementation PR, finish enumerating all routes and SQL writers, inspect the period lifecycle across every API package and command entrypoint, and test the DB guard directly (including attempts to reopen through raw SQL under the runtime database role).
+
+
+## Per-handler transaction and lock-order audit (first source pass)
+
+The following source files were inspected for transaction starts, parent-row locks, child-row locks, writes, and audit/event inserts. This is a first concrete handler pass; shared helpers and every branch still need review before implementation.
+
+| Handler file / route family | Transaction and lock observed | Period-lock result |
+|---|---|---|
+| operations/create.go — create Proker | Serializable transaction; inserts Proker and audit/event data. | No period row lock was found in the inspected handler. The target scope is resolved before the transaction; creation must lock and revalidate that period inside it. |
+| operations/update.go — update Proker | Serializable transaction; update predicate includes an EXISTS check for parent period status active. | Status predicate is inside the write statement, but there is no explicit period-row lock. It does not implement the common period-first lock protocol. |
+| operations/workflow.go — Proker workflow | Serializable transaction; locks Proker FOR UPDATE, then writes version/workflow/audit events. | Locks the Proker, not the parent period first. A concurrent close can contend on a different row. |
+| operations/tasks.go — task create/update | Serializable transaction; locks Proker, then task rows; writes task events. | No parent period lock before the Proker lock. |
+| operations/activities.go — activities, needs, rundown | Serializable transactions; locks Proker or activity/Proker parent and writes child rows/events. | Parent Proker/activity locks are present, but period row is not locked first in the inspected handlers. |
+| operations/milestones.go — milestones/dependencies | Serializable transactions; locks Proker, and milestone rows for reorder/update; writes event history. | Parent Proker lock is not a substitute for the period lock. |
+| operations/issues.go — issue create/update | Writes issue rows and issue history; update locks issue row. | The compact handler file does not show a period-first lock; inspect its complete transaction body/helper before runtime changes. |
+| operations/committee.go — committee sections/members | Serializable transactions; locks Proker and sometimes membership/committee rows; writes committee events. | No period-first lock observed. |
+| operations/project_roles.go — Proker roles | Serializable transactions; locks Proker, writes/ends role rows and role events. | No period-first lock observed. |
+| operations/finance_budget.go — plans/revisions/lines | Serializable transactions; locks revisions and lines; writes budget rows/events. Plan creation inserts plan and initial revision directly in transaction. | No period row lock observed in inspected write paths. Route scope alone is not enough. |
+| operations/finance_fund_request.go — fund requests | Serializable transactions; locks fund-request rows for edits/transitions and writes fund-request events. | Locks request rows but no parent period row first in inspected handlers. |
+| operations/correspondence.go — correspondence | Serializable transaction; inserts correspondence record and event. | Period comes from route scope; no period row lock observed before insert. |
+| operations/documents.go — document/version | Serializable transaction; document creation inserts a period-scoped row; version creation locks document row and inserts version. | No period-first lock observed for create or version paths. |
+| authz/assignments.go — role assignments | Serializable transactions; creation checks active authority period in validation; revocation locks assignment row and audits update. | Neither inspected path explicitly locks period before assignment row/write. Revocation's post-close policy remains unresolved. |
+
+### Implications for the shared implementation
+
+- The common pattern across most Operations handlers is a serializable transaction that locks a Proker/document/request/child row, mutates it, then appends event/audit data. Serializable isolation and parent-document locks do not replace an explicit shared period-row lock; the closure command must contend on the same authoritative row.
+- Inserting the period lock after an existing Proker/request/document lock would create inconsistent lock order. Refactor each transaction to resolve parent IDs first, lock the period row, verify active status, then lock the existing parent and child rows.
+- For a route with an explicit periodID, verify that the resource's persisted period equals the route period while resolving the authoritative parent. Never trust the path parameter alone.
+- For Proker-scoped routes, first resolve proker.period_id without locking, then begin/continue the transaction, lock that period, re-read/lock the Proker, and confirm its period did not change.
+- Preserve all current workflow/document guards and append-only event behavior. This audit does not authorize weakening triggers, granting permissions, or bypassing finance state machines.
+- Before coding, inspect omitted write paths in checklist.go, checklist_templates_admin.go, amendments.go, and all helpers called by the files above, then add table/handler-level integration coverage for each route family.
+
+
+## Checklist, amendment, issue, and evidence-upload handler audit
+
+### Checklist items
+- `createProkerChecklistItem` opens a serializable transaction and locks the Proker row before inserting the period-scoped checklist item and its checklist event/audit row. It does not lock the parent period first.
+- `updateProkerChecklistItem` opens a serializable transaction and locks the checklist item, then updates it and appends checklist/audit events. It does not lock the parent period first.
+- Existing accepted/terminal-state and transition guards must remain intact when adding period lifecycle checks.
+
+### Checklist templates
+- Template creation inserts directly using the route-scoped period ID; its audit writer is called separately using the DB handle rather than the same transaction. No period lock is present.
+- Template item create/update use period-scoped SQL predicates and template draft-state checks, but no transaction or period-row lock is visible in the inspected handlers; audit is written separately.
+- Publishing and version creation use serializable transactions and lock the template row, but do not lock the period row first.
+- Template item updates and publication state transitions must remain consistent with their existing draft/published/retired/version rules. Period lifecycle protection must not replace these document lifecycle rules.
+- The non-transactional separation between some template writes and their audit writes is an existing atomicity concern discovered during this review. Track it for a narrowly scoped remediation; do not silently broaden this period-closure PR into unrelated refactoring without tests.
+
+### Amendments and issues
+- Amendment creation and review/approval paths use serializable transactions and lock the Proker and/or amendment rows before updating the Proker, creating versions, and appending workflow events. They do not lock the period row first.
+- Issue creation writes a period-scoped issue row and event/audit information; issue update locks the issue row and updates event history. The compact source file uses transaction logic, but no period-first lock was found.
+- Keep amendment workflow decisions, version snapshots, issue history, and all current authorization checks unchanged when adding a shared period guard.
+
+### Evidence upload lifecycle
+- Evidence metadata creation and upload-session creation each start transactions and insert records scoped to a fund request and period. The inspected insert paths do not first lock and verify the authoritative period row as active.
+- Content upload and confirmation mutate upload-session state and external private object storage. These are period-bound user operations and need explicit coordination with closure. If closure wins after bytes reach object storage but before the DB transition, preserve traceability and reconcile the untrusted/orphaned object safely; never mark it clean or trusted.
+- Finalization locks the upload session, fund request, and evidence record before inserting the evidence version. The inspected path does not first lock the parent period row. This is a closure race.
+- Expiration/lease cleanup and terminal scanner verdict processing are system lifecycle/security operations, not equivalent to a user starting a new evidence upload. They need an explicit, narrow post-close policy so closure does not strand pending security processing. Preserve the immutable scanner actor and terminal audit event; do not give the scanner authority to create new evidence, upload sessions, or user-authored changes.
+- Private download remains a read operation governed by existing `finance.fund_request.read` scope and clean-only rules. Do not block authorized historical reads merely because the period is archived.
+
+### Period lifecycle protection coverage status
+- No production period close route or period status writer was found in the inspected Operations route registration/source search.
+- The Operations route table includes explicit period-scoped checklist-template, correspondence, document, budget, and fund-request endpoints plus Proker-scoped write families. The route inventory must be treated as a route-to-handler map, not just a package list.
+- All findings above are source-inspection results on the current main branch. They do not establish production database grants, external workers, or deployed runtime behavior.
+
+
+## Membership, authorization, and migration-trigger audit
+
+### Membership mutation routes
+The registered member route family is in `apps/api/internal/member/http.go`; it includes division-placement execution and member change-request submission, direct profile/number changes, approval/rejection/revision, cancellation, and resubmission (registered through `registerMutationRoutes`).
+
+Source inspection of `apps/api/internal/member/mutations.go` confirms:
+- Division placement starts a transaction and selects the membership joined to its period with `p.status='active'`, but locks only `FOR UPDATE OF ms,m`. It then locks appointments and writes appointment history, change-request records/events, and audit. The period row is not locked first.
+- Membership status-change submission and direct profile/number changes similarly validate `p.status='active'` in the transaction but lock only membership/member rows, not the period.
+- Approval/rejection/revision/cancel/resubmit paths lock the change request, membership, and/or member rows. They resolve the period through the request/membership relationship and check active status in their SQL predicates, but no period-first row lock was found in the inspected paths.
+- Division-placement authority remains the already approved Ketua OSIS / Sekretaris BPH scope. This audit does not alter who may execute it.
+- The authorization middleware resolves scope before handler execution; it is not a substitute for locking and revalidating the period inside the mutation transaction.
+
+### Role assignment routes
+- `GET/POST /api/v1/admin/role-assignments` and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke` are registered in `authz/assignment_http.go`.
+- Creation uses a serializable transaction, evaluates the existing `access.role_assignment.manage` permission and target membership/appointment scope, then inserts the assignment and audit event. The authority-period check is part of the authorization query, but the period row is not explicitly locked before the insert.
+- Revocation uses a serializable transaction and locks the assignment row `FOR UPDATE OF assignment`, then evaluates the existing scoped permission and writes revocation/audit. It does not lock the associated period row first.
+- Post-close revocation is prohibited through the normal mechanism; no emergency exception is implied. Do not silently expand or remove the current role-assignment permission; no new permission grant is approved.
+
+### Migration-level guard review
+The inspected migrations confirm the following:
+- `00002_create_identity_organization_tables.sql` defines only the allowed-status CHECK and a partial unique index allowing at most one active period. No period lifecycle trigger or close metadata exists in this migration.
+- `00032_finance_budget_foundation.sql` triggers guard budget identity, revision state, line mutability, and immutable events; they do not guard the parent period's lifecycle.
+- `00033_finance_fund_requests.sql` triggers guard revision insertion, fund-request workflow state, and immutable request events; they do not lock/check `organization.periods`.
+- `00034_finance_cashbook.sql` guards cashbook transaction source consistency and append-only behavior; its inspected source locks the source request/reversal source, not the owning period.
+- `00035_finance_cashbook_events.sql` records immutable cashbook events and rejects event mutation; it does not guard period status.
+- This is a targeted review of the period and finance migrations, not yet an exhaustive scan of every migration function/trigger across the repository. No database-level period close/no-reopen guard was found in the inspected definitions or repository searches.
+
+### Historical read boundary
+Member list and current-organization structure routes resolve the active period. Several history endpoints also currently join/filter `periods.status='active'`, so authorized historical reads are not yet consistently available for archived periods. The closure implementation must explicitly identify which existing reads should remain available and add narrowly scoped period-specific historical reads where needed; it must not bypass `member.read` or grant new access.
+
+### Consolidated blocker
+A period-close runtime implementation cannot safely be a single endpoint-only change. It needs a common transaction helper/protocol used by every period-bound writer, a DB-level one-way lifecycle guard, and explicit treatment of read paths and system security processing. All writes must acquire the authoritative period row first, verify active status, then lock parent/child rows and append audit/events in the same transaction. The close command must acquire the same row lock before archiving. This serializes close-vs-write and prevents a mutation from committing after closure wins.
+
+
+## Evidence lifecycle triggers and historical-read detail (follow-up)
+
+### Evidence trigger distinction
+A closer read of migrations 00036–00040 refines the earlier trigger assessment:
+- Migration 00038 locks the owning `finance.fund_requests` row before inserting evidence metadata or an evidence version, and permits insertion only while the request is editable and waiting for evidence. This serializes against fund-request state changes, but it does **not** lock/check the owning `organization.periods` row.
+- Migration 00040 similarly locks the owning fund request before creating an upload session and enforces immutable session identity, valid state transitions, and terminal-session immutability. It does **not** lock/check the owning period. Its update guard does not itself prohibit every in-flight session transition merely because the period closes.
+- Migration 00036 enforces append-only evidence metadata and versions, allows only the one-way pending-to-terminal scan result, and prevents a request from being marked evidence-provided unless its latest versions are clean. These are evidence integrity guards, not period lifecycle guards.
+- Migration 00037 constrains scan-result provenance and one-way terminal processing; migration 00039 records the scanner terminal result as an immutable audit event in the same transaction. Preserve these controls. They are the basis for allowing already-existing pending scans to finish after closure as a narrow security-processing operation.
+- Consequently, period closure needs its own parent-period synchronization rule for new evidence/session creation and user-driven finalization, while preserving the narrowly scoped terminal scanner path. Do not add a blanket period-active condition to the scanner terminal trigger, or already-uploaded pending evidence could be stranded.
+
+### Historical read endpoints inspected
+The following member reads currently depend on an active period:
+- `appointment_history_reads.go`: appointment history joins the membership period with `p.status='active'`.
+- `division_placement_reads.go`: member/placement candidate and current-placement reads use active-period joins/filters. These are operational selection/read paths, not an archive browser.
+- `change_request_reads.go`: the personal change-request list resolves the current active period; shared list query filters `p.status='active'`.
+- `membership_change_history_reads.go`: the timeline requires both active membership and `p.status='active'`.
+- `organization_structure_reads.go` (identified in the prior route search): organization structure read is explicitly active-period scoped.
+These findings mean existing route names containing “history” do not guarantee archived-period visibility. A future archive read must take an explicit period identifier, authorize the existing member-read scope against that period, and preserve the existing field allowlist/pagination. It must not resolve the active period implicitly or grant access to a caller merely because they can see another period.
+
+### Additional implementation acceptance tests
+At minimum, the runtime change should include:
+1. **Close-vs-write serialization:** race period close against every writer family; exactly one ordering wins, and no ordinary write commits after close.
+2. **One-way status enforcement:** direct SQL `archived -> active`, `archived -> draft`, and changes to `closed_at/closed_by` are rejected; duplicate close returns the documented stable conflict.
+3. **Close atomicity:** period status, close timestamp, actor, and audit event commit or roll back together.
+4. **No pending-work blocker:** close succeeds with pending Prokers/tasks/proposals/finance requests; those rows remain visible and traceable.
+5. **Post-close denial:** ordinary create/edit/submit/approve/reject/cancel/reassign actions fail closed across member, operations, finance, correspondence, document, and upload-session families.
+6. **Scanner continuity:** an already-pending evidence version can still receive exactly one terminal clean/rejected result and immutable scanner audit after closure; scanner cannot create evidence, versions, or sessions.
+7. **External object reconciliation:** if storage upload succeeds but the DB finalization loses to closure, the object remains untrusted and is safely reconciled without losing audit trace.
+8. **Historical reads:** authorized explicit-period reads remain possible for archived periods; unauthorized callers remain denied; active-period operational pickers do not silently become archive access.
+9. **Role revocation policy:** test only after an explicit decision on whether a narrowly scoped security-administration revocation is permitted after closure.
+10. **Deadlock/lock-order tests:** all period-bound writers acquire the period row before resource/child locks, and concurrent operations follow one documented order.
+
+
+## Broader migration-trigger pass: organization, operations, and authorization
+
+A further source pass inspected the trigger/function migrations returned by repository search, including migrations 00003, 00004, 00012, and 00020–00031. This is a repository-search-driven review of the returned migration files, not a claim that every SQL object in every migration has been formally enumerated.
+
+### Findings
+- `00003_create_authorization_tables.sql`: the database trigger ensures delegation permissions are explicitly marked delegable. It does not check whether a delegation's period is active or closed. Period-scoped delegation lifecycle must be considered alongside role assignments when the full delegation service/routes are inventoried.
+- `00004_create_audit_log_table.sql`: audit events are append-only and PUBLIC cannot update/delete/truncate them. This does not establish the effective privileges or ownership of the actual production runtime role; production read-only verification remains a deployment gate.
+- `00012_create_member_change_requests.sql`: member change-request events are append-only. The trigger protects event history, not the request's parent-period lifecycle.
+- `00020–00029`: operational triggers primarily protect immutable workflow/version/event history, approved amendment content, committee/member history, milestone dependency history, Proker role history, task/activity/issue/checklist events. The inspected trigger functions do not enforce the owning period's active/closed state.
+- `00030_proker_checklist_templates.sql`: the template-instantiation database function locks the Proker row first, then locks the template, and inserts checklist items plus immutable events atomically. It does not lock/check the parent period. It must be migrated to the common period-first lock order; a helper used only in HTTP handlers would not cover this database function.
+- `00031_secretariat_correspondence_registry.sql`: correspondence events and document versions are immutable, but these triggers do not guard the parent period. Period-first checks must cover correspondence and document record/version writes.
+- The finance and evidence trigger findings from migrations 00032–00040 remain as documented above.
+
+### Additional lifecycle inventory items
+1. Inventory delegation create/revoke/update routes and period-bound scope checks. Do not assume that role-assignment audit covers delegations.
+2. Include database functions (not only Go HTTP handlers) in the period-first locking migration, especially `operations.instantiate_proker_checklist_template`.
+3. Preserve append-only history triggers. Period lifecycle enforcement must be additive and must not weaken immutability or scanner terminal-audit controls.
+4. Keep production audit-table ownership/privilege verification separate from source-code review.
+
+### Revised implementation coverage requirement
+The shared period lifecycle protocol must be enforced at all mutation entry points: HTTP handlers, database functions, background/system workers where applicable, and external-object finalization paths. A middleware-only check or a Go helper that callers can bypass is insufficient. For each path, tests must demonstrate that the period row is the first authoritative lock, and that the operation either commits before closure or fails after closure has won.
+
+
+## Delegation lifecycle audit
+
+### Source findings
+- Repository search for `INSERT INTO access.delegations` found the creation statement only in `apps/api/internal/authz/delegation_integration_test.go`; no production delegation create/update/revoke handler or service was found in the searched source.
+- `apps/api/internal/authz/assignment_http.go` registers only role-assignment list/create/revoke and catalog routes. These are not delegation-management routes.
+- `apps/api/internal/authz/service.go` evaluates delegations at authorization time. It requires an unrevoked time-valid delegation, the exact permission to be marked delegable, authenticated delegate, creator equal to grantor, and currently active Ketua/Wakil appointments, memberships, members, positions, and an active authority period.
+- Therefore, the authorization evaluator already denies delegated authority when its relevant authority period is archived. This is an authorization-time gate, not a transactional close/write synchronization mechanism.
+- The schema has a database trigger to reject non-delegable permissions, but the inspected migration does not add period lifecycle constraints, immutability for delegation identity/scope/permission membership, or a close-time revocation event.
+- The repository search did not find production SQL inserting or updating `access.delegations`; this is a search result, not proof that no external/manual database writer exists.
+
+### Closure implications
+1. The delegation-management product and authority contract has since been explicitly approved in the governance decisions below. That approval does not mean production CRUD exists or is safe to enable; implementation remains gated on the full contract, narrow permission grant, schema/audit design, and tests.
+2. Any create/amend/revoke workflow must lock and recheck the authoritative grant period first, validate the authenticated Ketua OSIS as the original/current authorized grantor, enforce the grantor-ownership boundary, and append immutable audit/revision history atomically.
+3. All delegations, including global-resource-scope grants, are bound to their original grant period and cease authorizing when that period closes. Reappointment does not revive them.
+4. Preserve fail-closed behavior: expired, revoked, or period-closed delegations must not authorize. Preserve historical records; do not auto-rewrite or delete delegation records at closure.
+
+### Remaining authorization decisions (not silently assumed)
+- Whether global delegations are intended to survive across organizational periods when the same people are reappointed, or must be explicitly period-bound.
+- Whether OWEB needs a production delegation create/revoke workflow at all; if yes, its authorized actors, scope, audit requirements, and period-close behavior must be approved first.
+
+
+## Archived-period read-path inventory
+
+This pass inspected the current member-history readers and representative Operations, Secretariat, and Finance readers on `main`. It is a source inventory, not a claim that every route in every package has been enumerated.
+
+### Member and organization readers
+| Reader | Current period behavior | Closure impact / required treatment |
+|---|---|---|
+| `member/appointment_history_reads.go` | Joins parent period with `p.status='active'`; also filters membership status active | Existing appointment history cannot read archived periods. Add an explicit period-addressed history path or adjust the route contract without widening its permission. |
+| `member/membership_change_history_reads.go` | Requires membership status active and parent period active | Archived membership history is hidden. Historical membership status may also be ended/inactive; archive reads must not confuse historical membership with current eligibility. |
+| `member/change_request_reads.go` | Personal list resolves only current active period; query filters parent period active | Current-period inbox is operational, not an archive browser. Add explicit period selection for authorized history; keep pending decisions/actions denied after closure. |
+| `member/division_placement_reads.go` | Candidate/current placement reads join active period; active placement filters remain | These are operational placement views, not complete historical placement records. Use the dedicated history reader for archive visibility and preserve appointment/placement events. |
+| `member/organization_structure_reads.go` | Explicit period ID is accepted by scope, but parent period lookup requires active status | Archived divisions/positions cannot be inspected through this route. A period-addressed read may allow authorized history without making archived entities eligible for new assignments. |
+| `member/http.go` | Member directory/detail/count queries require active period and active membership/member | Treat as operational member directory. Do not silently turn it into a historical archive reader. |
+
+### Operations, Secretariat, and Finance readers
+- `operations/http.go`: active-period resolver and division picker are explicitly operational. Proker list/detail queries are period-scoped and do not consistently filter the parent period's status. Therefore, an archived Proker may remain readable through a route that was not designed as an archive reader.
+- `operations/activities.go`: list activities, needs, and rundown queries resolve from a scoped Proker and do not themselves check parent period status. These may expose archived-period records if the caller's existing scope authorization allows them.
+- `operations/documents.go`: document and version readers use explicit period/document scope and do not check parent period status. This is useful for preservation, but currently is not distinguished as a formal archive-read contract.
+- `operations/correspondence.go`: correspondence and event-history readers use period scope and do not check parent period status. Keep these records readable under existing scope where permitted; do not infer new roles.
+- `operations/finance_budget.go`: budget plan, revision, line, and event readers use period-scoped IDs and do not check parent period status. Preserve authorized financial history; all write handlers still need independent period-first close synchronization.
+- `operations/finance_fund_request.go`: fund request and event readers use period-scoped IDs and do not check parent period status. Private evidence download remains separately governed by existing finance permission and clean-only constraints.
+
+### Authorization behavior that affects archived reads
+- `authz.Service.evaluate` checks assignment validity, exact permission, and resource scope. For ordinary roles it does not globally reject a scope merely because its parent period is archived.
+- The active-period requirement in direct authorization is specifically applied to configured executive role codes (Ketua/Wakil) and delegated authority checks. Other period-scoped role assignments may still authorize a permission in an archived period while their assignment time window remains valid.
+- Consequently, the current repository has a mixed and implicit archive-read behavior: some member routes hard-filter active periods, while many Operations/Secretariat/Finance reads do not. This must be made explicit before adding archive routes or changing authorization semantics.
+
+### Safe target contract (no permission expansion)
+1. Keep active-period pickers, current member directory, current placement candidates, and current operational inboxes active-only.
+2. Preserve existing authorized read access to historical Proker, correspondence, document versions, budgets, fund requests, immutable events, and clean evidence; do not broaden permission codes or role grants.
+3. Provide explicit period-addressed historical member/appointment/change-request/organization-structure reads for existing permission holders, subject to the same period/division resource scope checks. Historical records must not be filtered by current active membership where that would erase past facts.
+4. Separate read from mutation: a route being able to display archived data must never imply that it can edit, submit, approve, cancel, assign, or create records in that period.
+5. Do not change the authorization service to globally deny archived scopes until the read/mutation route matrix and any necessary archive-read behavior are implemented and tested. Conversely, do not assume all currently readable archived data is intentionally an archive feature; add explicit tests and documentation.
+6. Private finance evidence remains available only through the existing `finance.fund_request.read` scope and clean-only download path. Period closure must not make pending scan records downloadable or weaken storage privacy.
+
+### Required archive-read acceptance tests
+- Existing permission holder can read explicitly addressed archived-period historical records within their assigned scope.
+- Same actor cannot read another period/division by changing a path or query identifier.
+- Current-period pickers and operational inboxes do not return archived periods.
+- Historical member/appointment/change-request reads preserve ended/inactive historical facts without presenting them as currently eligible.
+- Authorized Finance history remains readable after close; unclean evidence remains unavailable.
+- Read access never enables a mutation; all archived-period writes fail at the transaction/database lifecycle boundary.
+- No new role, permission code, or scope grant is introduced by archive-read implementation.
+
+
+## Registered HTTP route matrix (source-verified)
+
+The following route families were extracted from the actual Go `ServeMux` registrations in `operations/http.go`, `member/http.go`, `evidenceupload/handler.go`, and `authz/assignment_http.go`. This list is a route-family matrix; handlers still require line-by-line transaction review before implementation.
+
+### Member and organization
+| Route | Method | Permission / scope | Classification |
+|---|---|---|---|
+| `/api/v1/organization/structure` | GET | `member.read`, active period | Operational structure read; currently rejects archived period. |
+| `/api/v1/organization/members` | GET | `member.read`, active period | Current member directory. |
+| `/api/v1/organization/members/{memberID}` | GET | `member.read`, member period scope | Detail read; resolver and archived behavior must be verified. |
+| `/api/v1/organization/members/{memberID}/appointment-history` | GET | `member.read`, member period scope | Historical read, currently active-period filtered in SQL. |
+| `/api/v1/organization/members/{memberID}/membership-change-history` | GET | `member.read`, member period scope | Historical read, currently active-period filtered in SQL. |
+| `/api/v1/organization/members/{memberID}/division-placement` | GET | `member.division_placement.execute`, member period scope | Operational placement options; not archive history. |
+| `/api/v1/organization/division-placement/*` | GET | `member.division_placement.execute`, active period | Operational capability/search; active-only. |
+
+### Operations and Proker
+- Active-period operational selectors: `GET /api/v1/operations/divisions`, `GET /api/v1/operations/prokers`, `GET /api/v1/operations/secretariat/overview`.
+- Proker reads: `GET /api/v1/operations/prokers/{prokerID}`, `/history`, `/checklist`, `/checklist/{itemID}/history`, `/amendments`, `/amendments/{amendmentID}`, `/activities`, activity `/rundown`, activity `/needs`, `/milestones`, `/issues`, issue `/history`, `/roles`, `/committee`, `/tasks`, task `/history`. All use existing resource permission and `projectScope`; archive read semantics should be explicit and tested.
+- Proker/operational writes: create/update, submit, administrative review, decision, request changes, reject, cancel, checklist/template create/update/publish/version/apply, amendment create/review/approve/reject, activities/rundown/needs, milestones/dependencies, issues, roles, committee, and tasks. Every one must synchronize against the authoritative period row in its write transaction; middleware-only checks are insufficient.
+
+### Finance
+| Route family | Read permission | Write permissions / methods |
+|---|---|---|
+| `/periods/{periodID}/budgets`, revisions, lines, revision history | `finance.budget.read` | create/manage via `finance.budget.manage`; submit/review/decision via their respective permissions |
+| `/periods/{periodID}/fund-requests`, request history | `finance.fund_request.read` | create/edit/submit/cancel, review, decision, verify, disburse via existing distinct permissions |
+| `/periods/{periodID}/cashbook`, transaction history | `finance.cashbook.read` | ledger writes are separate source-driven workflows; keep append-only controls |
+| Evidence metadata/session/content/finalize | existing `finance.fund_request.create` | user-driven evidence/session creation and finalization must be period-synchronized |
+| Private evidence version download | `finance.fund_request.read` | read-only; preserve clean-only and exact request/period/version binding |
+
+### Secretariat
+- Reads: `GET /periods/{periodID}/correspondence`, correspondence `/history`, `/documents`, document `/versions` with existing `secretariat.correspondence.read` or `secretariat.documents.read`.
+- Writes: correspondence create, document create, document-version create with existing manage permissions. These require period-first transaction locking and atomic audit where the operation writes audit events.
+
+### Authorization administration
+- `GET /api/v1/admin/role-assignments`, `POST /api/v1/admin/role-assignments`, and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke` are registered separately. Creation already validates active authority period but needs transactionally synchronized period locking. Post-close revocation is prohibited through the normal mechanism; no emergency exception is implied.
+
+### Important route-level gaps
+1. Member history routes currently use `memberPeriodScope`, while the corresponding SQL requires active parent period. A future archive reader must accept an explicit period/member identity and validate the existing permission scope against that exact period without requiring current membership status.
+2. Proker detail/history and several nested read routes use project scope and currently do not uniformly require parent period active. Treat this as existing authorized resource reads to preserve; make archive semantics explicit rather than accidentally changing them.
+3. Finance and Secretariat use explicit period scope and many GETs intentionally remain queryable after closure. Keep those reads; period lifecycle checks belong on writes, not indiscriminately in shared scope middleware.
+4. Do not apply one global archived-period denial to all routes. It would break required historical reads. Conversely, do not rely on current accidental read availability as a substitute for a documented archive contract.
+5. All registered write route families must be included in the final test matrix, including less obvious nested writes (rundown, needs, dependencies, committee end, role end, template versions, upload-session transitions).
+
+
+## Database-level lifecycle and direct-writer audit
+
+This pass inspected migrations `00019`, `00020–00035`, and evidence lifecycle migrations `00036–00040`, plus representative application write paths. It is a targeted audit of known period-bound families, not a claim that every database object in the repository has been exhaustively reviewed.
+
+### Database constraints and trigger findings
+| Database object | Existing protection | Period-close gap |
+|---|---|---|
+| `organization.periods` (migration `00002`) | Status CHECK and partial unique index allowing at most one active period | No dedicated `closed_at`/`closed_by`, one-way transition trigger, or universal guard against archiving/reopening. |
+| Proker operational history (migrations `00019–00029`) | Workflow state, version/event immutability, child-period consistency, role/committee/task/checklist history protections | Inspected triggers primarily protect document workflow/history. They do not consistently lock and validate the owning `organization.periods` row before child writes. |
+| Checklist template instantiation (migration `00030`) | SQL function locks template and Proker, inserts checklist items/events atomically | It does not lock/check the parent period first. Direct SQL invocation can bypass any handler-only period guard. |
+| Secretariat registry (migration `00031`) | Immutable correspondence events and document versions | No parent-period lifecycle guard was found in the inspected triggers. |
+| Finance budget (migration `00032`) | Budget identity, revision-state and line-editability guards; immutable event history | Guards document state, not parent period status or a common period lock. |
+| Fund requests (migration `00033`) | Request workflow, revision, actor-separation, immutable events | Guards fund-request state and related rows, not parent period lifecycle. |
+| Cashbook (migration `00034`) | Append-only ledger insert; validates/locks source fund request and reversal source | Does not lock/check parent period. A direct insert may satisfy source consistency while period is archived. |
+| Cashbook events (migration `00035`) | Automatic immutable event capture | Event immutability is not a period lifecycle guard. |
+| Evidence metadata (migration `00038`) | Locks owning fund request and checks request editability before evidence/version insert | Does not lock/check `organization.periods`; period closure can race with insert unless both paths share the period-row lock. |
+| Evidence upload sessions (migration `00040`) | Locks owning fund request for session creation; constrains identity/state and prohibits delete/truncate | Does not lock/check parent period. Some in-flight session transitions must be reconciled against closure. |
+
+### Application write-path examples
+- `operations/activities.go`, `committee.go`, and `milestones.go` begin transactions and lock the parent Proker row before child mutations. This protects the Proker workflow but does not serialize with closure if closure locks the period row first. The lock order must become period -> Proker -> child.
+- `operations/checklist_templates_admin.go` has a particularly important exception: template creation and some item create/update paths execute writes using the pool/database handle, while audit is written separately. These paths are not one atomic period-lock + data + audit transaction. They must be refactored to a single transaction and period-first lock before closure can be considered race-safe.
+- `operations/create.go` creates a Proker within the request transaction, but its lifecycle synchronization must lock the selected parent period before inserting.
+- `operations/project_roles.go` locks Proker before membership and child writes; change to period-first ordering and ensure end/revoke transitions use the same protocol.
+- `operations/finance_budget.go` and `finance_fund_request.go` rely on document-state guards and period-scoped authorization; transaction-level parent period locking is still required.
+- `authz/assignments.go` role assignment creation validates an active authority period but must lock it in the write transaction. Post-close revocation is prohibited through the normal mechanism; no emergency exception is implied.
+
+### Important exclusions and system operations
+- `apps/api/cmd/e2e-seed/main.go` inserts synthetic periods and operational fixtures for E2E test setup. It is test infrastructure, not a production business writer; it must remain isolated from production credentials and deployment.
+- Evidence scanner terminal processing (`pending -> clean/rejected`) is an approved narrow system-security completion after closure. Do not add a blanket active-period constraint that strands pending scans. Keep the dedicated scanner actor and immutable audit event.
+- Evidence object upload, uploaded confirmation, finalization, and session expiration/reconciliation are distinct transitions. User-initiated creation/finalization must be period synchronized; a storage object written before closure wins but whose DB transition loses must remain untrusted and be safely reconciled. Scanner terminal completion remains the explicit exception.
+- Append-only audit/history tables must remain append-only. Do not weaken their triggers to implement retention or period closure.
+
+### Required database enforcement architecture
+1. Closure transaction locks the authoritative `organization.periods` row, verifies `active`, records server-generated `closed_at` and authenticated `closed_by`, changes status to `archived`, appends immutable audit, and commits atomically.
+2. Every period-bound user mutation locks the same period row first and verifies `active` before locking its Proker/request/membership/child rows. The common lock order is period -> parent resource -> child rows -> event/audit append.
+3. All direct database functions/triggers that can create or mutate period-bound business records must either participate in this protocol or be reachable only through a narrowly controlled transaction that has already acquired the period lock. Handler checks alone are not sufficient.
+4. System-owned post-close exceptions must be explicit, narrowly scoped, and actor-attributed (for example scanner terminal verdict). They must not reopen the period or permit new user work.
+5. Keep historical SELECT paths available under existing resource permissions. Do not add active-period predicates to read scopes globally.
+6. Test close-vs-write races with two real PostgreSQL transactions, including direct invocation of SQL functions and direct DML for each guarded table family. Verify exactly one outcome wins, with no partial data/event/audit and no deadlock caused by inconsistent lock order.
+7. Production DB role privileges and object ownership remain unverified from repository source. A source-level trigger audit cannot prove that the runtime role cannot disable triggers, alter tables, or bypass controls. Require read-only production inspection before release.
+
+### Newly identified implementation blockers
+- No period lifecycle trigger/guard currently provides a universal database-level backstop.
+- The SQL checklist-template instantiation function lacks parent-period synchronization.
+- Checklist template create/item mutations have non-atomic write/audit paths and must be repaired before period closure implementation.
+- Several handlers lock Proker or request rows before parent period; they must be refactored together to a consistent period-first order to avoid close/write races and deadlocks.
+- The exact list of all database routines, external writers, and production runtime privileges remains open; do not label this audit exhaustive.
+
+
+## Runtime database privilege and bypass audit
+
+### Source-level findings
+- Migration `00004_create_audit_log_table.sql` creates row UPDATE/DELETE and statement TRUNCATE rejection triggers, then revokes UPDATE/DELETE/TRUNCATE from `PUBLIC`. Its own comment explicitly expects deployment configuration to grant runtime roles only INSERT/SELECT and never ownership.
+- No reviewed migration provisions a dedicated least-privilege API runtime role, separate migration-owner role, or scanner-only database role. Repository search for role creation, grants, and default privileges did not locate a complete production role bootstrap. This is a bounded source search, not proof that external deployment automation does not exist.
+- `apps/api/internal/database/postgres.go` opens the API pool from a single `DATABASE_URL`; `apps/api/cmd/migrate/main.go` also reads `DATABASE_URL`. Source code does not establish that deployed API and migration processes receive different credentials.
+- `database/migrations/00039_finance_evidence_terminal_scan_audit.sql` documents the required trust boundary: runtime roles must not own protected tables, disable triggers, or alter the audit function. The trigger guarantees same-transaction audit for terminal scan updates only while its owner/trigger/function remain protected.
+- Existing audit integration tests verify that UPDATE, DELETE, and TRUNCATE are rejected by the trigger in a dedicated test database. They do not prove the production login role's effective grants, role memberships, ownership, superuser/BYPASSRLS attributes, or ability to disable triggers.
+- `apps/api/internal/evidencescan/record.go` persists a pending-to-terminal result through a transaction and relies on the DB trigger for the audit event. This supports the narrow scanner workflow but does not itself restrict the DB principal to only that operation.
+
+### What cannot be verified yet
+No production database target has been selected or connected for read-only inspection. Therefore the effective production `current_user`, `session_user`, memberships, attributes, object owners, grants, default privileges, sequence/function execute rights, SECURITY DEFINER ownership/search_path, and trigger state are **unknown**. Do not ask for or paste credentials into chat. This is a release gate, not a reason to guess a provider or create production roles against an unselected environment.
+
+### Required sanitized read-only inspection (once a target is selected)
+Capture results, with connection strings and personal data excluded, for:
+- `current_user`, `session_user`, current database and server version.
+- `pg_roles`: `rolsuper`, `rolcreaterole`, `rolcreatedb`, `rolreplication`, `rolbypassrls`, `rolinherit`, `rolcanlogin`.
+- `pg_auth_members` role membership/inheritance paths for API, scanner, migration and owner roles.
+- `pg_class.relowner`, `pg_namespace.nspowner`, `pg_proc.proowner`, `prosecdef`, `proconfig` for protected tables/functions/schemas.
+- `information_schema.role_table_grants`, `role_routine_grants`, `role_usage_grants`, `has_table_privilege`, `has_function_privilege`, and sequence privileges for the actual API/scanner logins.
+- Trigger enabled state from `pg_trigger.tgenabled`; confirm no application principal can alter/disable triggers or change protected functions.
+- Explicitly prove API cannot UPDATE/DELETE/TRUNCATE `audit.events`, cannot own protected tables/schemas, and cannot mutate migration objects. Prove scanner cannot perform broad organization/finance writes beyond the approved terminal scan persistence path.
+- Verify migration execution uses a separately controlled owner principal, never the ordinary API runtime login.
+
+### Proposed PostgreSQL concurrency and bypass regression matrix
+These are acceptance tests to implement with the period lifecycle guard; they are not yet run or claimed as passing.
+
+| Test | Transaction A | Transaction B / direct path | Required result |
+|---|---|---|---|
+| Close wins vs Proker edit | Lock period and archive | Attempt Proker update through API | Update blocks, then fails; no event/audit for mutation. |
+| Write wins vs close | Lock active period, write Proker + event + audit | Attempt close | Close waits; write commits fully, then close archives. |
+| Close vs member change | Close period first | Submit/approve/revise/cancel member request | All ordinary mutations fail after close; existing request/history remains readable. |
+| Close vs finance request | Close period first | Create/edit/submit/review/decision/verify/disburse request | User-initiated mutation fails; no partial event or ledger entry. |
+| Close vs cashbook direct DML | Close period first | Attempt direct cashbook insert with otherwise valid source | Database rejects after close, even when source request is valid. |
+| Close vs evidence metadata/session | Close period first | Direct INSERT into evidence metadata/version/session tables | Database rejects new evidence/session; no orphan metadata or audit. |
+| Close vs object upload/finalize | Close wins DB lock | Object upload already succeeded; confirmation/finalization races | Never mark clean/trusted; record and reconcile orphaned object safely. |
+| Scanner after close | Period archived, version pending | Scanner records terminal clean/rejected result | Narrow terminal transition succeeds with immutable `finance-evidence-scanner` audit; no other evidence mutation allowed. |
+| SQL function bypass | Period archived | Directly invoke checklist-template instantiation function | Function rejects; no checklist item/event inserted. |
+| Trigger/role bypass | API/scanner login | Attempt ALTER/DISABLE TRIGGER, table ownership, audit UPDATE/DELETE/TRUNCATE | Permission denied; protected trigger remains enabled. |
+| Lock-order/deadlock | Concurrent close and writes across nested child paths | Multiple parent/child operations | All paths follow period -> parent -> child; bounded completion, no avoidable deadlock. |
+| Historical read regression | Period archived | Authorized read of Proker, finance, correspondence and member history | Existing authorized history remains readable; no mutation rights implied. |
+
+Tests must use a dedicated PostgreSQL database and distinct least-privilege principals where practical. Do not run destructive privilege tests against a production database; production verification is read-only and evidence-based.
+
+
+## Expanded SQL routine and trigger inventory (repository search)
+
+A second targeted search enumerated SQL function/trigger declarations in migrations. The following groups were identified; names below describe their principal purpose, not proof that every branch of each function has been formally verified.
+
+| Migration | SQL routine / trigger family | Principal behavior | Period lifecycle status |
+|---|---|---|---|
+| `00003` | `access.enforce_delegable_permission` / `delegation_permissions_delegable_guard` | Rejects delegations containing non-delegable permissions | No period-close synchronization; authorization evaluator separately checks authority-period activity. |
+| `00004` | `audit.reject_event_mutation` / audit UPDATE-DELETE-TRUNCATE guards | Append-only audit protection | Not a period guard; production bypass resistance depends on role ownership/privileges. |
+| `00012` | `organization.reject_member_change_event_mutation` and member-change event guards | Append-only member-change event history | Not a period guard. |
+| `00020` | `operations.reject_immutable_history_mutation` and Proker version/workflow-event guards | Immutable Proker versions and workflow history | Not a parent-period guard. |
+| `00021` | `operations.proker_amendment_immutable_fields` | Protects amendment origin/content while workflow fields transition | Not a parent-period guard. |
+| `00022` | Task-event immutable trigger | Preserves task event history | Not a parent-period guard. |
+| `00023` | Committee event/member-history guards | Preserves committee history and constrains member transitions | Not a parent-period guard. |
+| `00024` | `operations.protect_milestone_dependency_history` and milestone event guard | Protects dependency identity/retirement and milestone history | Not a parent-period guard. |
+| `00025` | Activity/rundown event immutable guard | Preserves activity event history | Not a parent-period guard. |
+| `00026` | `operations.protect_proker_role_history` and role event guard | Protects Proker role history and end-of-assignment transition | Not a parent-period guard. |
+| `00027` | Issue-event immutable trigger | Preserves issue event history | Not a parent-period guard. |
+| `00029` | Checklist event immutable trigger | Preserves checklist item history | Not a parent-period guard. |
+| `00030` | Published checklist template/item guards; `operations.instantiate_proker_checklist_template` | Template immutability and atomic snapshot instantiation | Instantiation locks Proker/template but does not lock/check parent period first. |
+| `00031` | Correspondence/document-version immutable guards | Preserves secretariat registry and document version history | Not a parent-period guard. |
+| `00032` | Budget plan/revision/line/event guards | Protects budget identity, state transitions, editable lines and event history | Document lifecycle only; no common parent-period lock. |
+| `00033` | Budget revision insert guard; fund-request workflow guards | Prevents pre-approved revisions and enforces request workflow/actor separation | Document lifecycle only; no common parent-period lock. |
+| `00034` | `finance.guard_cashbook_transaction` / `cashbook_insert_guard` | Enforces append-only ledger and source consistency | Locks source request/reversal source; does not lock/check period. |
+| `00035` | `finance.record_cashbook_event` / cashbook event guards | Automatically appends immutable ledger event | Event capture only; no period lifecycle check. |
+| `00036` | Evidence metadata/version and fund-request status guards | Evidence immutability, version state, request-provided readiness | Evidence/document lifecycle only; no period lifecycle guard. |
+| `00037` | `finance.guard_fund_request_evidence_version` | Constrains scan actor provenance, object metadata immutability, one-way scan transition | Must preserve narrow terminal scanner exception; not a blanket parent-period guard. |
+| `00038` | `finance.guard_fund_request_evidence_insert_lifecycle` | Locks fund request and checks editable/waiting-for-evidence before metadata insert | Does not lock/check parent period. |
+| `00039` | `finance.audit_terminal_evidence_scan` | Appends scanner terminal audit event in same transaction | Approved post-close scanner completion; do not block on archived period. |
+| `00040` | Upload-session insert/delete/update guards | Locks fund request for session creation and protects session identity/state | Does not lock/check parent period; user-driven transitions need common period protocol. |
+
+### Search coverage caveat
+The declaration search returned the above migration families and no additional SQL functions in the other searched migration files. This is still a repository text search, not a PostgreSQL catalog dump from an applied schema. Dynamic SQL, generated objects, external migration overlays, manual production objects, and objects outside tracked migrations remain unverified. Before implementation, compare this inventory against the actual database catalogs once an environment is selected.
+
+### Consequence for implementation sequencing
+Do not write one broad trigger that blocks every UPDATE on every table belonging to an archived period. That would also block immutable history capture, permitted scanner completion, and possibly audit/cleanup paths. Instead:
+- classify each write transition as user business mutation, system security completion, reconciliation/cleanup, or immutable audit capture;
+- apply the same period-first lock to user business mutations at the transaction boundary and relevant direct SQL entry points;
+- keep only specifically approved system transitions possible after close;
+- keep reads and immutable history append behavior separate from mutation authorization.
+
+
+## Recommended implementation sequence after inventory
+
+This is an execution order, not an assertion that implementation has started. Keep runtime changes out of this documentation PR.
+
+### Gate 0 — Resolve governance exceptions
+- Decide whether post-close role-assignment revocation is permitted strictly as security containment, and which already-authorized actor(s) may do it.
+- Confirm the already-approved close authority (Ketua OSIS or Pembina independently) and no-reopen rule remain unchanged.
+- Confirm the approved scanner terminal exception remains the only evidence state transition allowed after close; cleanup/reconciliation must not make evidence trusted.
+- Do not add roles or permissions. If existing authorization catalog cannot express the approved scope, pause for a separate decision.
+
+### Stage 1 — Schema and closure primitive
+- Add `closed_at` and `closed_by` with constraints consistent with active -> archived only; server controls both values.
+- Make archived final at the database boundary; reject archived -> active and generic status rewrites.
+- Provide one close transaction that locks the period row, checks current active status and exact close authority, writes closure metadata, archives and appends audit atomically.
+- Define a safe legacy backfill procedure only from trustworthy closure evidence. Unknown legacy archive times remain unknown and ineligible for retention expiry.
+
+### Stage 2 — Shared period-first transaction primitive
+- Implement a reusable transaction helper to lock the authoritative period row first and require active status.
+- Refactor all user-initiated write families to use period -> parent -> child lock order.
+- Refactor checklist template creation/item edits so data and audit are in one transaction.
+- Make SQL template instantiation require the same period lock, or constrain execution to a transaction that has already acquired it with a database-enforced contract.
+- Avoid partial rollout where some paths use period-first and others lock child-first; concurrency tests must cover all mixed paths.
+
+### Stage 3 — Database boundary and direct-writer controls
+- Enforce lifecycle checks at every direct SQL mutation boundary that could otherwise bypass HTTP: operational functions, cashbook insert, budget/fund-request mutation, membership mutation, evidence metadata/session creation and user-driven finalization.
+- Separate approved system operations (scanner terminal verdict, narrowly scoped object reconciliation) from user business writes.
+- Do not apply the archived-period rejection to historical SELECTs, immutable audit/event append triggers, or scanner terminal processing.
+- Ensure all audit events remain atomic with their business mutations.
+
+### Stage 4 — Historical reads and authorization
+- Add explicit period-addressed archive readers for member, appointment, change-request and organization structure history.
+- Preserve existing resource/division scope and current permission catalog; no new role grants.
+- Keep active-only operational selectors/inboxes active-only.
+- Preserve authorized Proker, correspondence, finance and clean evidence history reads.
+- Ensure archive read access never implies write permission.
+
+### Stage 5 — Race, bypass, and regression testing
+- Run the documented two-transaction close-vs-write matrix against real PostgreSQL.
+- Add direct SQL/function invocation tests, not only HTTP tests.
+- Test lock order under concurrency and verify no partial event/audit writes.
+- Test scanner post-close terminal completion and evidence cleanup/reconciliation.
+- Test archived history reads and cross-period/division IDOR denial.
+- Run existing Go/API, Web, and browser E2E suites with a dedicated test DB and non-production principals.
+
+### Stage 6 — Operational readiness and release
+- Select hosting/database target before any production role, credential, backup, or deployment configuration is authored.
+- Perform read-only production privilege/ownership inspection; API runtime must not own protected objects or bypass triggers.
+- Agree and document RPO/RTO before backup architecture is finalized; complete a restore drill.
+- Do not launch until Pembina approval and the required admin use-case/QA checks are complete.
+
+### Stop conditions
+Stop and request a policy/architecture decision rather than guessing if:
+- authorization catalog cannot enforce the already-approved close authority without new grants;
+- a direct writer cannot participate in the common period lock;
+- a historical reader cannot preserve existing scope safely;
+- legacy closure timestamp cannot be evidenced;
+- production role ownership/privileges cannot be demonstrated;
+- a post-close system exception needs broader authority than already approved.
+
+
+## Governance decision recorded — post-close role-assignment revocation
+
+Decision approved by the project owner:
+- Role assignments scoped to a closed period cannot be revoked through the ordinary role-assignment workflow after closure.
+- No automatic emergency/security-containment exception is authorized.
+- The period remains final and cannot be reopened to perform the revocation.
+- Any future post-close security exception requires a separate explicit governance decision; implementation must not infer or create one.
+
+Implementation consequences:
+- The role-assignment revoke path must verify that its authoritative period is still active inside the same transaction and participate in the period-first lock protocol.
+- A revoke request racing with closure is serialized by the period row: if revocation commits first, it is a valid pre-close action; if closure commits first, revocation is rejected.
+- Do not create a new permission, emergency actor, override flag, or alternate endpoint for this case.
+
+
+## Role-assignment revocation decision translated to implementation contract
+
+The post-close revocation policy above applies to both period- and division-scoped assignments, because division scope is subordinate to its owning period:
+- resolve the assignment's authoritative `period_id`;
+- lock that period row before locking or mutating the assignment;
+- require `status='active'` in the same transaction;
+- then evaluate the existing `access.role_assignment.manage` permission and append the revocation audit event atomically;
+- when the period is archived, deny revocation without an override, including a security-emergency override.
+
+A revocation racing with closure must serialize on the period row. Do not rely on a pre-transaction route check or on locking only the assignment row.
+
+The current `RevokeRoleAssignment` implementation locks the assignment row and evaluates authorization, but does not first lock/check the authoritative period. It therefore requires refactoring in the period-first stage; this document does not change runtime behavior.
+
+
+## Governance decision recorded — delegation lifetime across periods
+
+**Approved rule:** a delegation created under an organizational period is valid only for that period. It ceases to authorize actions when the period in which it was granted is closed. A global resource scope does not make the delegation cross-period: "global" describes the resource scope, not its lifetime.
+
+- A later period requires a newly issued delegation by an actor who has the required authority in that later period.
+- Reappointment of the same people does not revive or carry forward an earlier delegation.
+- Do not automatically rewrite or delete delegation records at closure; preserve the original grant and its audit history. The authorization decision must treat a delegation from a closed grant period as non-authorizing.
+- The currently inspected evaluator already checks current appointments and active authority-period conditions, but that check alone is not proof that every global delegation is bound to its original grant period. Runtime implementation must persist/resolve the grant period and enforce the close boundary transactionally where delegation writes are supported.
+- No production delegation create/revoke workflow was found in the inspected source. Do not invent one or grant delegation-management authority as part of period closure. If such workflow is later proposed, its actors, permissions, scope, audit, and close behavior require a separate approved contract.
+
+This decision resolves the cross-period lifetime question. It does not authorize changes to existing delegation records, create new permissions, or establish a delegation CRUD endpoint.
+
+
+## Governance decision recorded — delegation management feature
+
+**Approved direction:** OWEB should provide an in-application delegation management capability. This approval is for the product capability only; it does not grant delegation-management authority to any role or person and does not approve a new permission by itself.
+
+Required contract before implementation:
+
+- Delegations are explicitly created for one organizational period and cannot authorize actions after that grant period closes.
+- A later period requires a new delegation; no automatic carry-forward or revival.
+- Creation, amendment (if supported), and revocation must be attributable to the authenticated actor, scoped to the relevant period/resource, and recorded in immutable audit history.
+- The application must expose the active/expired/revoked/period-closed state clearly and preserve historical records.
+- Delegation-management actions must fail closed when actor authority, target scope, period state, or audit persistence cannot be verified.
+- No production delegation CRUD endpoint, database writer, permission grant, or actor role is to be added until the authorized actors, exact permission(s), eligible grantor/delegate roles, scope types, duration rules, amendment/revocation rules, and approval requirements are explicitly decided.
+- Do not infer authority for technical Admin, Wakil Ketua, Secretary, or any other role from the approval to build the feature. Existing role-assignment management non-delegability remains unchanged.
+
+**Decision status:** the previously open questions about grantor/revoker authority, amendment, delegable permissions, resource scopes, expiry, recipient acceptance, and Pembina pre-approval have been resolved by the subsequent governance decisions in this document. Do not treat that superseded list as open.
+
+
+## Governance decision recorded — delegation management authority
+
+**Approved authority:** only the Ketua OSIS may manage delegation records, and only delegations that the same Ketua OSIS personally issued.
+
+- Ketua OSIS may create a delegation within the authority, scope, and delegable-permission limits already approved for that period.
+- Ketua OSIS may revoke only a delegation whose recorded grantor is that same authenticated Ketua OSIS.
+- A Ketua OSIS cannot create, amend, or revoke a delegation on behalf of another grantor, cannot self-delegate, and cannot delegate delegation-management authority.
+- Wakil Ketua OSIS is the recipient/acting delegate only; the Wakil cannot issue or revoke delegations.
+- Pembina, technical Admin, Secretary, Treasurer, and other roles do not receive delegation-management authority from this decision.
+- The existing permission catalog contains `access.delegation.manage` marked non-delegable, but the inspected baseline does not grant it to a role. Do not change catalog grants or enable the feature until the permission's narrow Ketua-only grant, authenticated-grantor ownership check, period binding, and audit requirements are implemented and tested.
+- This decision does not expand which permissions can be delegated. The currently approved delegable permission baseline remains unchanged; final Pembina and finance approvals remain non-delegable.
+
+If a delegation needs to be revoked by someone other than its original Ketua grantor, the normal workflow must deny it. Any exceptional governance path requires a separate explicit policy decision.
+
+
+## Governance decision recorded — delegation amendment mechanism
+
+**Approved choice:** an existing delegation may be edited directly; revocation and recreation are not mandatory for every change.
+
+To preserve accountability while supporting direct edits, implementation must treat every edit as a new immutable amendment revision rather than overwriting the historical record:
+
+- Only the original authenticated Ketua OSIS grantor may amend a delegation they personally issued, while that grantor still has the required authority in the same active grant period.
+- Each amendment must append an immutable audit/revision event containing the prior terms, new terms, actor identity, timestamp, delegation ID, and grant-period identity. The current effective terms may be updated transactionally with that event.
+- The grantor and delegate identities are fixed for the lifetime of a delegation. Changing either identity requires revoking the old delegation and creating a new one; an edit cannot transfer a grant between people.
+- Changes to permission, resource scope, or expiry are allowed only within the already approved delegable-permission catalog, role authority, resource scope, and grant-period lifetime. This decision does not expand those limits.
+- An amendment takes effect only when its transaction commits. Do not rewrite past authorization/audit events or represent the amended terms as if they had applied before the amendment.
+- The amendment must lock and recheck the authoritative grant period first, require it to remain active, and enforce the same grantor-ownership check as create/revoke. No amendment is permitted after period closure.
+- Failed validation or audit persistence must leave the prior effective delegation unchanged (fail closed).
+- No amendment endpoint, schema change, permission grant, or runtime behavior is authorized by recording this policy alone; implementation remains gated on the complete delegation contract and tests.
+
+This resolves the edit-versus-recreate decision. Revoke-and-recreate remains required when the grantor or delegate identity changes.
+
+
+## Governance decision recorded — delegation recipient acceptance
+
+**Approved choice:** recipient acceptance is not required. A delegation becomes effective once the authorized Ketua OSIS creates it successfully and the creation transaction commits.
+
+- The authenticated Ketua OSIS grantor remains accountable for issuing the delegation; creation must pass the existing authority, scope, period, and delegable-permission checks.
+- The delegate does not need to accept, confirm, or activate the delegation in a separate step.
+- The application must make the delegation visible to the recipient and clearly show its grantor, permission, resource scope, grant period, effective state, and expiry/revocation state where applicable. Visibility does not confer additional permissions.
+- The recipient's awareness or lack of awareness does not change the authorization result. The evaluator uses the persisted valid grant and all existing authorization conditions.
+- This decision does not allow self-delegation, change eligible grantors/delegates, expand delegable permissions, or extend a delegation beyond its grant period.
+- No new runtime endpoint, notification requirement, permission, or schema change is authorized by recording this policy alone.
+
+
+## Governance decision recorded — delegation duration and expiry
+
+**Approved rule:** a delegation may have an optional explicit expiry earlier than the close of its grant period. It must never remain valid beyond that period.
+
+- If an explicit expiry is supplied, the delegation stops authorizing at that expiry.
+- If no explicit expiry is supplied, the delegation remains eligible to authorize until its grant period closes or it is revoked, subject to all other authorization checks.
+- The effective authorization window is bounded by the earliest applicable boundary: explicit expiry, revocation, or closure of the grant period.
+- An expiry may not be set beyond the grant period's authoritative close boundary. Do not infer the period boundary from client input or an unrelated date field.
+- Amendments to expiry follow the approved immutable amendment-revision mechanism and may only shorten or otherwise set a valid expiry within the same grant period; they cannot extend authorization beyond period closure.
+- No automatic carry-forward, renewal, or revival occurs in a later period. A new grant is required from an authorized Ketua OSIS in that later period.
+- This decision does not authorize a runtime implementation, schema change, permission grant, or delegation CRUD endpoint by itself.
+
+
+## Governance decision recorded — delegation review and approval
+
+**Approved rule:** a delegation does not require prior review, approval, or countersignature by Pembina before it becomes effective.
+
+- A valid delegation becomes effective when the authorized Ketua OSIS creates it successfully and the transaction commits, subject to all existing authorization, scope, period, and permission checks.
+- The Ketua OSIS remains accountable for each delegation personally issued.
+- This does not remove, reduce, or expand Pembina's existing governance and oversight authority; it simply does not create a new mandatory pre-activation approval step for each delegation.
+- Do not infer a new Pembina delegation-management, amendment, or revocation permission from this oversight statement.
+- No approval queue, approval endpoint, new permission grant, or runtime behavior is authorized by recording this decision alone.
+
+
+## Governance decision recorded — delegation notifications
+
+**Approved direction:** send informational notifications for delegation lifecycle events without making notification delivery part of the authorization transaction.
+
+- Notify the Wakil Ketua recipient when a delegation is successfully created for them.
+- Notify the issuing Ketua OSIS when their delegation is successfully created, amended, or revoked.
+- Notifications are informational only; they are not acceptance, approval, or activation steps.
+- A notification delivery failure must not roll back or invalidate a delegation transaction that has already committed. The immutable audit event is authoritative.
+- Notification content must identify the event and relevant delegation context without exposing unrelated or out-of-scope information.
+- Notification retries, if implemented, must not duplicate or mutate the underlying delegation or its audit history.
+- This decision does not select a delivery channel, notification provider, queue infrastructure, or retry schedule. Those are implementation details to be designed against the selected platform and existing notification architecture; do not assume a production provider.
+- No runtime notification integration, endpoint, schema change, permission grant, or provider configuration is authorized by recording this policy alone.
+
+
+## Governance decision recorded — delegable permission catalog
+
+**Approved rule:** retain the currently approved delegable-permission catalog without expansion. The only currently approved delegable permission remains `proposal.approve.stage`.
+
+- Do not add permissions to the delegable catalog without a separate explicit governance decision.
+- Final Pembina approvals and finance approvals remain non-delegable.
+- Delegation creation and amendment must validate the permission against the authoritative catalog at transaction time; a client-supplied permission name is never sufficient.
+- The delegation-management feature does not itself make `access.delegation.manage` delegable.
+- This decision does not grant any role additional permissions or authorize a runtime catalog change.
+
+
+## Governance decision recorded — delegation resource scopes
+
+**Approved direction:** delegation resource scope may be division-scoped, period-scoped, or global only where the authoritative permission catalog and grantor's existing authority explicitly permit that scope.
+
+- A division-scoped delegation is limited to the specified division within its grant period.
+- A period-scoped delegation is limited to the specified organizational period.
+- A global resource scope is not automatically available. It may be used only if explicitly supported by the permission's authoritative scope rules and the grantor's authority; never infer global scope from a missing or empty scope value.
+- Every delegation, including one with global resource scope, remains bound to the organizational period in which it was granted and ceases to authorize when that period closes.
+- The grantor cannot widen scope beyond their own authority. Creation and amendment must validate scope server-side against the permission catalog, grantor authority, and authoritative period in the same transaction.
+- This decision does not expand the currently approved delegable permission catalog, grant new role permissions, or authorize runtime/schema changes by itself.
+
+
+## Governance decision recorded — delegation revocation semantics
+
+**Approved rule:** the issuing Ketua OSIS may revoke a delegation they personally issued at any time while its grant period remains active.
+
+- Revocation is effective when the revocation transaction commits successfully.
+- Revocation must lock and recheck the authoritative grant period first, verify the authenticated actor is the original grantor, and append the immutable revocation audit event atomically.
+- A revoked delegation cannot be reactivated or un-revoked. A new delegation must be created as a distinct grant, subject to all current authority and catalog checks.
+- Preserve the original grant, all amendment revisions, revocation actor, timestamp, and audit history. Revocation does not delete the delegation record.
+- A delegation whose grant period has already closed cannot be revoked through the ordinary delegation-management workflow; it is already non-authorizing due to period closure. No exceptional revoker or emergency override is created by this decision.
+- This decision does not authorize a runtime endpoint, schema change, permission grant, or implementation by itself.
+
+
+## Governance decision recorded — delegation history and visibility
+
+**Approved direction:** OWEB should provide a delegation history view covering current and historical delegation lifecycle states.
+
+The view should distinguish:
+- active delegations;
+- expired delegations;
+- revoked delegations; and
+- delegations no longer authorizing because their grant period closed.
+
+History should show, where recorded, the grantor and delegate identities, permission, resource scope, grant period, effective/expiry information, creation time, amendment revisions and their actors/timestamps, revocation actor/time, and period-closure effect. Preserve the immutable underlying grant and audit events; do not synthesize missing historical facts.
+
+**Visibility and authority boundaries:**
+- Ketua OSIS may view and manage only delegations personally issued by that same authenticated Ketua OSIS, subject to the approved management contract.
+- Wakil Ketua OSIS may view delegations for which they are the recorded delegate; visibility does not grant management rights.
+- Other roles receive no delegation-history access from this decision unless an already existing permission independently authorizes a specific view; do not add new grants by implication.
+- Historical views must remain scoped to the relevant grant period and resource authorization. No cross-period or cross-division data leakage.
+- Read access never enables create, amend, or revoke actions.
+
+This approves the product direction and visibility boundaries only; it does not authorize runtime endpoints, schema changes, permission grants, or production implementation by itself.
+
+
+## Governance decision recorded — delegation history export
+
+**Approved direction:** provide PDF export for delegation history for documentation and audit purposes.
+
+- Export supports filtering by organizational period and delegation lifecycle status.
+- Export content is limited to records the requesting actor is authorized to view under the approved delegation-history visibility rules.
+- Ketua OSIS export scope is limited to delegations personally issued by that authenticated Ketua OSIS; Wakil Ketua export scope is limited to delegations for which they are the recorded delegate.
+- Export must preserve historical distinctions and must not fabricate missing grant, amendment, revocation, expiry, or period-closure facts.
+- Every export request/result must be recorded in the audit trail with authenticated actor, timestamp, applied filters/scope, and outcome. Audit records must not contain the exported document contents or sensitive secrets.
+- Export is read-only and does not create, amend, revoke, or reactivate a delegation.
+- This decision does not select a PDF generation library, storage provider, delivery channel, or production infrastructure, and does not authorize a runtime implementation or new permission grant by itself.
+
+
+## Consolidated delegation implementation acceptance contract
+
+This section consolidates the approved governance decisions into implementation requirements. It does not itself authorize a permission grant, migration, production endpoint, or deployment.
+
+### Authority and lifecycle
+- Only an authenticated Ketua OSIS may create, amend, or revoke a delegation, and only where the same Ketua OSIS is the recorded original grantor and still holds the required authority in the delegation's active grant period.
+- The Ketua OSIS cannot self-delegate, act for another grantor, or delegate delegation-management authority. Wakil Ketua is the delegate/recipient only. Pembina, technical Admin, Secretary, Treasurer, and other roles receive no delegation-management rights from these decisions.
+- No recipient acceptance or Pembina pre-approval is required. A grant becomes effective when its create transaction commits.
+- The currently approved delegable permission catalog remains unchanged: only `proposal.approve.stage`. Final Pembina and finance approvals remain non-delegable. `access.delegation.manage` itself remains non-delegable.
+- Grantor and delegate identities are immutable. Changing either requires revoking the old grant and creating a new grant.
+- Amendments to other terms create immutable revision/audit history; they never rewrite the original grant or retroactively alter prior authorization events.
+- Revocation is immediate on successful commit, irreversible, and preserves the grant and revision history. A revoked grant cannot be reactivated.
+- A delegation ceases authorizing at explicit expiry, revocation, or closure of its grant period, whichever occurs first. Without explicit expiry, it remains eligible only until revocation or period closure. It never carries forward or revives in a later period.
+
+### Scope and period binding
+- Supported scope types are division, period, and global only where the permission catalog explicitly permits the scope and the grantor's authority covers it.
+- Empty or omitted scope must never be interpreted as global.
+- Even global-resource-scope grants are bound to the period in which they were issued. Every create/amend/revoke transaction must resolve and lock that authoritative period first, then revalidate it is active.
+- Permission and scope validation must use authoritative server-side catalog and database facts, never client assertions.
+
+### Audit, notifications, history, and export
+- Create, amendment, and revoke must commit atomically with immutable audit/revision events recording actor, timestamp, delegation ID, grant-period identity, and the relevant before/after terms.
+- A failed validation or audit write must leave the previous effective grant unchanged.
+- Notify the Wakil Ketua on successful creation; notify the issuing Ketua OSIS on successful create/amend/revoke. Notifications are informational, not activation/approval. Delivery failure does not roll back the committed grant; delivery provider and infrastructure remain unselected.
+- Provide history states for active, expired, revoked, and period-closed grants. Ketua sees/manages only own-issued grants; Wakil sees only grants naming them as delegate. Reads never imply write authority.
+- PDF export supports period and status filters, obeys the same visibility rules, and records actor, timestamp, scope/filters, and outcome in audit. Do not log document contents or secrets.
+- Preserve all historical grants, revisions, revocation facts, and audit records. Do not fabricate missing legacy facts.
+
+### Required implementation gates
+1. Inspect the existing delegation table, triggers, permission catalog, evaluator, and audit schema before designing migrations; reconcile the design with actual production constraints.
+2. Add explicit immutable grant-period identity and effective expiry semantics if not already represented; define safe handling for legacy rows without provable grant-period identity (fail closed for authorization rather than guessing).
+3. Add a narrowly scoped, non-delegable management permission grant for Ketua OSIS only, conditioned on authenticated grantor ownership and active-period authority. Do not grant it to Wakil, Pembina, Admin, or any other role.
+4. Implement create/amend/revoke service operations with period-first locking, transactionally consistent validation, immutable event/audit writes, and idempotent conflict behavior.
+5. Ensure authorization evaluation checks the original grant period is active, explicit expiry has not passed, the grant is not revoked, the delegate and grantor satisfy current role/appointment requirements, and the permission/scope remain eligible.
+6. Implement recipient/grantor notifications as best-effort post-commit work, with safe retry/idempotency; do not couple delivery to authorization commit.
+7. Implement scoped history reads and PDF export with audit coverage; no IDOR or cross-period/division leakage.
+8. Add integration tests for concurrent close-vs-create/amend/revoke, grantor ownership spoofing, self-delegation, role/appointment changes, period carryover, global scope period binding, expiry boundaries, immutable revisions, failed audit writes, notification failure/retry, history visibility, export filters, and audit events.
+9. Keep feature disabled until migrations, permission grant, evaluator, audit, notifications, history/export, and security tests are all complete and CI passes. Do not add provider/deployment assumptions.
+
+
+## Delegation implementation baseline — verified gaps
+
+The following are observations from the inspected `main` baseline, not assumptions about production database objects beyond repository migrations/source:
+
+| Area | Verified baseline | Required before enabling the approved feature |
+|---|---|---|
+| Grant-period identity | `access.delegations.period_id` is nullable and constrained to be NULL for `scope_type='global'`; there is no separate immutable grant-period column. | Add a distinct non-null grant-period identity for every new grant, including global resource scope. Do not overload nullable resource-scope `period_id`. |
+| Expiry | `starts_at` and `ends_at` are both NOT NULL and `ends_at > starts_at`. | Preserve a bounded effective interval while supporting the approved "no explicit expiry" meaning. Define an unambiguous representation (for example nullable explicit expiry plus grant-period close boundary); never interpret NULL as unbounded across periods. |
+| Amendments | The baseline has no delegation revision/event table or amendment HTTP/service workflow in the inspected source. | Add append-only revision history and transactionally update effective terms; preserve original grant and every prior revision. |
+| Revocation | The table has nullable `revoked_at`, but no dedicated production revocation route/service was found in the inspected handler registrations. | Add grantor-owned revocation with period-first lock, immutable actor/time audit, and irreversible state. |
+| Management permission | `access.delegation.manage` is seeded non-delegable; migration 00007 explicitly creates no role-permission links. | Keep non-delegable and grant only to the narrowly authorized Ketua OSIS role/scope after authenticated grantor ownership enforcement and tests. Do not add grants as a side effect of catalog seeding. |
+| Grantor identity | `created_by` exists separately from `grantor_user_id`; the evaluator checks their consistency, but the inspected schema does not enforce creator=grantor as a database invariant. | Derive both from the authenticated server session and enforce equality in service and database constraints/triggers where compatible with migration/backfill. Never accept actor IDs from request bodies. |
+| Permission membership | `access.delegation_permissions` has a delegable-permission trigger, but the inspected baseline does not provide immutable revision history for permission membership. | Treat permission-set changes as amendments; enforce catalog allowlist and preserve before/after snapshots atomically. |
+| API/UI | `AssignmentHTTPHandler` exposes role-assignment routes only; no delegation management/history/export handler was found in the inspected registrations. | Add separate authenticated delegation endpoints and UI only after the narrow permission, ownership checks, audit model, and test matrix are ready. |
+| Notifications | No delegation-specific notification workflow was identified in the inspected delegation schema/handler paths. | Use existing notification architecture if present; delivery is best-effort post-commit. Do not select a provider/infrastructure prematurely. |
+
+### Compatibility and rollout constraints
+- Existing rows cannot be assigned a grant period by guessing from current appointments, current period, nullable scope `period_id`, or migration time. Backfill only from reliable evidence; otherwise mark legacy rows non-authorizing until explicitly reconciled.
+- The current evaluator must be changed to check the immutable grant-period identity, not merely the current grantor/delegate appointments. A global resource scope must never bypass grant-period lifetime.
+- Keep the feature default-deny and disabled until the migration, legacy-row policy, narrow Ketua-only grant, create/amend/revoke service, immutable audit/revisions, evaluator, history/export, notifications, and integration tests are complete.
+- These gaps are repository-level findings. They do not prove which unmanaged objects or privileges exist in a production database; production inspection remains a separate gate.
