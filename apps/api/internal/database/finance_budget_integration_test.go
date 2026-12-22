@@ -76,6 +76,17 @@ func TestFinanceBudgetRevisionGuardsAndHistory(t *testing.T) {
 		assertRejected(t, "UPDATE finance.budget_lines SET planned_amount=2000000 WHERE id=$1::uuid", lineID)
 		assertRejected(t, "DELETE FROM finance.budget_lines WHERE id=$1::uuid", lineID)
 	})
+	t.Run("revision_request_allows_correction_and_resubmission", func(t *testing.T) {
+		if _, err := tx.ExecContext(ctx, "UPDATE finance.budget_revisions SET status='revision_required',reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", revisionID, chairID); err != nil {
+			t.Fatalf("request changes with chair review metadata: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE finance.budget_lines SET planned_amount=1900000 WHERE id=$1::uuid", lineID); err != nil {
+			t.Fatalf("edit line after revision request: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE finance.budget_revisions SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP,reviewed_by=NULL,reviewed_at=NULL WHERE id=$1::uuid", revisionID, treasurerID); err != nil {
+			t.Fatalf("resubmit corrected budget revision: %v", err)
+		}
+	})
 	t.Run("chair_review_is_a_separate_step", func(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, "UPDATE finance.budget_revisions SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid AND status='submitted'", revisionID, chairID); err != nil {
 			t.Fatalf("record chair review while retaining submitted status: %v", err)
