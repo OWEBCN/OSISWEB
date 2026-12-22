@@ -139,8 +139,8 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - Migration 00025 adds structured activity rundown rows and immutable activity event history; `activity.read` is catalog-only and no role grants are seeded.
 - Activity endpoints list, create and update activities inside an approved Proker. Updates use optimistic concurrency and all writes emit audit plus append-only activity events.
 - Activity needs can be listed and created with optional quantity, unit and same-period responsible membership validation through existing foreign keys.
-- Rundown items can be listed and created with ordered agenda entries, optional start/end timestamps and location. Source records are not deleted.
-- The first UI supports activity creation, needs capture/status progression, rundown entry management, and activity status changes. Need creation and status updates recompute readiness from non-cancelled needs; activities cannot be marked ready/running/completed until readiness reaches 100%, and adding a new unmet need automatically moves a ready activity back to preparation. Editing rundown entries, richer needs owner selection, and full E2E coverage remain to be completed.
+- Rundown items can be listed, created, and edited with ordered agenda entries, optional start/end timestamps and location. Edits use optimistic concurrency and append before/after event history; source records are not deleted.
+- The first UI supports activity creation, needs capture/status progression, rundown creation/editing, and activity status changes. Rundown edits preserve timestamps, use the item's updated_at concurrency token, and are audited with append-only before/after history. Need creation and status updates recompute readiness from non-cancelled needs; activities cannot be marked ready/running/completed until readiness reaches 100%, and adding a new unmet need automatically moves a ready activity back to preparation. Richer needs owner selection and full operational E2E coverage remain to be completed.
 
 
 ## Project roles and issue follow-up slice
