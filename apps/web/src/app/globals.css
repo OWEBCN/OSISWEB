@@ -614,3 +614,51 @@ h1 {
   .placement-appointments li span { text-align: left; }
   .placement-form button { width: 100%; }
 }
+
+
+.directory-page { justify-content: flex-start; padding-top: clamp(24px, 5vh, 48px); }
+.directory-card { width: min(100%, 900px); }
+.directory-card h1 { font-size: clamp(1.8rem, 5vw, 2.4rem); }
+.directory-search-label { display: block; margin-top: 22px; font-size: .88rem; font-weight: 700; }
+.directory-search {
+  width: 100%; min-height: 46px; margin-top: 8px; padding: 11px 13px;
+  border: 1px solid var(--border); border-radius: 10px; background: #fff;
+  color: var(--foreground); font: inherit;
+}
+.directory-search:focus-visible, .directory-pagination button:focus-visible, .directory-action:focus-visible {
+  outline: 3px solid rgb(23 92 211 / 25%); outline-offset: 2px;
+}
+.directory-list { display: grid; gap: 12px; margin-top: 18px; }
+.directory-item {
+  min-width: 0; padding: clamp(14px, 3vw, 20px);
+  border: 1px solid var(--border); border-radius: 13px; background: #fff;
+}
+.directory-item-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.directory-item-heading > div { display: grid; gap: 5px; min-width: 0; }
+.directory-item-heading strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+.directory-item-heading span:not(.directory-status) { color: var(--muted); font-size: .83rem; }
+.directory-status {
+  flex: 0 0 auto; padding: 5px 8px; border-radius: 999px;
+  background: #ecfdf3; color: #027a48; font-size: .74rem; font-weight: 700;
+}
+.directory-appointments { display: grid; gap: 5px; margin: 13px 0; padding-left: 18px; color: var(--muted); font-size: .86rem; }
+.directory-no-appointment, .directory-empty { color: var(--muted); font-size: .88rem; }
+.directory-action { display: inline-block; margin-top: 8px; color: var(--accent); font-size: .88rem; font-weight: 700; text-decoration: none; }
+.directory-action:hover { text-decoration: underline; }
+.directory-pagination {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);
+}
+.directory-pagination span { color: var(--muted); font-size: .82rem; text-align: center; }
+.directory-pagination button {
+  min-height: 40px; padding: 9px 12px; border: 1px solid var(--border);
+  border-radius: 9px; background: #fff; color: var(--foreground);
+  font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer;
+}
+.directory-pagination button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 520px) {
+  .directory-item-heading { flex-direction: column; }
+  .directory-pagination { flex-wrap: wrap; }
+  .directory-pagination span { order: -1; width: 100%; }
+  .directory-pagination button { flex: 1; }
+}
