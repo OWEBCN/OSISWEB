@@ -63,3 +63,30 @@ func TestValidMilestoneSortOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestValidMilestoneReorderItems(t *testing.T) {
+	valid := []milestoneReorderItem{
+		{ID: "11111111-1111-4111-8111-111111111111", ExpectedUpdatedAt: "2026-12-22T10:00:00Z"},
+		{ID: "22222222-2222-4222-8222-222222222222", ExpectedUpdatedAt: "2026-12-22T10:01:00Z"},
+	}
+	if !validMilestoneReorderItems(valid) {
+		t.Fatal("valid full reorder request was rejected")
+	}
+	tests := []struct {
+		name  string
+		items []milestoneReorderItem
+	}{
+		{name: "empty", items: nil},
+		{name: "invalid id", items: []milestoneReorderItem{{ID: "bad", ExpectedUpdatedAt: "2026-12-22T10:00:00Z"}}},
+		{name: "missing timestamp", items: []milestoneReorderItem{{ID: "11111111-1111-4111-8111-111111111111"}}},
+		{name: "invalid timestamp", items: []milestoneReorderItem{{ID: "11111111-1111-4111-8111-111111111111", ExpectedUpdatedAt: "yesterday"}}},
+		{name: "duplicate id", items: []milestoneReorderItem{valid[0], valid[0]}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if validMilestoneReorderItems(test.items) {
+				t.Fatal("invalid reorder request was accepted")
+			}
+		})
+	}
+}
