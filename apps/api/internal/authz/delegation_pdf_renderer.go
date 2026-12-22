@@ -9,6 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	"github.com/signintech/gopdf"
 )
 
@@ -171,7 +173,28 @@ func (r GoPDFRenderer) Render(ctx context.Context, document DelegationPDFDocumen
 	if _, err := pdf.WriteTo(&output); err != nil {
 		return nil, fmt.Errorf("encode delegation PDF: %w", err)
 	}
-	return validateDelegationPDFOutput(output.Bytes())
+	data, err := validateDelegationPDFOutput(output.Bytes())
+	if err != nil {
+		return nil, err
+	}
+	if err := validateDelegationPDFContent(ctx, data); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// validateDelegationPDFContent independently parses every generated document
+// and fails closed on parser errors or any validation notice, including active
+// content, embedded files, and unsupported PDF structures.
+func validateDelegationPDFContent(ctx context.Context, data []byte) error {
+	report, err := api.ValidateWithReport(ctx, bytes.NewReader(data), model.NewDefaultConfiguration(), nil)
+	if err != nil {
+		return fmt.Errorf("independent delegation PDF validation failed: %w", err)
+	}
+	if notices := report.Notices(); len(notices) > 0 {
+		return fmt.Errorf("delegation PDF rejected by independent validation: %s", notices[0].Message)
+	}
+	return nil
 }
 
 func validateDelegationPDFOutput(data []byte) ([]byte, error) {
