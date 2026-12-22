@@ -250,13 +250,22 @@ func (h *Handler) publishChecklistTemplate(w http.ResponseWriter,r *http.Request
 	defer tx.Rollback()
 	var key string
 	var status string
+	var version int
 	err=tx.QueryRowContext(r.Context(),`
-		SELECT template_key,status FROM operations.proker_checklist_templates
+		SELECT template_key,status,version_number FROM operations.proker_checklist_templates
 		WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE
-	`,templateID,scope.PeriodID).Scan(&key,&status)
+	`,templateID,scope.PeriodID).Scan(&key,&status,&version)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	if status!="draft" { writeOperationsError(w,http.StatusConflict); return }
+	var latestVersion int
+	if err=tx.QueryRowContext(r.Context(),`
+		SELECT MAX(version_number) FROM operations.proker_checklist_templates
+		WHERE period_id=$1::uuid AND template_key=$2
+	`,scope.PeriodID,key).Scan(&latestVersion); err!=nil {
+		writeOperationsError(w,http.StatusServiceUnavailable); return
+	}
+	if version!=latestVersion { writeOperationsError(w,http.StatusConflict); return }
 	var itemCount int
 	if err=tx.QueryRowContext(r.Context(),`SELECT count(*) FROM operations.proker_checklist_template_items WHERE template_id=$1::uuid`,templateID).Scan(&itemCount); err!=nil {
 		writeOperationsError(w,http.StatusServiceUnavailable); return
