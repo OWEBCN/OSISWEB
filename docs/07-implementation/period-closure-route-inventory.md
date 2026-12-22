@@ -179,3 +179,29 @@ Repository search did not surface an application handler that directly updates `
 The audit has now identified concrete writer families in member appointments/membership changes, role assignments, Proker/operations, finance evidence, and cashbook. It has not yet established a complete table-by-table writer map for every operations and secretariat table, nor confirmed whether external scheduled jobs or operator scripts write period-bound rows. No runtime change should begin until that inventory is closed.
 
 One policy point remains unresolved: post-close role-assignment revocation. All other previously approved closure rules remain unchanged: only Ketua OSIS or Pembina can close independently; closure is final and not blocked by pending work; ordinary business writes stop; existing evidence scanning can finish security processing; audit/history is preserved; no extra organizational permissions are introduced.
+
+
+## Operations and secretariat writer-family coverage
+
+A repository-wide source search for direct SQL write statements found these additional production writer files. Each is period-bound through its Proker, template, correspondence, or explicit period identifier and must be included in the implementation's period-first lock inventory:
+
+| Writer file | Write family / lifecycle | Closure requirement |
+|---|---|---|
+| `operations/create.go`, `update.go` | Proker create and draft edits | Lock period before insert/update; only active period accepts business writes. |
+| `operations/workflow.go`, `amendments.go` | Submit/review/approve/reject/cancel and amendment decisions | Lock period before Proker/amendment rows; preserve pending workflow history after close. |
+| `operations/tasks.go`, `checklist.go`, `checklist_templates_admin.go` | Tasks, administrative checklist, template/item maintenance | Lock period before Proker/template/child rows; deny ordinary post-close edits. |
+| `operations/activities.go`, `milestones.go`, `issues.go` | Activities/rundown/needs, milestones/dependencies, issues | Resolve authoritative Proker period, lock it first, revalidate active, then lock parent/child rows. |
+| `operations/committee.go`, `project_roles.go` | Committee and Proker role assignment/history | Same period-first protocol; preserve append-only history. |
+| `operations/documents.go`, `correspondence.go` | Secretariat documents, versions, correspondence registry/events | Lock period before document/correspondence parent and child rows; preserve immutable versions/events. |
+| `operations/finance_budget.go`, `finance_fund_request.go` | Budget plans/revisions/lines and fund-request workflows | Period-first lock must complement existing finance document-state and event guards. |
+| `evidenceupload/handler.go`, `evidencescan/record.go` | Evidence/session/version lifecycle and scanner terminal verdict | Apply the distinct user-write vs security-scanner completion boundary documented above. |
+
+This table is a file-family inventory from SQL-write searches, not a line-by-line proof that every handler in each file is covered. The runtime implementation must still enumerate every handler and any shared helper it calls, including multiple mutation routes in a single file. Existing authorization middleware resolves scope and permissions but is not a transactional period lock.
+
+## Background and operational entrypoints
+
+Searches for `time.NewTicker` and `cron.New` returned no repository matches. A search for `go func()` found concurrent routines in API/authentication, evidence upload, and test code, but did not identify a scheduled period-bound business writer. This supports (but does not prove) that there is no in-repository cron scheduler. The scanner is invoked as part of evidence finalization; it is not a generic period-mutating background worker. Continue to inspect command entrypoints and deployment/runtime scripts before claiming the production writer inventory is exhaustive.
+
+## CI trigger clarification
+
+The current `.github/workflows/ci.yml` declares a `pull_request` trigger targeting `main` (as well as selected feature branches). PR #110 targets `main`, so the absent workflow-run/status records cannot be explained by the target branch filter. No CI run or commit status was returned for the latest PR head during this audit. Do not treat missing checks as success; investigate GitHub Actions availability/permissions or wait for a reported run before merge.
