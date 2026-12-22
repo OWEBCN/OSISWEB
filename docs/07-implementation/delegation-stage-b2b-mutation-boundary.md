@@ -1,6 +1,6 @@
 # Delegation Stage B2b — Atomic Mutation Boundary
 
-**Status:** Implementation contract; no runtime or schema changes in this document-only stage.
+**Status:** Contract plus partial database enforcement landed in Stage B2b foundation. Canonical creation/revocation snapshots and unversioned effective-state mutation guards are implemented; atomic amendment routines and production-role verification remain outstanding.
 
 ## Purpose
 
@@ -94,6 +94,19 @@ Tests must exercise the actual least-privilege runtime role, not only the migrat
 ## Enablement gate
 
 Delegation management remains disabled. Do not grant `access.delegation.manage`, add CRUD routes, or expose UI until canonical snapshots, routines, direct-DML denial, lifecycle tests, and production role/ownership verification are complete. The existing approval of Ketua-only management and immutable revisions is a policy boundary, not evidence that the implementation is ready.
+
+## Current implementation boundary (Stage B2b foundation)
+
+Migration `00044_delegation_canonical_snapshot_guards.sql` adds a versioned canonical JSON snapshot containing immutable identity, original grant period, resource scope, effective dates, revocation marker, reason, creation timestamp, and the sorted permission-code set.
+
+- Creation and revocation event snapshots are derived by database triggers from stored rows; caller-supplied `after_state` is not trusted. Revocation's before/after states are both database-derived, and the database-authored event timestamp is the terminal `revoked_at`.
+- The deferred creation constraint now requires the revision-1 event's canonical after-state to match the committed delegation and permission set.
+- Direct updates to delegation terms are rejected. The only current update exception is the nested terminal `revoked_at` write performed by the existing revocation-event trigger.
+- Permission-set writes are checked at transaction commit against the latest canonical event snapshot. Initial permissions can be inserted in the creation transaction; unversioned later changes fail closed.
+- Amendment events are deliberately rejected until an atomic amendment routine can validate and apply before/after states in one transaction. This is a temporary implementation gate, not a change to the approved policy allowing direct amendments through immutable revisions.
+- These triggers do not establish effective production least-privilege access: production DB ownership, grants, inherited memberships, default privileges, and external writers still require deployment-specific inspection. No runtime DB role or grant is assumed or created.
+
+Required next work: implement the database-authoritative atomic amendment routine, make its event snapshots derive from locked pre/post state, add rollback/concurrency/period-close race tests, and verify it using a least-privilege runtime role in the actual deployment context. Keep delegation management disabled until those gates pass.
 
 ## Explicitly out of scope
 
