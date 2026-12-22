@@ -35,6 +35,15 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	h.registerChangeRequestReadRoutes(mux)
 }
 
+func (h *Handler) memberReadCapability(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"can_read": true})
+}
+
 func (h *Handler) activePeriodScope(_ *http.Request) (authz.Scope, error) {
 	var periodID string
 	err := h.db.QueryRow("SELECT id::text FROM organization.periods WHERE status = 'active'").Scan(&periodID)
