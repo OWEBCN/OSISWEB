@@ -277,6 +277,29 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 		RETURNING id::text`, periodID, suffix, cashbookID, disburserID).Scan(&reversalID); err != nil {
 		t.Fatalf("create exact cashbook reversal: %v", err)
 	}
+
+	// Database-generated event history is atomic with each ledger insert.
+	var postedEventType, reversalEventType, postedAmount, reversalDirection string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT event_type,after_state->>'amount'
+		FROM finance.cashbook_events WHERE transaction_id=$1::uuid AND period_id=$2::uuid
+	`, cashbookID, periodID).Scan(&postedEventType, &postedAmount); err != nil {
+		t.Fatalf("read automatically generated posting event: %v", err)
+	}
+	if postedEventType != "posted" || postedAmount != "700" {
+		t.Fatalf("cashbook posting event = (%s, %s), want (posted, 700)", postedEventType, postedAmount)
+	}
+	if err := tx.QueryRowContext(ctx, `
+		SELECT event_type,after_state->>'direction'
+		FROM finance.cashbook_events WHERE transaction_id=$1::uuid AND period_id=$2::uuid
+	`, reversalID, periodID).Scan(&reversalEventType, &reversalDirection); err != nil {
+		t.Fatalf("read automatically generated reversal event: %v", err)
+	}
+	if reversalEventType != "reversed" || reversalDirection != "in" {
+		t.Fatalf("cashbook reversal event = (%s, %s), want (reversed, in)", reversalEventType, reversalDirection)
+	}
+	assertRejected(t, "UPDATE finance.cashbook_events SET event_type='rewritten' WHERE transaction_id=$1::uuid", cashbookID)
+	assertRejected(t, "DELETE FROM finance.cashbook_events WHERE transaction_id=$1::uuid", cashbookID)
 	assertRejected(t, `INSERT INTO finance.cashbook_transactions(
 		period_id,transaction_type,direction,amount,currency_code,account_code,
 		category_code,description,occurred_at,idempotency_key,reverses_transaction_id,created_by
