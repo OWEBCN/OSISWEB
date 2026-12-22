@@ -83,6 +83,12 @@ func (p *R2Presigner) PresignDownload(objectID string, ttl time.Duration) (Presi
 	return p.presign("GET", objectID, ttl)
 }
 
+// PresignHead returns a HEAD URL for server-side verification of one opaque object UUID.
+// Callers must authorize and scope the evidence record before asking for this URL.
+func (p *R2Presigner) PresignHead(objectID string, ttl time.Duration) (PresignedObjectURL, error) {
+	return p.presign("HEAD", objectID, ttl)
+}
+
 func (p *R2Presigner) presign(method, objectID string, ttl time.Duration) (PresignedObjectURL, error) {
 	if p == nil || p.now == nil || p.host == "" || p.bucket == "" {
 		return PresignedObjectURL{}, errors.New("R2 presigner is not configured")
