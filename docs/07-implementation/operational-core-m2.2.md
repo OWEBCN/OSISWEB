@@ -123,3 +123,12 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - `POST /api/v1/operations/prokers/{prokerID}/committee/members/{committeeMemberID}/end` ends an active assignment without deleting history.
 - All writes require an approved Proker, serializable transaction, audit event, trusted-origin guard and `committee.manage`; reads use `proker.read`. No role grants are seeded.
 - Initial UI supports section creation, member assignment, viewing active/past assignments and ending an assignment. The membership UUID is entered manually pending a scoped membership picker.
+
+
+## Milestone and timeline slice
+
+- Migration 00024 adds append-only milestone events and one-time dependency retirement with actor/timestamp metadata. Milestone dependency permissions remain catalog-only.
+- `GET /api/v1/operations/prokers/{prokerID}/milestones`, `POST .../milestones`, and `PUT .../milestones/{milestoneID}` support list/create/update/status with optimistic concurrency.
+- Dependency endpoints add/remove edges only within the same Proker. A recursive graph check rejects cycles; a milestone cannot be marked done while any active dependency is unfinished.
+- All writes require an approved Proker, serializable transaction, audit event, trusted-origin guard and `milestone.manage`; reads use `milestone.read`.
+- Initial UI supports timeline listing, milestone creation and status progression. Dependency graph editing and a visual timeline/Gantt presentation remain pending.
