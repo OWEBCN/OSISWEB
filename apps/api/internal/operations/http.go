@@ -2,7 +2,8 @@ package operations
 
 import (
 	"database/sql"
-	"errors"\n\t"encoding/json"
+	"errors"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -44,9 +45,9 @@ type prokerSummary struct {
 	Outcome string `json:"outcome"`
 }
 
-func (h *Handler) activePeriodScope(_ *http.Request) (authz.Scope, error) {
+func (h *Handler) activePeriodScope(r *http.Request) (authz.Scope, error) {
 	var periodID string
-	err := h.db.QueryRow("SELECT id::text FROM organization.periods WHERE status='active'").Scan(&periodID)
+	err := h.db.QueryRowContext(r.Context(), "SELECT id::text FROM organization.periods WHERE status='active'").Scan(&periodID)
 	if err != nil { return authz.Scope{}, err }
 	return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
 }
