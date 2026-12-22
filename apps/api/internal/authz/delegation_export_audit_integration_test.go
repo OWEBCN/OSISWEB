@@ -84,3 +84,17 @@ func TestDelegationExportAuditRejectsCountsAbovePDFLimit(t *testing.T) {
 		t.Fatalf("expected export audit count above PDF limit to be rejected, got %v", err)
 	}
 }
+
+
+func TestDelegationExportAuditDatabaseRejectsCountsAbovePDFLimit(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	_, err := f.db.ExecContext(context.Background(), `
+		INSERT INTO audit.delegation_export_events
+			(actor_user_id, grant_period_id, status_filter, outcome, result_count)
+		VALUES ($1::uuid, $2::uuid, 'all', 'success', $3)
+	`, executive.grantorID, executive.periodID, MaxDelegationPDFExportRecords+1)
+	if err == nil {
+		t.Fatal("database must reject export audit counts above the PDF limit")
+	}
+}
