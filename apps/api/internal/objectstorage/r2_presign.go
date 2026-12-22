@@ -22,6 +22,7 @@ const (
 // or expose it to browser code.
 type R2Config struct {
 	AccountID       string
+	Endpoint        string
 	Bucket          string
 	AccessKeyID     string
 	SecretAccessKey string
@@ -54,8 +55,16 @@ func NewR2Presigner(cfg R2Config) (*R2Presigner, error) {
 	if !validAccountID(accountID) || !validBucket(bucket) || strings.ContainsAny(accessKeyID, "\r\n") || strings.ContainsAny(secretAccessKey, "\r\n") {
 		return nil, errors.New("invalid R2 configuration")
 	}
+	host := accountID + ".r2.cloudflarestorage.com"
+	if endpoint := strings.TrimSpace(cfg.Endpoint); endpoint != "" {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.Host != u.Hostname() || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || !strings.HasPrefix(u.Host, accountID+".") || !strings.HasSuffix(u.Host, ".r2.cloudflarestorage.com") {
+			return nil, errors.New("R2 endpoint must be an HTTPS account endpoint without path, credentials, or query")
+		}
+		host = u.Host
+	}
 	return &R2Presigner{
-		host: accountID + ".r2.cloudflarestorage.com",
+		host: host,
 		bucket: bucket,
 		accessKeyID: accessKeyID,
 		secretAccessKey: secretAccessKey,
