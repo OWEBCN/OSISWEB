@@ -48,6 +48,39 @@ func TestPresignUploadIsScopedToOpaqueObjectAndExpires(t *testing.T) {
 	}
 }
 
+func TestR2PresignerAcceptsConfiguredJurisdictionEndpoint(t *testing.T) {
+	cfg := R2Config{
+		AccountID: "0123456789abcdef0123456789abcdef",
+		Endpoint: "https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com",
+		Bucket: "oweb-private-evidence",
+		AccessKeyID: "test-access-key",
+		SecretAccessKey: "test-secret-key",
+	}
+	p, err := NewR2Presigner(cfg)
+	if err != nil { t.Fatal(err) }
+	p.now = func() time.Time { return time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC) }
+	got, err := p.PresignDownload("123e4567-e89b-12d3-a456-426614174000", time.Minute)
+	if err != nil { t.Fatal(err) }
+	u, err := url.Parse(got.URL)
+	if err != nil { t.Fatal(err) }
+	if u.Host != "0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com" {
+		t.Fatalf("unexpected jurisdiction endpoint: %s", u.Host)
+	}
+}
+
+func TestR2PresignerRejectsUnsafeEndpoint(t *testing.T) {
+	cfg := R2Config{
+		AccountID: "0123456789abcdef0123456789abcdef",
+		Endpoint: "http://attacker.example",
+		Bucket: "oweb-private-evidence",
+		AccessKeyID: "test-access-key",
+		SecretAccessKey: "test-secret-key",
+	}
+	if _, err := NewR2Presigner(cfg); err == nil {
+		t.Fatal("expected insecure endpoint to be rejected")
+	}
+}
+
 func TestPresignDownloadUsesGET(t *testing.T) {
 	got, err := testPresigner(t).PresignDownload("123e4567-e89b-12d3-a456-426614174000", time.Minute)
 	if err != nil { t.Fatal(err) }
