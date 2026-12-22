@@ -102,3 +102,48 @@ func TestValidMilestoneReorderItems(t *testing.T) {
 		})
 	}
 }
+
+
+func TestValidChecklistTransition(t *testing.T) {
+	allowed := [][2]string{
+		{"not_started", "in_progress"},
+		{"not_started", "submitted"},
+		{"in_progress", "submitted"},
+		{"submitted", "accepted"},
+		{"submitted", "needs_revision"},
+		{"needs_revision", "in_progress"},
+		{"needs_revision", "submitted"},
+	}
+	for _, pair := range allowed {
+		if !validChecklistTransition(pair[0], pair[1]) {
+			t.Errorf("transition %q -> %q was rejected", pair[0], pair[1])
+		}
+	}
+	rejected := [][2]string{
+		{"not_started", "accepted"},
+		{"in_progress", "accepted"},
+		{"submitted", "in_progress"},
+		{"accepted", "needs_revision"},
+		{"accepted", "submitted"},
+		{"needs_revision", "accepted"},
+		{"unknown", "submitted"},
+	}
+	for _, pair := range rejected {
+		if validChecklistTransition(pair[0], pair[1]) {
+			t.Errorf("transition %q -> %q was accepted", pair[0], pair[1])
+		}
+	}
+}
+
+func TestValidChecklistStatus(t *testing.T) {
+	for _, status := range []string{"not_started", "in_progress", "submitted", "accepted", "needs_revision"} {
+		if !validChecklistStatus(status) {
+			t.Errorf("status %q was rejected", status)
+		}
+	}
+	for _, status := range []string{"", "draft", "approved", "closed", "unknown"} {
+		if validChecklistStatus(status) {
+			t.Errorf("status %q was accepted", status)
+		}
+	}
+}
