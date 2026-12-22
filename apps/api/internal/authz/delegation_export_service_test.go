@@ -133,3 +133,39 @@ func TestDelegationExportRejectsOverflowAndRenderFailure(t *testing.T) {
 }
 
 func ptrTime(value time.Time) *time.Time { return &value }
+
+
+func TestDelegationExportAuditsHistoryFailureAndRejectsOversizedPDF(t *testing.T) {
+	history := &fakeDelegationHistoryReader{err: errors.New("history query failed")}
+	audit := &fakeDelegationExportAudit{}
+	renderer := &fakeDelegationPDFRenderer{pdf: []byte("%PDF-1.7 test")}
+	service, err := NewDelegationExportService(history, audit, renderer)
+	if err != nil {
+		t.Fatalf("NewDelegationExportService: %v", err)
+	}
+	_, err = service.Export(context.Background(), exportActorID, DelegationHistoryFilter{
+		GrantPeriodID: exportPeriodID,
+		Status: "all",
+	}, "request-history-failure")
+	if err == nil {
+		t.Fatal("expected history query failure")
+	}
+	if len(audit.records) != 1 || audit.records[0].Outcome != "failure" {
+		t.Fatalf("history query failure was not audited: %+v", audit.records)
+	}
+
+	history.err = nil
+	history.page = DelegationHistoryPage{}
+	audit.records = nil
+	renderer.pdf = make([]byte, MaxDelegationPDFOutputBytes+1)
+	_, err = service.Export(context.Background(), exportActorID, DelegationHistoryFilter{
+		GrantPeriodID: exportPeriodID,
+		Status: "all",
+	}, "request-oversized-pdf")
+	if err == nil {
+		t.Fatal("expected oversized PDF rejection")
+	}
+	if len(audit.records) != 1 || audit.records[0].Outcome != "failure" {
+		t.Fatalf("oversized PDF failure was not audited: %+v", audit.records)
+	}
+}
