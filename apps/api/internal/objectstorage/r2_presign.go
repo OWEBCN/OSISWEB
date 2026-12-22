@@ -51,7 +51,7 @@ func NewR2Presigner(cfg R2Config) (*R2Presigner, error) {
 	if accountID == "" || bucket == "" || accessKeyID == "" || secretAccessKey == "" {
 		return nil, errors.New("R2 account, bucket, access key ID, and secret access key are required")
 	}
-	if !validToken(accountID) || !validBucket(bucket) || strings.ContainsAny(accessKeyID, "\r\n") || strings.ContainsAny(secretAccessKey, "\r\n") {
+	if !validAccountID(accountID) || !validBucket(bucket) || strings.ContainsAny(accessKeyID, "\r\n") || strings.ContainsAny(secretAccessKey, "\r\n") {
 		return nil, errors.New("invalid R2 configuration")
 	}
 	return &R2Presigner{
@@ -81,7 +81,7 @@ func (p *R2Presigner) presign(method, objectID string, ttl time.Duration) (Presi
 	if !validUUID(objectID) {
 		return PresignedObjectURL{}, errors.New("object ID must be a server-generated UUID")
 	}
-	if ttl <= 0 || ttl > maxPresignTTL {
+	if ttl < time.Second || ttl > maxPresignTTL || ttl%time.Second != 0 {
 		return PresignedObjectURL{}, fmt.Errorf("presigned URL lifetime must be between 1 second and %s", maxPresignTTL)
 	}
 
@@ -94,6 +94,7 @@ func (p *R2Presigner) presign(method, objectID string, ttl time.Duration) (Presi
 
 	params := map[string]string{
 		"X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+		"X-Amz-Content-Sha256": "UNSIGNED-PAYLOAD",
 		"X-Amz-Credential": credential,
 		"X-Amz-Date": dateTime,
 		"X-Amz-Expires": fmt.Sprintf("%d", int64(ttl/time.Second)),
@@ -154,6 +155,14 @@ func awsEncode(value string) string {
 		b.WriteByte(hexDigits[c&15])
 	}
 	return b.String()
+}
+
+func validAccountID(value string) bool {
+	if len(value) != 32 { return false }
+	for _, c := range value {
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { return false }
+	}
+	return true
 }
 
 func validToken(value string) bool {
