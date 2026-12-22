@@ -182,7 +182,7 @@ BEGIN
   IF NEW.status='disbursed' AND NEW.status IS DISTINCT FROM OLD.status THEN
     IF OLD.status<>'verified' OR NEW.disbursed_by IS NULL OR NEW.disbursed_at IS NULL
       OR NEW.disbursement_reference IS NULL OR NEW.disbursed_by=NEW.created_by
-      OR NEW.disbursed_by=NEW.decided_by THEN
+      OR NEW.disbursed_by=NEW.decided_by OR NEW.disbursed_by=NEW.verified_by THEN
       RAISE EXCEPTION 'disbursement requires verified approval and a separate Treasurer actor';
     END IF;
   END IF;
@@ -230,6 +230,7 @@ ON CONFLICT (permission_code) DO UPDATE SET
  description=EXCLUDED.description,is_delegable=FALSE;
 
 -- +goose Down
+-- +goose StatementBegin
 DO $fund_request_rollback_guard$
 BEGIN
   IF EXISTS (SELECT 1 FROM finance.fund_requests)
@@ -239,6 +240,7 @@ BEGIN
   END IF;
 END;
 $fund_request_rollback_guard$;
+-- +goose StatementEnd
 
 DELETE FROM access.permissions p
 WHERE p.permission_code IN (
