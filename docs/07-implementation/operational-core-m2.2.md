@@ -1,7 +1,7 @@
 # M2.2 — Operational Core Foundation
 
 **Status:** schema, persisted Proker authorization-scope resolution, default-deny Proker read API, permission-gated Proker create/update endpoints, initial Proker management UI, and input primitive tests implemented; proposal/review lifecycle and remaining operational modules are in progress.  
-**Migration:** `00019_create_operational_core.sql`
+**Migrations:** `00019_create_operational_core.sql`, `00020_proker_proposal_workflow.sql`
 
 ## Purpose
 
@@ -42,17 +42,17 @@ These decisions are approved and must be preserved in implementation:
 - Treasurer records financial realization. Pembina is the final approver for funds.
 - The responsible person drafts the completion report; Ketua Divisi/PSDM reviews within scope, Ketua OSIS reviews organization-wide, and Pembina may comment within authority. Approved reports are archived for the period; corrections create new versions rather than rewriting the archive.
 
-Implementation note: the initial create/update endpoints only create drafts and permit direct edits to drafts in the active period. They do not yet implement proposal submission, administrative review, approval, significant-change re-approval, cancellation, immutable Proker versions, budget approval, or report archival. No role grants are seeded while the role-to-position and assignment-scope enforcement for these workflows is being completed.
+Implementation status: API kini mendukung pengajuan draft, pemeriksaan administratif Sekretaris, persetujuan Ketua/Wakil melalui delegasi, pembatalan dengan alasan wajib, snapshot versi immutable, workflow events append-only, dan riwayat read-only. Pengeditan draft dikunci selama proposal diperiksa. Endpoint tetap default-deny: migration 00020 hanya menambah katalog permission tanpa role grants. Penolakan/permintaan revisi formal, re-approval perubahan signifikan, persetujuan anggaran, dan arsip laporan masih pending. Pemetaan role-to-position dan grant scope harus selesai sebelum workflow digunakan oleh jabatan organisasi.
 
 ## Permission catalog introduced
 
-- `proker.read`, `proker.create`, `proker.update`, `proker.manage_roles`
+- `proker.read`, `proker.create`, `proker.update`, `proker.submit`, `proker.admin_review`, `proker.approve`, `proker.cancel`, `proker.manage_roles`
 - `committee.manage`
 - `task.read`, `task.manage`
 - `activity.manage`
 - `issue.manage`
 
-All are non-delegable at this stage. This is a catalog only, not an authorization matrix. No direct role grant is implied for Ketua OSIS, Kadiv, Wakadiv, Ketua Pelaksana, Sekretaris, or members.
+`proker.approve` delegable hanya melalui mekanisme delegasi eksplisit dan aktif Ketua OSIS → Wakil Ketua. Permission workflow lainnya non-delegable. Katalog ini bukan matriks otorisasi; tidak ada role grants yang dibuat.
 
 ## Delivery sequence
 
@@ -87,3 +87,14 @@ Before role grants are added, approve a role-to-action matrix for:
 - Which actions, if any, can be explicitly delegated to Wakil Ketua.
 
 Until then, the API remains default-deny for ungranted permissions. Technical Admin does not gain organizational authority by default, and Pembina approval is not added to project workflows unless a separate policy requires it.
+
+
+## Proposal workflow API slice
+
+- `POST /api/v1/operations/prokers/{id}/submit`: membuat snapshot JSON immutable dan memindahkan status dari `draft` ke `submitted`.
+- `POST /api/v1/operations/prokers/{id}/administrative-review`: mencatat pemeriksaan administratif Sekretaris dan memindahkan `submitted` ke `admin_reviewed`.
+- `POST /api/v1/operations/prokers/{id}/decision`: mencatat persetujuan dari `admin_reviewed`; authorization mendukung Ketua OSIS atau delegasi aktif Ketua kepada Wakil Ketua.
+- `POST /api/v1/operations/prokers/{id}/cancel`: mewajibkan alasan pembatalan.
+- `GET /api/v1/operations/prokers/{id}/history`: mengembalikan snapshot versi dan workflow events secara kronologis.
+- Migration 00020 menambahkan trigger append-only; UPDATE/DELETE pada tabel versi dan workflow events ditolak PostgreSQL.
+- Setiap transisi memakai serializable transaction, row lock, permission middleware, trusted-Origin guard, dan audit event.
