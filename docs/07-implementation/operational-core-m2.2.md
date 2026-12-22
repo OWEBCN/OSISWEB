@@ -112,3 +112,14 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - `PUT /api/v1/operations/prokers/{prokerID}/tasks/{taskID}`: memperbarui detail, prioritas, tenggat, penanggung jawab, status dan progres dengan optimistic concurrency melalui `expected_updated_at`. Status selesai wajib memiliki progres 100%; status lain tidak boleh 100%.
 - `GET /api/v1/operations/prokers/{prokerID}/tasks/{taskID}/history`: menampilkan jejak perubahan sebelum/sesudah secara kronologis.
 - Semua write memakai trusted-Origin guard, serializable transaction, row lock, audit event, dan permission middleware. `task.read` / `task.manage` tetap catalog-only tanpa grants otomatis.
+
+
+## Committee management slice
+
+- Migration 00023 adds `ended_by`, enforces one active assignment per member per Proker and one active PIC per section, and records append-only committee events. Assignment source fields cannot be rewritten or deleted; ending an assignment is a one-time transition with actor and timestamp.
+- `GET /api/v1/operations/prokers/{prokerID}/committee` returns sections and current/past committee assignments.
+- `POST /api/v1/operations/prokers/{prokerID}/committee/sections` creates a section.
+- `POST /api/v1/operations/prokers/{prokerID}/committee/members` assigns an active membership from the same Proker period, optionally to a section and PIC role.
+- `POST /api/v1/operations/prokers/{prokerID}/committee/members/{committeeMemberID}/end` ends an active assignment without deleting history.
+- All writes require an approved Proker, serializable transaction, audit event, trusted-origin guard and `committee.manage`; reads use `proker.read`. No role grants are seeded.
+- Initial UI supports section creation, member assignment, viewing active/past assignments and ending an assignment. The membership UUID is entered manually pending a scoped membership picker.
