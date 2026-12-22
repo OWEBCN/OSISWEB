@@ -164,6 +164,7 @@ type prokerHistoryItem struct {
 	ActorUserID string `json:"actor_user_id"`
 	VersionNumber *int `json:"version_number,omitempty"`
 	Snapshot json.RawMessage `json:"snapshot,omitempty"`
+	Metadata json.RawMessage `json:"metadata,omitempty"`
 	CreatedAt string `json:"created_at"`
 }
 
@@ -175,7 +176,7 @@ func (h *Handler) getProkerHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT event.id::text, event.action, event.reason, event.actor_user_id::text,
-		       version.version_number, version.snapshot,
+		       version.version_number, version.snapshot, event.metadata,
 		       to_char(event.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
 		FROM operations.proker_workflow_events event
 		LEFT JOIN operations.proker_versions version
@@ -193,7 +194,7 @@ func (h *Handler) getProkerHistory(w http.ResponseWriter, r *http.Request) {
 		var item prokerHistoryItem
 		var versionNumber sql.NullInt64
 		var snapshot []byte
-		if err := rows.Scan(&item.ID, &item.Action, &item.Reason, &item.ActorUserID, &versionNumber, &snapshot, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Action, &item.Reason, &item.ActorUserID, &versionNumber, &snapshot, &item.Metadata, &item.CreatedAt); err != nil {
 			writeOperationsError(w, http.StatusServiceUnavailable)
 			return
 		}
