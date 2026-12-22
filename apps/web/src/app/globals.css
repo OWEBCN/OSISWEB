@@ -673,3 +673,81 @@ h1 {
 .placement-search-form input:focus-visible {
   outline: 3px solid rgb(23 92 211 / 25%); outline-offset: 2px;
 }
+
+
+/* Read-only member detail and appointment history */
+.directory-member-link {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+.directory-member-link:hover,
+.directory-member-link:focus-visible,
+.directory-back-link {
+  color: var(--accent, #2563eb);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.directory-back-link {
+  display: inline-flex;
+  margin: 0.5rem 0 1rem;
+  font-size: 0.9rem;
+}
+.member-detail-summary,
+.member-detail-section {
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 14px;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+.member-detail-summary h2,
+.member-detail-section h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+.member-detail-summary p,
+.member-history-note {
+  color: var(--muted, #64748b);
+  font-size: 0.9rem;
+}
+.member-detail-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.member-detail-status span,
+.member-history-status {
+  border-radius: 999px;
+  background: var(--surface-muted, #f1f5f9);
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+}
+.member-history-list {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+.member-history-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  padding-bottom: 0.75rem;
+}
+.member-history-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.member-history-list li div {
+  display: grid;
+  gap: 0.2rem;
+}
+.member-history-list li div span,
+.member-history-list small {
+  color: var(--muted, #64748b);
+  font-size: 0.85rem;
+}
