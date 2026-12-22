@@ -97,16 +97,17 @@ Delegation management remains disabled. Do not grant `access.delegation.manage`,
 
 ## Current implementation boundary (Stage B2b foundation)
 
-Migration `00044_delegation_canonical_snapshot_guards.sql` adds a versioned canonical JSON snapshot containing immutable identity, original grant period, resource scope, effective dates, revocation marker, reason, creation timestamp, and the sorted permission-code set.
+Migration `00044_delegation_canonical_revision_snapshots.sql` adds a versioned canonical JSON snapshot containing delegation identity, original grant period, resource scope, effective dates, revocation marker, reason, creation timestamp, and the sorted permission-code set.
 
-- Creation and revocation event snapshots are derived by database triggers from stored rows; caller-supplied `after_state` is not trusted. Revocation's before/after states are both database-derived, and the database-authored event timestamp is the terminal `revoked_at`.
-- The deferred creation constraint now requires the revision-1 event's canonical after-state to match the committed delegation and permission set.
-- Direct updates to delegation terms are rejected. The only current update exception is the nested terminal `revoked_at` write performed by the existing revocation-event trigger.
-- Permission-set writes are checked at transaction commit against the latest canonical event snapshot. Initial permissions can be inserted in the creation transaction; unversioned later changes fail closed.
-- Amendment events are deliberately rejected until an atomic amendment routine can validate and apply before/after states in one transaction. This is a temporary implementation gate, not a change to the approved policy allowing direct amendments through immutable revisions.
-- These triggers do not establish effective production least-privilege access: production DB ownership, grants, inherited memberships, default privileges, and external writers still require deployment-specific inspection. No runtime DB role or grant is assumed or created.
+- Creation and revocation snapshots are derived and checked by database triggers; caller-supplied snapshots are not trusted for those event types. The database-authored revocation timestamp must match the terminal `revoked_at`.
+- The deferred creation constraint requires revision 1 and the canonical after-state to match the committed delegation and initial permission set.
+- Term changes and permission-set changes require a same-transaction `amended` event. The event before-state must match the stored pre-mutation state; the deferred constraint checks its after-state against the final committed state.
+- Direct term or permission-set DML without a matching lifecycle event is rejected. Atomic amendment is supported at the database transaction boundary; an application mutation API and narrowly scoped production runtime grants are not yet implemented.
+- Initial permission membership is permitted in the creation transaction and is still checked against the revision-1 snapshot at commit.
+- The existing revocation event path remains terminal and database-timestamped. Revoked grants cannot receive later revisions.
+- These triggers do not prove that an event actor ID was sourced from an authenticated server session. A principal with broad DML rights could attempt to insert a forged same-transaction event. Production role ownership, grants, inherited memberships, default privileges, and external writers must be inspected and narrowed before management can be enabled. No runtime DB role or grant is assumed or created.
 
-Required next work: implement the database-authoritative atomic amendment routine, make its event snapshots derive from locked pre/post state, add rollback/concurrency/period-close race tests, and verify it using a least-privilege runtime role in the actual deployment context. Keep delegation management disabled until those gates pass.
+Required next work: add the authenticated application mutation boundary, verify exact role/ownership constraints in the actual deployment context, and expand rollback/concurrency/period-close race tests (including the real least-privilege runtime role). Keep delegation management disabled until those gates pass.
 
 ## Explicitly out of scope
 
