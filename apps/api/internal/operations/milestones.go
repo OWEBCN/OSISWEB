@@ -62,7 +62,7 @@ func (h *Handler) listProkerMilestones(w http.ResponseWriter,r *http.Request) {
 
 func (h *Handler) createProkerMilestone(w http.ResponseWriter,r *http.Request) {
 	scope,ok:=authz.ScopeFromContext(r.Context());if !ok||scope.Type!=authz.ScopeProject||!validOperationsUUID(scope.ProjectID){writeOperationsError(w,http.StatusBadRequest);return}
-	var req milestoneRequest;if !decodeTaskRequest(w,r,&req){return}
+	var req milestoneRequest;if !decodeCommitteeJSON(w,r,&req){return}
 	req.Title=strings.TrimSpace(req.Title);req.Description=strings.TrimSpace(req.Description)
 	if req.Title==""||len(req.Title)>180||len(req.Description)>10000{writeOperationsError(w,http.StatusBadRequest);return}
 	due,err:=parseOptionalDate(req.DueOn);if err!=nil{writeOperationsError(w,http.StatusBadRequest);return}
