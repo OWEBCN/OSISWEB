@@ -69,7 +69,8 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 		AwaitingAdminReview int `json:"awaiting_admin_review"`
 		AwaitingDecision int `json:"awaiting_decision"`
 		ChangesRequested int `json:"changes_requested"`
-		IncompleteChecklists int `json:"incomplete_checklists"`\n\tChecklistsNotInitialized int `json:"checklists_not_initialized"`
+		IncompleteChecklists int `json:"incomplete_checklists"`
+		ChecklistsNotInitialized int `json:"checklists_not_initialized"`
 		OverdueChecklistItems int `json:"overdue_checklist_items"`
 	}
 	err := h.db.QueryRowContext(r.Context(), `
@@ -78,6 +79,7 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 		       COUNT(*) FILTER (WHERE p.workflow_status='admin_reviewed')::int,
 		       COUNT(*) FILTER (WHERE p.workflow_status='changes_requested')::int,
 		       COUNT(*) FILTER (WHERE COALESCE(c.required_total,0)>COALESCE(c.required_accepted,0))::int,
+		       COUNT(*) FILTER (WHERE COALESCE(c.required_total,0)=0)::int,
 		       COALESCE(SUM(COALESCE(c.overdue_items,0)),0)::int
 		FROM operations.prokers p
 		LEFT JOIN (
@@ -123,6 +125,7 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 		    OR ($2='decision' AND p.workflow_status='admin_reviewed')
 		    OR ($2='changes_requested' AND p.workflow_status='changes_requested')
 		    OR ($2='incomplete' AND COALESCE(c.required_total,0)>COALESCE(c.required_accepted,0))
+		    OR ($2='not_initialized' AND COALESCE(c.required_total,0)=0)
 		    OR ($2='overdue' AND COALESCE(c.overdue_items,0)>0))
 		ORDER BY
 		  CASE p.workflow_status WHEN 'submitted' THEN 0 WHEN 'admin_reviewed' THEN 1 WHEN 'changes_requested' THEN 2 ELSE 3 END,
