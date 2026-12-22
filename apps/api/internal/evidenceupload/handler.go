@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"context"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -16,6 +18,7 @@ import (
 )
 
 const uploadSessionTTL = 10 * time.Minute
+const uploadHeadTimeout = 20 * time.Second
 
 type Handler struct {
 	db *sql.DB
@@ -37,6 +40,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.requestScope)(http.HandlerFunc(h.createEvidence))))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/evidence/{evidenceID}/upload-sessions",
 		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.requestScope)(http.HandlerFunc(h.createUploadSession))))
+	mux.Handle("POST /api/v1/operations/evidence-upload-sessions/{sessionID}/uploaded",
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.uploadSessionScope)(http.HandlerFunc(h.confirmUploaded))))
 	mux.Handle("GET /api/v1/operations/evidence-upload-sessions/{sessionID}",
 		authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.uploadSessionScope)(http.HandlerFunc(h.getUploadSession)))
 }
@@ -138,6 +143,102 @@ func (h *Handler) createUploadSession(w http.ResponseWriter, r *http.Request) {
 		"required_headers": signed.RequiredHeaders, "expires_at": expiresAt,
 		"url_expires_at": signed.ExpiresAt.UTC().Format(time.RFC3339),
 	})
+}
+
+// confirmUploaded confirms that the browser's write-once PUT reached the private
+// bucket. HEAD metadata is only an existence/size preflight; finalization must
+// still GET bounded bytes, derive MIME/SHA-256, and run the malware scanner.
+func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
+	if h.presigner == nil { writeError(w, http.StatusServiceUnavailable); return }
+	sessionID := strings.TrimSpace(r.PathValue("sessionID"))
+	event := auditlog.EventFromContext(r.Context(), "finance.evidence.uploaded", auditlog.OutcomeSuccess)
+	if !validUUID(sessionID) || event.ActorType != auditlog.ActorUser || !validUUID(event.ActorUserID) {
+		writeError(w, http.StatusNotFound); return
+	}
+
+	var objectID, ownerID, state string
+	var expired bool
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT storage_object_id::text,created_by::text,state,expires_at<=clock_timestamp()
+		FROM finance.fund_request_evidence_upload_sessions
+		WHERE id=$1::uuid
+	`, sessionID).Scan(&objectID, &ownerID, &state, &expired)
+	if err != nil || ownerID != event.ActorUserID { writeError(w, http.StatusNotFound); return }
+	if state == "uploaded" {
+		writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"uploaded"})
+		return
+	}
+	if state != "created" { writeError(w, http.StatusConflict); return }
+
+	if expired {
+		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "expired", "upload_session_expired", event); err != nil {
+			writeError(w, http.StatusServiceUnavailable); return
+		}
+		writeError(w, http.StatusGone); return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), uploadHeadTimeout)
+	defer cancel()
+	metadata, err := h.presigner.HeadObject(ctx, http.DefaultClient, objectID, time.Minute)
+	if err != nil {
+		if errors.Is(err, objectstorage.ErrObjectNotFound) { writeError(w, http.StatusConflict); return }
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	if metadata.ContentLength == 0 {
+		event.Action = "finance.evidence.upload.rejected"
+		event.Outcome = auditlog.OutcomeFailure
+		event.ReasonCode = "empty_object"
+		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "rejected", "empty_object", event); err != nil {
+			writeError(w, http.StatusServiceUnavailable); return
+		}
+		writeError(w, http.StatusUnprocessableEntity); return
+	}
+	if metadata.ContentLength > objectstorage.MaxEvidenceFileBytes {
+		event.Action = "finance.evidence.upload.rejected"
+		event.Outcome = auditlog.OutcomeFailure
+		event.ReasonCode = "file_too_large"
+		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "rejected", "file_too_large", event); err != nil {
+			writeError(w, http.StatusServiceUnavailable); return
+		}
+		writeError(w, http.StatusRequestEntityTooLarge); return
+	}
+
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	defer tx.Rollback()
+	result, err := tx.ExecContext(r.Context(), `
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='uploaded',uploaded_at=clock_timestamp()
+		WHERE id=$1::uuid AND created_by=$2::uuid AND state='created'
+		  AND expires_at>clock_timestamp()
+	`, sessionID, event.ActorUserID)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	affected, err := result.RowsAffected()
+	if err != nil || affected != 1 { writeError(w, http.StatusConflict); return }
+	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
+	if err := auditlog.NewWriter(tx).Write(r.Context(), event); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if err := tx.Commit(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"uploaded"})
+}
+
+// finishUploadSession records a terminal pre-scan failure. Terminal session
+// rows are immutable by database trigger and retain their opaque object key.
+func (h *Handler) finishUploadSession(ctx context.Context, sessionID, actorID, state, failureCode string, event auditlog.Event) error {
+	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { return fmt.Errorf("begin upload session terminal transaction: %w", err) }
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state=$3,uploaded_at=clock_timestamp(),failure_code=$4
+		WHERE id=$1::uuid AND created_by=$2::uuid AND state='created'
+	`, sessionID, actorID, state, failureCode)
+	if err != nil { return fmt.Errorf("record upload session terminal state: %w", err) }
+	affected, err := result.RowsAffected()
+	if err != nil || affected != 1 { return errors.New("upload session state changed concurrently") }
+	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
+	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil { return fmt.Errorf("audit upload session terminal state: %w", err) }
+	if err := tx.Commit(); err != nil { return fmt.Errorf("commit upload session terminal state: %w", err) }
+	return nil
 }
 
 func (h *Handler) getUploadSession(w http.ResponseWriter, r *http.Request) {
