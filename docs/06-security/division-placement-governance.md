@@ -1,6 +1,6 @@
 # Division Placement Governance
 
-**Status:** Business rule clarified; workflow implementation pending.
+**Status:** Business rule clarified; API implementation added in PR #55 (integration verification pending).
 
 ## 1. Scope of a division move
 
@@ -32,7 +32,7 @@ The hierarchy above describes organizational selection and consideration; it doe
 - The application must record who submitted and executed the change, the organizational reason, the before/after placement, and the time.
 - An AI assistant or chat response is not itself an organizational decision or authorization.
 
-The implementation should use a straightforward organizational workflow without a separate Pembina approval stage. The policy and permissions can be revised later if the organization changes its governance.
+The implementation uses a direct execution endpoint after the BPH/Kadiv organizational consideration, without a separate Pembina approval stage. `POST /api/v1/organization/members/{memberID}/change-requests/division-placement` accepts the target `division_id` and an organizational reason; the server derives the active period from the member's active membership. The `member.division_placement.execute` permission is granted to Ketua OSIS and Sekretaris BPH only. The endpoint records an applied change request and immutable before/after appointment snapshots in the same transaction as the appointment transition and audit event. The policy and permissions can be revised later if the organization changes its governance.
 
 ## 4. Data integrity requirements
 
@@ -46,4 +46,4 @@ The implementation should use a straightforward organizational workflow without 
 
 ## 5. Implementation boundary
 
-This document records the clarified business rule. The division-placement API, the simple BPH/Kadiv consideration flow, and integration tests must be implemented before the feature is considered complete. Existing role-specific scope limits remain in force: Ketua PSDM is limited to PSDM scope and may participate in consideration but is not an executor under this decision; Ketua OSIS and Sekretaris BPH may execute division-placement changes within their authorized period/resource scope. Neither executor may change positions or independently rewrite/delete appointment history. Pembina's separate permission remains available for other designated workflows but is not required for division placement.
+This document records the clarified business rule. The endpoint, permission migration, and integration coverage are present in PR #55. The organizational consideration itself remains an operational BPH/Kadiv process; OWEB records the executor and reason rather than introducing a second approval queue. The feature is not considered complete until CI and database-backed integration tests pass. Existing role-specific scope limits remain in force: Ketua PSDM is limited to PSDM scope and may participate in consideration but is not an executor under this decision; Ketua OSIS and Sekretaris BPH may execute division-placement changes within their authorized period/resource scope. Neither executor may change positions or independently rewrite/delete appointment history. Pembina's separate permission remains available for other designated workflows but is not required for division placement.
