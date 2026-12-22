@@ -10,6 +10,7 @@ import (
 )
 
 const MaxDelegationPDFExportRecords = 100
+const delegationExportFailureAuditTimeout = 3 * time.Second
 
 var (
 	ErrDelegationExportUnavailable = errors.New("delegation export service is unavailable")
@@ -96,7 +97,7 @@ func (s *DelegationExportService) Export(
 
 	page, err := s.history.ListVisible(ctx, actorUserID, filter)
 	if err != nil {
-		if _, auditErr := s.record(ctx, actorUserID, filter, "failure", 0, requestID); auditErr != nil {
+		if _, auditErr := s.recordFailure(ctx, actorUserID, filter, requestID); auditErr != nil {
 			return result, fmt.Errorf("read delegation history and persist export failure audit: %w", auditErr)
 		}
 		return result, fmt.Errorf("read delegation history for export: %w", err)
@@ -140,6 +141,19 @@ func (s *DelegationExportService) Export(
 		AuditID: auditID,
 		FileName: "riwayat-delegasi-" + filter.GrantPeriodID + ".pdf",
 	}, nil
+}
+
+// recordFailure detaches only failure-audit persistence from request cancellation.
+// The short deadline prevents audit recovery from extending the request indefinitely.
+func (s *DelegationExportService) recordFailure(
+	ctx context.Context,
+	actorUserID string,
+	filter DelegationHistoryFilter,
+	requestID string,
+) (string, error) {
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), delegationExportFailureAuditTimeout)
+	defer cancel()
+	return s.record(auditCtx, actorUserID, filter, "failure", 0, requestID)
 }
 
 func (s *DelegationExportService) record(
