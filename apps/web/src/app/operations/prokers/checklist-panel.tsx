@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 
 type ChecklistItem = {
   id: string;
@@ -76,7 +77,7 @@ export function ProkerChecklistPanel({ prokerId }: { prokerId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, prokerId]);
 
-  async function createItem(event: React.FormEvent<HTMLFormElement>) {
+  async function createItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.item_key.trim() || !draft.title.trim()) {
       setError("Kode item dan judul checklist wajib diisi.");
