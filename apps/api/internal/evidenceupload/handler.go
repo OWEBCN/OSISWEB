@@ -327,9 +327,10 @@ func readEvidenceUploadBody(w http.ResponseWriter, r *http.Request) ([]byte, err
 	return body, nil
 }
 
-// confirmUploaded confirms that the browser's write-once PUT reached the private
-// bucket. HEAD metadata is only an existence/size preflight; finalization must
-// still GET bounded bytes, derive MIME/SHA-256, and run the malware scanner.
+// confirmUploaded is retained only for server-side reconciliation of a session
+// whose R2 write may have succeeded before a database commit failure. HEAD is
+// only an existence/size preflight; finalization must still GET bounded bytes,
+// derive MIME/SHA-256, and run the malware scanner.
 func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 	if h.presigner == nil { writeError(w, http.StatusServiceUnavailable); return }
 	sessionID := strings.TrimSpace(r.PathValue("sessionID"))
