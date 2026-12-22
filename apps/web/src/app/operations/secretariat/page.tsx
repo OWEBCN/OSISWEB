@@ -91,10 +91,10 @@ export default function SecretariatDashboardPage() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   return (
-    <main className="auth-shell">
-      <section className="auth-card" style={{ maxWidth: "1100px" }}>
+    <main className="auth-page directory-page">
+      <section className="auth-card directory-card" style={{ maxWidth: "1100px" }}>
         <header className="auth-header">
-          <p className="auth-eyebrow">OWEB · Operasional</p>
+          <a className="auth-brand" href="/">OWEB</a>\n          <a className="directory-back-link" href="/">← Beranda</a>\n          <p className="auth-eyebrow">Operasional · Administrasi</p>
           <h1>Dashboard Sekretariat</h1>
           <p>Ringkasan antrean administrasi dan kelengkapan Proker pada periode aktif.</p>
           <nav className="directory-pagination" aria-label="Navigasi operasional">
@@ -102,9 +102,9 @@ export default function SecretariatDashboardPage() {
           </nav>
         </header>
 
-        {error && <p role="alert" className="form-error">{error}</p>}
+        {error && <p role="alert" className="auth-error">{error}</p>}
         {data && (
-          <section aria-label="Ringkasan periode" className="member-directory-grid">
+          <section aria-label="Ringkasan periode" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
             <Metric label="Total Proker" value={data.summary.total_prokers} />
             <Metric label="Menunggu pemeriksaan" value={data.summary.awaiting_admin_review} />
             <Metric label="Menunggu keputusan" value={data.summary.awaiting_decision} />
