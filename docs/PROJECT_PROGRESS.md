@@ -232,9 +232,9 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 
 ## M2.4 — Budget API slice (22 Desember 2026)
 
-- Menambahkan endpoint period-scoped untuk daftar/buat budget plan, daftar/buat revision, daftar/tambah budget line, submit revision, review/request changes, serta keputusan final.
+- Menambahkan endpoint period-scoped untuk daftar/buat budget plan, daftar/buat revision, daftar/tambah/edit/hapus budget line pada draft, riwayat event revision, submit revision, review/request changes, serta keputusan final.
 - Keputusan final mensyaratkan review tercatat dan aktor berbeda dari submitter maupun reviewer.
 - Request changes mengembalikan revision ke status editable; resubmission membersihkan metadata review sebelumnya dan mencatat submitter/timestamp baru.
 - Perubahan workflow ditulis ke budget event dan audit log dalam transaksi yang sama. Budget events append-only.
 - Permission read/manage/review/decide dikatalogkan tanpa production role grants; seluruh akses tetap default-deny.
-- Browser E2E default-deny diperluas untuk endpoint baca finance. CI run `51032570581` sedang berjalan pada head terbaru.
+- Browser E2E default-deny diperluas untuk endpoint baca finance termasuk riwayat revision (23 endpoint total). CI run `51032819709` sedang berjalan untuk validasi API dan E2E pada implementasi terbaru.
