@@ -29,6 +29,7 @@ func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.create", h.activePeriodScope)(http.HandlerFunc(h.createProker)))
 	mux.Handle("GET /api/v1/operations/prokers", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.activePeriodScope)(http.HandlerFunc(h.listProkers)))
+	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.update", h.projectScope)(http.HandlerFunc(h.updateProker)))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProker)))
 }
 
@@ -44,6 +45,7 @@ type prokerSummary struct {
 	Status          string  `json:"status"`
 	ProgressPercent int     `json:"progress_percent"`
 	Outcome         string  `json:"outcome"`
+	UpdatedAt       string  `json:"updated_at"`
 }
 
 func (h *Handler) activePeriodScope(r *http.Request) (authz.Scope, error) {
@@ -71,7 +73,7 @@ func (h *Handler) listProkers(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id::text, period_id::text, division_id::text, code, title, purpose,
-		       starts_on::text, ends_on::text, status, progress_percent, outcome
+		       starts_on::text, ends_on::text, status, progress_percent, outcome, updated_at::text
 		FROM operations.prokers
 		WHERE period_id=$1::uuid
 		ORDER BY created_at DESC, code ASC
@@ -85,7 +87,7 @@ func (h *Handler) listProkers(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var item prokerSummary
 		var divisionID, startsOn, endsOn sql.NullString
-		if err := rows.Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome); err != nil {
+		if err := rows.Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome, &item.UpdatedAt); err != nil {
 			writeOperationsError(w, http.StatusServiceUnavailable)
 			return
 		}
@@ -119,7 +121,7 @@ func (h *Handler) getProker(w http.ResponseWriter, r *http.Request) {
 		SELECT id::text, period_id::text, division_id::text, code, title, purpose,
 		       starts_on::text, ends_on::text, status, progress_percent, outcome
 		FROM operations.prokers WHERE id=$1::uuid
-	`, scope.ProjectID).Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome)
+	`, scope.ProjectID).Scan(&item.ID, &item.PeriodID, &divisionID, &item.Code, &item.Title, &item.Purpose, &startsOn, &endsOn, &item.Status, &item.ProgressPercent, &item.Outcome, &item.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeOperationsError(w, http.StatusNotFound)
 		return
