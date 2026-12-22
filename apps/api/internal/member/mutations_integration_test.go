@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -420,6 +421,17 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 		if capability.Code != http.StatusOK {
 			t.Fatalf("%s capability status=%d body=%s", actor.name, capability.Code, capability.Body.String())
 		}
+		var lookupName string
+		if err := f.db.QueryRow("SELECT full_name FROM organization.members WHERE id=$1::uuid", f.targetID).Scan(&lookupName); err != nil { t.Fatal(err) }
+		lookupQuery := url.QueryEscape([]rune(lookupName)[0:2][0] + string([]rune(lookupName)[1:2]))
+		lookup := mutationRequest(t, f, actor.userID, http.MethodGet,
+			"/api/v1/organization/division-placement/member-search?q="+lookupQuery, "")
+		if lookup.Code != http.StatusOK { t.Fatalf("%s member search status=%d body=%s", actor.name, lookup.Code, lookup.Body.String()) }
+		var lookupResult divisionPlacementMemberSearchResponse
+		if err := json.Unmarshal(lookup.Body.Bytes(), &lookupResult); err != nil { t.Fatal(err) }
+		foundTarget := false
+		for _, item := range lookupResult.Items { if item.MemberID == f.targetID { foundTarget = true } }
+		if !foundTarget || strings.Contains(lookup.Body.String(), "member_number") { t.Fatalf("%s lookup must return target identity only: %s", actor.name, lookup.Body.String()) }
 		memberID := f.createMember(t, f.periodID, "active", false)
 		var membershipID string
 		if err := f.db.QueryRow(`
@@ -489,6 +501,9 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 	if deniedCapability.Code != http.StatusForbidden {
 		t.Fatalf("PSDM capability status=%d body=%s, want 403", deniedCapability.Code, deniedCapability.Body.String())
 	}
+	deniedSearch := mutationRequest(t, f, unauthorizedPSDM, http.MethodGet,
+		"/api/v1/organization/division-placement/member-search?q=an", "")
+	if deniedSearch.Code != http.StatusForbidden { t.Fatalf("PSDM member search status=%d body=%s, want 403", deniedSearch.Code, deniedSearch.Body.String()) }
 	deniedOptions := mutationRequest(t, f, unauthorizedPSDM, http.MethodGet,
 		"/api/v1/organization/members/"+f.targetID+"/division-placement", "")
 	if deniedOptions.Code != http.StatusForbidden {
