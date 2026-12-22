@@ -71,7 +71,7 @@ CREATE INDEX fund_request_events_history_idx ON finance.fund_request_events(fund
 -- must begin as a draft and pass the recorded submit/review/decision workflow.
 -- +goose StatementBegin
 CREATE FUNCTION finance.guard_budget_revision_insert()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.status<>'draft'
      OR NEW.submitted_by IS NOT NULL OR NEW.submitted_at IS NOT NULL
@@ -81,7 +81,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 -- +goose StatementEnd
 CREATE TRIGGER budget_revisions_insert_guard
 BEFORE INSERT ON finance.budget_revisions
