@@ -28,6 +28,7 @@ ALTER TABLE finance.fund_request_evidence_versions
   );
 
 -- Keep the transition one-way and all uploaded object metadata immutable.
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION finance.guard_fund_request_evidence_version()
 RETURNS trigger LANGUAGE plpgsql AS $evidence_version_guard$
 BEGIN
@@ -65,6 +66,7 @@ BEGIN
   RETURN NEW;
 END;
 $evidence_version_guard$;
+-- +goose StatementEnd
 
 -- +goose Down
 -- System scan rows cannot be represented by the previous scanned_by-only
@@ -89,6 +91,7 @@ ALTER TABLE finance.fund_request_evidence_versions
     OR (scan_status IN ('clean','rejected') AND scanned_by IS NOT NULL AND scanned_at IS NOT NULL)
   );
 
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION finance.guard_fund_request_evidence_version()
 RETURNS trigger LANGUAGE plpgsql AS $evidence_version_guard$
 BEGIN
@@ -121,6 +124,7 @@ BEGIN
   RETURN NEW;
 END;
 $evidence_version_guard$;
+-- +goose StatementEnd
 
 ALTER TABLE finance.fund_request_evidence_versions
   DROP COLUMN scanned_actor_label,
