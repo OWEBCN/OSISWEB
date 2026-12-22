@@ -1,6 +1,6 @@
 # M2.2 — Operational Core Foundation
 
-**Status:** schema foundation in review; application workflows remain in progress.  
+**Status:** schema foundation and persisted Proker authorization-scope resolution implemented; application workflows remain in progress.  
 **Migration:** `00019_create_operational_core.sql`
 
 ## Purpose
@@ -42,14 +42,15 @@ All are non-delegable at this stage. This is a catalog only, not an authorizatio
 ## Delivery sequence
 
 1. Schema and migration/integrity tests.
-2. Proker read/create/update service and HTTP API with persisted-scope authorization and audit.
-3. Proker list/detail UI and project-role history.
-4. Committee sections and member roster, with printable/exportable view.
-5. Tasks, assignee scope, status/progress history and overdue queries.
-6. Milestones/dependencies, cycle-safe scheduling and timeline view.
-7. Activities, rundown, needs/readiness and execution state.
-8. Issue reporting, follow-up, escalation and project activity feed.
-9. Real PostgreSQL/API browser E2E, security boundary tests and progress traceability.
+2. Persisted Proker scope resolution in the authorization service, including period/division inheritance from the database; integration coverage verifies cross-division denial.
+3. Proker read/create/update service and HTTP API with audit.
+4. Proker list/detail UI and project-role history.
+5. Committee sections and member roster, with printable/exportable view.
+6. Tasks, assignee scope, status/progress history and overdue queries.
+7. Milestones/dependencies, cycle-safe scheduling and timeline view.
+8. Activities, rundown, needs/readiness and execution state.
+9. Issue reporting, follow-up, escalation and project activity feed.
+10. Real PostgreSQL/API browser E2E, security boundary tests and progress traceability.
 
 The sequence may be delivered in a small number of cohesive PRs, but each PR must leave `main` deployable and all CI checks green.
 
