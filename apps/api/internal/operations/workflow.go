@@ -148,3 +148,59 @@ func nullableStringValue(value string) any {
 	if value == "" { return nil }
 	return value
 }
+
+type prokerHistoryItem struct {
+	ID string `json:"id"`
+	Action string `json:"action"`
+	Reason string `json:"reason"`
+	ActorUserID string `json:"actor_user_id"`
+	VersionNumber *int `json:"version_number,omitempty"`
+	Snapshot json.RawMessage `json:"snapshot,omitempty"`
+	CreatedAt string `json:"created_at"`
+}
+
+func (h *Handler) getProkerHistory(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopeProject {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT event.id::text, event.action, event.reason, event.actor_user_id::text,
+		       version.version_number, version.snapshot,
+		       to_char(event.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+		FROM operations.proker_workflow_events event
+		LEFT JOIN operations.proker_versions version
+		  ON version.id=event.version_id AND version.proker_id=event.proker_id
+		WHERE event.proker_id=$1::uuid
+		ORDER BY event.created_at ASC, event.id ASC
+	`, scope.ProjectID)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer rows.Close()
+	items := make([]prokerHistoryItem, 0)
+	for rows.Next() {
+		var item prokerHistoryItem
+		var versionNumber sql.NullInt64
+		var snapshot []byte
+		if err := rows.Scan(&item.ID, &item.Action, &item.Reason, &item.ActorUserID, &versionNumber, &snapshot, &item.CreatedAt); err != nil {
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		if versionNumber.Valid {
+			value := int(versionNumber.Int64)
+			item.VersionNumber = &value
+		}
+		if len(snapshot) > 0 {
+			item.Snapshot = append(json.RawMessage(nil), snapshot...)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeOperationsJSON(w, http.StatusOK, map[string]any{"items": items})
+}
