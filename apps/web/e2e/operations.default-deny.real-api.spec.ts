@@ -27,6 +27,7 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
       "/api/v1/operations/secretariat/overview",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/correspondence",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/documents",
+      "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/documents/22222222-2222-4222-8222-222222222222/versions",
       `/api/v1/operations/prokers/${ids.proker}/history`,
       `/api/v1/operations/prokers/${ids.proker}/checklist`,
       `/api/v1/operations/prokers/${ids.proker}/amendments`,
