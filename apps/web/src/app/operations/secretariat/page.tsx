@@ -29,7 +29,7 @@ type QueueItem = {
 type Overview = {
   summary: Summary;
   items: QueueItem[];
-  pagination: { page: number; page_size: number; returned: number; offset: number };
+  pagination: { page: number; page_size: number; returned: number; offset: number; total: number; total_pages: number };
   queue: string;
 };
 
@@ -152,9 +152,9 @@ export default function SecretariatDashboardPage() {
           )}
           {data && (
             <div className="directory-pagination">
-              <span>Halaman {data.pagination.page} · {data.pagination.returned} baris</span>
+              <span>Halaman {data.pagination.page} dari {Math.max(data.pagination.total_pages, 1)} · {data.pagination.total} Proker</span>
               <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={loading || page <= 1}>Sebelumnya</button>
-              <button type="button" onClick={() => setPage((value) => value + 1)} disabled={loading || data.pagination.returned < data.pagination.page_size}>Berikutnya</button>
+              <button type="button" onClick={() => setPage((value) => value + 1)} disabled={loading || page >= data.pagination.total_pages}>Berikutnya</button>
             </div>
           )}
         </section>
