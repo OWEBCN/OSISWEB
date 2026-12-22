@@ -140,6 +140,65 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
       "created", "updated", "updated", "updated",
     ]);
 
+    // Period templates are draft-editable, immutable after publish, versioned,
+    // and applied as independent Proker checklist snapshots.
+    const templatesBase = `/api/v1/operations/periods/${checklistCreate.data.period_id}/checklist-templates`;
+    const template = await apiRequest(approverPage, templatesBase, "POST", {
+      template_key: `E2E-CHECKLIST-${Date.now()}`,
+      name: "E2E administrative checklist",
+      description: "Synthetic period template.",
+    });
+    expect(template.status, JSON.stringify(template)).toBe(201);
+    const templateItem = await apiRequest(approverPage, `${templatesBase}/${template.data.id}/items`, "POST", {
+      item_key: "budget-plan",
+      title: "Rencana anggaran",
+      description: "Lampiran anggaran kegiatan.",
+      is_required: true,
+      due_offset_days: 14,
+      sort_order: 1,
+    });
+    expect(templateItem.status, JSON.stringify(templateItem)).toBe(201);
+    const templatePublish = await apiRequest(approverPage, `${templatesBase}/${template.data.id}/publish`, "POST", {});
+    expect(templatePublish.status, JSON.stringify(templatePublish)).toBe(200);
+    const publishedList = await apiRequest(approverPage, templatesBase);
+    expect(publishedList.status, JSON.stringify(publishedList)).toBe(200);
+    expect(publishedList.data?.items?.find((item: { id: string }) => item.id === template.data.id)?.status).toBe("published");
+
+    const templateVersion = await apiRequest(approverPage, `${templatesBase}/${template.data.id}/versions`, "POST", {});
+    expect(templateVersion.status, JSON.stringify(templateVersion)).toBe(201);
+    expect(templateVersion.data?.version_number).toBe(2);
+    const copiedDraftItems = await apiRequest(approverPage, templatesBase);
+    const copiedTemplate = copiedDraftItems.data?.items?.find((item: { id: string }) => item.id === templateVersion.data.id);
+    expect(copiedTemplate?.items).toHaveLength(1);
+    const changedTemplateItem = await apiRequest(approverPage,
+      `${templatesBase}/${templateVersion.data.id}/items/${copiedTemplate.items[0].id}`, "PUT", {
+        item_key: "budget-plan",
+        title: "Rencana anggaran diperbarui",
+        description: "Versi kedua.",
+        is_required: false,
+        due_offset_days: 21,
+        sort_order: 1,
+      });
+    expect(changedTemplateItem.status, JSON.stringify(changedTemplateItem)).toBe(200);
+    const versionPublish = await apiRequest(approverPage, `${templatesBase}/${templateVersion.data.id}/publish`, "POST", {});
+    expect(versionPublish.status, JSON.stringify(versionPublish)).toBe(200);
+    const versionsAfterPublish = await apiRequest(approverPage, templatesBase);
+    expect(versionsAfterPublish.data?.items?.find((item: { id: string }) => item.id === template.data.id)?.status).toBe("retired");
+    expect(versionsAfterPublish.data?.items?.find((item: { id: string }) => item.id === templateVersion.data.id)?.status).toBe("published");
+
+    const appliedTemplate = await apiRequest(approverPage, `${base}/checklist/apply-template`, "POST", {
+      template_id: templateVersion.data.id,
+    });
+    expect(appliedTemplate.status, JSON.stringify(appliedTemplate)).toBe(201);
+    expect(appliedTemplate.data?.created_items).toBe(1);
+    const checklistAfterTemplate = await apiRequest(approverPage, `${base}/checklist`);
+    expect(checklistAfterTemplate.data?.items?.some((item: { item_key: string; title: string }) =>
+      item.item_key === "budget-plan" && item.title === "Rencana anggaran diperbarui")).toBe(true);
+    const duplicateTemplateApply = await apiRequest(approverPage, `${base}/checklist/apply-template`, "POST", {
+      template_id: templateVersion.data.id,
+    });
+    expect(duplicateTemplateApply.status, JSON.stringify(duplicateTemplateApply)).toBe(409);
+
     // Approved-Proker amendments create a new immutable version only after final approval.
     const amendment = await apiRequest(submitterPage, `${base}/amendments`, "POST", {
       reason: "Synthetic schedule and purpose adjustment.",
