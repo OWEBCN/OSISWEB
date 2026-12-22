@@ -243,6 +243,10 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		if scopeErr != nil || resolvedScope.PeriodID != f.periodID {
 			t.Fatalf("%s HTTP scope resolution mismatch: scope=%+v err=%v fixture_period=%s", actor.label, resolvedScope, scopeErr, f.periodID)
 		}
+		capability := f.request(t, userID, "/api/v1/organization/members/capability")
+		if capability.Code != http.StatusOK || !strings.Contains(capability.Body.String(), `"can_read":true`) {
+			t.Fatalf("%s member-read capability status=%d body=%s", actor.label, capability.Code, capability.Body.String())
+		}
 		list := f.request(t, userID, "/api/v1/organization/members")
 		if list.Code != http.StatusOK {
 			t.Fatalf("%s approved role list status=%d body=%s, want 200", actor.label, list.Code, list.Body.String())
@@ -267,6 +271,10 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		"technical admin": f.adminID,
 		"inactive account": f.disabledID,
 	} {
+		capability := f.request(t, userID, "/api/v1/organization/members/capability")
+		if capability.Code != http.StatusForbidden {
+			t.Errorf("%s capability status=%d body=%s, want 403", role, capability.Code, capability.Body.String())
+		}
 		response := f.request(t, userID, "/api/v1/organization/members")
 		if response.Code != http.StatusForbidden {
 			t.Errorf("%s list status=%d body=%s, want 403", role, response.Code, response.Body.String())
