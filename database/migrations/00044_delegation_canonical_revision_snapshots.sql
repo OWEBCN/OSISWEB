@@ -16,12 +16,20 @@ STABLE
 AS $delegation_state_snapshot$
     SELECT jsonb_build_object(
         'version', 1,
+        'delegation_id', delegation.id,
+        'grantor_user_id', delegation.grantor_user_id,
+        'delegate_user_id', delegation.delegate_user_id,
+        'created_by', delegation.created_by,
+        'grant_period_id', delegation.grant_period_id,
         'scope_type', delegation.scope_type,
         'period_id', delegation.period_id,
         'division_id', delegation.division_id,
+        'project_id', delegation.project_id,
         'starts_at', delegation.starts_at,
         'ends_at', delegation.ends_at,
+        'revoked_at', delegation.revoked_at,
         'reason', delegation.reason,
+        'created_at', delegation.created_at,
         'permissions', COALESCE((
             SELECT jsonb_agg(permission.permission_code ORDER BY permission.permission_code)
               FROM access.delegation_permissions AS delegated_permission
@@ -51,6 +59,12 @@ BEGIN
     IF NEW.event_type = 'created' THEN
         IF NEW.before_state IS NOT NULL OR NEW.after_state IS DISTINCT FROM current_state THEN
             RAISE EXCEPTION 'creation event must contain the canonical committed state';
+        END IF;
+    ELSIF NEW.event_type = 'revoked' THEN
+        IF NEW.before_state IS DISTINCT FROM jsonb_set(current_state, '{revoked_at}', 'null'::jsonb, TRUE)
+           OR NEW.after_state IS DISTINCT FROM current_state
+           OR NEW.occurred_at IS DISTINCT FROM (current_state->>'revoked_at')::timestamptz THEN
+            RAISE EXCEPTION 'revocation event must match the database-authored terminal state';
         END IF;
     ELSE
         IF NEW.before_state IS DISTINCT FROM current_state THEN
@@ -126,8 +140,26 @@ BEGIN
            AND event.mutation_txid = txid_current()
     ) INTO has_matching_event;
 
+    -- Initial permission membership is part of the same transaction that
+    -- creates the delegation. The deferred snapshot constraint below requires
+    -- its revision-1 created event before commit.
+    IF NOT has_matching_event
+       AND TG_OP = 'INSERT'
+       AND EXISTS (
+           SELECT 1
+             FROM access.delegations AS delegation
+            WHERE delegation.id = target_delegation_id
+              AND delegation.created_at = transaction_timestamp()
+       )
+       AND NOT EXISTS (
+           SELECT 1 FROM access.delegation_events AS event
+            WHERE event.delegation_id = target_delegation_id
+       ) THEN
+        RETURN NEW;
+    END IF;
+
     IF NOT has_matching_event THEN
-        RAISE EXCEPTION 'delegation permission changes require a same-transaction amendment event';
+        RAISE EXCEPTION 'delegation permission changes require a same-transaction lifecycle event';
     END IF;
 
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
@@ -146,13 +178,12 @@ DECLARE
 BEGIN
     IF TG_TABLE_NAME = 'delegation_events' THEN
         target_delegation_id := NEW.delegation_id;
+    ELSIF TG_TABLE_NAME = 'delegation_permissions' THEN
+        target_delegation_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.delegation_id ELSE NEW.delegation_id END;
     ELSIF TG_OP = 'DELETE' THEN
-        target_delegation_id := OLD.delegation_id;
+        target_delegation_id := OLD.id;
     ELSE
         target_delegation_id := NEW.id;
-        IF TG_TABLE_NAME = 'delegation_permissions' THEN
-            target_delegation_id := NEW.delegation_id;
-        END IF;
     END IF;
 
     SELECT event.after_state, event.mutation_txid
