@@ -744,3 +744,18 @@ Required contract before implementation:
 - Do not infer authority for technical Admin, Wakil Ketua, Secretary, or any other role from the approval to build the feature. Existing role-assignment management non-delegability remains unchanged.
 
 **Open design decisions:** authorized grantors/revokers; whether a delegation can be amended or must be revoked and recreated; allowed delegable permissions and resource scopes; maximum duration and whether expiry may exceed the period end; whether recipient acceptance is required; and the review/approval flow, if any.
+
+
+## Governance decision recorded — delegation management authority
+
+**Approved authority:** only the Ketua OSIS may manage delegation records, and only delegations that the same Ketua OSIS personally issued.
+
+- Ketua OSIS may create a delegation within the authority, scope, and delegable-permission limits already approved for that period.
+- Ketua OSIS may revoke only a delegation whose recorded grantor is that same authenticated Ketua OSIS.
+- A Ketua OSIS cannot create, amend, or revoke a delegation on behalf of another grantor, cannot self-delegate, and cannot delegate delegation-management authority.
+- Wakil Ketua OSIS is the recipient/acting delegate only; the Wakil cannot issue or revoke delegations.
+- Pembina, technical Admin, Secretary, Treasurer, and other roles do not receive delegation-management authority from this decision.
+- The existing permission catalog contains `access.delegation.manage` marked non-delegable, but the inspected baseline does not grant it to a role. Do not change catalog grants or enable the feature until the permission's narrow Ketua-only grant, authenticated-grantor ownership check, period binding, and audit requirements are implemented and tested.
+- This decision does not expand which permissions can be delegated. The currently approved delegable permission baseline remains unchanged; final Pembina and finance approvals remain non-delegable.
+
+If a delegation needs to be revoked by someone other than its original Ketua grantor, the normal workflow must deny it. Any exceptional governance path requires a separate explicit policy decision.
