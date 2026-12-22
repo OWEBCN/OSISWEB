@@ -12,7 +12,7 @@
 - [ ] Production database trust boundary has not been verified.
 - [x] Independent PDF structural parsing and truncation rejection are covered by PR #155 (merged; CI passed).
 - [x] Independent text extraction, Unicode preservation, and record/event completeness are covered by PR #157 (merged; all three CI checks passed).
-- [x] PDF active-content detection, JavaScript regression, malformed-font rejection, and canceled-render behavior are covered by PR #160 (merged; all three CI jobs passed).
+- [x] PDF JavaScript detection, malformed-font rejection, and canceled-render behavior are covered by PR #160 (merged; all three CI jobs passed). Additional-actions detection is covered by PR #171 (merged; CI passed).
 - [ ] Exact 100-record acceptance, 101-record rejection, long-text pagination/sanitization, and additional cap-boundary checks are under test in PRs #161–#163.
 - [ ] No export HTTP route or UI is registered.
 - [ ] No delegation management permission or route is enabled.
@@ -44,7 +44,7 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [x] Test PDF active-content/JavaScript detection, malformed font rejection, and canceled-render behavior (PR #160; all three CI jobs passed).
 - [ ] Test long names/reasons, pagination boundaries, control/invisible formatting character sanitization, exact 100-record acceptance, 101-record rejection, 5,000-event cap, 256 KiB source-text cap, and 8 MiB output cap. PRs #161–#163 are still awaiting all CI jobs.
 - [ ] Inspect generated PDFs with an independent viewer/parser for clipping, malformed objects, embedded files, and all active-content classes beyond the parser regression coverage.
-- [ ] Keep the renderer fail-closed on parse/render errors; do not return partial PDF bytes.
+- [ ] Keep the renderer fail-closed on parse/render errors; PR #179 adds independent runtime parsing and rejects every validation notice. Await its CI before treating runtime enforcement as complete.
 
 ## Gate C — authenticated read/export HTTP boundary (not yet registered)
 - [ ] Build a thin handler that derives actor identity only from the authenticated server session.
