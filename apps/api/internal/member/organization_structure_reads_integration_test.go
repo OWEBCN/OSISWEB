@@ -11,7 +11,7 @@ import (
 
 func TestOrganizationStructureReadIsActivePeriodScopedAndReadOnly(t *testing.T) {
 	f := newMemberHTTPFixture(t)
-	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	suffix := fmt.Sprintf("%08x", uint64(time.Now().UnixNano())&0xffffffff)
 	var divisionID, positionID string
 	if err := f.db.QueryRow(`
 		INSERT INTO organization.divisions(period_id,division_code,name,description,status,sort_order)
