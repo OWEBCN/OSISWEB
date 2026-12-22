@@ -25,7 +25,7 @@ type createProkerRequest struct {
 
 func (h *Handler) createProker(w http.ResponseWriter, r *http.Request) {
 	scope, ok := authz.ScopeFromContext(r.Context())
-	if !ok || scope.Type != authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) {
+	if !ok || (scope.Type != authz.ScopePeriod && scope.Type != authz.ScopeDivision) || !validOperationsUUID(scope.PeriodID) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -62,6 +62,16 @@ func (h *Handler) createProker(w http.ResponseWriter, r *http.Request) {
 			request.DivisionID = &value
 		}
 	}
+	if scope.Type == authz.ScopeDivision {
+		if request.DivisionID == nil || *request.DivisionID != scope.DivisionID {
+			writeOperationsError(w, http.StatusBadRequest)
+			return
+		}
+	} else if request.DivisionID != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+
 	startsOn, err := parseOptionalDate(request.StartsOn)
 	if err != nil {
 		writeOperationsError(w, http.StatusBadRequest)
