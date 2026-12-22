@@ -151,7 +151,7 @@ SELECT
     pg_get_function_identity_arguments(procedure.oid) AS arguments
 FROM pg_proc AS procedure
 JOIN pg_namespace AS namespace ON namespace.oid = procedure.pronamespace
-WHERE namespace.nspname IN ('access', 'organization', 'identity')
+WHERE namespace.nspname IN ('access', 'audit', 'organization', 'identity')
   AND (
       procedure.proname LIKE '%delegation%'
       OR procedure.prosecdef
@@ -174,7 +174,7 @@ SELECT
 FROM pg_default_acl AS default_acl
 LEFT JOIN pg_namespace AS namespace ON namespace.oid = default_acl.defaclnamespace
 CROSS JOIN LATERAL aclexplode(default_acl.defaclacl) AS acl
-WHERE namespace.nspname IN ('access', 'organization', 'identity')
+WHERE namespace.nspname IN ('access', 'audit', 'organization', 'identity')
 ORDER BY grantor_role, schema_name, object_type, acl.grantee, acl.privilege_type;
 
 SELECT
@@ -185,11 +185,30 @@ SELECT
 FROM information_schema.schema_privileges AS privilege
 JOIN pg_namespace AS namespace ON namespace.nspname = privilege.schema_name
 LEFT JOIN pg_roles AS grantee ON grantee.rolname = privilege.grantee
-WHERE namespace.nspname IN ('access', 'organization', 'identity')
+WHERE namespace.nspname IN ('access', 'audit', 'organization', 'identity')
 ORDER BY namespace.nspname, privilege.grantee, privilege.privilege_type;
 ```
 
 Check privileges granted to PUBLIC, migration roles, inherited groups, and future objects created by default ACLs.
+
+Inspect column-level grants explicitly for the protected tables; table-level ACL output alone is not a complete privilege review:
+
+```sql
+SELECT
+    table_schema,
+    table_name,
+    grantee,
+    privilege_type,
+    column_name
+FROM information_schema.column_privileges
+WHERE (table_schema = 'access' AND table_name IN (
+    'delegations', 'delegation_permissions', 'delegation_events'
+))
+   OR (table_schema = 'audit' AND table_name = 'delegation_export_events')
+ORDER BY table_schema, table_name, grantee, column_name, privilege_type;
+```
+
+Review grants to PUBLIC and all direct or inherited runtime, worker, migration, and operator roles. Column-level grants can permit writes even when the table-level privilege listing appears restrictive.
 
 ## 7. Inspect triggers and trigger enablement
 
