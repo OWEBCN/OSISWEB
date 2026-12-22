@@ -34,6 +34,7 @@ func TestPresignUploadIsScopedToOpaqueObjectAndExpires(t *testing.T) {
 	}
 	q := u.Query()
 	if q.Get("X-Amz-Algorithm") != "AWS4-HMAC-SHA256" ||
+		q.Get("X-Amz-Content-Sha256") != "UNSIGNED-PAYLOAD" ||
 		q.Get("X-Amz-Expires") != "300" ||
 		q.Get("X-Amz-SignedHeaders") != "host" ||
 		len(q.Get("X-Amz-Signature")) != 64 {
@@ -59,6 +60,7 @@ func TestPresignRejectsCallerControlledObjectKeysAndUnsafeLifetime(t *testing.T)
 		{"../../private", time.Minute},
 		{"not-a-uuid", time.Minute},
 		{"123e4567-e89b-12d3-a456-426614174000", 0},
+		{"123e4567-e89b-12d3-a456-426614174000", 500*time.Millisecond},
 		{"123e4567-e89b-12d3-a456-426614174000", 16*time.Minute},
 	} {
 		if _, err := p.PresignUpload(tc.id, tc.ttl); err == nil {
