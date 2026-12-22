@@ -31,13 +31,14 @@ func run() error {
 		strings.TrimSpace(os.Getenv("E2E_PEMBINA_REVIEW_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_MFA_RESET_TARGET_USERNAME")),
 		strings.TrimSpace(os.Getenv("E2E_LOGIN_TEST_USERNAME")),
+		strings.TrimSpace(os.Getenv("E2E_OPERATIONS_TEST_USERNAME")),
 	}
 	if databaseURL == "" || plainPassword == "" {
 		return errors.New("DATABASE_URL and E2E_TEST_PASSWORD are required")
 	}
 	for _, username := range usernames {
 		if username == "" {
-			return errors.New("all seven E2E usernames are required")
+			return errors.New("all eight E2E usernames are required")
 		}
 	}
 	seen := make(map[string]struct{}, len(usernames))
@@ -123,6 +124,44 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("prepare active period for operational E2E: %w", err)
 	}
+	// A separate test-only actor receives only the workflow permissions needed
+	// for the positive Proker lifecycle E2E. This role exists only in the
+	// disposable *_test database and is never granted in product migrations.
+	var operationsUserID string
+	if err := db.QueryRowContext(ctx, "SELECT id::text FROM identity.users WHERE username=$1", usernames[7]).Scan(&operationsUserID); err != nil {
+		return fmt.Errorf("resolve operational workflow E2E account: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.roles(role_code,name,description,is_system)
+		VALUES('e2e_operations_workflow','E2E Operational Workflow','Test-only role in disposable E2E database.',FALSE)
+		ON CONFLICT(role_code) DO UPDATE SET name=EXCLUDED.name,description=EXCLUDED.description
+	`); err != nil {
+		return fmt.Errorf("prepare test-only operational role: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id)
+		SELECT role.id, permission.id
+		FROM access.roles role
+		CROSS JOIN access.permissions permission
+		WHERE role.role_code='e2e_operations_workflow'
+		  AND permission.permission_code IN ('proker.create','proker.read','proker.update','proker.submit','proker.admin_review','proker.approve')
+		ON CONFLICT DO NOTHING
+	`); err != nil {
+		return fmt.Errorf("grant test-only operational workflow permissions: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id,reason)
+		SELECT $1::uuid,role.id,'period',$2::uuid,'Test-only scoped grant for disposable Operational Core E2E'
+		FROM access.roles role WHERE role.role_code='e2e_operations_workflow'
+		  AND NOT EXISTS (
+		    SELECT 1 FROM access.user_role_assignments assignment
+		    WHERE assignment.user_id=$1::uuid AND assignment.role_id=role.id
+		      AND assignment.scope_type='period' AND assignment.period_id=$2::uuid
+		      AND assignment.revoked_at IS NULL
+		  )
+	`, operationsUserID, activePeriodID); err != nil {
+		return fmt.Errorf("assign test-only operational workflow permissions: %w", err)
+	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO operations.prokers(id,period_id,code,title,purpose,description,status,created_by)
 		VALUES('77777777-7777-4777-8777-777777777777'::uuid,$1::uuid,
@@ -137,6 +176,6 @@ func run() error {
 	`, activePeriodID, ordinaryUserID); err != nil {
 		return fmt.Errorf("prepare synthetic Operational Core Proker: %w", err)
 	}
-	fmt.Println("isolated browser test accounts, recovery roles, and default-deny Proker fixture prepared")
+	fmt.Println("isolated browser accounts, test-only workflow actor, and default-deny Proker fixture prepared")
 	return nil
 }
