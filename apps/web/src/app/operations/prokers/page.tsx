@@ -242,6 +242,13 @@ export default function ProkerPage() {
     } finally { setMilestoneBusy(null); setDraggedMilestoneID(null); }
   }
 
+  function moveMilestone(item: Proker, milestone: Milestone, offset: number) {
+    const list = milestonesByProker[item.id] ?? [];
+    const index = list.findIndex((entry) => entry.id === milestone.id);
+    const target = list[index + offset];
+    if (target) void reorderMilestones(item, milestone.id, target.id);
+  }
+
   function beginMilestoneEdit(milestone: Milestone) {
     setMilestoneEditDrafts((current) => ({
       ...current,
@@ -902,6 +909,8 @@ export default function ProkerPage() {
                               <strong>{milestone.title}</strong>
                               <span className="directory-status">{milestone.status.replaceAll("_", " ")}</span>
                               <span className="directory-no-appointment" aria-hidden="true">⠿ Seret untuk urutkan</span>
+                              <button className="directory-action" type="button" aria-label={"Naikkan " + milestone.title} disabled={milestoneBusy !== null || (milestonesByProker[item.id] ?? []).findIndex((entry) => entry.id === milestone.id) === 0} onClick={() => moveMilestone(item, milestone, -1)}>Naik</button>
+                              <button className="directory-action" type="button" aria-label={"Turunkan " + milestone.title} disabled={milestoneBusy !== null || (milestonesByProker[item.id] ?? []).findIndex((entry) => entry.id === milestone.id) === (milestonesByProker[item.id] ?? []).length - 1} onClick={() => moveMilestone(item, milestone, 1)}>Turun</button>
                             </div>
                             {milestone.description && <p>{milestone.description}</p>}
                             <p className="directory-no-appointment">Tenggat: {milestone.due_on ?? "Belum ditentukan"} · Dependensi: {milestone.depends_on.length}</p>
