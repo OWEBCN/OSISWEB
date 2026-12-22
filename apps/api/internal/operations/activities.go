@@ -40,6 +40,7 @@ type activityNeedRequest struct {
 	Unit string `json:"unit"`
 	Status string `json:"status"`
 	ResponsibleMembershipID *string `json:"responsible_membership_id"`
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 }
 type activityNeedItem struct {
 	ID string `json:"id"`
@@ -49,6 +50,7 @@ type activityNeedItem struct {
 	Unit *string `json:"unit"`
 	Status string `json:"status"`
 	ResponsibleMembershipID *string `json:"responsible_membership_id"`
+	UpdatedAt string `json:"updated_at,omitempty"`
 }
 type rundownRequest struct {
 	Title string `json:"title"`
