@@ -101,19 +101,16 @@ BEGIN
         IF NEW.before_state IS NOT NULL THEN
             RAISE EXCEPTION 'creation event before_state must be NULL';
         END IF;
-        expected_after := access.delegation_state_snapshot(NEW.delegation_id);
+        NEW.after_state := access.delegation_state_snapshot(NEW.delegation_id);
     ELSIF NEW.event_type = 'revoked' THEN
-        actual_before := access.delegation_state_snapshot(NEW.delegation_id);
-        expected_after := access.delegation_state_snapshot(NEW.delegation_id, NEW.occurred_at, TRUE);
-        IF NEW.before_state IS DISTINCT FROM actual_before THEN
-            RAISE EXCEPTION 'revocation before_state does not match the locked effective state';
-        END IF;
+        -- The earlier lifecycle trigger has already set revoked_at from the
+        -- database-authored occurred_at. Derive both snapshots from stored rows.
+        actual_before := access.delegation_state_snapshot(NEW.delegation_id, NULL, TRUE);
+        expected_after := access.delegation_state_snapshot(NEW.delegation_id);
+        NEW.before_state := actual_before;
+        NEW.after_state := expected_after;
     ELSE
         RAISE EXCEPTION 'amendment events are unavailable until the atomic amendment routine is installed';
-    END IF;
-
-    IF NEW.after_state IS DISTINCT FROM expected_after THEN
-        RAISE EXCEPTION 'delegation event after_state does not match the canonical effective state';
     END IF;
 
     RETURN NEW;
@@ -133,7 +130,7 @@ AFTER INSERT OR UPDATE OR DELETE ON access.delegation_permissions
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION access.guard_delegation_permission_revision();
 
-CREATE TRIGGER delegation_events_canonical_snapshot_guard
+CREATE TRIGGER delegation_events_zz_canonical_snapshot_guard
 BEFORE INSERT ON access.delegation_events
 FOR EACH ROW EXECUTE FUNCTION access.guard_delegation_event_snapshot();
 
@@ -165,7 +162,7 @@ $delegation_creation_event_required$;
 -- +goose StatementEnd
 
 -- +goose Down
-DROP TRIGGER IF EXISTS delegation_events_canonical_snapshot_guard ON access.delegation_events;
+DROP TRIGGER IF EXISTS delegation_events_zz_canonical_snapshot_guard ON access.delegation_events;
 DROP TRIGGER IF EXISTS delegation_permissions_revision_required ON access.delegation_permissions;
 DROP TRIGGER IF EXISTS delegations_effective_update_guard ON access.delegations;
 DROP FUNCTION IF EXISTS access.guard_delegation_event_snapshot();
