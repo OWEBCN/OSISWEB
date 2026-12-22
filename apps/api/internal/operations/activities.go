@@ -183,3 +183,68 @@ func (h *Handler) updateActivityNeed(w http.ResponseWriter,r *http.Request){
 	a,_:=json.Marshal(v);if _,e=tx.ExecContext(r.Context(),`INSERT INTO operations.activity_events(activity_id,actor_user_id,event_type,before_state,after_state) VALUES($1::uuid,$2::uuid,'need_updated',$3::jsonb,$4::jsonb)`,activityID,ev.ActorUserID,string(before),string(a));e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
 	ev.EntityType="activity_need";ev.EntityID=needID;if e=auditlog.NewWriter(tx).Write(r.Context(),ev);e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if e=tx.Commit();e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};writeOperationsJSON(w,http.StatusOK,map[string]any{"item":v,"readiness_percent":readiness})
 }
+
+
+// updateActivityRundown edits one rundown item with optimistic concurrency.
+// Its event history is append-only and written in the same transaction.
+func (h *Handler) updateActivityRundown(w http.ResponseWriter, r *http.Request) {
+	s, ok := authz.ScopeFromContext(r.Context())
+	activityID := strings.TrimSpace(r.PathValue("activityID"))
+	itemID := strings.TrimSpace(r.PathValue("rundownID"))
+	if !ok || s.Type != authz.ScopeProject || !validOperationsUUID(s.ProjectID) || !validOperationsUUID(activityID) || !validOperationsUUID(itemID) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	var q rundownRequest
+	if !decodeCommitteeJSON(w, r, &q) { return }
+	q.Title = strings.TrimSpace(q.Title)
+	q.Location = strings.TrimSpace(q.Location)
+	if q.Title == "" || len(q.Title) > 180 || len(q.Description) > 5000 || len(q.Location) > 500 || q.SortOrder < 0 || q.ExpectedUpdatedAt == "" {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	if _, err := time.Parse(time.RFC3339Nano, q.ExpectedUpdatedAt); err != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	start, err := parseOptionalTimestamp(q.StartsAt)
+	if err != nil { writeOperationsError(w, http.StatusBadRequest); return }
+	end, err := parseOptionalTimestamp(q.EndsAt)
+	if err != nil || (start != nil && end != nil && end.(time.Time).Before(start.(time.Time))) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	ev := auditlog.EventFromContext(r.Context(), "operations.activity.rundown_updated", auditlog.OutcomeSuccess)
+	if ev.ActorType != auditlog.ActorUser || !validOperationsUUID(ev.ActorUserID) {
+		writeOperationsError(w, http.StatusUnauthorized)
+		return
+	}
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	defer tx.Rollback()
+	var approved bool
+	err = tx.QueryRowContext(r.Context(), `SELECT p.workflow_status='approved' FROM operations.activities a JOIN operations.prokers p ON p.id=a.proker_id WHERE a.id=$1::uuid AND a.proker_id=$2::uuid FOR UPDATE OF p`, activityID, s.ProjectID).Scan(&approved)
+	if errors.Is(err, sql.ErrNoRows) { writeOperationsError(w, http.StatusNotFound); return }
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	if !approved { writeOperationsError(w, http.StatusConflict); return }
+	var before []byte
+	err = tx.QueryRowContext(r.Context(), `SELECT jsonb_build_object('id',id,'title',title,'description',description,'starts_at',starts_at,'ends_at',ends_at,'location',location,'sort_order',sort_order,'updated_at',updated_at) FROM operations.activity_rundown_items WHERE id=$1::uuid AND activity_id=$2::uuid FOR UPDATE`, itemID, activityID).Scan(&before)
+	if errors.Is(err, sql.ErrNoRows) { writeOperationsError(w, http.StatusNotFound); return }
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	var v rundownItem
+	var st, en sql.NullString
+	err = tx.QueryRowContext(r.Context(), `UPDATE operations.activity_rundown_items SET title=$3,description=$4,starts_at=$5,ends_at=$6,location=$7,sort_order=$8,updated_at=CURRENT_TIMESTAMP WHERE id=$1::uuid AND activity_id=$2::uuid AND updated_at=$9::timestamptz RETURNING id::text,title,description,to_char(starts_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),to_char(ends_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),location,sort_order,to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`, itemID, activityID, q.Title, q.Description, start, end, q.Location, q.SortOrder, q.ExpectedUpdatedAt).Scan(&v.ID,&v.Title,&v.Description,&st,&en,&v.Location,&v.SortOrder,&v.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) { writeOperationsError(w, http.StatusConflict); return }
+	if err != nil { writeOperationsError(w, http.StatusConflict); return }
+	if st.Valid { v.StartsAt = &st.String }
+	if en.Valid { v.EndsAt = &en.String }
+	after, _ := json.Marshal(v)
+	if _, err = tx.ExecContext(r.Context(), `INSERT INTO operations.activity_events(activity_id,actor_user_id,event_type,before_state,after_state) VALUES($1::uuid,$2::uuid,'rundown_updated',$3::jsonb,$4::jsonb)`, activityID, ev.ActorUserID, string(before), string(after)); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable); return
+	}
+	ev.EntityType = "activity_rundown"
+	ev.EntityID = itemID
+	if err = auditlog.NewWriter(tx).Write(r.Context(), ev); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	if err = tx.Commit(); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	writeOperationsJSON(w, http.StatusOK, v)
+}
