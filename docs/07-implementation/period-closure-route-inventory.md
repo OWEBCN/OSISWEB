@@ -541,3 +541,48 @@ This pass inspected migrations `00019`, `00020–00035`, and evidence lifecycle 
 - Checklist template create/item mutations have non-atomic write/audit paths and must be repaired before period closure implementation.
 - Several handlers lock Proker or request rows before parent period; they must be refactored together to a consistent period-first order to avoid close/write races and deadlocks.
 - The exact list of all database routines, external writers, and production runtime privileges remains open; do not label this audit exhaustive.
+
+
+## Runtime database privilege and bypass audit
+
+### Source-level findings
+- Migration `00004_create_audit_log_table.sql` creates row UPDATE/DELETE and statement TRUNCATE rejection triggers, then revokes UPDATE/DELETE/TRUNCATE from `PUBLIC`. Its own comment explicitly expects deployment configuration to grant runtime roles only INSERT/SELECT and never ownership.
+- No reviewed migration provisions a dedicated least-privilege API runtime role, separate migration-owner role, or scanner-only database role. Repository search for role creation, grants, and default privileges did not locate a complete production role bootstrap. This is a bounded source search, not proof that external deployment automation does not exist.
+- `apps/api/internal/database/postgres.go` opens the API pool from a single `DATABASE_URL`; `apps/api/cmd/migrate/main.go` also reads `DATABASE_URL`. Source code does not establish that deployed API and migration processes receive different credentials.
+- `database/migrations/00039_finance_evidence_terminal_scan_audit.sql` documents the required trust boundary: runtime roles must not own protected tables, disable triggers, or alter the audit function. The trigger guarantees same-transaction audit for terminal scan updates only while its owner/trigger/function remain protected.
+- Existing audit integration tests verify that UPDATE, DELETE, and TRUNCATE are rejected by the trigger in a dedicated test database. They do not prove the production login role's effective grants, role memberships, ownership, superuser/BYPASSRLS attributes, or ability to disable triggers.
+- `apps/api/internal/evidencescan/record.go` persists a pending-to-terminal result through a transaction and relies on the DB trigger for the audit event. This supports the narrow scanner workflow but does not itself restrict the DB principal to only that operation.
+
+### What cannot be verified yet
+No production database target has been selected or connected for read-only inspection. Therefore the effective production `current_user`, `session_user`, memberships, attributes, object owners, grants, default privileges, sequence/function execute rights, SECURITY DEFINER ownership/search_path, and trigger state are **unknown**. Do not ask for or paste credentials into chat. This is a release gate, not a reason to guess a provider or create production roles against an unselected environment.
+
+### Required sanitized read-only inspection (once a target is selected)
+Capture results, with connection strings and personal data excluded, for:
+- `current_user`, `session_user`, current database and server version.
+- `pg_roles`: `rolsuper`, `rolcreaterole`, `rolcreatedb`, `rolreplication`, `rolbypassrls`, `rolinherit`, `rolcanlogin`.
+- `pg_auth_members` role membership/inheritance paths for API, scanner, migration and owner roles.
+- `pg_class.relowner`, `pg_namespace.nspowner`, `pg_proc.proowner`, `prosecdef`, `proconfig` for protected tables/functions/schemas.
+- `information_schema.role_table_grants`, `role_routine_grants`, `role_usage_grants`, `has_table_privilege`, `has_function_privilege`, and sequence privileges for the actual API/scanner logins.
+- Trigger enabled state from `pg_trigger.tgenabled`; confirm no application principal can alter/disable triggers or change protected functions.
+- Explicitly prove API cannot UPDATE/DELETE/TRUNCATE `audit.events`, cannot own protected tables/schemas, and cannot mutate migration objects. Prove scanner cannot perform broad organization/finance writes beyond the approved terminal scan persistence path.
+- Verify migration execution uses a separately controlled owner principal, never the ordinary API runtime login.
+
+### Proposed PostgreSQL concurrency and bypass regression matrix
+These are acceptance tests to implement with the period lifecycle guard; they are not yet run or claimed as passing.
+
+| Test | Transaction A | Transaction B / direct path | Required result |
+|---|---|---|---|
+| Close wins vs Proker edit | Lock period and archive | Attempt Proker update through API | Update blocks, then fails; no event/audit for mutation. |
+| Write wins vs close | Lock active period, write Proker + event + audit | Attempt close | Close waits; write commits fully, then close archives. |
+| Close vs member change | Close period first | Submit/approve/revise/cancel member request | All ordinary mutations fail after close; existing request/history remains readable. |
+| Close vs finance request | Close period first | Create/edit/submit/review/decision/verify/disburse request | User-initiated mutation fails; no partial event or ledger entry. |
+| Close vs cashbook direct DML | Close period first | Attempt direct cashbook insert with otherwise valid source | Database rejects after close, even when source request is valid. |
+| Close vs evidence metadata/session | Close period first | Direct INSERT into evidence metadata/version/session tables | Database rejects new evidence/session; no orphan metadata or audit. |
+| Close vs object upload/finalize | Close wins DB lock | Object upload already succeeded; confirmation/finalization races | Never mark clean/trusted; record and reconcile orphaned object safely. |
+| Scanner after close | Period archived, version pending | Scanner records terminal clean/rejected result | Narrow terminal transition succeeds with immutable `finance-evidence-scanner` audit; no other evidence mutation allowed. |
+| SQL function bypass | Period archived | Directly invoke checklist-template instantiation function | Function rejects; no checklist item/event inserted. |
+| Trigger/role bypass | API/scanner login | Attempt ALTER/DISABLE TRIGGER, table ownership, audit UPDATE/DELETE/TRUNCATE | Permission denied; protected trigger remains enabled. |
+| Lock-order/deadlock | Concurrent close and writes across nested child paths | Multiple parent/child operations | All paths follow period -> parent -> child; bounded completion, no avoidable deadlock. |
+| Historical read regression | Period archived | Authorized read of Proker, finance, correspondence and member history | Existing authorized history remains readable; no mutation rights implied. |
+
+Tests must use a dedicated PostgreSQL database and distinct least-privilege principals where practical. Do not run destructive privilege tests against a production database; production verification is read-only and evidence-based.
