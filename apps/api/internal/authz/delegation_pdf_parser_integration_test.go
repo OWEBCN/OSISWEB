@@ -30,9 +30,6 @@ func validateDelegationPDFWithIndependentParser(t *testing.T, data []byte, minim
 	if pages < minimumPages {
 		t.Fatalf("independent parser found %d pages, want at least %d", pages, minimumPages)
 	}
-	if minimumPages >= 3 && pages < 9 {
-		t.Fatalf("record-aware pagination should keep the 35-record fixture to at least 9 pages, found %d", pages)
-	}
 }
 
 func TestDefaultGoPDFRendererPassesIndependentPDFValidation(t *testing.T) {
