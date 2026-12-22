@@ -66,6 +66,7 @@ func (h *Handler) listDocuments(w http.ResponseWriter,r *http.Request) {
 		items=append(items,item)
 	}
 	if err:=rows.Err(); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	w.Header().Set("Cache-Control","no-store")
 	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":500})
 }
 
@@ -175,6 +176,7 @@ func (h *Handler) listDocumentVersions(w http.ResponseWriter,r *http.Request) {
 		items=append(items,item)
 	}
 	if err:=rows.Err(); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	w.Header().Set("Cache-Control","no-store")
 	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":100})
 }
 
