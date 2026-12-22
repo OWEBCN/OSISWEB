@@ -186,6 +186,7 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 
 	w.Header().Set("Cache-Control", "no-store")
 	writeOperationsJSON(w,http.StatusOK,map[string]any{
+		"period_id":scope.PeriodID,
 		"summary":summary,
 		"items":items,
 		"pagination":map[string]int{"page":page,"page_size":pageSize,"returned":len(items),"offset":offset,"total":filteredTotal,"total_pages":(filteredTotal+pageSize-1)/pageSize},
