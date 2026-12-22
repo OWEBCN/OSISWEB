@@ -168,6 +168,6 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 ## Operational Core browser authorization regression
 
 - The real-API browser suite now includes `operations.default-deny.real-api.spec.ts`, executed against the ephemeral Go API and PostgreSQL environment.
-- It authenticates with the dedicated ordinary E2E account (which receives no privileged role assignment) and verifies that Proker, workflow history/amendments, tasks/history, committee, milestones, activities/rundown/needs, issues/history, and project-role reads all return HTTP 403.
+- The isolated E2E seed creates a persisted synthetic active-period Proker and authenticates with the dedicated ordinary account (which receives no privileged role assignment); project-scope requests therefore resolve a real resource before authorization is evaluated. The test verifies that Proker, workflow history/amendments, tasks/history, committee, milestones, activities/rundown/needs, issues/history, and project-role reads all return HTTP 403.
 - This guards the approved default-deny baseline and prevents a future route or permission regression from exposing operational records to an ordinary account.
 - This is an authorization regression test, not a substitute for authorized business-flow E2E. Authorized workflow scenarios still require isolated synthetic period/Proker/member fixtures and test-only scoped permission grants; production role grants remain intentionally unseeded until separately approved.
