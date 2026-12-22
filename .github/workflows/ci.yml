@@ -99,7 +99,9 @@ jobs:
       E2E_PEMBINA_REVIEW_USERNAME: oweb-e2e-pembina-review-user
       E2E_MFA_RESET_TARGET_USERNAME: oweb-e2e-mfa-reset-target-user
       E2E_LOGIN_TEST_USERNAME: oweb-e2e-login-user
-      E2E_OPERATIONS_TEST_USERNAME: oweb-e2e-operations-user
+      E2E_OPERATIONS_SUBMITTER_USERNAME: oweb-e2e-operations-submitter
+      E2E_OPERATIONS_REVIEWER_USERNAME: oweb-e2e-operations-reviewer
+      E2E_OPERATIONS_APPROVER_USERNAME: oweb-e2e-operations-approver
       E2E_TEST_PASSWORD: only-for-ephemeral-test-database
       APP_ENV: development
       TRUSTED_ORIGINS: http://localhost:3000
