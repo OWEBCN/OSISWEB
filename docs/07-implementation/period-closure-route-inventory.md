@@ -727,3 +727,20 @@ The current `RevokeRoleAssignment` implementation locks the assignment row and e
 - No production delegation create/revoke workflow was found in the inspected source. Do not invent one or grant delegation-management authority as part of period closure. If such workflow is later proposed, its actors, permissions, scope, audit, and close behavior require a separate approved contract.
 
 This decision resolves the cross-period lifetime question. It does not authorize changes to existing delegation records, create new permissions, or establish a delegation CRUD endpoint.
+
+
+## Governance decision recorded — delegation management feature
+
+**Approved direction:** OWEB should provide an in-application delegation management capability. This approval is for the product capability only; it does not grant delegation-management authority to any role or person and does not approve a new permission by itself.
+
+Required contract before implementation:
+
+- Delegations are explicitly created for one organizational period and cannot authorize actions after that grant period closes.
+- A later period requires a new delegation; no automatic carry-forward or revival.
+- Creation, amendment (if supported), and revocation must be attributable to the authenticated actor, scoped to the relevant period/resource, and recorded in immutable audit history.
+- The application must expose the active/expired/revoked/period-closed state clearly and preserve historical records.
+- Delegation-management actions must fail closed when actor authority, target scope, period state, or audit persistence cannot be verified.
+- No production delegation CRUD endpoint, database writer, permission grant, or actor role is to be added until the authorized actors, exact permission(s), eligible grantor/delegate roles, scope types, duration rules, amendment/revocation rules, and approval requirements are explicitly decided.
+- Do not infer authority for technical Admin, Wakil Ketua, Secretary, or any other role from the approval to build the feature. Existing role-assignment management non-delegability remains unchanged.
+
+**Open design decisions:** authorized grantors/revokers; whether a delegation can be amended or must be revoked and recreated; allowed delegable permissions and resource scopes; maximum duration and whether expiry may exceed the period end; whether recipient acceptance is required; and the review/approval flow, if any.
