@@ -298,6 +298,7 @@ func (s *Service) authorizeDelegation(
 		  AND permission.permission_code = $2
 		  AND permission.is_delegable = TRUE
 		  AND delegation.revoked_at IS NULL
+		  AND delegation.grant_period_id IS NOT NULL
 		  AND delegation.starts_at <= clock_timestamp()
 		  AND delegation.ends_at > clock_timestamp()
 		  AND (
@@ -318,17 +319,7 @@ func (s *Service) authorizeDelegation(
 		      SELECT 1
 		      FROM organization.periods AS authority_period
 		      WHERE authority_period.status = 'active'
-		        AND authority_period.id = CASE
-		            WHEN delegation.scope_type = 'global'
-		            THEN COALESCE(
-		                $4::uuid,
-		                (SELECT active_period.id
-		                 FROM organization.periods AS active_period
-		                 WHERE active_period.status = 'active'
-		                 LIMIT 1)
-		            )
-		            ELSE delegation.period_id
-		        END
+		        AND authority_period.id = delegation.grant_period_id
 		        AND EXISTS (
 		            SELECT 1
 		            FROM identity.users AS grantor_account

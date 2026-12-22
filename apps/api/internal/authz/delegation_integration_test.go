@@ -73,6 +73,10 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 	if delegationScope == ScopeDivision {
 		divisionID = f.divisionInPeriod(t, periodID)
 	}
+	resourcePeriodID := periodID
+	if delegationScope == ScopeGlobal {
+		resourcePeriodID = ""
+	}
 
 	if _, err := f.db.ExecContext(ctx, "UPDATE access.permissions SET is_delegable=$2 WHERE permission_code=$1", f.permissionCode, delegable); err != nil {
 		t.Fatalf("set test permission delegable=%v: %v", delegable, err)
@@ -82,17 +86,17 @@ func setupExecutiveDelegation(t *testing.T, f *fixture, delegationScope ScopeTyp
 	err = f.db.QueryRowContext(ctx, `
 		INSERT INTO access.delegations (
 			grantor_user_id, delegate_user_id, scope_type,
-			period_id, division_id, starts_at, ends_at, created_by, reason
+			period_id, division_id, grant_period_id, starts_at, ends_at, created_by, reason
 		)
 		VALUES (
 			$1::uuid, $2::uuid, $3,
-			NULLIF($4, '')::uuid, NULLIF($5, '')::uuid,
+			NULLIF($4, '')::uuid, NULLIF($5, '')::uuid, $6::uuid,
 			clock_timestamp() - INTERVAL '1 minute',
 			clock_timestamp() + INTERVAL '1 hour',
 			$1::uuid, 'Delegation integration test with explicit approval'
 		)
 		RETURNING id::text
-	`, grantorID, f.userID, string(delegationScope), periodID, divisionID).Scan(&delegationID)
+	`, grantorID, f.userID, string(delegationScope), resourcePeriodID, divisionID, periodID).Scan(&delegationID)
 	if err != nil {
 		t.Fatalf("create delegation: %v", err)
 	}
@@ -370,27 +374,154 @@ func TestDelegatedMiddlewareAddsGrantorAndDelegationToAuditActorLabel(t *testing
 	}
 }
 
-func TestDelegationRequiresGrantorCreationAndActiveTimeWindow(t *testing.T) {
+
+
+
+func TestNewDelegationsRequireActiveMatchingGrantPeriod(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	var otherPeriodID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO organization.periods (period_code, name, starts_on, status)
+		VALUES ($1, 'Mismatched resource period', CURRENT_DATE, 'draft')
+		RETURNING id::text
+	`, "azm_"+fmt.Sprintf("%d", time.Now().UnixNano())).Scan(&otherPeriodID); err != nil {
+		t.Fatalf("create mismatched resource period: %v", err)
+	}
+
+	insert := func(resourcePeriodID, grantPeriodID, createdBy string) error {
+		_, err := f.db.ExecContext(ctx, `
+			INSERT INTO access.delegations (
+				grantor_user_id, delegate_user_id, scope_type, period_id,
+				grant_period_id, starts_at, ends_at, created_by, reason
+			)
+			VALUES ($1::uuid, $2::uuid, 'period', NULLIF($3, '')::uuid,
+				NULLIF($4, '')::uuid, clock_timestamp(), clock_timestamp() + INTERVAL '1 hour',
+				$5::uuid, 'Grant-period guard integration test')
+		`, executive.grantorID, f.userID, resourcePeriodID, grantPeriodID, createdBy)
+		return err
+	}
+
+	if err := insert(executive.periodID, "", executive.grantorID); err == nil {
+		t.Fatal("new delegation without grant_period_id must be rejected")
+	}
+	if err := insert(otherPeriodID, executive.periodID, executive.grantorID); err == nil {
+		t.Fatal("resource period different from grant period must be rejected")
+	}
+	if err := insert(executive.periodID, executive.periodID, f.userID); err == nil {
+		t.Fatal("creator different from original grantor must be rejected")
+	}
+}
+
+func TestDelegationEventsAreSequentialAndAppendOnly(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	ctx := context.Background()
+
+	insertEvent := func(eventType string, revision int, beforeState, afterState string) error {
+		_, err := f.db.ExecContext(ctx, `
+			INSERT INTO access.delegation_events (
+				delegation_id, event_type, actor_user_id, grant_period_id,
+				revision_number, before_state, after_state, reason
+			)
+			VALUES (
+				$1::uuid, $2, $3::uuid, $4::uuid, $5,
+				NULLIF($6, '')::jsonb, $7::jsonb, 'Integration test lifecycle event'
+			)
+		`, executive.delegationID, eventType, executive.grantorID, executive.periodID,
+			revision, beforeState, afterState)
+		return err
+	}
+
+	if err := insertEvent("created", 1, "", `{"state":"created"}`); err != nil {
+		t.Fatalf("insert creation event: %v", err)
+	}
+	if err := insertEvent("amended", 3, `{"state":"created"}`, `{"state":"amended"}`); err == nil {
+		t.Fatal("event ledger must reject skipped revision numbers")
+	}
+	if err := insertEvent("amended", 2, `{"state":"created"}`, `{"state":"amended"}`); err != nil {
+		t.Fatalf("insert amendment event: %v", err)
+	}
+	if err := insertEvent("revoked", 3, `{"state":"amended"}`, `{"state":"revoked"}`); err != nil {
+		t.Fatalf("insert revocation event: %v", err)
+	}
+	var revokedAt sql.NullTime
+	if err := f.db.QueryRowContext(ctx, "SELECT revoked_at FROM access.delegations WHERE id=$1::uuid", executive.delegationID).Scan(&revokedAt); err != nil {
+		t.Fatalf("read terminal revocation timestamp: %v", err)
+	}
+	if !revokedAt.Valid {
+		t.Fatal("revocation event must atomically mark the effective delegation revoked")
+	}
+	if err := insertEvent("amended", 4, `{"state":"revoked"}`, `{"state":"invalid"}`); err == nil {
+		t.Fatal("revoked delegation must reject subsequent lifecycle events")
+	}
+
+	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegation_events SET reason='tampered' WHERE delegation_id=$1::uuid", executive.delegationID); err == nil {
+		t.Fatal("event ledger must reject UPDATE")
+	}
+	if _, err := f.db.ExecContext(ctx, "DELETE FROM access.delegation_events WHERE delegation_id=$1::uuid", executive.delegationID); err == nil {
+		t.Fatal("event ledger must reject DELETE")
+	}
+	if _, err := f.db.ExecContext(ctx, "TRUNCATE access.delegation_events"); err == nil {
+		t.Fatal("event ledger must reject TRUNCATE")
+	}
+}
+
+func TestGlobalDelegationUsesOriginalGrantPeriodNotResourcePeriod(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopeGlobal, true)
+	service := configuredDelegationService(t, f, executive)
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+
+	var otherPeriodID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO organization.periods (period_code, name, starts_on, status)
+		VALUES ($1, 'Other resource period', CURRENT_DATE, 'draft')
+		RETURNING id::text
+	`, "azg_"+fmt.Sprintf("%d", time.Now().UnixNano())).Scan(&otherPeriodID); err != nil {
+		t.Fatalf("create other resource period: %v", err)
+	}
+
+	decision, err := service.Authorize(ctx, f.userID, f.permissionCode, Scope{Type: ScopePeriod, PeriodID: otherPeriodID})
+	if err != nil {
+		t.Fatalf("authorize global delegation against another resource period: %v", err)
+	}
+	if !decision.Allowed {
+		t.Fatal("global resource scope should use the original active grant period for authority, not the resource period")
+	}
+
+	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+		t.Fatalf("close original grant period: %v", err)
+	}
+	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, Scope{Type: ScopePeriod, PeriodID: otherPeriodID})
+	if err != nil {
+		t.Fatalf("authorize after original grant period closes: %v", err)
+	}
+	if decision.Allowed {
+		t.Fatal("global delegation must stop authorizing when its original grant period closes")
+	}
+}
+
+func TestDelegationGrantorIdentityIsImmutableAndTimeWindowIsEnforced(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
 	service := configuredDelegationService(t, f, executive)
 	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
 	scope := Scope{Type: ScopePeriod, PeriodID: executive.periodID}
 
-	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET created_by=$2::uuid WHERE id=$1::uuid", executive.delegationID, f.userID); err != nil {
-		t.Fatal(err)
+	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET created_by=$2::uuid WHERE id=$1::uuid", executive.delegationID, f.userID); err == nil {
+		t.Fatal("database guard must reject changing the original grantor/creator")
 	}
 	decision, err := service.Authorize(ctx, f.userID, f.permissionCode, scope)
 	if err != nil {
-		t.Fatalf("Authorize delegation created by non-grantor: %v", err)
+		t.Fatalf("Authorize delegation after rejected creator mutation: %v", err)
 	}
-	if decision.Allowed {
-		t.Fatal("a technical/delegate-created delegation must not grant access")
+	if !decision.Allowed {
+		t.Fatal("rejected creator mutation must leave the original delegation effective")
 	}
 
-	if _, err := f.db.ExecContext(ctx, "UPDATE access.delegations SET created_by=grantor_user_id WHERE id=$1::uuid", executive.delegationID); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := f.db.ExecContext(ctx, `
 		UPDATE access.delegations
 		SET starts_at = clock_timestamp() - INTERVAL '2 hours',
