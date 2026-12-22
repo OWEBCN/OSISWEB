@@ -9,8 +9,9 @@ import (
 )
 
 type divisionPlacementAppointmentOption struct {
-	Position string  `json:"position"`
-	Division *string `json:"division"`
+	Position   string  `json:"position"`
+	DivisionID *string `json:"division_id"`
+	Division   *string `json:"division"`
 }
 
 type divisionPlacementDivisionOption struct {
@@ -63,7 +64,7 @@ func (h *Handler) divisionPlacementOptions(w http.ResponseWriter, r *http.Reques
 	}
 
 	appointments, err := h.db.QueryContext(r.Context(), `
-		SELECT pos.name, div.name
+		SELECT pos.name, div.id::text, div.name
 		FROM organization.member_appointments ap
 		JOIN organization.memberships ms
 		  ON ms.id=ap.membership_id AND ms.period_id=ap.period_id
@@ -83,11 +84,14 @@ func (h *Handler) divisionPlacementOptions(w http.ResponseWriter, r *http.Reques
 	}
 	for appointments.Next() {
 		var item divisionPlacementAppointmentOption
-		var division sql.NullString
-		if err := appointments.Scan(&item.Position, &division); err != nil {
+		var divisionID, division sql.NullString
+		if err := appointments.Scan(&item.Position, &divisionID, &division); err != nil {
 			_ = appointments.Close()
 			writeError(w, http.StatusServiceUnavailable)
 			return
+		}
+		if divisionID.Valid {
+			item.DivisionID = &divisionID.String
 		}
 		if division.Valid {
 			item.Division = &division.String
