@@ -43,6 +43,11 @@ func (h *DelegationReadHTTPHandler) ExportHandler() http.Handler {
 }
 
 func (h *DelegationReadHTTPHandler) historyPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeDelegationHTTPError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
 	principal, err := h.auth.authenticate(r)
 	if err != nil {
 		writeDelegationAuthenticationError(w, err)
@@ -78,6 +83,11 @@ func (h *DelegationReadHTTPHandler) historyPage(w http.ResponseWriter, r *http.R
 }
 
 func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeDelegationHTTPError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
 	principal, err := h.auth.authenticate(r)
 	if err != nil {
 		writeDelegationAuthenticationError(w, err)
