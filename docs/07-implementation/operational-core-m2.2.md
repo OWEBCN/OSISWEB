@@ -141,3 +141,11 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - Activity needs can be listed and created with optional quantity, unit and same-period responsible membership validation through existing foreign keys.
 - Rundown items can be listed and created with ordered agenda entries, optional start/end timestamps and location. Source records are not deleted.
 - The first UI supports activity creation, needs capture, and rundown entry management. Editing needs/rundown entries, readiness roll-up, and full E2E coverage remain to be completed.
+
+
+## Project roles and issue follow-up slice
+
+- Migration 00026 adds immutable Proker role assignment source fields and append-only assignment/end events. A role can be ended once with actor and reason; active role uniqueness remains enforced by the base schema.
+- Proker role APIs list, assign and end the period-bound roles `ketua_pelaksana`, `wakil_pelaksana`, and `sekretaris_proker`. Assignment requires active membership in the same Proker period. No role grants are seeded.
+- Migration 00027 adds append-only issue history. Issue APIs list, report, update, escalate, resolve and close issues within an approved Proker, with audit events and optimistic concurrency.
+- Initial UI panels support role assignment/history and issue reporting/status progression. A dedicated owner picker, richer issue comments/evidence, and end-to-end scenarios remain pending.
