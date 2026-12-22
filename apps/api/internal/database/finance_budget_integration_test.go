@@ -287,6 +287,28 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 	assertRejected(t, "DELETE FROM finance.cashbook_transactions WHERE id=$1::uuid", cashbookID)
 	assertRejected(t, "UPDATE finance.cashbook_transactions SET description='rewritten' WHERE id=$1::uuid", reversalID)
 
+	// Running balances are chronological and partitioned by account/currency.
+	var disbursementBalance, reversalBalance string
+	balanceQuery := `
+		SELECT running_balance::text FROM (
+			SELECT id,SUM(CASE WHEN direction='in' THEN amount ELSE -amount END) OVER (
+				PARTITION BY account_code,currency_code
+				ORDER BY occurred_at,transaction_number
+				ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+			) AS running_balance
+			FROM finance.cashbook_transactions WHERE period_id=$1::uuid
+		) ledger WHERE id=$2::uuid
+	`
+	if err := tx.QueryRowContext(ctx, balanceQuery, periodID, cashbookID).Scan(&disbursementBalance); err != nil {
+		t.Fatalf("read disbursement running balance: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, balanceQuery, periodID, reversalID).Scan(&reversalBalance); err != nil {
+		t.Fatalf("read reversal running balance: %v", err)
+	}
+	if disbursementBalance != "-700" || reversalBalance != "0" {
+		t.Fatalf("cashbook running balances = (%s, %s), want (-700, 0)", disbursementBalance, reversalBalance)
+	}
+
 	// A request explicitly waiting for evidence may be reviewed and approved, but cannot be disbursed.
 	var waitingRequestID string
 	if err := tx.QueryRowContext(ctx, `
