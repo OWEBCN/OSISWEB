@@ -34,6 +34,7 @@ export default function MemberDirectoryPage() {
   const [offset, setOffset] = useState(0);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
+  const [canExecutePlacement, setCanExecutePlacement] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -41,6 +42,10 @@ export default function MemberDirectoryPage() {
     let cancelled = false;
     setLoading(true);
     setError("");
+    setCanExecutePlacement(false);
+    request<{ can_execute: boolean }>("/api/v1/organization/division-placement/capability")
+      .then((result) => { if (!cancelled) setCanExecutePlacement(result.can_execute); })
+      .catch(() => { if (!cancelled) setCanExecutePlacement(false); });
     request<MemberList>(`/api/v1/organization/members?limit=50&offset=${offset}`)
       .then((result) => {
         if (cancelled) return;
@@ -104,9 +109,11 @@ export default function MemberDirectoryPage() {
                     ))}
                   </ul>
                 ) : <p className="directory-no-appointment">Belum memiliki penempatan aktif.</p>}
-                <a className="directory-action" href={`/organization/members/${encodeURIComponent(member.member_id)}/division-placement`}>
-                  Buka penempatan divisi →
-                </a>
+                {canExecutePlacement && (
+                  <a className="directory-action" href={`/organization/members/${encodeURIComponent(member.member_id)}/division-placement`}>
+                    Buka penempatan divisi →
+                  </a>
+                )}
               </article>
             ))}
           </div>
