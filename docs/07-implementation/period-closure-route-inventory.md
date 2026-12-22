@@ -627,3 +627,63 @@ Do not write one broad trigger that blocks every UPDATE on every table belonging
 - apply the same period-first lock to user business mutations at the transaction boundary and relevant direct SQL entry points;
 - keep only specifically approved system transitions possible after close;
 - keep reads and immutable history append behavior separate from mutation authorization.
+
+
+## Recommended implementation sequence after inventory
+
+This is an execution order, not an assertion that implementation has started. Keep runtime changes out of this documentation PR.
+
+### Gate 0 — Resolve governance exceptions
+- Decide whether post-close role-assignment revocation is permitted strictly as security containment, and which already-authorized actor(s) may do it.
+- Confirm the already-approved close authority (Ketua OSIS or Pembina independently) and no-reopen rule remain unchanged.
+- Confirm the approved scanner terminal exception remains the only evidence state transition allowed after close; cleanup/reconciliation must not make evidence trusted.
+- Do not add roles or permissions. If existing authorization catalog cannot express the approved scope, pause for a separate decision.
+
+### Stage 1 — Schema and closure primitive
+- Add `closed_at` and `closed_by` with constraints consistent with active -> archived only; server controls both values.
+- Make archived final at the database boundary; reject archived -> active and generic status rewrites.
+- Provide one close transaction that locks the period row, checks current active status and exact close authority, writes closure metadata, archives and appends audit atomically.
+- Define a safe legacy backfill procedure only from trustworthy closure evidence. Unknown legacy archive times remain unknown and ineligible for retention expiry.
+
+### Stage 2 — Shared period-first transaction primitive
+- Implement a reusable transaction helper to lock the authoritative period row first and require active status.
+- Refactor all user-initiated write families to use period -> parent -> child lock order.
+- Refactor checklist template creation/item edits so data and audit are in one transaction.
+- Make SQL template instantiation require the same period lock, or constrain execution to a transaction that has already acquired it with a database-enforced contract.
+- Avoid partial rollout where some paths use period-first and others lock child-first; concurrency tests must cover all mixed paths.
+
+### Stage 3 — Database boundary and direct-writer controls
+- Enforce lifecycle checks at every direct SQL mutation boundary that could otherwise bypass HTTP: operational functions, cashbook insert, budget/fund-request mutation, membership mutation, evidence metadata/session creation and user-driven finalization.
+- Separate approved system operations (scanner terminal verdict, narrowly scoped object reconciliation) from user business writes.
+- Do not apply the archived-period rejection to historical SELECTs, immutable audit/event append triggers, or scanner terminal processing.
+- Ensure all audit events remain atomic with their business mutations.
+
+### Stage 4 — Historical reads and authorization
+- Add explicit period-addressed archive readers for member, appointment, change-request and organization structure history.
+- Preserve existing resource/division scope and current permission catalog; no new role grants.
+- Keep active-only operational selectors/inboxes active-only.
+- Preserve authorized Proker, correspondence, finance and clean evidence history reads.
+- Ensure archive read access never implies write permission.
+
+### Stage 5 — Race, bypass, and regression testing
+- Run the documented two-transaction close-vs-write matrix against real PostgreSQL.
+- Add direct SQL/function invocation tests, not only HTTP tests.
+- Test lock order under concurrency and verify no partial event/audit writes.
+- Test scanner post-close terminal completion and evidence cleanup/reconciliation.
+- Test archived history reads and cross-period/division IDOR denial.
+- Run existing Go/API, Web, and browser E2E suites with a dedicated test DB and non-production principals.
+
+### Stage 6 — Operational readiness and release
+- Select hosting/database target before any production role, credential, backup, or deployment configuration is authored.
+- Perform read-only production privilege/ownership inspection; API runtime must not own protected objects or bypass triggers.
+- Agree and document RPO/RTO before backup architecture is finalized; complete a restore drill.
+- Do not launch until Pembina approval and the required admin use-case/QA checks are complete.
+
+### Stop conditions
+Stop and request a policy/architecture decision rather than guessing if:
+- authorization catalog cannot enforce the already-approved close authority without new grants;
+- a direct writer cannot participate in the common period lock;
+- a historical reader cannot preserve existing scope safely;
+- legacy closure timestamp cannot be evidenced;
+- production role ownership/privileges cannot be demonstrated;
+- a post-close system exception needs broader authority than already approved.
