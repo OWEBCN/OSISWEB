@@ -42,6 +42,12 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/amendments", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.amend", h.projectScope)(http.HandlerFunc(h.createProkerAmendment))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/amendments", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.listProkerAmendments)))
 
+
+	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/milestones", authz.RequirePermission(h.sessions, h.authorization, "milestone.read", h.projectScope)(http.HandlerFunc(h.listProkerMilestones)))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/milestones", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.createProkerMilestone))))
+	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}/milestones/{milestoneID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.updateProkerMilestone))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/milestones/{milestoneID}/dependencies/{dependsOnID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.addMilestoneDependency))))
+	mux.Handle("DELETE /api/v1/operations/prokers/{prokerID}/milestones/{milestoneID}/dependencies/{dependsOnID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.removeMilestoneDependency))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/committee", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.listProkerCommittee)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/committee/sections", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "committee.manage", h.projectScope)(http.HandlerFunc(h.createProkerCommitteeSection))))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/committee/members", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "committee.manage", h.projectScope)(http.HandlerFunc(h.assignProkerCommitteeMember))))
