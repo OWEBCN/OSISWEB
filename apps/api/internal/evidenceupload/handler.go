@@ -422,7 +422,7 @@ func (h *Handler) finishUploadSession(ctx context.Context, sessionID, actorID, s
 	defer tx.Rollback()
 	result, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
-		SET state=$3,uploaded_at=CASE WHEN $3='expired' THEN NULL ELSE clock_timestamp() END,failure_code=$4
+		SET state=$3,uploaded_at=CASE WHEN $3 IN ('expired','rejected') THEN NULL ELSE clock_timestamp() END,failure_code=$4
 		WHERE id=$1::uuid AND created_by=$2::uuid AND state IN ('created','uploaded')
 	`, sessionID, actorID, state, failureCode)
 	if err != nil { return fmt.Errorf("record upload session terminal state: %w", err) }
