@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0–M1.7, M2.1, M2.2 (PR #57), dan M2.3 (PR #58) telah digabung ke `main`. Fondasi anggaran tahap pertama M2.4 telah digabung melalui PR #59; CI run `51033768892` lulus 3/3 (Web, Go API/database, Browser E2E real API + PostgreSQL). Implementasi finance berikutnya masih mencakup pengajuan dana, pencairan, buku kas/ledger, realisasi, laporan, penutupan, serah-terima, dan arsip. Tidak ada production role grants finance baru. BUMF tetap dikerjakan setelah sistem inti stabil.
+- **Status saat ini:** M0–M1.7, M2.1, M2.2 (PR #57), M2.3 (PR #58), dan fondasi anggaran M2.4 (PR #59) telah digabung ke `main`. Tahap berikutnya M2.4 — fund request workflow — sedang dikembangkan pada branch `feat/m2.4-fund-request-workflow`: migration 00033, API permintaan dana, reservasi pagu anggaran, pemisahan aktor review/keputusan/verifikasi/pencairan, serta audit append-only. Permission baru tetap catalog-only/default-deny; tidak ada production role grants. CI untuk tahap ini belum dijalankan.
 
 ## 2. Status milestone
 
@@ -50,7 +50,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |
 | M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Selesai — PR #57 merged; CI 3/3 lulus |
 | M2.3 — Proposal, dokumen & sekretariat | Checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, riwayat surat, metadata dan versi dokumen; binary upload/download ditunda menunggu kebijakan | Selesai — PR #58 merged; binary upload/download tetap ditunda menunggu kebijakan storage |
-| M2.4 — Finance Core | Anggaran dan revisi berversi, pengajuan dana, persetujuan Pembina, pencairan Bendahara, buku kas digital, realisasi, laporan, penutupan buku, serah-terima, arsip dan dashboard | Tahap 1 selesai — PR #59 merged; budget plan/revision API dan approval workflow tersedia. Fitur transaksi dan pelaporan masih berlanjut |
+| M2.4 — Finance Core | Anggaran dan revisi berversi, pengajuan dana, persetujuan Pembina, pencairan Bendahara, buku kas digital, realisasi, laporan, penutupan buku, serah-terima, arsip dan dashboard | Tahap 1 anggaran selesai — PR #59 merged. Tahap 2 fund request workflow sedang dikerjakan; belum tervalidasi CI |
 | M2.5–M2.6 | Operasi bersama dan ekstensi divisi | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
@@ -252,3 +252,14 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Rollback migration 00032 membersihkan permission budget read/manage/review/decide dengan tetap melindungi permission yang masih direferensikan.
 - Tidak ada production role grants finance baru; seluruh permission finance tetap default-deny sampai matriks kewenangan disetujui.
 - Cakupan PR #59 adalah fondasi budget plan/revision, API, review Ketua, keputusan final Pembina dengan pemisahan aktor, dan audit/event append-only. Pengajuan dana, pencairan, ledger, realisasi, laporan, dan closeout belum selesai.
+
+
+## M2.4 — Fund request workflow (22 Desember 2026)
+
+- Branch kerja: `feat/m2.4-fund-request-workflow`, berbasis `main` setelah PR #59 dan koreksi dokumentasi PR #60 merged.
+- Migration `00033_finance_fund_requests.sql` menambahkan fund request period-scoped yang hanya dapat merujuk ke budget revision berstatus approved dan budget line yang sesuai.
+- Pengajuan yang disubmit mereservasi alokasi budget line; PostgreSQL mengunci baris anggaran dan menolak total request aktif yang melampaui pagu.
+- Workflow membedakan requester, reviewer, final decision-maker, verifier, dan disburser. Pembina tetap final approver; verifikasi dan pencatatan pencairan dilakukan pada langkah terpisah. Database menolak pencairan selama evidence masih `waiting_for_evidence`; jalur upload/metadata evidence belum dibangun.
+- API awal mencakup create/list/update/submit/cancel/review/decision/verify/disburse/history. Disbursement hanya dicatat; belum ada transfer bank otomatis atau ledger posting.
+- Evidence status default adalah `waiting_for_evidence`; binary upload belum dibuka. Tidak ada production role grants; permission tetap default-deny.
+- PostgreSQL integration test dan Browser E2E default-deny coverage telah ditambahkan. CI belum dijalankan untuk branch ini.

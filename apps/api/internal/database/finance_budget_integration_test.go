@@ -106,3 +106,183 @@ func TestFinanceBudgetRevisionGuardsAndHistory(t *testing.T) {
 		assertRejected(t, "DELETE FROM finance.budget_plans WHERE id=$1::uuid", planID)
 	})
 }
+
+
+func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
+	db := openAuditIntegrationDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin fund request integration transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	createUser := func(prefix string) string {
+		t.Helper()
+		var id string
+		if err := tx.QueryRowContext(ctx, "INSERT INTO identity.users (username,password_hash,status) VALUES ($1,'integration-test-only-placeholder','active') RETURNING id::text", prefix+"_"+suffix).Scan(&id); err != nil {
+			t.Fatalf("create %s user: %v", prefix, err)
+		}
+		return id
+	}
+	requesterID := createUser("fund_requester")
+	chairID := createUser("fund_chair")
+	pembinaID := createUser("fund_pembina")
+	verifierID := createUser("fund_verifier")
+	disburserID := createUser("fund_disburser")
+	waitingDisburserID := createUser("fund_waiting_disburser")
+
+	var periodID, planID, revisionID, lineID, requestID, eventID string
+	if err := tx.QueryRowContext(ctx, "INSERT INTO organization.periods (period_code,name,starts_on,status) VALUES ($1,'Fund request integration test',CURRENT_DATE,'draft') RETURNING id::text", "fund_"+suffix).Scan(&periodID); err != nil {
+		t.Fatalf("create fund request period: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.budget_plans (period_id,scope_type,plan_key,title,created_by) VALUES ($1::uuid,'organization','fund','Fund request budget',$2::uuid) RETURNING id::text", periodID, requesterID).Scan(&planID); err != nil {
+		t.Fatalf("create fund budget plan: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.budget_revisions (budget_plan_id,period_id,revision_number,currency_code,created_by) VALUES ($1::uuid,$2::uuid,1,'IDR',$3::uuid) RETURNING id::text", planID, periodID, requesterID).Scan(&revisionID); err != nil {
+		t.Fatalf("create fund budget revision: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO finance.budget_lines (budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount) VALUES ($1::uuid,$2::uuid,$3::uuid,'venue','facility','Venue rental',1000)", revisionID, planID, periodID); err != nil {
+		t.Fatalf("create approved budget line: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.budget_revisions SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", revisionID, requesterID); err != nil {
+		t.Fatalf("submit budget revision: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.budget_revisions SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", revisionID, chairID); err != nil {
+		t.Fatalf("review budget revision: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.budget_revisions SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", revisionID, pembinaID); err != nil {
+		t.Fatalf("approve budget revision: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT id::text FROM finance.budget_lines WHERE budget_revision_id=$1::uuid", revisionID).Scan(&lineID); err != nil {
+		t.Fatalf("read budget line: %v", err)
+	}
+
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Venue for program','facility',700,$5::uuid)
+		RETURNING id::text`, periodID, planID, revisionID, lineID, requesterID).Scan(&requestID); err != nil {
+		t.Fatalf("create fund request against approved budget: %v", err)
+	}
+	// Simulate evidence metadata having been recorded; the public API does not yet expose evidence upload.
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET evidence_status='provided' WHERE id=$1::uuid", requestID); err != nil {
+		t.Fatalf("mark evidence metadata as provided for the successful-path fixture: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_request_events(fund_request_id,period_id,actor_user_id,event_type,after_state)
+		VALUES($1::uuid,$2::uuid,$3::uuid,'created','{"status":"draft"}'::jsonb)
+		RETURNING id::text`, requestID, periodID, requesterID).Scan(&eventID); err != nil {
+		t.Fatalf("create fund request event: %v", err)
+	}
+
+	assertRejected := func(t *testing.T, query string, args ...any) {
+		t.Helper()
+		if _, err := tx.ExecContext(ctx, "SAVEPOINT fund_request_guard_test"); err != nil {
+			t.Fatalf("create savepoint: %v", err)
+		}
+		_, operationErr := tx.ExecContext(ctx, query, args...)
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT fund_request_guard_test"); err != nil {
+			t.Fatalf("rollback savepoint: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT fund_request_guard_test"); err != nil {
+			t.Fatalf("release savepoint: %v", err)
+		}
+		if operationErr == nil {
+			t.Fatal("expected fund request guard to reject the operation")
+		}
+	}
+
+	var draftRevisionID, draftLineID string
+	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.budget_revisions (budget_plan_id,period_id,revision_number,currency_code,created_by) VALUES ($1::uuid,$2::uuid,2,'IDR',$3::uuid) RETURNING id::text", planID, periodID, requesterID).Scan(&draftRevisionID); err != nil {
+		t.Fatalf("create unapproved draft revision: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.budget_lines (budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount) VALUES ($1::uuid,$2::uuid,$3::uuid,'draft-line','facility','Unapproved line',500) RETURNING id::text", draftRevisionID, planID, periodID).Scan(&draftLineID); err != nil {
+		t.Fatalf("create unapproved budget line: %v", err)
+	}
+	assertRejected(t, "INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Unapproved request','facility',100,$5::uuid)", periodID, planID, draftRevisionID, draftLineID, requesterID)
+
+	// Direct inserts cannot bypass the budget approval workflow or start a request in a final state.
+	assertRejected(t, "INSERT INTO finance.budget_revisions(budget_plan_id,period_id,revision_number,currency_code,status,created_by,decided_by,decided_at) VALUES($1::uuid,$2::uuid,3,'IDR','approved',$3::uuid,$4::uuid,CURRENT_TIMESTAMP)", planID, periodID, requesterID, pembinaID)
+	assertRejected(t, "INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,status,created_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Forged final request','facility',10,'disbursed',$5::uuid)", periodID, planID, revisionID, lineID, requesterID)
+
+	// A request may only reserve an approved line, and concurrent requests cannot overbook it.
+		if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, requesterID); err != nil {
+		t.Fatalf("submit fund request: %v", err)
+	}
+	var secondRequestID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Second request','facility',400,$5::uuid)
+		RETURNING id::text`, periodID, planID, revisionID, lineID, chairID).Scan(&secondRequestID); err != nil {
+		t.Fatalf("create second draft request: %v", err)
+	}
+	assertRejected(t, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", secondRequestID, chairID)
+
+	// Requester cannot review; reviewer cannot make the final decision.
+	assertRejected(t, "UPDATE finance.fund_requests SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, requesterID)
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, chairID); err != nil {
+		t.Fatalf("record chair review: %v", err)
+	}
+	assertRejected(t, "UPDATE finance.fund_requests SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, chairID)
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, pembinaID); err != nil {
+		t.Fatalf("record Pembina final approval: %v", err)
+	}
+
+	// Verification and disbursement are separate from requester, reviewer, and approver.
+	assertRejected(t, "UPDATE finance.fund_requests SET status='verified',verified_by=$2::uuid,verified_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, requesterID)
+	assertRejected(t, "UPDATE finance.fund_requests SET status='verified',verified_by=$2::uuid,verified_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, pembinaID)
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='verified',verified_by=$2::uuid,verified_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, verifierID); err != nil {
+		t.Fatalf("verify approved fund request: %v", err)
+	}
+	assertRejected(t, "UPDATE finance.fund_requests SET status='disbursed',disbursed_by=$2::uuid,disbursed_at=CURRENT_TIMESTAMP,disbursement_reference='PAY-001' WHERE id=$1::uuid", requestID, verifierID)
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='disbursed',disbursed_by=$2::uuid,disbursed_at=CURRENT_TIMESTAMP,disbursement_reference='PAY-001' WHERE id=$1::uuid", requestID, disburserID); err != nil {
+		t.Fatalf("record disbursement: %v", err)
+	}
+
+	// A request explicitly waiting for evidence may be reviewed and approved, but cannot be disbursed.
+	var waitingRequestID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Evidence pending','facility',100,$5::uuid)
+		RETURNING id::text`, periodID, planID, revisionID, lineID, chairID).Scan(&waitingRequestID); err != nil {
+		t.Fatalf("create waiting-for-evidence request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", waitingRequestID, chairID); err != nil {
+		t.Fatalf("submit waiting-for-evidence request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", waitingRequestID, requesterID); err != nil {
+		t.Fatalf("review waiting-for-evidence request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", waitingRequestID, disburserID); err != nil {
+		t.Fatalf("approve waiting-for-evidence request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='verified',verified_by=$2::uuid,verified_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", waitingRequestID, verifierID); err != nil {
+		t.Fatalf("verify waiting-for-evidence request: %v", err)
+	}
+	assertRejected(t, "UPDATE finance.fund_requests SET status='disbursed',disbursed_by=$2::uuid,disbursed_at=CURRENT_TIMESTAMP,disbursement_reference='PAY-002' WHERE id=$1::uuid", waitingRequestID, waitingDisburserID)
+
+	assertRejected(t, "UPDATE finance.fund_request_events SET reason='rewritten' WHERE id=$1::uuid", eventID)
+	assertRejected(t, "DELETE FROM finance.fund_request_events WHERE id=$1::uuid", eventID)
+	assertRejected(t, "DELETE FROM finance.fund_requests WHERE id=$1::uuid", requestID)
+
+	var cancelledRequestID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Cancelled draft','facility',50,$5::uuid)
+		RETURNING id::text`, periodID, planID, revisionID, lineID, requesterID).Scan(&cancelledRequestID); err != nil {
+		t.Fatalf("create cancellable draft request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='cancelled' WHERE id=$1::uuid", cancelledRequestID); err != nil {
+		t.Fatalf("cancel draft request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO finance.fund_request_events(fund_request_id,period_id,actor_user_id,event_type,after_state,reason)
+		VALUES($1::uuid,$2::uuid,$3::uuid,'cancelled','{"status":"cancelled"}'::jsonb,'No longer needed')`,
+		cancelledRequestID, periodID, requesterID); err != nil {
+		t.Fatalf("record cancellation event: %v", err)
+	}
+	assertRejected(t, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", cancelledRequestID, requesterID)
+}

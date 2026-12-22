@@ -29,6 +29,8 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/budgets/22222222-2222-4222-8222-222222222222/revisions",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/budget-revisions/33333333-3333-4333-8333-333333333333/lines",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/budget-revisions/33333333-3333-4333-8333-333333333333/history",
+      "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests",
+      "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/history",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/correspondence",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/correspondence/22222222-2222-4222-8222-222222222222/history",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/documents",
@@ -52,7 +54,27 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
       const response = await fetch(path, { credentials: "include" });
       responses.push({ path, status: response.status });
     }
-    return responses;
+    const mutations: Array<{ path: string; method: string; body: Record<string, unknown> }> = [
+      { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests", method: "POST", body: { budget_revision_id: "22222222-2222-4222-8222-222222222222", budget_line_id: "33333333-3333-4333-8333-333333333333", purpose: "Test", category_code: "test", requested_amount: 100 } },
+      { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444", method: "PUT", body: { purpose: "Test", category_code: "test", requested_amount: 100 } },
+      { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/submit", method: "POST", body: {} },
+      { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/cancel", method: "POST", body: { reason: "Test" } },
+      { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/review", method: "POST", body: { action: "review" } },
+      { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/decision", method: "POST", body: { decision: "approve" } },
+      { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/verify", method: "POST", body: {} },
+      { path: "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests/44444444-4444-4444-8444-444444444444/disburse", method: "POST", body: { reference: "TEST" } },
+    ];
+    const mutationResults: Array<{ path: string; status: number }> = [];
+    for (const mutation of mutations) {
+      const response = await fetch(mutation.path, {
+        method: mutation.method,
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(mutation.body),
+      });
+      mutationResults.push({ path: mutation.path, status: response.status });
+    }
+    return { reads: responses, mutations: mutationResults };
   }, {
     proker: prokerID,
     activity: activityID,
@@ -60,8 +82,12 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
     issue: issueID,
   });
 
-  expect(results).toHaveLength(23);
-  expect(results, "all Operational Core read endpoints must deny an ordinary account").toEqual(
-    results.map((result) => ({ ...result, status: 403 })),
+  expect(results.reads).toHaveLength(25);
+  expect(results.reads, "all Operational Core read endpoints must deny an ordinary account").toEqual(
+    results.reads.map((result) => ({ ...result, status: 403 })),
+  );
+  expect(results.mutations).toHaveLength(8);
+  expect(results.mutations, "all fund request mutation endpoints must deny an ordinary account").toEqual(
+    results.mutations.map((result) => ({ ...result, status: 403 })),
   );
 });
