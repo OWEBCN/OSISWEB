@@ -60,7 +60,19 @@ DECLARE
 BEGIN
   IF TG_TABLE_NAME = 'proker_checklist_templates' THEN
     IF OLD.status IN ('published','retired') THEN
-      RAISE EXCEPTION 'published checklist template versions are immutable';
+      -- Retirement is the only permitted metadata transition for a published
+      -- version; its identity, descriptive fields and publication timestamp stay fixed.
+      IF TG_OP = 'UPDATE'
+         AND OLD.status = 'published' AND NEW.status = 'retired'
+         AND (NEW.id, NEW.period_id, NEW.template_key, NEW.version_number,
+              NEW.name, NEW.description, NEW.created_by, NEW.created_at, NEW.published_at)
+             IS NOT DISTINCT FROM
+             (OLD.id, OLD.period_id, OLD.template_key, OLD.version_number,
+              OLD.name, OLD.description, OLD.created_by, OLD.created_at, OLD.published_at)
+      THEN
+        RETURN NEW;
+      END IF;
+      RAISE EXCEPTION 'published checklist template versions are immutable except retirement';
     END IF;
   ELSE
     SELECT status INTO template_status
