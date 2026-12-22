@@ -30,6 +30,10 @@ type reviewChangeInput struct {
 	Decision string `json:"decision"`
 	Reason string `json:"reason"`
 }
+type divisionPlacementChangeInput struct {
+	DivisionID string `json:"division_id"`
+	Reason string `json:"reason"`
+}
 type membershipStatusChangeInput struct {
 	Status string `json:"status"`
 	Reason string `json:"reason"`
@@ -40,6 +44,8 @@ type changeRequestResponse struct {
 }
 
 func (h *Handler) registerMutationRoutes(mux *http.ServeMux) {
+	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/division-placement",
+		authz.RequirePermission(h.sessions, h.authorization, "member.division_placement.execute", h.memberPeriodScope)(http.HandlerFunc(h.executeDivisionPlacementChange)))
 	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/profile",
 		authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitProfileChange)))
 	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/number",
@@ -88,6 +94,152 @@ func (h *Handler) submitNumberChange(w http.ResponseWriter, r *http.Request) {
 	value := strings.TrimSpace(input.MemberNumber)
 	if value == "" || len([]rune(value)) > 50 || !validMutationReason(input.Reason) { writeError(w, http.StatusBadRequest); return }
 	h.createMemberChangeRequest(w, r, "member_number", value, strings.TrimSpace(input.Reason))
+}
+
+
+func (h *Handler) executeDivisionPlacementChange(w http.ResponseWriter, r *http.Request) {
+	var input divisionPlacementChangeInput
+	if err := decodeMutationBody(r, &input); err != nil {
+		writeError(w, http.StatusBadRequest); return
+	}
+	input.DivisionID, input.Reason = strings.TrimSpace(input.DivisionID), strings.TrimSpace(input.Reason)
+	if !validUUID(input.DivisionID) || !validMutationReason(input.Reason) {
+		writeError(w, http.StatusBadRequest); return
+	}
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	memberID := strings.TrimSpace(r.PathValue("memberID"))
+	if !validUUID(memberID) { writeError(w, http.StatusNotFound); return }
+	actor := auditlog.EventFromContext(r.Context(), "member.division_placement.executed", auditlog.OutcomeSuccess)
+	if actor.ActorType != auditlog.ActorUser || !validUUID(actor.ActorUserID) {
+		writeError(w, http.StatusUnauthorized); return
+	}
+
+	tx, err := h.db.BeginTx(r.Context(), nil)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	defer func() { _ = tx.Rollback() }()
+
+	var membershipID string
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT ms.id::text
+		FROM organization.memberships ms
+		JOIN organization.members m ON m.id=ms.member_id
+		JOIN organization.periods p ON p.id=ms.period_id
+		WHERE m.id=$1::uuid AND ms.period_id=$2::uuid
+		  AND m.status='active' AND ms.status='active' AND p.status='active'
+		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
+		FOR UPDATE OF ms,m
+	`, memberID, scope.PeriodID).Scan(&membershipID)
+	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+
+	var targetActive bool
+	if err := tx.QueryRowContext(r.Context(),
+		"SELECT EXISTS(SELECT 1 FROM organization.divisions WHERE id=$1::uuid AND period_id=$2::uuid AND status='active')",
+		input.DivisionID, scope.PeriodID).Scan(&targetActive); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	if !targetActive { writeError(w, http.StatusBadRequest); return }
+
+	var before []byte
+	var appointmentCount int
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT COUNT(*),
+		       COALESCE(jsonb_agg(jsonb_build_object(
+		         'appointment_id', ap.id::text,
+		         'division_id', ap.division_id::text,
+		         'position_id', ap.position_id::text,
+		         'starts_on', ap.starts_on,
+		         'ends_on', ap.ends_on
+		       ) ORDER BY ap.id), '[]'::jsonb)
+		FROM organization.member_appointments ap
+		WHERE ap.membership_id=$1::uuid AND ap.period_id=$2::uuid
+		  AND ap.status='active'
+		  AND (ap.starts_on IS NULL OR ap.starts_on<=CURRENT_DATE)
+		  AND (ap.ends_on IS NULL OR ap.ends_on>=CURRENT_DATE)
+	`, membershipID, scope.PeriodID).Scan(&appointmentCount, &before)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if appointmentCount == 0 { writeError(w, http.StatusConflict); return }
+
+	var alreadyPlaced bool
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT NOT EXISTS (
+		  SELECT 1 FROM organization.member_appointments ap
+		  WHERE ap.membership_id=$1::uuid AND ap.period_id=$2::uuid
+		    AND ap.status='active'
+		    AND (ap.starts_on IS NULL OR ap.starts_on<=CURRENT_DATE)
+		    AND (ap.ends_on IS NULL OR ap.ends_on>=CURRENT_DATE)
+		    AND ap.division_id IS DISTINCT FROM $3::uuid
+		)
+	`, membershipID, scope.PeriodID, input.DivisionID).Scan(&alreadyPlaced); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	if alreadyPlaced { writeError(w, http.StatusConflict); return }
+
+	if _, err := tx.ExecContext(r.Context(), `
+		UPDATE organization.member_appointments
+		SET status='ended', ends_on=CURRENT_DATE, updated_at=CURRENT_TIMESTAMP
+		WHERE membership_id=$1::uuid AND period_id=$2::uuid
+		  AND status='active'
+		  AND (starts_on IS NULL OR starts_on<=CURRENT_DATE)
+		  AND (ends_on IS NULL OR ends_on>=CURRENT_DATE)
+	`, membershipID, scope.PeriodID); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	if _, err := tx.ExecContext(r.Context(), `
+		INSERT INTO organization.member_appointments
+		  (membership_id,period_id,division_id,position_id,status,starts_on)
+		SELECT membership_id,period_id,$3::uuid,position_id,'active',CURRENT_DATE
+		FROM organization.member_appointments
+		WHERE membership_id=$1::uuid AND period_id=$2::uuid
+		  AND status='ended' AND ends_on=CURRENT_DATE
+	`, membershipID, scope.PeriodID, input.DivisionID); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+
+	var after []byte
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT COALESCE(jsonb_agg(jsonb_build_object(
+		  'appointment_id', ap.id::text,
+		  'division_id', ap.division_id::text,
+		  'position_id', ap.position_id::text,
+		  'starts_on', ap.starts_on,
+		  'ends_on', ap.ends_on
+		) ORDER BY ap.id), '[]'::jsonb)
+		FROM organization.member_appointments ap
+		WHERE ap.membership_id=$1::uuid AND ap.period_id=$2::uuid
+		  AND ap.status='active'
+		  AND (ap.starts_on IS NULL OR ap.starts_on<=CURRENT_DATE)
+		  AND (ap.ends_on IS NULL OR ap.ends_on>=CURRENT_DATE)
+	`, membershipID, scope.PeriodID).Scan(&after); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+
+	var requestID string
+	if err := tx.QueryRowContext(r.Context(), `
+		INSERT INTO organization.member_change_requests
+		  (membership_id,period_id,submitted_by,requested_changes,reason,requires_approval,status,submitted_at,applied_at)
+		VALUES ($1::uuid,$2::uuid,$3::uuid,jsonb_build_object('division_id',$4::text),$5,FALSE,'applied',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+		RETURNING id::text
+	`, membershipID, scope.PeriodID, actor.ActorUserID, input.DivisionID, input.Reason).Scan(&requestID); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	if _, err := tx.ExecContext(r.Context(), `
+		INSERT INTO organization.member_change_request_events
+		  (request_id,actor_user_id,event_type,from_status,to_status,reason,before_values,after_values)
+		VALUES ($1::uuid,$2::uuid,'applied',NULL,'applied',$3,$4::jsonb,$5::jsonb)
+	`, requestID, actor.ActorUserID, input.Reason, string(before), string(after)); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	actor.EntityType, actor.EntityID, actor.ReasonCode = "member_change_request", requestID, "division_placement_executed_no_pembina_approval"
+	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	if err := tx.Commit(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	writeJSON(w, http.StatusOK, changeRequestResponse{RequestID: requestID, Status: "applied"})
 }
 
 func (h *Handler) submitMembershipStatusChange(w http.ResponseWriter, r *http.Request) {
