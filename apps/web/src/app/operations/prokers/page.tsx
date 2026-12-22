@@ -829,7 +829,7 @@ export default function ProkerPage() {
                           aria-label={`Alasan tindakan untuk ${item.title}`} />
                       </label>
                     )}
-                    <ProkerChecklistPanel prokerId={item.id} />
+                    <ProkerChecklistPanel prokerId={item.id} periodId={item.period_id} />
                     {rolesOpen[item.id] && (
                       <section className="member-detail-section" aria-label={"Peran Proker " + item.title}>
                         <h3>Penanggung jawab Proker</h3>
