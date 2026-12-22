@@ -64,6 +64,9 @@ export default function ProkerPage() {
   const [workflowBusy, setWorkflowBusy] = useState<string | null>(null);
   const [historyItems, setHistoryItems] = useState<Record<string, Array<{ id: string; action: string; reason: string; actor_user_id: string; version_number?: number; created_at: string }>>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
+  const [amendmentOpen, setAmendmentOpen] = useState<Record<string, boolean>>({});
+  const [amendmentDrafts, setAmendmentDrafts] = useState<Record<string, { reason: string; title: string; purpose: string; description: string; starts_on: string; ends_on: string }>>({});
+  const [amendmentBusy, setAmendmentBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -119,6 +122,37 @@ export default function ProkerPage() {
       setError(cause instanceof Error ? cause.message : "Tindakan alur Proker gagal.");
     } finally {
       setWorkflowBusy(null);
+    }
+  }
+
+  async function submitAmendment(item: Proker) {
+    const draft = amendmentDrafts[item.id] ?? {
+      reason: "", title: item.title, purpose: item.purpose, description: item.description,
+      starts_on: item.starts_on ?? "", ends_on: item.ends_on ?? "",
+    };
+    if (!draft.reason.trim() || !draft.title.trim()) {
+      setError("Alasan amendemen dan nama Proker wajib diisi.");
+      return;
+    }
+    setAmendmentBusy(item.id);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest(`/api/v1/operations/prokers/${encodeURIComponent(item.id)}/amendments`, {
+        method: "POST",
+        body: JSON.stringify({
+          reason: draft.reason, title: draft.title, purpose: draft.purpose,
+          description: draft.description, starts_on: draft.starts_on || null,
+          ends_on: draft.ends_on || null,
+        }),
+      });
+      setNotice("Usulan amendemen tersimpan dan menunggu pemeriksaan administratif.");
+      setAmendmentOpen((current) => ({ ...current, [item.id]: false }));
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Gagal mengajukan amendemen.");
+    } finally {
+      setAmendmentBusy(null);
     }
   }
 
@@ -250,6 +284,18 @@ export default function ProkerPage() {
                             onClick={() => void runWorkflowAction(item, "request-changes", true)}>Minta revisi</button>
                         </>
                       )}
+                      {item.workflow_status === "approved" && (
+                        <button className="directory-action" type="button"
+                          onClick={() => {
+                            setAmendmentOpen((current) => ({ ...current, [item.id]: !current[item.id] }));
+                            setAmendmentDrafts((current) => current[item.id] ? current : ({
+                              ...current,
+                              [item.id]: { reason: "", title: item.title, purpose: item.purpose, description: item.description, starts_on: item.starts_on ?? "", ends_on: item.ends_on ?? "" },
+                            }));
+                          }}>
+                          {amendmentOpen[item.id] ? "Tutup amendemen" : "Ajukan amendemen"}
+                        </button>
+                      )}
                       {!["cancelled", "rejected"].includes(item.workflow_status) && (
                         <button className="directory-action" type="button" disabled={workflowBusy !== null}
                           onClick={() => void runWorkflowAction(item, "cancel", true)}>Batalkan Proker</button>
@@ -265,6 +311,30 @@ export default function ProkerPage() {
                           onChange={(event) => setWorkflowReasons((current) => ({ ...current, [item.id]: event.target.value }))}
                           aria-label={`Alasan tindakan untuk ${item.title}`} />
                       </label>
+                    )}
+                    {amendmentOpen[item.id] && (
+                      <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void submitAmendment(item); }}>
+                        <label htmlFor={`amend-${item.id}-reason`}>Alasan perubahan</label>
+                        <textarea id={`amend-${item.id}-reason`} required rows={2}
+                          value={amendmentDrafts[item.id]?.reason ?? ""}
+                          onChange={(event) => setAmendmentDrafts((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? { reason: "", title: item.title, purpose: item.purpose, description: item.description, starts_on: item.starts_on ?? "", ends_on: item.ends_on ?? "" }), reason: event.target.value } }))} />
+                        <label htmlFor={`amend-${item.id}-title`}>Nama Proker</label>
+                        <input id={`amend-${item.id}-title`} required value={amendmentDrafts[item.id]?.title ?? item.title}
+                          onChange={(event) => setAmendmentDrafts((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? { reason: "", title: item.title, purpose: item.purpose, description: item.description, starts_on: item.starts_on ?? "", ends_on: item.ends_on ?? "" }), title: event.target.value } }))} />
+                        <label htmlFor={`amend-${item.id}-purpose`}>Tujuan</label>
+                        <textarea id={`amend-${item.id}-purpose`} rows={2} value={amendmentDrafts[item.id]?.purpose ?? item.purpose}
+                          onChange={(event) => setAmendmentDrafts((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? { reason: "", title: item.title, purpose: item.purpose, description: item.description, starts_on: item.starts_on ?? "", ends_on: item.ends_on ?? "" }), purpose: event.target.value } }))} />
+                        <label htmlFor={`amend-${item.id}-description`}>Deskripsi</label>
+                        <textarea id={`amend-${item.id}-description`} rows={3} value={amendmentDrafts[item.id]?.description ?? item.description}
+                          onChange={(event) => setAmendmentDrafts((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? { reason: "", title: item.title, purpose: item.purpose, description: item.description, starts_on: item.starts_on ?? "", ends_on: item.ends_on ?? "" }), description: event.target.value } }))} />
+                        <label htmlFor={`amend-${item.id}-starts`}>Tanggal mulai</label>
+                        <input id={`amend-${item.id}-starts`} type="date" value={amendmentDrafts[item.id]?.starts_on ?? item.starts_on ?? ""}
+                          onChange={(event) => setAmendmentDrafts((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? { reason: "", title: item.title, purpose: item.purpose, description: item.description, starts_on: item.starts_on ?? "", ends_on: item.ends_on ?? "" }), starts_on: event.target.value } }))} />
+                        <label htmlFor={`amend-${item.id}-ends`}>Tanggal selesai</label>
+                        <input id={`amend-${item.id}-ends`} type="date" value={amendmentDrafts[item.id]?.ends_on ?? item.ends_on ?? ""}
+                          onChange={(event) => setAmendmentDrafts((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? { reason: "", title: item.title, purpose: item.purpose, description: item.description, starts_on: item.starts_on ?? "", ends_on: item.ends_on ?? "" }), ends_on: event.target.value } }))} />
+                        <button type="submit" disabled={amendmentBusy !== null}>{amendmentBusy === item.id ? "Mengirim…" : "Kirim usulan amendemen"}</button>
+                      </form>
                     )}
                     {historyOpen[item.id] && (
                       <div className="member-detail-section" aria-label={`Riwayat ${item.title}`}>
