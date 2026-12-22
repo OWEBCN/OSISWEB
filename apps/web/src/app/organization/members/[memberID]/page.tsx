@@ -78,7 +78,9 @@ function changeLabel(changes: Record<string, string>): string {
     full_name: "Nama lengkap",
     member_number: "Nomor anggota",
     membership_status: "Status keanggotaan",
+    division_id: "Penempatan divisi diperbarui",
   };
+  if (field === "division_id") return labels[field];
   return `${labels[field] ?? field}: ${value}`;
 }
 
@@ -88,6 +90,7 @@ const statusLabels: Record<string, string> = {
   needs_revision: "Perlu revisi",
   awaiting_approval: "Menunggu persetujuan",
   approved: "Disetujui",
+  applied: "Diterapkan",
   rejected: "Ditolak",
   cancelled: "Dibatalkan",
 };
