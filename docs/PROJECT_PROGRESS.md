@@ -259,7 +259,7 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Branch kerja: `feat/m2.4-fund-request-workflow`, berbasis `main` setelah PR #59 dan koreksi dokumentasi PR #60 merged.
 - Migration `00033_finance_fund_requests.sql` menambahkan fund request period-scoped yang hanya dapat merujuk ke budget revision berstatus approved dan budget line yang sesuai.
 - Pengajuan yang disubmit mereservasi alokasi budget line; PostgreSQL mengunci baris anggaran dan menolak total request aktif yang melampaui pagu.
-- Workflow membedakan requester, reviewer, final decision-maker, verifier, dan disburser. Pembina tetap final approver; verifikasi dan pencatatan pencairan dilakukan pada langkah terpisah.
+- Workflow membedakan requester, reviewer, final decision-maker, verifier, dan disburser. Pembina tetap final approver; verifikasi dan pencatatan pencairan dilakukan pada langkah terpisah. Database menolak pencairan selama evidence masih `waiting_for_evidence`; jalur upload/metadata evidence belum dibangun.
 - API awal mencakup create/list/update/submit/review/decision/verify/disburse/history. Disbursement hanya dicatat; belum ada transfer bank otomatis atau ledger posting.
 - Evidence status default adalah `waiting_for_evidence`; binary upload belum dibuka. Tidak ada production role grants; permission tetap default-deny.
 - PostgreSQL integration test dan Browser E2E default-deny coverage telah ditambahkan. CI belum dijalankan untuk branch ini.
