@@ -43,3 +43,12 @@ func (h *Handler) endProkerRole(w http.ResponseWriter,r *http.Request){
 	if _,e=tx.ExecContext(r.Context(),`INSERT INTO operations.proker_role_events(proker_id,proker_role_id,actor_user_id,event_type,before_state,after_state) VALUES($1::uuid,$2::uuid,$3::uuid,'ended',$4::jsonb,$5::jsonb)`,s.ProjectID,id,ev.ActorUserID,string(before),string(after));e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
 	ev.EntityType="proker_role";ev.EntityID=id;if e=auditlog.NewWriter(tx).Write(r.Context(),ev);e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if e=tx.Commit();e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};writeOperationsJSON(w,http.StatusOK,map[string]string{"status":"ended"})
 }
+
+type eligibleProkerMember struct { MembershipID string `json:"membership_id"`; FullName string `json:"full_name"` }
+func(h *Handler)listProkerEligibleMembers(w http.ResponseWriter,r *http.Request){
+	s,ok:=authz.ScopeFromContext(r.Context());if !ok||s.Type!=authz.ScopeProject||!validOperationsUUID(s.ProjectID){writeOperationsError(w,http.StatusBadRequest);return}
+	var periodID string;e:=h.db.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`,s.ProjectID).Scan(&periodID);if errors.Is(e,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
+	rows,e:=h.db.QueryContext(r.Context(),`SELECT ms.id::text,m.full_name FROM organization.memberships ms JOIN organization.members m ON m.id=ms.member_id WHERE ms.period_id=$1::uuid AND ms.status='active' ORDER BY m.full_name,ms.id LIMIT 500`,periodID);if e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};defer rows.Close();items:=make([]eligibleProkerMember,0)
+	for rows.Next(){var v eligibleProkerMember;if e=rows.Scan(&v.MembershipID,&v.FullName);e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};items=append(items,v)}
+	if rows.Err()!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items})
+}
