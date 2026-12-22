@@ -101,7 +101,7 @@ A second pass inspected the member HTTP routes and mutation SQL. These are separ
 | Division placement and member mutations | `member/mutations.go` checks `organization.periods.status='active'` in several membership/appointment and change-request queries. Some statements use `FOR UPDATE OF ms,m`, not a lock on the period row. | A status predicate without locking the period row does not serialize the write against closure. Acquire the period lock first in the transaction, then lock membership/member/request rows. |
 | Member change-request decision and application | Decision/application paths lock request, membership, and member rows and append change-request events. Their selected parent period must be locked and checked before changing membership or member data. | Closed-period pending requests remain visible in permitted history but must not be ordinarily approved/applied/cancelled/edited after closure. Any exceptional correction requires a separately approved workflow. |
 | Role assignment creation | `authz/assignments.go` includes `authority_period.status='active'` in the role-assignment validation query. | This is a useful status check, but verify it is performed inside the write transaction and lock the period row consistently before inserting the assignment. |
-| Role assignment revocation | The inspected revoke path locks the assignment row. It must resolve and lock its period before revoking a period-scoped assignment if the operation mutates period-bound history. | Decide whether post-close revocation is an ordinary mutation or an explicitly permitted security-administration exception; do not silently allow or prohibit it without documenting the existing authorization policy. |
+| Role assignment revocation | The inspected revoke path locks the assignment row. It must resolve and lock its period before revoking a period-scoped assignment. | Approved rule: a role assignment in a closed period cannot be revoked through the normal mechanism; no emergency exception is implied. The revoke transaction must lock/check the authoritative period first and reject if it is closed. |
 
 ## Additional concurrency and lock-order findings
 
@@ -162,7 +162,7 @@ The inspected member mutation handlers in `apps/api/internal/member/mutations.go
 
 `apps/api/internal/authz/assignments.go` creates period-scoped assignments in a serializable transaction after authorization and target-membership checks. The insert is scoped to the requested period, but the inspected path does not explicitly lock the period row and confirm it remains active. A close can therefore race unless the period row is part of the common lock protocol.
 
-Revocation currently locks only the assignment row, evaluates `authz.role_assignment.manage`, then updates `revoked_at`. Whether revocation in a closed period remains permitted is a policy decision with security implications. Do not automatically disable revocation (which may leave stale authority) or allow it as a silent exception. The runtime design must either preserve a clearly defined security-administration exception with immutable audit or request a policy decision before implementation. This does not grant any new role or permission.
+Revocation currently locks only the assignment row, evaluates `authz.role_assignment.manage`, then updates `revoked_at`. Approved policy: an assignment scoped to a closed period cannot be revoked after closure through the normal mechanism; no emergency/security-containment exception is created by implication. The runtime design must lock the authoritative period first and reject revocation when that period is closed. A future exception requires a separate explicit governance decision, including scope, authorized actor, and audit model. This does not grant any new role or permission.
 
 ### Finance cashbook and fund-request lifecycle
 
@@ -178,7 +178,7 @@ Repository search did not surface an application handler that directly updates `
 
 The audit has now identified concrete writer families in member appointments/membership changes, role assignments, Proker/operations, finance evidence, and cashbook. It has not yet established a complete table-by-table writer map for every operations and secretariat table, nor confirmed whether external scheduled jobs or operator scripts write period-bound rows. No runtime change should begin until that inventory is closed.
 
-One policy point remains unresolved: post-close role-assignment revocation. All other previously approved closure rules remain unchanged: only Ketua OSIS or Pembina can close independently; closure is final and not blocked by pending work; ordinary business writes stop; existing evidence scanning can finish security processing; audit/history is preserved; no extra organizational permissions are introduced.
+Post-close role-assignment revocation is no longer unresolved: it is prohibited through the normal mechanism, with no implied emergency exception. All other previously approved closure rules remain unchanged: only Ketua OSIS or Pembina can close independently; closure is final and not blocked by pending work; ordinary business writes stop; existing evidence scanning can finish security processing; audit/history is preserved; no extra organizational permissions are introduced.
 
 
 ## Operations and secretariat writer-family coverage
@@ -309,7 +309,7 @@ Source inspection of `apps/api/internal/member/mutations.go` confirms:
 - `GET/POST /api/v1/admin/role-assignments` and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke` are registered in `authz/assignment_http.go`.
 - Creation uses a serializable transaction, evaluates the existing `access.role_assignment.manage` permission and target membership/appointment scope, then inserts the assignment and audit event. The authority-period check is part of the authorization query, but the period row is not explicitly locked before the insert.
 - Revocation uses a serializable transaction and locks the assignment row `FOR UPDATE OF assignment`, then evaluates the existing scoped permission and writes revocation/audit. It does not lock the associated period row first.
-- Whether post-close revocation is allowed remains a policy decision. Do not silently expand or remove the current role-assignment permission; no new permission grant is approved.
+- Post-close revocation is prohibited through the normal mechanism; no emergency exception is implied. Do not silently expand or remove the current role-assignment permission; no new permission grant is approved.
 
 ### Migration-level guard review
 The inspected migrations confirm the following:
@@ -400,7 +400,6 @@ The shared period lifecycle protocol must be enforced at all mutation entry poin
 4. Preserve existing fail-closed behavior: expired/revoked delegations and delegations whose current authority period is not active must not authorize. Do not auto-rewrite or delete delegation records at closure.
 
 ### Remaining authorization decisions (not silently assumed)
-- Whether revoking a period-scoped role assignment after closure is permitted as a security-containment action, and who may do it.
 - Whether global delegations are intended to survive across organizational periods when the same people are reappointed, or must be explicitly period-bound.
 - Whether OWEB needs a production delegation create/revoke workflow at all; if yes, its authorized actors, scope, audit requirements, and period-close behavior must be approved first.
 
@@ -484,7 +483,7 @@ The following route families were extracted from the actual Go `ServeMux` regist
 - Writes: correspondence create, document create, document-version create with existing manage permissions. These require period-first transaction locking and atomic audit where the operation writes audit events.
 
 ### Authorization administration
-- `GET /api/v1/admin/role-assignments`, `POST /api/v1/admin/role-assignments`, and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke` are registered separately. Creation already validates active authority period but needs transactionally synchronized period locking. Post-close revocation remains an unresolved policy exception; do not change it without approval.
+- `GET /api/v1/admin/role-assignments`, `POST /api/v1/admin/role-assignments`, and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke` are registered separately. Creation already validates active authority period but needs transactionally synchronized period locking. Post-close revocation is prohibited through the normal mechanism; no emergency exception is implied.
 
 ### Important route-level gaps
 1. Member history routes currently use `memberPeriodScope`, while the corresponding SQL requires active parent period. A future archive reader must accept an explicit period/member identity and validate the existing permission scope against that exact period without requiring current membership status.
@@ -518,7 +517,7 @@ This pass inspected migrations `00019`, `00020–00035`, and evidence lifecycle 
 - `operations/create.go` creates a Proker within the request transaction, but its lifecycle synchronization must lock the selected parent period before inserting.
 - `operations/project_roles.go` locks Proker before membership and child writes; change to period-first ordering and ensure end/revoke transitions use the same protocol.
 - `operations/finance_budget.go` and `finance_fund_request.go` rely on document-state guards and period-scoped authorization; transaction-level parent period locking is still required.
-- `authz/assignments.go` role assignment creation validates an active authority period but must lock it in the write transaction. Post-close revocation remains a separate unresolved security policy question.
+- `authz/assignments.go` role assignment creation validates an active authority period but must lock it in the write transaction. Post-close revocation is prohibited through the normal mechanism; no emergency exception is implied.
 
 ### Important exclusions and system operations
 - `apps/api/cmd/e2e-seed/main.go` inserts synthetic periods and operational fixtures for E2E test setup. It is test infrastructure, not a production business writer; it must remain isolated from production credentials and deployment.
@@ -715,3 +714,16 @@ The post-close revocation policy above applies to both period- and division-scop
 A revocation racing with closure must serialize on the period row. Do not rely on a pre-transaction route check or on locking only the assignment row.
 
 The current `RevokeRoleAssignment` implementation locks the assignment row and evaluates authorization, but does not first lock/check the authoritative period. It therefore requires refactoring in the period-first stage; this document does not change runtime behavior.
+
+
+## Governance decision recorded — delegation lifetime across periods
+
+**Approved rule:** a delegation created under an organizational period is valid only for that period. It ceases to authorize actions when the period in which it was granted is closed. A global resource scope does not make the delegation cross-period: "global" describes the resource scope, not its lifetime.
+
+- A later period requires a newly issued delegation by an actor who has the required authority in that later period.
+- Reappointment of the same people does not revive or carry forward an earlier delegation.
+- Do not automatically rewrite or delete delegation records at closure; preserve the original grant and its audit history. The authorization decision must treat a delegation from a closed grant period as non-authorizing.
+- The currently inspected evaluator already checks current appointments and active authority-period conditions, but that check alone is not proof that every global delegation is bound to its original grant period. Runtime implementation must persist/resolve the grant period and enforce the close boundary transactionally where delegation writes are supported.
+- No production delegation create/revoke workflow was found in the inspected source. Do not invent one or grant delegation-management authority as part of period closure. If such workflow is later proposed, its actors, permissions, scope, audit, and close behavior require a separate approved contract.
+
+This decision resolves the cross-period lifetime question. It does not authorize changes to existing delegation records, create new permissions, or establish a delegation CRUD endpoint.
