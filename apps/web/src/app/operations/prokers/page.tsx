@@ -216,24 +216,18 @@ export default function ProkerPage() {
     reordered.splice(to, 0, moved);
     setMilestoneBusy(item.id); setError(""); setNotice("");
     try {
-      for (let index = 0; index < reordered.length; index += 1) {
-        const milestone = reordered[index];
-        if (milestone.sort_order === index) continue;
-        await apiRequest<Milestone>(
-          "/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones/" + encodeURIComponent(milestone.id),
-          {
-            method: "PUT",
-            body: JSON.stringify({
-              title: milestone.title,
-              description: milestone.description,
-              due_on: milestone.due_on,
-              status: milestone.status,
-              sort_order: index,
+      await apiRequest<{ items: Milestone[] }>(
+        "/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones/reorder",
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            items: reordered.map((milestone) => ({
+              id: milestone.id,
               expected_updated_at: milestone.updated_at,
-            }),
-          },
-        );
-      }
+            })),
+          }),
+        },
+      );
       await loadMilestones(item);
       setNotice("Urutan timeline diperbarui dan setiap perubahan tercatat dalam riwayat.");
     } catch (cause) {
