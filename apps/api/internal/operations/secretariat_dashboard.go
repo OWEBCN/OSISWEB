@@ -54,7 +54,7 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 	if queue == "" {
 		queue = "all"
 	}
-	if queue != "all" && queue != "admin_review" && queue != "decision" && queue != "changes_requested" && queue != "incomplete" && queue != "overdue" {
+	if queue != "all" && queue != "admin_review" && queue != "decision" && queue != "changes_requested" && queue != "incomplete" && queue != "not_initialized" && queue != "overdue" {
 		writeOperationsError(w, http.StatusBadRequest)
 		return
 	}
@@ -69,7 +69,7 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 		AwaitingAdminReview int `json:"awaiting_admin_review"`
 		AwaitingDecision int `json:"awaiting_decision"`
 		ChangesRequested int `json:"changes_requested"`
-		IncompleteChecklists int `json:"incomplete_checklists"`
+		IncompleteChecklists int `json:"incomplete_checklists"`\n\tChecklistsNotInitialized int `json:"checklists_not_initialized"`
 		OverdueChecklistItems int `json:"overdue_checklist_items"`
 	}
 	err := h.db.QueryRowContext(r.Context(), `
@@ -92,7 +92,7 @@ func (h *Handler) getSecretariatOverview(w http.ResponseWriter, r *http.Request)
 		WHERE p.period_id=$1::uuid
 	`, scope.PeriodID).Scan(
 		&summary.TotalProkers, &summary.AwaitingAdminReview, &summary.AwaitingDecision,
-		&summary.ChangesRequested, &summary.IncompleteChecklists, &summary.OverdueChecklistItems,
+		&summary.ChangesRequested, &summary.IncompleteChecklists, &summary.ChecklistsNotInitialized, &summary.OverdueChecklistItems,
 	)
 	if err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
