@@ -106,7 +106,7 @@ func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Req
 		return
 	}
 	if len(result.PDF) == 0 || len(result.PDF) > MaxDelegationPDFOutputBytes ||
-		result.AuditID == "" || result.FileName == "" || strings.ContainsAny(result.FileName, "\\r\\n\"") {
+		result.AuditID == "" || result.FileName != "riwayat-delegasi-"+filter.GrantPeriodID+".pdf" {
 		writeDelegationHTTPError(w, http.StatusServiceUnavailable, "delegation export is temporarily unavailable")
 		return
 	}
