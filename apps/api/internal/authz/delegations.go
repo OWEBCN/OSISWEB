@@ -382,7 +382,7 @@ func lockActiveGrantPeriod(ctx context.Context, tx *sql.Tx, periodID string) err
 	err := tx.QueryRowContext(ctx,
 		"SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE", periodID,
 	).Scan(&status)
-	if errors.Is(err, sql.ErrNoRows) || status != "active" {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && status != "active") {
 		return ErrDelegationNotActive
 	}
 	if err != nil {
@@ -392,7 +392,7 @@ func lockActiveGrantPeriod(ctx context.Context, tx *sql.Tx, periodID string) err
 }
 
 func lockDelegationPeriodAndRow(ctx context.Context, tx *sql.Tx, delegationID string) (string, error) {
-	var periodID string
+	var periodID sql.NullString
 	err := tx.QueryRowContext(ctx,
 		"SELECT grant_period_id::text FROM access.delegations WHERE id=$1::uuid", delegationID,
 	).Scan(&periodID)
@@ -402,7 +402,10 @@ func lockDelegationPeriodAndRow(ctx context.Context, tx *sql.Tx, delegationID st
 	if err != nil {
 		return "", fmt.Errorf("resolve delegation grant period: %w", err)
 	}
-	if err := lockActiveGrantPeriod(ctx, tx, periodID); err != nil {
+	if !periodID.Valid {
+		return "", ErrDelegationNotActive
+	}
+	if err := lockActiveGrantPeriod(ctx, tx, periodID.String); err != nil {
 		return "", err
 	}
 	var lockedPeriodID string
@@ -419,10 +422,10 @@ func lockDelegationPeriodAndRow(ctx context.Context, tx *sql.Tx, delegationID st
 	if err != nil {
 		return "", fmt.Errorf("lock delegation row: %w", err)
 	}
-	if lockedPeriodID != periodID || revokedAt.Valid {
+	if lockedPeriodID != periodID.String || revokedAt.Valid {
 		return "", ErrDelegationNotActive
 	}
-	return periodID, nil
+	return periodID.String, nil
 }
 
 func validateDelegationScope(scope Scope, grantPeriodID string) error {
