@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -141,4 +140,22 @@ func (h *Handler) createActivityNeed(w http.ResponseWriter,r *http.Request){
 func nullIfBlank(s string)any{if strings.TrimSpace(s)==""{return nil};return strings.TrimSpace(s)}
 func nullableUUID(v *string)any{if v==nil||strings.TrimSpace(*v)==""{return nil};return strings.TrimSpace(*v)}
 func defaultNeedStatus(s string)string{if s==""{return "needed"};return s}
-var _ = strconv.Itoa
+
+func (h *Handler) listActivityRundown(w http.ResponseWriter,r *http.Request){
+	s,ok:=authz.ScopeFromContext(r.Context());id:=strings.TrimSpace(r.PathValue("activityID"));if !ok||s.Type!=authz.ScopeProject||!validOperationsUUID(s.ProjectID)||!validOperationsUUID(id){writeOperationsError(w,http.StatusBadRequest);return}
+	rows,e:=h.db.QueryContext(r.Context(),`SELECT x.id::text,x.title,x.description,to_char(x.starts_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),to_char(x.ends_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),x.location,x.sort_order,to_char(x.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM operations.activity_rundown_items x JOIN operations.activities a ON a.id=x.activity_id WHERE a.id=$1::uuid AND a.proker_id=$2::uuid ORDER BY x.sort_order,x.starts_at NULLS LAST,x.id`,id,s.ProjectID);if e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};defer rows.Close();items:=make([]rundownItem,0)
+	for rows.Next(){var v rundownItem;var start,end sql.NullString;if e=rows.Scan(&v.ID,&v.Title,&v.Description,&start,&end,&v.Location,&v.SortOrder,&v.UpdatedAt);e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if start.Valid{v.StartsAt=&start.String};if end.Valid{v.EndsAt=&end.String};items=append(items,v)}
+	if rows.Err()!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items})
+}
+func (h *Handler) createActivityRundown(w http.ResponseWriter,r *http.Request){
+	s,ok:=authz.ScopeFromContext(r.Context());id:=strings.TrimSpace(r.PathValue("activityID"));if !ok||s.Type!=authz.ScopeProject||!validOperationsUUID(s.ProjectID)||!validOperationsUUID(id){writeOperationsError(w,http.StatusBadRequest);return}
+	var q rundownRequest;if !decodeCommitteeJSON(w,r,&q){return};q.Title=strings.TrimSpace(q.Title);q.Location=strings.TrimSpace(q.Location);if q.Title==""||len(q.Title)>180||len(q.Description)>5000||len(q.Location)>500||q.SortOrder<0{writeOperationsError(w,http.StatusBadRequest);return}
+	start,e:=parseOptionalTimestamp(q.StartsAt);if e!=nil{writeOperationsError(w,http.StatusBadRequest);return};end,e:=parseOptionalTimestamp(q.EndsAt);if e!=nil{writeOperationsError(w,http.StatusBadRequest);return};if start!=nil&&end!=nil&&end.(time.Time).Before(start.(time.Time)){writeOperationsError(w,http.StatusBadRequest);return}
+	ev:=auditlog.EventFromContext(r.Context(),"operations.activity.rundown_created",auditlog.OutcomeSuccess);if ev.ActorType!=auditlog.ActorUser||!validOperationsUUID(ev.ActorUserID){writeOperationsError(w,http.StatusUnauthorized);return}
+	tx,e:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};defer tx.Rollback()
+	var approved bool;e=tx.QueryRowContext(r.Context(),`SELECT p.workflow_status='approved' FROM operations.activities a JOIN operations.prokers p ON p.id=a.proker_id WHERE a.id=$1::uuid AND a.proker_id=$2::uuid FOR UPDATE OF p`,id,s.ProjectID).Scan(&approved);if errors.Is(e,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if !approved{writeOperationsError(w,http.StatusConflict);return}
+	var v rundownItem;var st,en sql.NullString
+	e=tx.QueryRowContext(r.Context(),`INSERT INTO operations.activity_rundown_items(activity_id,title,description,starts_at,ends_at,location,sort_order,created_by) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8::uuid) RETURNING id::text,title,description,to_char(starts_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),to_char(ends_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),location,sort_order,to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,id,q.Title,q.Description,start,end,q.Location,q.SortOrder,ev.ActorUserID).Scan(&v.ID,&v.Title,&v.Description,&st,&en,&v.Location,&v.SortOrder,&v.UpdatedAt);if e!=nil{writeOperationsError(w,http.StatusConflict);return};if st.Valid{v.StartsAt=&st.String};if en.Valid{v.EndsAt=&en.String}
+	a,_:=json.Marshal(v);if _,e=tx.ExecContext(r.Context(),`INSERT INTO operations.activity_events(activity_id,actor_user_id,event_type,after_state) VALUES($1::uuid,$2::uuid,'rundown_created',$3::jsonb)`,id,ev.ActorUserID,string(a));e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
+	ev.EntityType="activity_rundown";ev.EntityID=v.ID;if e=auditlog.NewWriter(tx).Write(r.Context(),ev);e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if e=tx.Commit();e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};writeOperationsJSON(w,http.StatusCreated,v)
+}
