@@ -436,6 +436,18 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 				VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'active',CURRENT_DATE)
 			`, membershipID, f.periodID, map[bool]string{true: fromDivision, false: otherSourceDivision}[n == 0], positionID); err != nil { t.Fatal(err) }
 		}
+		optionsResponse := mutationRequest(t, f, actor.userID, http.MethodGet,
+			"/api/v1/organization/members/"+memberID+"/division-placement", "")
+		if optionsResponse.Code != http.StatusOK {
+			t.Fatalf("%s placement options status=%d body=%s", actor.name, optionsResponse.Code, optionsResponse.Body.String())
+		}
+		var options divisionPlacementOptionsResponse
+		if err := json.Unmarshal(optionsResponse.Body.Bytes(), &options); err != nil { t.Fatal(err) }
+		if options.MemberID != memberID || len(options.Appointments) != 2 || len(options.Divisions) < 3 {
+			t.Fatalf("%s placement options incomplete: member=%s appointments=%d divisions=%d",
+				actor.name, options.MemberID, len(options.Appointments), len(options.Divisions))
+		}
+
 		response := mutationRequest(t, f, actor.userID, http.MethodPost,
 			"/api/v1/organization/members/"+memberID+"/change-requests/division-placement",
 			fmt.Sprintf(`{"division_id":%q,"reason":"Moving all active appointments after organizational review"}`, toDivision))
@@ -467,6 +479,11 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 		if !json.Valid(before) || !json.Valid(after) { t.Fatalf("%s snapshots are invalid JSON", actor.name) }
 	}
 
+	deniedOptions := mutationRequest(t, f, unauthorizedPSDM, http.MethodGet,
+		"/api/v1/organization/members/"+f.targetID+"/division-placement", "")
+	if deniedOptions.Code != http.StatusForbidden {
+		t.Fatalf("PSDM placement options status=%d body=%s, want 403", deniedOptions.Code, deniedOptions.Body.String())
+	}
 	denied := mutationRequest(t, f, unauthorizedPSDM, http.MethodPost,
 		"/api/v1/organization/members/"+f.targetID+"/change-requests/division-placement",
 		fmt.Sprintf(`{"division_id":%q,"reason":"Attempting an unauthorized division placement"}`, toDivision))
