@@ -9,7 +9,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/pdfcpu/pdfcpu/pkg/api"\n\t"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"\n\t"github.com/signintech/gopdf"
+	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	"github.com/signintech/gopdf"
 )
 
 const (
