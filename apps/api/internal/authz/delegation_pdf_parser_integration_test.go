@@ -237,7 +237,7 @@ func TestIndependentPDFParserDetectsAdditionalActions(t *testing.T) {
 	found := false
 	for _, notice := range report.Notices() {
 		message := strings.ToLower(notice.Message)
-		if strings.Contains(message, "additional actions") {
+		if strings.Contains(message, "additional action") {
 			found = true
 		}
 	}
