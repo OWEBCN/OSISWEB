@@ -49,6 +49,7 @@ func (h *Handler) divisionPlacementOptions(w http.ResponseWriter, r *http.Reques
 		SELECT m.id::text, m.full_name
 		FROM organization.members m
 		JOIN organization.memberships ms ON ms.member_id=m.id
+		JOIN organization.periods p ON p.id=ms.period_id AND p.status='active'
 		WHERE m.id=$1::uuid AND ms.period_id=$2::uuid
 		  AND m.status='active' AND ms.status='active'
 		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
@@ -73,7 +74,10 @@ func (h *Handler) divisionPlacementOptions(w http.ResponseWriter, r *http.Reques
 		LEFT JOIN organization.divisions div
 		  ON div.id=ap.division_id AND div.period_id=ap.period_id
 		WHERE ms.member_id=$1::uuid AND ap.period_id=$2::uuid
-		  AND ms.status='active' AND ap.status='active'
+		  AND ms.status='active'
+		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
+		  AND ap.status='active'
 		  AND (ap.starts_on IS NULL OR ap.starts_on<=CURRENT_DATE)
 		  AND (ap.ends_on IS NULL OR ap.ends_on>=CURRENT_DATE)
 		ORDER BY pos.sort_order, pos.name, div.name
