@@ -1,6 +1,6 @@
 # M2.2 — Operational Core Foundation
 
-**Status:** schema, persisted Proker authorization-scope resolution, default-deny Proker read API, permission-gated create/update, proposal/review/rejection/cancellation lifecycle, staged amendment re-approval, workflow/history UI, and input primitive tests implemented. Committee, task, timeline, activity, needs, issue services, role-position mapping, and production role grants remain pending.  
+**Status:** schema, persisted Proker authorization-scope resolution, default-deny Proker read API, permission-gated create/update, proposal/review/rejection/cancellation lifecycle, staged amendment re-approval, workflow/history UI, and input primitive tests implemented. Task lifecycle API and initial task UI are implemented with immutable task-event history. Committee, timeline, activity, needs, issue services, role-position mapping, and production role grants remain pending.  
 **Migrations:** `00019_create_operational_core.sql`, `00020_proker_proposal_workflow.sql`, `00021_proker_approved_amendments.sql`
 
 ## Purpose
@@ -60,9 +60,9 @@ Implementation status: API kini mendukung pengajuan draft, pemeriksaan administr
 2. Persisted Proker scope resolution in the authorization service, including period/division inheritance from the database; integration coverage verifies cross-division denial.
 3. Read-only Proker list/detail HTTP API protected by `proker.read` and default-deny authorization.
 4. Proker create/update HTTP workflows implemented behind `proker.create` / `proker.update`. Create binds to active period, validates input, relies on database division/period integrity, handles duplicate codes, and writes its audit event atomically. Update limits editable fields, uses an `updated_at` concurrency token, and writes its audit event atomically. Unit tests cover date parsing and UUID validation.
-5. Proker list/create/draft-edit UI now exposes submit, administrative review, request-changes, approve/reject, cancellation, workflow history, staged amendment submission, and amendment review/decision controls. All controls remain subject to server-side permission checks.
-6. Committee sections and member roster, with printable/exportable view.
-7. Tasks, assignee scope, status/progress history and overdue queries.
+5. Proker list/create/draft-edit UI exposes submit, administrative review, request-changes, approve/reject, cancellation, workflow history, staged amendment submission, and amendment review/decision controls. All controls remain subject to server-side permission checks.
+6. Task API supports list/create/update, active same-period assignee validation, due date, priority, status/progress and append-only before/after history. Initial UI supports task creation and status progression; richer assignee picker, overdue views and filtering remain pending.
+7. Committee sections and member roster, with printable/exportable view.
 8. Milestones/dependencies, cycle-safe scheduling and timeline view.
 9. Activities, rundown, needs/readiness and execution state.
 10. Issue reporting, follow-up, escalation and project activity feed.
@@ -101,5 +101,14 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 - `POST /api/v1/operations/prokers/{id}/amendments`: menyimpan snapshot usulan perubahan terpisah dari data aktif.
 - `GET /api/v1/operations/prokers/{id}/amendments` dan `GET /api/v1/operations/prokers/{id}/amendments/{amendmentID}`: membaca daftar/detail amendemen.
 - Endpoint amendemen `administrative-review`, `request-changes`, `approve`, dan `reject` menerapkan pemeriksaan Sekretaris serta keputusan Ketua/Wakil dengan delegasi aktif. Persetujuan menerapkan perubahan dan membuat versi baru secara atomik; base version yang kedaluwarsa ditolak.
-- Migration 00020 menambahkan trigger append-only untuk versi/workflow events. Migration 00021 melindungi isi amendemen, metadata keputusan, transisi status, dan menolak rollback setelah riwayat amendemen tercatat.
+- Migration 00020 menambahkan trigger append-only untuk versi/workflow events. Migration 00021 melindungi isi amendemen, metadata keputusan, transisi status, dan menolak rollback setelah riwayat amendemen tercatat. Migration 00022 menambahkan trigger append-only untuk task events.
 - Setiap transisi memakai serializable transaction, row lock, permission middleware, trusted-Origin guard, dan audit event.
+
+
+## Task API slice
+
+- `GET /api/v1/operations/prokers/{prokerID}/tasks`: daftar tugas dalam scope Proker.
+- `POST /api/v1/operations/prokers/{prokerID}/tasks`: membuat tugas hanya pada Proker yang telah disetujui; penanggung jawab opsional harus merupakan membership aktif pada periode Proker yang sama.
+- `PUT /api/v1/operations/prokers/{prokerID}/tasks/{taskID}`: memperbarui detail, prioritas, tenggat, penanggung jawab, status dan progres dengan optimistic concurrency melalui `expected_updated_at`. Status selesai wajib memiliki progres 100%; status lain tidak boleh 100%.
+- `GET /api/v1/operations/prokers/{prokerID}/tasks/{taskID}/history`: menampilkan jejak perubahan sebelum/sesudah secara kronologis.
+- Semua write memakai trusted-Origin guard, serializable transaction, row lock, audit event, dan permission middleware. `task.read` / `task.manage` tetap catalog-only tanpa grants otomatis.
