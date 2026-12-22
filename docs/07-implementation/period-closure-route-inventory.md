@@ -228,3 +228,34 @@ Post-close revocation policy remains intentionally unresolved. The audit confirm
 ### Audit confidence
 
 These findings come from route registration, schema migration, and source searches described above. Search indexes and selected file inspections are not a substitute for a complete handler-by-handler review. Before the implementation PR, finish enumerating all routes and SQL writers, inspect the period lifecycle across every API package and command entrypoint, and test the DB guard directly (including attempts to reopen through raw SQL under the runtime database role).
+
+
+## Per-handler transaction and lock-order audit (first source pass)
+
+The following source files were inspected for transaction starts, parent-row locks, child-row locks, writes, and audit/event inserts. This is a first concrete handler pass; shared helpers and every branch still need review before implementation.
+
+| Handler file / route family | Transaction and lock observed | Period-lock result |
+|---|---|---|
+| operations/create.go — create Proker | Serializable transaction; inserts Proker and audit/event data. | No period row lock was found in the inspected handler. The target scope is resolved before the transaction; creation must lock and revalidate that period inside it. |
+| operations/update.go — update Proker | Serializable transaction; update predicate includes an EXISTS check for parent period status active. | Status predicate is inside the write statement, but there is no explicit period-row lock. It does not implement the common period-first lock protocol. |
+| operations/workflow.go — Proker workflow | Serializable transaction; locks Proker FOR UPDATE, then writes version/workflow/audit events. | Locks the Proker, not the parent period first. A concurrent close can contend on a different row. |
+| operations/tasks.go — task create/update | Serializable transaction; locks Proker, then task rows; writes task events. | No parent period lock before the Proker lock. |
+| operations/activities.go — activities, needs, rundown | Serializable transactions; locks Proker or activity/Proker parent and writes child rows/events. | Parent Proker/activity locks are present, but period row is not locked first in the inspected handlers. |
+| operations/milestones.go — milestones/dependencies | Serializable transactions; locks Proker, and milestone rows for reorder/update; writes event history. | Parent Proker lock is not a substitute for the period lock. |
+| operations/issues.go — issue create/update | Writes issue rows and issue history; update locks issue row. | The compact handler file does not show a period-first lock; inspect its complete transaction body/helper before runtime changes. |
+| operations/committee.go — committee sections/members | Serializable transactions; locks Proker and sometimes membership/committee rows; writes committee events. | No period-first lock observed. |
+| operations/project_roles.go — Proker roles | Serializable transactions; locks Proker, writes/ends role rows and role events. | No period-first lock observed. |
+| operations/finance_budget.go — plans/revisions/lines | Serializable transactions; locks revisions and lines; writes budget rows/events. Plan creation inserts plan and initial revision directly in transaction. | No period row lock observed in inspected write paths. Route scope alone is not enough. |
+| operations/finance_fund_request.go — fund requests | Serializable transactions; locks fund-request rows for edits/transitions and writes fund-request events. | Locks request rows but no parent period row first in inspected handlers. |
+| operations/correspondence.go — correspondence | Serializable transaction; inserts correspondence record and event. | Period comes from route scope; no period row lock observed before insert. |
+| operations/documents.go — document/version | Serializable transaction; document creation inserts a period-scoped row; version creation locks document row and inserts version. | No period-first lock observed for create or version paths. |
+| authz/assignments.go — role assignments | Serializable transactions; creation checks active authority period in validation; revocation locks assignment row and audits update. | Neither inspected path explicitly locks period before assignment row/write. Revocation's post-close policy remains unresolved. |
+
+### Implications for the shared implementation
+
+- The common pattern across most Operations handlers is a serializable transaction that locks a Proker/document/request/child row, mutates it, then appends event/audit data. Serializable isolation and parent-document locks do not replace an explicit shared period-row lock; the closure command must contend on the same authoritative row.
+- Inserting the period lock after an existing Proker/request/document lock would create inconsistent lock order. Refactor each transaction to resolve parent IDs first, lock the period row, verify active status, then lock the existing parent and child rows.
+- For a route with an explicit periodID, verify that the resource's persisted period equals the route period while resolving the authoritative parent. Never trust the path parameter alone.
+- For Proker-scoped routes, first resolve proker.period_id without locking, then begin/continue the transaction, lock that period, re-read/lock the Proker, and confirm its period did not change.
+- Preserve all current workflow/document guards and append-only event behavior. This audit does not authorize weakening triggers, granting permissions, or bypassing finance state machines.
+- Before coding, inspect omitted write paths in checklist.go, checklist_templates_admin.go, amendments.go, and all helpers called by the files above, then add table/handler-level integration coverage for each route family.
