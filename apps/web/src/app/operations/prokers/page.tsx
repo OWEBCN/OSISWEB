@@ -104,6 +104,7 @@ export default function ProkerPage() {
   const [milestoneDrafts, setMilestoneDrafts] = useState<Record<string, { title: string; description: string; due_on: string }>>({});
   const [milestoneEditDrafts, setMilestoneEditDrafts] = useState<Record<string, { title: string; description: string; due_on: string }>>({});
   const [milestoneBusy, setMilestoneBusy] = useState<string | null>(null);
+  const [draggedMilestoneID, setDraggedMilestoneID] = useState<string | null>(null);
   const [dependencyDrafts, setDependencyDrafts] = useState<Record<string, string>>({});
   const [activitiesOpen, setActivitiesOpen] = useState<Record<string, boolean>>({});
   const [activitiesByProker, setActivitiesByProker] = useState<Record<string, Activity[]>>({});
@@ -204,6 +205,43 @@ export default function ProkerPage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Milestone gagal dibuat."); }
     finally { setMilestoneBusy(null); }
   }
+  async function reorderMilestones(item: Proker, draggedID: string, targetID: string) {
+    if (draggedID === targetID || milestoneBusy !== null) return;
+    const current = milestonesByProker[item.id] ?? [];
+    const from = current.findIndex((entry) => entry.id === draggedID);
+    const to = current.findIndex((entry) => entry.id === targetID);
+    if (from < 0 || to < 0) return;
+    const reordered = [...current];
+    const [moved] = reordered.splice(from, 1);
+    reordered.splice(to, 0, moved);
+    setMilestoneBusy(item.id); setError(""); setNotice("");
+    try {
+      for (let index = 0; index < reordered.length; index += 1) {
+        const milestone = reordered[index];
+        if (milestone.sort_order === index) continue;
+        await apiRequest<Milestone>(
+          "/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones/" + encodeURIComponent(milestone.id),
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              title: milestone.title,
+              description: milestone.description,
+              due_on: milestone.due_on,
+              status: milestone.status,
+              sort_order: index,
+              expected_updated_at: milestone.updated_at,
+            }),
+          },
+        );
+      }
+      await loadMilestones(item);
+      setNotice("Urutan timeline diperbarui dan setiap perubahan tercatat dalam riwayat.");
+    } catch (cause) {
+      try { await loadMilestones(item); } catch { /* Keep the original failure visible. */ }
+      setError(cause instanceof Error ? cause.message : "Urutan milestone gagal diperbarui. Data dimuat ulang.");
+    } finally { setMilestoneBusy(null); setDraggedMilestoneID(null); }
+  }
+
   function beginMilestoneEdit(milestone: Milestone) {
     setMilestoneEditDrafts((current) => ({
       ...current,
@@ -850,8 +888,21 @@ export default function ProkerPage() {
                       <section className="member-detail-section" aria-label={"Timeline " + item.title}>
                         <h3>Milestone dan dependensi</h3>
                         {(milestonesByProker[item.id] ?? []).length === 0 ? <p>Belum ada milestone.</p> : (milestonesByProker[item.id] ?? []).map((milestone) => (
-                          <article className="directory-item" key={milestone.id}>
-                            <div className="directory-item-heading"><strong>{milestone.title}</strong><span className="directory-status">{milestone.status.replaceAll("_", " ")}</span></div>
+                          <article
+                            className="directory-item"
+                            key={milestone.id}
+                            draggable={milestoneBusy === null}
+                            onDragStart={() => setDraggedMilestoneID(milestone.id)}
+                            onDragOver={(event) => event.preventDefault()}
+                            onDrop={(event) => { event.preventDefault(); if (draggedMilestoneID) void reorderMilestones(item, draggedMilestoneID, milestone.id); }}
+                            onDragEnd={() => setDraggedMilestoneID(null)}
+                            aria-label={"Milestone " + milestone.title + ". Seret untuk mengubah urutan."}
+                          >
+                            <div className="directory-item-heading">
+                              <strong>{milestone.title}</strong>
+                              <span className="directory-status">{milestone.status.replaceAll("_", " ")}</span>
+                              <span className="directory-no-appointment" aria-hidden="true">⠿ Seret untuk urutkan</span>
+                            </div>
                             {milestone.description && <p>{milestone.description}</p>}
                             <p className="directory-no-appointment">Tenggat: {milestone.due_on ?? "Belum ditentukan"} · Dependensi: {milestone.depends_on.length}</p>
                             {milestoneEditDrafts[milestone.id] ? (
