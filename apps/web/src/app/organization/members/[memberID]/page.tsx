@@ -24,6 +24,27 @@ type AppointmentHistoryItem = {
 };
 
 type AppointmentHistory = { member_id: string; items: AppointmentHistoryItem[] };
+type MembershipChangeEvent = {
+  event_type: string;
+  from_status: string | null;
+  to_status: string;
+  reason: string | null;
+  created_at: string;
+};
+type MembershipChangeItem = {
+  request_id: string;
+  changes: Record<string, string>;
+  reason: string;
+  status: string;
+  decision_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  submitted_at: string | null;
+  decided_at: string | null;
+  applied_at: string | null;
+  events: MembershipChangeEvent[];
+};
+type MembershipChangeHistory = { member_id: string; items: MembershipChangeItem[] };
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
 
@@ -44,14 +65,51 @@ async function request<T>(path: string): Promise<T> {
 
 function dateLabel(value: string | null): string {
   if (!value) return "Tidak ditentukan";
-  return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+  return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value.includes("T") ? value : `${value}T00:00:00Z`));
 }
+
+function dateTimeLabel(value: string): string {
+  return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+function changeLabel(changes: Record<string, string>): string {
+  const [field, value] = Object.entries(changes)[0] ?? ["perubahan", ""];
+  const labels: Record<string, string> = {
+    full_name: "Nama lengkap",
+    member_number: "Nomor anggota",
+    membership_status: "Status keanggotaan",
+  };
+  return `${labels[field] ?? field}: ${value}`;
+}
+
+const statusLabels: Record<string, string> = {
+  draft: "Draf",
+  submitted: "Diajukan",
+  needs_revision: "Perlu revisi",
+  awaiting_approval: "Menunggu persetujuan",
+  approved: "Disetujui",
+  rejected: "Ditolak",
+  cancelled: "Dibatalkan",
+};
+
+const eventLabels: Record<string, string> = {
+  created: "Permintaan dibuat",
+  submitted: "Permintaan diajukan",
+  revision_requested: "Revisi diminta",
+  changes_updated: "Perubahan diperbarui",
+  resubmitted: "Permintaan diajukan ulang",
+  approved: "Permintaan disetujui",
+  rejected: "Permintaan ditolak",
+  cancelled: "Permintaan dibatalkan",
+  applied: "Perubahan diterapkan",
+};
 
 export default function MemberDetailPage() {
   const params = useParams<{ memberID: string }>();
   const memberID = params.memberID;
   const [member, setMember] = useState<Member | null>(null);
   const [history, setHistory] = useState<AppointmentHistoryItem[]>([]);
+  const [membershipHistory, setMembershipHistory] = useState<MembershipChangeItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -62,10 +120,12 @@ export default function MemberDetailPage() {
     Promise.all([
       request<Member>(`/api/v1/organization/members/${encodeURIComponent(memberID)}`),
       request<AppointmentHistory>(`/api/v1/organization/members/${encodeURIComponent(memberID)}/appointment-history`),
-    ]).then(([memberResult, historyResult]) => {
+      request<MembershipChangeHistory>(`/api/v1/organization/members/${encodeURIComponent(memberID)}/membership-change-history`),
+    ]).then(([memberResult, historyResult, membershipHistoryResult]) => {
       if (cancelled) return;
       setMember(memberResult);
       setHistory(historyResult.items);
+      setMembershipHistory(membershipHistoryResult.items);
     }).catch((cause) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Gagal memuat detail anggota.");
     }).finally(() => {
@@ -119,6 +179,39 @@ export default function MemberDetailPage() {
                       <div><strong>{item.position}</strong><span>{item.division ?? "Tanpa divisi"}</span></div>
                       <span className={item.status === "active" ? "directory-status" : "member-history-status"}>{item.status}</span>
                       <small>{dateLabel(item.starts_on)} — {dateLabel(item.ends_on)}</small>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <section className="member-detail-section">
+              <h2>Riwayat perubahan keanggotaan</h2>
+              <p className="member-history-note">Menampilkan permintaan perubahan data dan status keanggotaan beserta jejak keputusannya pada periode aktif.</p>
+              {membershipHistory.length === 0 ? (
+                <p className="directory-empty">Belum ada permintaan perubahan keanggotaan.</p>
+              ) : (
+                <ol className="member-history-list">
+                  {membershipHistory.map((item) => (
+                    <li key={item.request_id}>
+                      <div>
+                        <strong>{changeLabel(item.changes)}</strong>
+                        <span>{statusLabels[item.status] ?? item.status}</span>
+                      </div>
+                      <small>Dibuat: {dateTimeLabel(item.created_at)}</small>
+                      <small>Alasan pengajuan: {item.reason}</small>
+                      {item.decision_reason && <small>Catatan keputusan: {item.decision_reason}</small>}
+                      {item.events.length > 0 && (
+                        <ul className="member-history-events">
+                          {item.events.map((event, index) => (
+                            <li key={`${item.request_id}-${index}`}>
+                              <span>{eventLabels[event.event_type] ?? event.event_type}</span>
+                              <small>{dateTimeLabel(event.created_at)}</small>
+                              {event.reason && <small>{event.reason}</small>}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </li>
                   ))}
                 </ol>
