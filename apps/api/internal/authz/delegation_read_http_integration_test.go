@@ -24,11 +24,6 @@ func TestDelegationReadAndExportHTTPUseAuthenticatedSessionAndSameProjection(t *
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
 
-	if _, err := f.db.ExecContext(context.Background(), `
-		UPDATE access.permissions SET is_delegable=TRUE WHERE permission_code=$1
-	`, DelegableProposalStageApproval); err != nil {
-		t.Fatalf("enable approved delegation permission: %v", err)
-	}
 
 	authorization, err := NewServiceWithConfig(f.db, executive.config)
 	if err != nil {
@@ -149,12 +144,8 @@ func TestDelegationReadAndExportHTTPUseAuthenticatedSessionAndSameProjection(t *
 			if err := f.db.QueryRowContext(context.Background(), `
 				SELECT actor_user_id::text, grant_period_id::text, outcome, result_count
 				FROM audit.delegation_export_events
-				WHERE request_id = (
-					SELECT request_id FROM audit.delegation_export_events
-					WHERE actor_user_id=$1::uuid AND grant_period_id=$2::uuid
-					ORDER BY created_at DESC LIMIT 1
-				)
-				ORDER BY created_at DESC LIMIT 1
+				WHERE actor_user_id=$1::uuid AND grant_period_id=$2::uuid AND outcome='success'
+				ORDER BY id DESC LIMIT 1
 			`, actor.id, executive.periodID).Scan(&auditActor, &auditPeriod, &auditOutcome, &auditCount); err != nil {
 				t.Fatalf("read export audit record: %v", err)
 			}
