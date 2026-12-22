@@ -2,6 +2,8 @@ package evidenceupload
 
 import (
 	"database/sql"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,11 +16,14 @@ import (
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidencescan"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/objectstorage"
 )
 
 const uploadSessionTTL = 10 * time.Minute
 const uploadHeadTimeout = 20 * time.Second
+const evidenceScanTimeout = 2 * time.Minute
+const finalizationLease = 3 * time.Minute
 
 type Handler struct {
 	db *sql.DB
@@ -26,13 +31,14 @@ type Handler struct {
 	authorization *authz.Service
 	originWrap func(http.Handler) http.Handler
 	presigner *objectstorage.R2Presigner
+	scanner evidencescan.Scanner
 }
 
-func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *authz.Service, originWrap func(http.Handler) http.Handler, presigner *objectstorage.R2Presigner) (*Handler, error) {
+func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *authz.Service, originWrap func(http.Handler) http.Handler, presigner *objectstorage.R2Presigner, scanner evidencescan.Scanner) (*Handler, error) {
 	if db == nil || sessions == nil || authorization == nil || originWrap == nil {
 		return nil, errors.New("evidence upload handler dependencies are required")
 	}
-	return &Handler{db: db, sessions: sessions, authorization: authorization, originWrap: originWrap, presigner: presigner}, nil
+	return &Handler{db: db, sessions: sessions, authorization: authorization, originWrap: originWrap, presigner: presigner, scanner: scanner}, nil
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
@@ -42,6 +48,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.requestScope)(http.HandlerFunc(h.createUploadSession))))
 	mux.Handle("POST /api/v1/operations/evidence-upload-sessions/{sessionID}/uploaded",
 		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.uploadSessionScope)(http.HandlerFunc(h.confirmUploaded))))
+	mux.Handle("POST /api/v1/operations/evidence-upload-sessions/{sessionID}/finalize",
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.uploadSessionScope)(http.HandlerFunc(h.finalizeUpload))))
 	mux.Handle("GET /api/v1/operations/evidence-upload-sessions/{sessionID}",
 		authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.uploadSessionScope)(http.HandlerFunc(h.getUploadSession)))
 }
@@ -239,6 +247,204 @@ func (h *Handler) finishUploadSession(ctx context.Context, sessionID, actorID, s
 	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil { return fmt.Errorf("audit upload session terminal state: %w", err) }
 	if err := tx.Commit(); err != nil { return fmt.Errorf("commit upload session terminal state: %w", err) }
 	return nil
+}
+
+// finalizeUpload verifies exact bytes from private R2, scans them, and atomically
+// persists immutable version metadata, the system scanner verdict, and session
+// completion. A missing scanner always fails closed.
+func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
+	if h.presigner == nil || h.scanner == nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	sessionID := strings.TrimSpace(r.PathValue("sessionID"))
+	event := auditlog.EventFromContext(r.Context(), "finance.evidence.finalization.started", auditlog.OutcomeSuccess)
+	if !validUUID(sessionID) || event.ActorType != auditlog.ActorUser || !validUUID(event.ActorUserID) {
+		writeError(w, http.StatusNotFound)
+		return
+	}
+
+	var evidenceID, requestID, periodID, objectID, fileName, ownerID, state string
+	var expired bool
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT evidence_id::text,fund_request_id::text,period_id::text,
+		       storage_object_id::text,original_file_name,created_by::text,state,
+		       expires_at<=clock_timestamp()
+		FROM finance.fund_request_evidence_upload_sessions
+		WHERE id=$1::uuid
+	`, sessionID).Scan(&evidenceID,&requestID,&periodID,&objectID,&fileName,&ownerID,&state,&expired)
+	if err != nil || ownerID != event.ActorUserID {
+		writeError(w, http.StatusNotFound)
+		return
+	}
+	if expired && state != "finalizing" {
+		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.expired", auditlog.OutcomeFailure, "upload_session_expired"
+		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "expired", "upload_session_expired", event); err != nil {
+			writeError(w, http.StatusServiceUnavailable); return
+		}
+		writeError(w, http.StatusGone)
+		return
+	}
+	if state == "completed" {
+		writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"completed"})
+		return
+	}
+	if state != "uploaded" && state != "finalizing" {
+		writeError(w, http.StatusConflict)
+		return
+	}
+
+	token, err := newUUID()
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	result, err := h.db.ExecContext(r.Context(), `
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='finalizing',finalization_token=$2::uuid,
+		    finalization_lease_until=clock_timestamp()+INTERVAL '3 minutes'
+		WHERE id=$1::uuid AND (
+		  state='uploaded' OR (state='finalizing' AND finalization_lease_until<=clock_timestamp())
+		) AND expires_at>clock_timestamp()
+	`, sessionID, token)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	affected, err := result.RowsAffected()
+	if err != nil || affected != 1 { writeError(w, http.StatusConflict); return }
+
+	scanCtx, cancel := context.WithTimeout(r.Context(), evidenceScanTimeout)
+	verified, scanErr := evidencescan.HeadInspectApprovedEvidenceAndScan(
+		scanCtx, h.presigner, http.DefaultClient, objectID, time.Minute, time.Minute, h.scanner,
+	)
+	cancel()
+	if scanErr != nil {
+		if isRejectedEvidenceContent(scanErr) {
+			event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.rejected", auditlog.OutcomeFailure, evidenceFailureCode(scanErr)
+			if err := h.finishFinalization(sessionID, token, event.ActorUserID, event, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(r.Context(), `
+					UPDATE finance.fund_request_evidence_upload_sessions
+					SET state='rejected',failure_code=$3,finalization_token=NULL,finalization_lease_until=NULL
+					WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
+				`, sessionID, token, event.ReasonCode)
+				return err
+			}); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+			writeError(w, http.StatusUnprocessableEntity)
+			return
+		}
+		// Scanner/network failures are retryable: release the lease but never
+		// convert an unavailable or incomplete scan into a rejection or clean result.
+		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.failed", auditlog.OutcomeFailure, "verification_unavailable"
+		if err := h.releaseFinalizationLease(sessionID, token, event); err != nil {
+			writeError(w, http.StatusServiceUnavailable); return
+		}
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	defer tx.Rollback()
+	var lockedID string
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT id::text FROM finance.fund_request_evidence
+		WHERE id=$1::uuid AND fund_request_id=$2::uuid AND period_id=$3::uuid FOR UPDATE
+	`, evidenceID, requestID, periodID).Scan(&lockedID); err != nil {
+		writeError(w, http.StatusConflict); return
+	}
+	var versionNumber int
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT COALESCE(MAX(version_number),0)+1
+		FROM finance.fund_request_evidence_versions WHERE evidence_id=$1::uuid
+	`, evidenceID).Scan(&versionNumber); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	var versionID string
+	err = tx.QueryRowContext(r.Context(), `
+		INSERT INTO finance.fund_request_evidence_versions(
+			evidence_id,fund_request_id,period_id,version_number,storage_object_id,
+			original_file_name,media_type,byte_size,checksum_sha256,uploaded_by
+		) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5::uuid,$6,$7,$8,$9,$10::uuid)
+		RETURNING id::text
+	`, evidenceID,requestID,periodID,versionNumber,objectID,fileName,
+		verified.Content.MediaType,verified.Content.Size,verified.Content.SHA256,event.ActorUserID).Scan(&versionID)
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if err := evidencescan.RecordTerminalResult(r.Context(), tx, versionID, verified.Verdict); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+
+	event.EntityType, event.EntityID = "finance_evidence_version", versionID
+	if verified.Verdict == evidencescan.VerdictClean {
+		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.completed", auditlog.OutcomeSuccess, ""
+		_, err = tx.ExecContext(r.Context(), `
+			UPDATE finance.fund_request_evidence_upload_sessions
+			SET state='completed',completed_version_id=$3::uuid,
+			    finalization_token=NULL,finalization_lease_until=NULL
+			WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
+		`, sessionID,token,versionID)
+	} else {
+		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.rejected", auditlog.OutcomeFailure, "malware_detected"
+		_, err = tx.ExecContext(r.Context(), `
+			UPDATE finance.fund_request_evidence_upload_sessions
+			SET state='rejected',failure_code='malware_detected',
+			    finalization_token=NULL,finalization_lease_until=NULL
+			WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
+		`, sessionID,token)
+	}
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if err := auditlog.NewWriter(tx).Write(r.Context(), event); err != nil {
+		writeError(w, http.StatusServiceUnavailable); return
+	}
+	if err := tx.Commit(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	if verified.Verdict == evidencescan.VerdictRejected {
+		writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"rejected"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"completed","version_id":versionID})
+}
+
+func (h *Handler) finishFinalization(sessionID, token, actorID string, event auditlog.Event, mutate func(*sql.Tx) error) error {
+	tx, err := h.db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { return err }
+	defer tx.Rollback()
+	if err := mutate(tx); err != nil { return err }
+	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
+	if err := auditlog.NewWriter(tx).Write(context.Background(), event); err != nil { return err }
+	return tx.Commit()
+}
+
+func (h *Handler) releaseFinalizationLease(sessionID, token string, event auditlog.Event) error {
+	tx, err := h.db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { return err }
+	defer tx.Rollback()
+	result, err := tx.Exec(`
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='uploaded',finalization_token=NULL,finalization_lease_until=NULL
+		WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
+	`, sessionID, token)
+	if err != nil { return err }
+	if affected, err := result.RowsAffected(); err != nil || affected != 1 { return errors.New("finalization lease was lost") }
+	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
+	if err := auditlog.NewWriter(tx).Write(context.Background(), event); err != nil { return err }
+	return tx.Commit()
+}
+
+func isRejectedEvidenceContent(err error) bool {
+	return errors.Is(err, objectstorage.ErrEmptyObject) ||
+		errors.Is(err, objectstorage.ErrObjectTooLarge) ||
+		errors.Is(err, objectstorage.ErrMediaTypeRejected)
+}
+
+func evidenceFailureCode(err error) string {
+	switch {
+	case errors.Is(err, objectstorage.ErrEmptyObject): return "empty_object"
+	case errors.Is(err, objectstorage.ErrObjectTooLarge): return "file_too_large"
+	default: return "unsupported_or_malformed_content"
+	}
+}
+
+func newUUID() (string, error) {
+	var value [16]byte
+	if _, err := rand.Read(value[:]); err != nil { return "", err }
+	value[6] = (value[6] & 0x0f) | 0x40
+	value[8] = (value[8] & 0x3f) | 0x80
+	encoded := hex.EncodeToString(value[:])
+	return encoded[:8]+"-"+encoded[8:12]+"-"+encoded[12:16]+"-"+encoded[16:20]+"-"+encoded[20:], nil
 }
 
 func (h *Handler) getUploadSession(w http.ResponseWriter, r *http.Request) {
