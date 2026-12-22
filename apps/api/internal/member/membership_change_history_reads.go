@@ -88,18 +88,31 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		if submittedAt.Valid { item.SubmittedAt = &submittedAt.Time }
 		if decidedAt.Valid { item.DecidedAt = &decidedAt.Time }
 		if appliedAt.Valid { item.AppliedAt = &appliedAt.Time }
+		item.Events = make([]membershipChangeEvent, 0)
+		result.Items = append(result.Items, item)
+	}
+	if err := rows.Err(); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err := rows.Close(); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
 
+	// Load events only after closing the request cursor. This also works with
+	// pools configured for a single database connection in integration tests.
+	for index := range result.Items {
 		eventRows, err := h.db.QueryContext(r.Context(), `
 			SELECT event_type, from_status, to_status, reason, created_at
 			FROM organization.member_change_request_events
 			WHERE request_id=$1::uuid
 			ORDER BY created_at ASC, id ASC
-		`, item.RequestID)
+		`, result.Items[index].RequestID)
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable)
 			return
 		}
-		item.Events = make([]membershipChangeEvent, 0)
 		for eventRows.Next() {
 			var event membershipChangeEvent
 			var fromStatus, reason sql.NullString
@@ -110,7 +123,7 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 			}
 			if fromStatus.Valid { event.FromStatus = &fromStatus.String }
 			if reason.Valid { event.Reason = &reason.String }
-			item.Events = append(item.Events, event)
+			result.Items[index].Events = append(result.Items[index].Events, event)
 		}
 		if err := eventRows.Err(); err != nil {
 			_ = eventRows.Close()
@@ -118,11 +131,6 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 			return
 		}
 		_ = eventRows.Close()
-		result.Items = append(result.Items, item)
-	}
-	if err := rows.Err(); err != nil {
-		writeError(w, http.StatusServiceUnavailable)
-		return
 	}
 	writeJSON(w, http.StatusOK, result)
 }
