@@ -34,6 +34,7 @@ type milestoneResponse struct {
 	ProkerID string `json:"proker_id"`
 	Title string `json:"title"`
 	Description string `json:"description"`
+	StartsOn *string `json:"starts_on"`
 	DueOn *string `json:"due_on"`
 	Status string `json:"status"`
 	SortOrder int `json:"sort_order"`
@@ -96,7 +97,7 @@ func (h *Handler) updateProkerMilestone(w http.ResponseWriter,r *http.Request) {
 	req.Title=strings.TrimSpace(req.Title);req.Description=strings.TrimSpace(req.Description);req.Status=strings.TrimSpace(req.Status)
 	if req.Title==""||len(req.Title)>180||len(req.Description)>10000||(req.Status!="pending"&&req.Status!="in_progress"&&req.Status!="done"&&req.Status!="cancelled")||strings.TrimSpace(req.ExpectedUpdatedAt)==""||!validMilestoneSortOrder(req.SortOrder){writeOperationsError(w,http.StatusBadRequest);return}
 	if _,err:=time.Parse(time.RFC3339Nano,req.ExpectedUpdatedAt);err!=nil{writeOperationsError(w,http.StatusBadRequest);return}
-	due,err:=parseOptionalDate(req.DueOn);if err!=nil{writeOperationsError(w,http.StatusBadRequest);return}
+	starts,err:=parseOptionalDate(req.StartsOn);if err!=nil{writeOperationsError(w,http.StatusBadRequest);return}; due,err:=parseOptionalDate(req.DueOn);if err!=nil||!validMilestoneDateRange(starts,due){writeOperationsError(w,http.StatusBadRequest);return}
 	event:=auditlog.EventFromContext(r.Context(),"operations.milestone.updated",auditlog.OutcomeSuccess);if event.ActorType!=auditlog.ActorUser||!validOperationsUUID(event.ActorUserID){writeOperationsError(w,http.StatusUnauthorized);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};defer tx.Rollback()
 	var approved bool;err=tx.QueryRowContext(r.Context(),`SELECT workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&approved)
