@@ -36,6 +36,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/decision", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.approve", h.projectScope)(http.HandlerFunc(h.decideProker))))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/cancel", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.cancel", h.projectScope)(http.HandlerFunc(h.cancelProker))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProker)))
+	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/history", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.getProkerHistory)))
 }
 
 type prokerSummary struct {
