@@ -838,3 +838,15 @@ This resolves the edit-versus-recreate decision. Revoke-and-recreate remains req
 - Delegation creation and amendment must validate the permission against the authoritative catalog at transaction time; a client-supplied permission name is never sufficient.
 - The delegation-management feature does not itself make `access.delegation.manage` delegable.
 - This decision does not grant any role additional permissions or authorize a runtime catalog change.
+
+
+## Governance decision recorded — delegation resource scopes
+
+**Approved direction:** delegation resource scope may be division-scoped, period-scoped, or global only where the authoritative permission catalog and grantor's existing authority explicitly permit that scope.
+
+- A division-scoped delegation is limited to the specified division within its grant period.
+- A period-scoped delegation is limited to the specified organizational period.
+- A global resource scope is not automatically available. It may be used only if explicitly supported by the permission's authoritative scope rules and the grantor's authority; never infer global scope from a missing or empty scope value.
+- Every delegation, including one with global resource scope, remains bound to the organizational period in which it was granted and ceases to authorize when that period closes.
+- The grantor cannot widen scope beyond their own authority. Creation and amendment must validate scope server-side against the permission catalog, grantor authority, and authoritative period in the same transaction.
+- This decision does not expand the currently approved delegable permission catalog, grant new role permissions, or authorize runtime/schema changes by itself.
