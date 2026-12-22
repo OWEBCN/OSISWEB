@@ -144,4 +144,4 @@ jobs:
           cat /tmp/oweb-e2e-api.log
           exit 1
       - name: Run real API browser tests
-        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts apps/web/e2e/auth.password-change.real-api.spec.ts apps/web/e2e/auth.recovery.real-api.spec.ts
+        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts apps/web/e2e/auth.password-change.real-api.spec.ts apps/web/e2e/auth.recovery.real-api.spec.ts apps/web/e2e/operations.default-deny.real-api.spec.ts
