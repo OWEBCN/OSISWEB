@@ -15,10 +15,7 @@ const (
 	ScopeProject  ScopeType = "project"
 )
 
-var (
-	ErrInvalidScope = errors.New("authorization scope is invalid")
-	ErrProjectScopeUnavailable = errors.New("project authorization scope is not available yet")
-)
+var ErrInvalidScope = errors.New("authorization scope is invalid")
 
 // Scope describes the resource context being accessed. Division scope includes
 // both the division and its parent period to prevent cross-period ambiguity.
@@ -47,7 +44,7 @@ func (s Scope) Validate() error {
 		if !isUUIDLike(s.ProjectID) || s.PeriodID != "" || s.DivisionID != "" {
 			return ErrInvalidScope
 		}
-		return ErrProjectScopeUnavailable
+		return nil
 	default:
 		return ErrInvalidScope
 	}
