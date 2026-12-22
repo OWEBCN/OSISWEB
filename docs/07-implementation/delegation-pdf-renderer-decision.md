@@ -39,3 +39,8 @@ Upstream references:
 5. Keep route registration and feature activation blocked until the production DB trust-boundary runbook is completed.
 
 This decision does not select a hosting provider, font delivery mechanism, object-storage path, or production runtime configuration.
+
+
+## CI visual-review artifact
+
+The Go API CI job writes a deterministic, multi-page delegation-history PDF fixture when `OWEB_PDF_VISUAL_FIXTURE_PATH` is set. CI uploads it as the `delegation-pdf-visual-review` artifact for seven days. This artifact is a synthetic test fixture, not production data. A successful CI upload does not complete the required human visual review: inspect the PDF in at least two independent readers for clipping, wrapping, page breaks, font embedding/rendering, and text extraction, then record the review result separately.
