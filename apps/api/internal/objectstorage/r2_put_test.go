@@ -59,3 +59,17 @@ func TestPutObjectDoesNotFollowRedirect(t *testing.T) {
 	err := p.PutObject(context.Background(), client, "550e8400-e29b-41d4-a716-446655440000", time.Minute, []byte("x"), 8)
 	if err == nil || calls != 1 { t.Fatalf("error = %v, calls = %d; want one failed non-followed redirect", err, calls) }
 }
+
+func TestPutObjectHonorsCanceledContext(t *testing.T) {
+	p := testPresigner(t)
+	called := false
+	client := &http.Client{Transport: r2PutRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		called = true
+		return nil, errors.New("transport must not run")
+	})}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := p.PutObject(ctx, client, "550e8400-e29b-41d4-a716-446655440000", time.Minute, []byte("x"), 8)
+	if err == nil { t.Fatal("expected canceled request error") }
+	if called { t.Fatal("transport was called after context cancellation") }
+}
