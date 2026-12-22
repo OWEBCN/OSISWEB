@@ -57,6 +57,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}/milestones/{milestoneID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.updateProkerMilestone))))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/milestones/{milestoneID}/dependencies/{dependsOnID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.addMilestoneDependency))))
 	mux.Handle("DELETE /api/v1/operations/prokers/{prokerID}/milestones/{milestoneID}/dependencies/{dependsOnID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "milestone.manage", h.projectScope)(http.HandlerFunc(h.removeMilestoneDependency))))
+
+	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/roles", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.listProkerRoles)))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/roles", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.manage_roles", h.projectScope)(http.HandlerFunc(h.assignProkerRole))))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/roles/{roleID}/end", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.manage_roles", h.projectScope)(http.HandlerFunc(h.endProkerRole))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/committee", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.listProkerCommittee)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/committee/sections", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "committee.manage", h.projectScope)(http.HandlerFunc(h.createProkerCommitteeSection))))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/committee/members", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "committee.manage", h.projectScope)(http.HandlerFunc(h.assignProkerCommitteeMember))))
