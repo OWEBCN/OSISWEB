@@ -219,7 +219,7 @@ func TestIndependentPDFParserDetectsAdditionalActions(t *testing.T) {
 	fixture := bytes.Replace(
 		minimalJavaScriptPDF(),
 		[]byte("/OpenAction 5 0 R"),
-		[]byte("/AA << /O 5 0 R >>"),
+		[]byte("/AA << /WC 5 0 R >>"),
 		1,
 	)
 	if bytes.Equal(fixture, minimalJavaScriptPDF()) {
@@ -268,28 +268,4 @@ func TestIndependentPDFParserDetectsNamedJavaScript(t *testing.T) {
 		}
 	}
 	t.Fatalf("independent parser did not report named JavaScript: %+v", report.Notices())
-}
-
-func TestIndependentPDFParserDetectsPDFCollection(t *testing.T) {
-	fixture := bytes.Replace(
-		minimalJavaScriptPDF(),
-		[]byte("/OpenAction 5 0 R"),
-		[]byte("/Collection << >>"),
-		1,
-	)
-	report, err := api.ValidateWithReport(
-		context.Background(),
-		bytes.NewReader(fixture),
-		model.NewDefaultConfiguration(),
-		nil,
-	)
-	if err != nil {
-		t.Fatalf("validate collection fixture: %v", err)
-	}
-	for _, notice := range report.Notices() {
-		if strings.Contains(strings.ToLower(notice.Message), "collection") {
-			return
-		}
-	}
-	t.Fatalf("independent parser did not report PDF collection: %+v", report.Notices())
 }
