@@ -403,3 +403,48 @@ The shared period lifecycle protocol must be enforced at all mutation entry poin
 - Whether revoking a period-scoped role assignment after closure is permitted as a security-containment action, and who may do it.
 - Whether global delegations are intended to survive across organizational periods when the same people are reappointed, or must be explicitly period-bound.
 - Whether OWEB needs a production delegation create/revoke workflow at all; if yes, its authorized actors, scope, audit requirements, and period-close behavior must be approved first.
+
+
+## Archived-period read-path inventory
+
+This pass inspected the current member-history readers and representative Operations, Secretariat, and Finance readers on `main`. It is a source inventory, not a claim that every route in every package has been enumerated.
+
+### Member and organization readers
+| Reader | Current period behavior | Closure impact / required treatment |
+|---|---|---|
+| `member/appointment_history_reads.go` | Joins parent period with `p.status='active'`; also filters membership status active | Existing appointment history cannot read archived periods. Add an explicit period-addressed history path or adjust the route contract without widening its permission. |
+| `member/membership_change_history_reads.go` | Requires membership status active and parent period active | Archived membership history is hidden. Historical membership status may also be ended/inactive; archive reads must not confuse historical membership with current eligibility. |
+| `member/change_request_reads.go` | Personal list resolves only current active period; query filters parent period active | Current-period inbox is operational, not an archive browser. Add explicit period selection for authorized history; keep pending decisions/actions denied after closure. |
+| `member/division_placement_reads.go` | Candidate/current placement reads join active period; active placement filters remain | These are operational placement views, not complete historical placement records. Use the dedicated history reader for archive visibility and preserve appointment/placement events. |
+| `member/organization_structure_reads.go` | Explicit period ID is accepted by scope, but parent period lookup requires active status | Archived divisions/positions cannot be inspected through this route. A period-addressed read may allow authorized history without making archived entities eligible for new assignments. |
+| `member/http.go` | Member directory/detail/count queries require active period and active membership/member | Treat as operational member directory. Do not silently turn it into a historical archive reader. |
+
+### Operations, Secretariat, and Finance readers
+- `operations/http.go`: active-period resolver and division picker are explicitly operational. Proker list/detail queries are period-scoped and do not consistently filter the parent period's status. Therefore, an archived Proker may remain readable through a route that was not designed as an archive reader.
+- `operations/activities.go`: list activities, needs, and rundown queries resolve from a scoped Proker and do not themselves check parent period status. These may expose archived-period records if the caller's existing scope authorization allows them.
+- `operations/documents.go`: document and version readers use explicit period/document scope and do not check parent period status. This is useful for preservation, but currently is not distinguished as a formal archive-read contract.
+- `operations/correspondence.go`: correspondence and event-history readers use period scope and do not check parent period status. Keep these records readable under existing scope where permitted; do not infer new roles.
+- `operations/finance_budget.go`: budget plan, revision, line, and event readers use period-scoped IDs and do not check parent period status. Preserve authorized financial history; all write handlers still need independent period-first close synchronization.
+- `operations/finance_fund_request.go`: fund request and event readers use period-scoped IDs and do not check parent period status. Private evidence download remains separately governed by existing finance permission and clean-only constraints.
+
+### Authorization behavior that affects archived reads
+- `authz.Service.evaluate` checks assignment validity, exact permission, and resource scope. For ordinary roles it does not globally reject a scope merely because its parent period is archived.
+- The active-period requirement in direct authorization is specifically applied to configured executive role codes (Ketua/Wakil) and delegated authority checks. Other period-scoped role assignments may still authorize a permission in an archived period while their assignment time window remains valid.
+- Consequently, the current repository has a mixed and implicit archive-read behavior: some member routes hard-filter active periods, while many Operations/Secretariat/Finance reads do not. This must be made explicit before adding archive routes or changing authorization semantics.
+
+### Safe target contract (no permission expansion)
+1. Keep active-period pickers, current member directory, current placement candidates, and current operational inboxes active-only.
+2. Preserve existing authorized read access to historical Proker, correspondence, document versions, budgets, fund requests, immutable events, and clean evidence; do not broaden permission codes or role grants.
+3. Provide explicit period-addressed historical member/appointment/change-request/organization-structure reads for existing permission holders, subject to the same period/division resource scope checks. Historical records must not be filtered by current active membership where that would erase past facts.
+4. Separate read from mutation: a route being able to display archived data must never imply that it can edit, submit, approve, cancel, assign, or create records in that period.
+5. Do not change the authorization service to globally deny archived scopes until the read/mutation route matrix and any necessary archive-read behavior are implemented and tested. Conversely, do not assume all currently readable archived data is intentionally an archive feature; add explicit tests and documentation.
+6. Private finance evidence remains available only through the existing `finance.fund_request.read` scope and clean-only download path. Period closure must not make pending scan records downloadable or weaken storage privacy.
+
+### Required archive-read acceptance tests
+- Existing permission holder can read explicitly addressed archived-period historical records within their assigned scope.
+- Same actor cannot read another period/division by changing a path or query identifier.
+- Current-period pickers and operational inboxes do not return archived periods.
+- Historical member/appointment/change-request reads preserve ended/inactive historical facts without presenting them as currently eligible.
+- Authorized Finance history remains readable after close; unclean evidence remains unavailable.
+- Read access never enables a mutation; all archived-period writes fail at the transaction/database lifecycle boundary.
+- No new role, permission code, or scope grant is introduced by archive-read implementation.
