@@ -10,7 +10,7 @@ func TestDelegationHistoryIsVisibleOnlyToGrantorAndDelegate(t *testing.T) {
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
 	if _, err := f.db.ExecContext(context.Background(), `
 		UPDATE access.permissions SET is_delegable=TRUE WHERE permission_code=$1
-	`, DelegableProposalStageApproval); err != nil {
+	`, f.permissionCode); err != nil {
 		t.Fatalf("enable approved test permission: %v", err)
 	}
 
@@ -29,7 +29,7 @@ func TestDelegationHistoryIsVisibleOnlyToGrantorAndDelegate(t *testing.T) {
 		if len(page.Items[0].Events) != 1 || page.Items[0].Events[0].EventType != "created" {
 			t.Fatalf("expected allowlisted creation event, got %+v", page.Items[0].Events)
 		}
-		if len(page.Items[0].PermissionCodes) != 1 || page.Items[0].PermissionCodes[0] != DelegableProposalStageApproval {
+		if len(page.Items[0].PermissionCodes) != 1 || page.Items[0].PermissionCodes[0] != f.permissionCode {
 			t.Fatalf("unexpected permission projection: %+v", page.Items[0].PermissionCodes)
 		}
 	}
@@ -49,7 +49,7 @@ func TestDelegationHistoryShowsClosedPeriodAndSupportsFilters(t *testing.T) {
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
 	if _, err := f.db.ExecContext(context.Background(), `
 		UPDATE access.permissions SET is_delegable=TRUE WHERE permission_code=$1
-	`, DelegableProposalStageApproval); err != nil {
+	`, f.permissionCode); err != nil {
 		t.Fatalf("enable approved test permission: %v", err)
 	}
 
