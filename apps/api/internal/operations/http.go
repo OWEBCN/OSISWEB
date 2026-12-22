@@ -42,6 +42,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/checklist", authz.RequirePermission(h.sessions, h.authorization, "proker.checklist.read", h.projectScope)(http.HandlerFunc(h.listProkerChecklist)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/checklist", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.checklist.manage", h.projectScope)(http.HandlerFunc(h.createProkerChecklistItem))))
 	mux.Handle("PUT /api/v1/operations/prokers/{prokerID}/checklist/{itemID}", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.checklist.manage", h.projectScope)(http.HandlerFunc(h.updateProkerChecklistItem))))
+	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/checklist/{itemID}/history", authz.RequirePermission(h.sessions, h.authorization, "proker.checklist.read", h.projectScope)(http.HandlerFunc(h.getProkerChecklistHistory)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/amendments", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "proker.amend", h.projectScope)(http.HandlerFunc(h.createProkerAmendment))))
 	mux.Handle("GET /api/v1/operations/prokers/{prokerID}/amendments", authz.RequirePermission(h.sessions, h.authorization, "proker.read", h.projectScope)(http.HandlerFunc(h.listProkerAmendments)))
 
