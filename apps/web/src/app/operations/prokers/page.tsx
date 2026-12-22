@@ -33,6 +33,24 @@ type Task = {
 };
 type TaskDraft = { title: string; description: string; priority: string; due_at: string; assignee_membership_id: string };
 type Milestone = { id: string; proker_id: string; title: string; description: string; starts_on: string | null; due_on: string | null; status: string; sort_order: number; completed_at: string | null; updated_at: string; depends_on: string[] };
+
+function milestoneTimelineGeometry(milestone: Milestone, all: Milestone[]) {
+  const dates = all.flatMap((entry) => [entry.starts_on, entry.due_on])
+    .filter((value): value is string => Boolean(value))
+    .map((value) => Date.parse(value + "T00:00:00Z"))
+    .filter(Number.isFinite);
+  if (dates.length === 0) return null;
+  const min = Math.min(...dates);
+  const rawMax = Math.max(...dates);
+  const max = rawMax === min ? min + 86400000 : rawMax;
+  const position = (value: string) => Math.max(0, Math.min(100, ((Date.parse(value + "T00:00:00Z") - min) / (max - min)) * 100));
+  if (milestone.starts_on && milestone.due_on) {
+    const left = position(milestone.starts_on);
+    return { left, width: Math.max(1, position(milestone.due_on) - left), point: null };
+  }
+  const pointDate = milestone.starts_on ?? milestone.due_on;
+  return pointDate ? { left: position(pointDate), width: 0, point: position(pointDate) } : null;
+}
 type CommitteeSection = { id: string; proker_id: string; name: string; description: string; sort_order: number };
 type CommitteeMember = { id: string; membership_id: string; member_name: string; member_number: string | null; section_id: string | null; section_name: string | null; role_label: string; is_person_in_charge: boolean; ends_at: string | null };
 type CommitteeData = { sections: CommitteeSection[]; members: CommitteeMember[] };
@@ -198,6 +216,7 @@ export default function ProkerPage() {
   async function createMilestone(item: Proker) {
     const draft = milestoneDrafts[item.id] ?? { title: "", description: "", starts_on: "", due_on: "" };
     if (!draft.title.trim()) { setError("Nama milestone wajib diisi."); return; }
+    if (draft.starts_on && draft.due_on && draft.due_on < draft.starts_on) { setError("Tanggal mulai tidak boleh melewati tenggat."); return; }
     setMilestoneBusy(item.id); setError(""); setNotice("");
     try {
       await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones", { method: "POST", body: JSON.stringify({ title: draft.title, description: draft.description, starts_on: draft.starts_on || null, due_on: draft.due_on || null }) });
@@ -258,6 +277,7 @@ export default function ProkerPage() {
   async function saveMilestoneEdit(item: Proker, milestone: Milestone) {
     const draft = milestoneEditDrafts[milestone.id];
     if (!draft || !draft.title.trim()) { setError("Nama milestone wajib diisi."); return; }
+    if (draft.starts_on && draft.due_on && draft.due_on < draft.starts_on) { setError("Tanggal mulai tidak boleh melewati tenggat."); return; }
     setMilestoneBusy(milestone.id); setError(""); setNotice("");
     try {
       await apiRequest("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/milestones/" + encodeURIComponent(milestone.id), {
@@ -890,6 +910,7 @@ export default function ProkerPage() {
                     {milestonesOpen[item.id] && (
                       <section className="member-detail-section" aria-label={"Timeline " + item.title}>
                         <h3>Milestone dan dependensi</h3>
+                        <p className="directory-no-appointment">Skala waktu mengikuti rentang tanggal milestone yang tersedia. Batang menunjukkan rentang mulai–tenggat; satu tanggal ditampilkan sebagai penanda.</p>
                         {(milestonesByProker[item.id] ?? []).length === 0 ? <p>Belum ada milestone.</p> : (milestonesByProker[item.id] ?? []).map((milestone) => (
                           <article
                             className="directory-item"
@@ -909,7 +930,19 @@ export default function ProkerPage() {
                               <button className="directory-action" type="button" aria-label={"Turunkan " + milestone.title} disabled={milestoneBusy !== null || (milestonesByProker[item.id] ?? []).findIndex((entry) => entry.id === milestone.id) === (milestonesByProker[item.id] ?? []).length - 1} onClick={() => moveMilestone(item, milestone, 1)}>Turun</button>
                             </div>
                             {milestone.description && <p>{milestone.description}</p>}
-                            <p className="directory-no-appointment">Tenggat: {milestone.due_on ?? "Belum ditentukan"} · Dependensi: {milestone.depends_on.length}</p>
+                            {(() => {
+                              const geometry = milestoneTimelineGeometry(milestone, milestonesByProker[item.id] ?? []);
+                              if (!geometry) return <p className="directory-no-appointment">Tanggal belum ditentukan.</p>;
+                              return (
+                                <div role="img" aria-label={geometry.point === null ? "Rentang " + (milestone.starts_on ?? "") + " sampai " + (milestone.due_on ?? "") : "Penanda tanggal " + (milestone.starts_on ?? milestone.due_on ?? "")}
+                                  style={{ position: "relative", height: 10, margin: "8px 0", borderRadius: 999, background: "var(--surface-tertiary, #e5e7eb)", overflow: "hidden" }}>
+                                  {geometry.point === null
+                                    ? <div style={{ position: "absolute", left: geometry.left + "%", width: geometry.width + "%", height: "100%", borderRadius: 999, background: "currentColor", opacity: 0.7 }} />
+                                    : <div style={{ position: "absolute", left: geometry.point + "%", top: 0, width: 10, height: 10, borderRadius: 999, background: "currentColor", transform: "translateX(-50%)" }} />}
+                                </div>
+                              );
+                            })()}
+                            <p className="directory-no-appointment">Mulai: {milestone.starts_on ?? "Belum ditentukan"} · Tenggat: {milestone.due_on ?? "Belum ditentukan"} · Dependensi: {milestone.depends_on.length}</p>
                             {milestoneEditDrafts[milestone.id] ? (
                               <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void saveMilestoneEdit(item, milestone); }}>
                                 <label className="auth-label">Nama milestone<input required maxLength={180} value={milestoneEditDrafts[milestone.id].title} onChange={(event) => setMilestoneEditDrafts((current) => ({ ...current, [milestone.id]: { ...current[milestone.id], title: event.target.value } }))} /></label>
