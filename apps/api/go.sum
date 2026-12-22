@@ -52,3 +52,5 @@ modernc.org/sqlite v1.62.0/go.mod h1:Jzjh1mt4s0HuQ0KvtB1LIuHiGRmU2D5pgj8dUhW7/SE
 golang.org/x/crypto v0.58.0 h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54=
 golang.org/x/crypto v0.58.0/go.mod h1:Xh+kl5A+M0gMiWDytH2Hhr5Z7WbNCpv/eB/EFgfSk+w=
 golang.org/x/sys v0.49.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
+github.com/giraffesyo/pdf v0.10.0 h1:eODFiTmaK80PqBnoMLYA8bFbUILS2g8X3sq7c5jmrqE=
+github.com/giraffesyo/pdf v0.10.0/go.mod h1:D4dPdjxKzJNNKRhgtVEYGezUnXCRHw9fmDtG0mSSd80=
