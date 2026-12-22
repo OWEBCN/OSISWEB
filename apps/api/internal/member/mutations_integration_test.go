@@ -333,11 +333,17 @@ func TestMembershipStatusRequestPermissionAndRejectionBoundaries(t *testing.T) {
 	f := newMemberHTTPFixture(t)
 	secretaryID := f.createRoleUser(t,"sekretaris_bph","")
 	psdmID := f.createRoleUser(t,"ketua_psdm","")
-	for _, userID := range []string{f.ketuaID,psdmID,secretaryID} {
-		response := mutationRequest(t,f,userID,http.MethodPost,
+	// The three roles are independently allowed to submit, but only one
+	// unresolved status request may exist for this membership in this period.
+	first := mutationRequest(t,f,f.ketuaID,http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+		`{"status":"completed","reason":"Requesting membership completion"}`)
+	if first.Code != http.StatusAccepted { t.Fatalf("authorized requester status=%d body=%s, want 202",first.Code,first.Body.String()) }
+	for _, userID := range []string{psdmID,secretaryID} {
+		competing := mutationRequest(t,f,userID,http.MethodPost,
 			"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
 			`{"status":"completed","reason":"Requesting membership completion"}`)
-		if response.Code != http.StatusAccepted { t.Fatalf("authorized requester %s status=%d body=%s, want 202",userID,response.Code,response.Body.String()) }
+		if competing.Code != http.StatusConflict { t.Fatalf("competing requester %s status=%d body=%s, want 409",userID,competing.Code,competing.Body.String()) }
 	}
 	denied := mutationRequest(t,f,f.treasurerID,http.MethodPost,
 		"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
