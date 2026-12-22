@@ -133,6 +133,7 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 	pembinaID := createUser("fund_pembina")
 	verifierID := createUser("fund_verifier")
 	disburserID := createUser("fund_disburser")
+	waitingDisburserID := createUser("fund_waiting_disburser")
 
 	var periodID, planID, revisionID, lineID, requestID, eventID string
 	if err := tx.QueryRowContext(ctx, "INSERT INTO organization.periods (period_code,name,starts_on,status) VALUES ($1,'Fund request integration test',CURRENT_DATE,'draft') RETURNING id::text", "fund_"+suffix).Scan(&periodID); err != nil {
@@ -165,6 +166,10 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Venue for program','facility',700,$5::uuid)
 		RETURNING id::text`, periodID, planID, revisionID, lineID, requesterID).Scan(&requestID); err != nil {
 		t.Fatalf("create fund request against approved budget: %v", err)
+	}
+	// Simulate evidence metadata having been recorded; the public API does not yet expose evidence upload.
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET evidence_status='provided' WHERE id=$1::uuid", requestID); err != nil {
+		t.Fatalf("mark evidence metadata as provided for the successful-path fixture: %v", err)
 	}
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.fund_request_events(fund_request_id,period_id,actor_user_id,event_type,after_state)
@@ -232,6 +237,28 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='disbursed',disbursed_by=$2::uuid,disbursed_at=CURRENT_TIMESTAMP,disbursement_reference='PAY-001' WHERE id=$1::uuid", requestID, disburserID); err != nil {
 		t.Fatalf("record disbursement: %v", err)
 	}
+
+	// A request explicitly waiting for evidence may be reviewed and approved, but cannot be disbursed.
+	var waitingRequestID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Evidence pending','facility',100,$5::uuid)
+		RETURNING id::text`, periodID, planID, revisionID, lineID, chairID).Scan(&waitingRequestID); err != nil {
+		t.Fatalf("create waiting-for-evidence request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", waitingRequestID, chairID); err != nil {
+		t.Fatalf("submit waiting-for-evidence request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", waitingRequestID, requesterID); err != nil {
+		t.Fatalf("review waiting-for-evidence request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", waitingRequestID, disburserID); err != nil {
+		t.Fatalf("approve waiting-for-evidence request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='verified',verified_by=$2::uuid,verified_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", waitingRequestID, verifierID); err != nil {
+		t.Fatalf("verify waiting-for-evidence request: %v", err)
+	}
+	assertRejected(t, "UPDATE finance.fund_requests SET status='disbursed',disbursed_by=$2::uuid,disbursed_at=CURRENT_TIMESTAMP,disbursement_reference='PAY-002' WHERE id=$1::uuid", waitingRequestID, waitingDisburserID)
 
 	assertRejected(t, "UPDATE finance.fund_request_events SET reason='rewritten' WHERE id=$1::uuid", eventID)
 	assertRejected(t, "DELETE FROM finance.fund_request_events WHERE id=$1::uuid", eventID)
