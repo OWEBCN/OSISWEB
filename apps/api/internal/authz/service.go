@@ -300,7 +300,7 @@ func (s *Service) authorizeDelegation(
 		  AND delegation.revoked_at IS NULL
 		  AND delegation.grant_period_id IS NOT NULL
 		  AND delegation.starts_at <= clock_timestamp()
-		  AND delegation.ends_at > clock_timestamp()
+		  AND (delegation.ends_at IS NULL OR delegation.ends_at > clock_timestamp())
 		  AND (
 		      delegation.scope_type = 'global'
 		      OR (
