@@ -108,8 +108,8 @@ func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Req
 		switch {
 		case errors.Is(err, ErrInvalidDelegationHistoryFilter):
 			writeDelegationHTTPError(w, http.StatusBadRequest, "invalid export filter")
-		case errors.Is(err, ErrDelegationExportTooManyRecords):
-			writeDelegationHTTPError(w, http.StatusRequestEntityTooLarge, "export contains too many records; narrow the filters")
+		case errors.Is(err, ErrDelegationExportTooManyRecords), errors.Is(err, ErrDelegationHistoryEventsExceeded):
+			writeDelegationHTTPError(w, http.StatusUnprocessableEntity, "export exceeds a bounded result limit; narrow the filters")
 		default:
 			writeDelegationHTTPError(w, http.StatusServiceUnavailable, "delegation export is temporarily unavailable")
 		}
