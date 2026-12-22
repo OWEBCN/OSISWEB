@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. M2.2 tersedia pada PR #57 (branch `feat/m2.2-operational-core-foundation`), seluruh CI terbaru lulus, PR siap ditinjau dan belum digabung. M2.3 tersedia pada PR #58 (branch `feat/m2.3-secretariat-administration`) yang ditumpuk di atas PR #57; cakupan checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, dan metadata/versi dokumen telah diimplementasikan. Pada head `e23bbcd7c472d9a0c4d9a768c26941c6aac9ef82`, Web checks serta Go API/database checks lulus pada CI run `51025048699`; Browser E2E real Go API + PostgreSQL masih berjalan. PR #58 tetap draft dan belum digabung. Tidak ada role grants produksi baru; kebijakan penugasan owner checklist dan kebijakan penyimpanan file biner masih menunggu keputusan. BUMF tetap dikerjakan setelah sistem inti stabil.
+- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. M2.2 tersedia pada PR #57 (branch `feat/m2.2-operational-core-foundation`); konflik add/add dengan commit terbaru `main` sudah diselesaikan melalui merge-resolution commit `2ad9b41525d375138076ac3cba975cb85fff5742`, dan CI sinkronisasi (run `51027187023`) sedang berjalan. M2.3 tersedia pada PR #58 (branch `feat/m2.3-secretariat-administration`) yang ditumpuk di atas PR #57; implementasi checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, dan metadata/versi dokumen telah selesai. CI run `51026094916` lulus seluruh 3 job pada head sebelumnya `c8b7b9d956054575d8a97c714db65086df8799a4`; head tersinkron terbaru `65a824b7e0154d80b93a4b877ba6a7e4306e6609` menambahkan pemeriksaan default-deny riwayat surat dan menunggu validasi ulang. Kedua PR tetap terbuka dan belum digabung. Tidak ada role grants produksi baru; kebijakan penugasan owner checklist dan kebijakan penyimpanan file biner masih menunggu keputusan. BUMF tetap dikerjakan setelah sistem inti stabil.
 
 ## 2. Status milestone
 
@@ -48,8 +48,8 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
 | M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata | Selesai — PR #46 dan #49–#52 merged; seluruh CI lulus; issue #47 ditutup |
 | M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |
-| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Implementasi operasional dan cakupan E2E inti selesai di PR #57; seluruh 3 job CI terbaru lulus (run `51013259755`, termasuk browser E2E real Go API + PostgreSQL); PR siap ditinjau dan belum digabung; permission produksi tetap default-deny sampai role-to-action grants disetujui |
-| M2.3 — Proposal, dokumen & sekretariat | Checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, metadata dan versi dokumen; binary upload/download ditunda menunggu kebijakan | Implementasi tersedia di PR #58; Web dan Go/database checks lulus, Browser E2E real API + PostgreSQL masih berjalan; PR draft dan belum digabung |\n| M2.4–M2.6 | Finance Core, operasi bersama, ekstensi divisi | Belum dimulai |
+| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Implementasi dan E2E inti tersedia di PR #57; base conflict dengan `main` telah diselesaikan, CI sinkronisasi run `51027187023` sedang berjalan; PR terbuka dan belum digabung; permission produksi tetap default-deny sampai role-to-action grants disetujui |
+| M2.3 — Proposal, dokumen & sekretariat | Checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, metadata dan versi dokumen; binary upload/download ditunda menunggu kebijakan | Implementasi tersedia di PR #58; CI run `51026094916` lulus 3/3 pada head sebelumnya; head terbaru setelah sinkronisasi base menunggu CI ulang; PR draft dan belum digabung |\n| M2.4–M2.6 | Finance Core, operasi bersama, ekstensi divisi | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
 
@@ -210,3 +210,13 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - PR #58 tetap draft dan belum digabung. PR #57 adalah dependensi M2.2, sudah siap ditinjau tetapi belum digabung.
 - Checklist owner assignment tidak diberi pembagian kewenangan baru sebelum disetujui. Permission baru tetap catalog-only/default-deny tanpa production role grants.
 - Register surat memakai nomor referensi manual; tidak ada generator nomor yang diasumsikan. Dokumen hanya menyimpan metadata dan metadata versi; binary upload/download tetap ditahan sampai kebijakan storage, scanning, batas file, retensi, dan penghapusan disetujui.
+
+
+## Pembaruan M2.3 — validasi penuh dan sinkronisasi base (22 Desember 2026)
+
+- CI run `51026094916` pada head `c8b7b9d956054575d8a97c714db65086df8799a4` lulus seluruh tiga job: Web checks, Go API/database, dan Browser E2E real API + PostgreSQL.
+- Dua assertion E2E yang sebelumnya bermasalah telah diperbaiki. Pemeriksaan default-deny diperluas untuk mencakup riwayat surat (`correspondence/{id}/history`), sehingga total endpoint yang diuji menjadi 19 pada branch M2.3.
+- PR #57 sempat konflik add/add dengan commit terbaru `main` pada file default-deny E2E. Konflik diselesaikan dengan merge-resolution commit `2ad9b41525d375138076ac3cba975cb85fff5742`; compare PR #57 kini `ahead` dan `behind_by=0`.
+- PR #58 disinkronkan dengan base M2.2 melalui merge commit `65a824b7e0154d80b93a4b877ba6a7e4306e6609`. Validasi sebelumnya tidak otomatis membuktikan head baru; CI sinkronisasi M2.2 berjalan pada run `51027187023`, dan validasi ulang M2.3 untuk head baru masih harus dikonfirmasi.
+- Kedua PR tetap terbuka dan belum di-merge. Tidak ada merge yang dilakukan.
+- Batas kebijakan tetap: tidak ada production role grants baru; kewenangan owner checklist belum disetujui; surat memakai nomor referensi manual; binary upload/download menunggu keputusan storage, scanning, batas file, retensi, dan penghapusan.
