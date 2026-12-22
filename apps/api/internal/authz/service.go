@@ -299,6 +299,15 @@ func (s *Service) authorizeDelegation(
 		  AND permission.is_delegable = TRUE
 		  AND delegation.revoked_at IS NULL
 		  AND delegation.grant_period_id IS NOT NULL
+          AND EXISTS (
+              SELECT 1
+              FROM access.delegation_events AS creation_event
+              WHERE creation_event.delegation_id = delegation.id
+                AND creation_event.event_type = 'created'
+                AND creation_event.revision_number = 1
+                AND creation_event.grant_period_id = delegation.grant_period_id
+                AND creation_event.actor_user_id = delegation.grantor_user_id
+          )
 		  AND delegation.starts_at <= clock_timestamp()
 		  AND (delegation.ends_at IS NULL OR delegation.ends_at > clock_timestamp())
 		  AND (
