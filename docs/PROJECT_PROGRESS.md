@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. PR #55 (M2.1 Member Mutation Foundation) merged pada 22 Desember 2026 dengan commit `b49e1ef8e1471d4a3022fbf6a47bc0ab4224ef66`; CI push `main` #322 lulus seluruh job. M2.2 Operational Core dimulai pada branch `feat/m2.2-operational-core-foundation`: migration #19 dan spesifikasi domain awal tersedia; otorisasi scope proyek kini memetakan Proker ke periode/divisi dari database, diuji lintas divisi, dan API baca daftar/detail Proker tersedia dengan permission `proker.read` (tetap default-deny tanpa grant). Endpoint pembuatan Proker kini tersedia dengan izin `proker.create`, validasi input, pengikatan periode aktif, dan audit transaksional; endpoint tetap default-deny tanpa grant. Update Proker, modul operasional lain, dan UI belum selesai. PR #56 roadmap masih draft dan belum merged. BUMF tetap setelah sistem inti stabil.
+- **Status saat ini:** Fondasi M0–M1.7 dan M2.1 sudah berada di `main`. PR #55 (M2.1 Member Mutation Foundation) merged pada 22 Desember 2026 dengan commit `b49e1ef8e1471d4a3022fbf6a47bc0ab4224ef66`; CI push `main` #322 lulus seluruh job. M2.2 Operational Core berjalan pada branch `feat/m2.2-operational-core-foundation`: migration #19–#20, domain schema, persisted Proker scope resolution, API read/create/update draft, initial UI, proposal submission, administrative review, approval/delegated approval, cancellation with reason, immutable version snapshots, append-only workflow events, dan read-only history tersedia. Semua permission workflow tetap catalog-only/default-deny tanpa role grants; role-to-position mapping, permintaan revisi/penolakan, re-approval perubahan signifikan, dan modul operasional lain masih pending. CI run #359 pada commit sebelumnya lulus seluruh job. PR #56 roadmap masih draft dan belum merged. BUMF tetap setelah sistem inti stabil.
 
 ## 2. Status milestone
 
@@ -48,7 +48,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 | M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
 | M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata | Selesai — PR #46 dan #49–#52 merged; seluruh CI lulus; issue #47 ditutup |
 | M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |
-| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Berjalan — schema, resolusi scope, API baca/tulis draft Proker, katalog divisi, dan UI awal di branch `feat/m2.2-operational-core-foundation`; CI #349–#353 Go/Web lulus, E2E masih berjalan; validasi head terbaru masih berlangsung |
+| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Berjalan — fondasi Proker dan slice workflow pengajuan/review/persetujuan/pembatalan/riwayat immutable tersedia di PR #57; CI terbaru perlu diverifikasi setelah perubahan workflow; belum ada role grants |
 | M2.3–M2.6 | Proposal/sekretariat, Finance Core, operasi bersama, ekstensi divisi | Belum dimulai |
 
 ## 3. Implementasi yang sudah masuk ke `main`
