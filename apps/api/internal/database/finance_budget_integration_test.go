@@ -190,6 +190,15 @@ func TestFinanceFundRequestWorkflowAndBudgetReservation(t *testing.T) {
 		}
 	}
 
+	var draftRevisionID, draftLineID string
+	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.budget_revisions (budget_plan_id,period_id,revision_number,currency_code,created_by) VALUES ($1::uuid,$2::uuid,2,'IDR',$3::uuid) RETURNING id::text", planID, periodID, requesterID).Scan(&draftRevisionID); err != nil {
+		t.Fatalf("create unapproved draft revision: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.budget_lines (budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount) VALUES ($1::uuid,$2::uuid,$3::uuid,'draft-line','facility','Unapproved line',500) RETURNING id::text", draftRevisionID, planID, periodID).Scan(&draftLineID); err != nil {
+		t.Fatalf("create unapproved budget line: %v", err)
+	}
+	assertRejected(t, "INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Unapproved request','facility',100,$5::uuid)", periodID, planID, draftRevisionID, draftLineID, requesterID)
+
 	// A request may only reserve an approved line, and concurrent requests cannot overbook it.
 		if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_requests SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", requestID, requesterID); err != nil {
 		t.Fatalf("submit fund request: %v", err)
