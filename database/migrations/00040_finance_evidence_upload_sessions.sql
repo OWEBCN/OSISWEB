@@ -29,8 +29,9 @@ CREATE TABLE finance.fund_request_evidence_upload_sessions (
     ),
     CONSTRAINT evidence_upload_session_expiry_check CHECK (expires_at > created_at),
     CONSTRAINT evidence_upload_session_uploaded_at_check CHECK (
-      (state IN ('created','expired') AND uploaded_at IS NULL)
+      (state='created' AND uploaded_at IS NULL)
       OR (state IN ('uploaded','finalizing','completed','rejected') AND uploaded_at IS NOT NULL)
+      OR state='expired'
     ),
     CONSTRAINT evidence_upload_session_lease_check CHECK (
       (state='finalizing' AND finalization_token IS NOT NULL AND finalization_lease_until IS NOT NULL)
@@ -130,6 +131,17 @@ BEGIN
   END IF;
   IF NEW.state='completed' AND NEW.completed_version_id IS NULL THEN
     RAISE EXCEPTION 'completed evidence upload session requires a persisted evidence version';
+  END IF;
+  IF NEW.state='completed' AND NOT EXISTS (
+    SELECT 1
+    FROM finance.fund_request_evidence_versions version
+    WHERE version.id=NEW.completed_version_id
+      AND version.evidence_id=NEW.evidence_id
+      AND version.fund_request_id=NEW.fund_request_id
+      AND version.period_id=NEW.period_id
+      AND version.storage_object_id=NEW.storage_object_id
+  ) THEN
+    RAISE EXCEPTION 'completed evidence version must match the upload session identity and scope';
   END IF;
   IF NEW.state<>'completed' AND NEW.completed_version_id IS NOT NULL THEN
     RAISE EXCEPTION 'only completed evidence upload sessions may reference a persisted version';
