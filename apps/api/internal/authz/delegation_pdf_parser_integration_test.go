@@ -121,13 +121,34 @@ func TestIndependentPDFParserRejectsTruncatedRendererOutput(t *testing.T) {
 // semantic validation report and fails closed on any active-content finding.
 func TestDefaultGoPDFRendererContainsNoActiveContent(t *testing.T) {
 	now := time.Date(2026, time.December, 23, 3, 0, 0, 0, time.UTC)
+	item := DelegationHistoryItem{
+		ID: "00000000-0000-4000-8000-000000000033",
+		GrantPeriodID: exportPeriodID,
+		PeriodName: "2026/2027",
+		GrantorName: "Ketua OSIS",
+		DelegateName: "Wakil Ketua",
+		PermissionCodes: []string{"proposal.approve.stage"},
+		ScopeType: ScopeType("period"),
+		ScopeLabel: "2026/2027",
+		StartsAt: now,
+		CreatedAt: now,
+		Status: "active",
+		Events: []DelegationHistoryEvent{{
+			RevisionNumber: 1,
+			EventType: "created",
+			ActorName: "Ketua OSIS",
+			OccurredAt: now,
+			Reason: "Validasi PDF — pertanggungjawaban dan verifikasi dokumen.",
+		}},
+	}
 	pdf, err := NewDefaultGoPDFRenderer().Render(context.Background(), DelegationPDFDocument{
 		GeneratedAt: now,
 		ActorUserID: exportActorID,
 		Filter: DelegationHistoryFilter{GrantPeriodID: exportPeriodID, Status: "all"},
+		Items: []DelegationHistoryItem{item},
 	})
 	if err != nil {
-		t.Fatalf("render empty history: %v", err)
+		t.Fatalf("render delegation history: %v", err)
 	}
 
 	report, err := api.ValidateWithReport(
