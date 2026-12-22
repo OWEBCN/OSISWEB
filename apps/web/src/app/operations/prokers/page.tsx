@@ -14,6 +14,7 @@ type Proker = {
   starts_on: string | null;
   ends_on: string | null;
   status: string;
+  workflow_status: string;
   progress_percent: number;
   outcome: string;
   updated_at: string;
@@ -59,6 +60,10 @@ export default function ProkerPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [workflowReasons, setWorkflowReasons] = useState<Record<string, string>>({});
+  const [workflowBusy, setWorkflowBusy] = useState<string | null>(null);
+  const [historyItems, setHistoryItems] = useState<Record<string, Array<{ id: string; action: string; reason: string; actor_user_id: string; version_number?: number; created_at: string }>>>({});
+  const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -91,6 +96,45 @@ export default function ProkerPage() {
       ends_on: item.ends_on ?? "",
     });
     setNotice("");
+  }
+
+  async function runWorkflowAction(item: Proker, action: string, requiresReason = false) {
+    const reason = (workflowReasons[item.id] ?? "").trim();
+    if (requiresReason && !reason) {
+      setError("Alasan wajib diisi untuk tindakan ini.");
+      return;
+    }
+    setWorkflowBusy(`${item.id}:${action}`);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest(`/api/v1/operations/prokers/${encodeURIComponent(item.id)}/${action}`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      setWorkflowReasons((current) => ({ ...current, [item.id]: "" }));
+      setNotice("Tindakan alur Proker berhasil dicatat.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Tindakan alur Proker gagal.");
+    } finally {
+      setWorkflowBusy(null);
+    }
+  }
+
+  async function toggleHistory(item: Proker) {
+    const nextOpen = !historyOpen[item.id];
+    setHistoryOpen((current) => ({ ...current, [item.id]: nextOpen }));
+    if (!nextOpen || historyItems[item.id]) return;
+    try {
+      const result = await apiRequest<{ items: Array<{ id: string; action: string; reason: string; actor_user_id: string; version_number?: number; created_at: string }> }>(
+        `/api/v1/operations/prokers/${encodeURIComponent(item.id)}/history`,
+      );
+      setHistoryItems((current) => ({ ...current, [item.id]: result.items }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Riwayat Proker gagal dimuat.");
+      setHistoryOpen((current) => ({ ...current, [item.id]: false }));
+    }
   }
 
   function resetForm() {
@@ -171,17 +215,72 @@ export default function ProkerPage() {
                         <strong>{item.title}</strong>
                         <span>{item.code} · {divisions.find((division) => division.id === item.division_id)?.name ?? "Program umum"}</span>
                       </div>
-                      <span className="directory-status">{item.status}</span>
+                      <span className="directory-status">{item.workflow_status.replaceAll("_", " ")}</span>
                     </div>
                     {item.purpose && <p>{item.purpose}</p>}
                     <p className="directory-no-appointment">
                       {item.starts_on ?? "Tanggal mulai belum ditentukan"}
                       {item.ends_on ? ` – ${item.ends_on}` : ""}
                     </p>
-                    {item.status === "draft" && (
+                    {item.status === "draft" && ["draft", "changes_requested"].includes(item.workflow_status) && (
                       <button className="directory-action" type="button" onClick={() => beginEdit(item)}>
                         Ubah informasi Proker
                       </button>
+                    )}
+                    <div className="directory-pagination">
+                      {["draft", "changes_requested"].includes(item.workflow_status) && (
+                        <button className="directory-action" type="button" disabled={workflowBusy !== null}
+                          onClick={() => void runWorkflowAction(item, "submit")}>Kirim untuk pemeriksaan</button>
+                      )}
+                      {item.workflow_status === "submitted" && (
+                        <>
+                          <button className="directory-action" type="button" disabled={workflowBusy !== null}
+                            onClick={() => void runWorkflowAction(item, "administrative-review")}>Lolos pemeriksaan administratif</button>
+                          <button className="directory-action" type="button" disabled={workflowBusy !== null}
+                            onClick={() => void runWorkflowAction(item, "request-changes", true)}>Minta revisi</button>
+                        </>
+                      )}
+                      {item.workflow_status === "admin_reviewed" && (
+                        <>
+                          <button className="directory-action" type="button" disabled={workflowBusy !== null}
+                            onClick={() => void runWorkflowAction(item, "decision", true)}>Setujui Proker</button>
+                          <button className="directory-action" type="button" disabled={workflowBusy !== null}
+                            onClick={() => void runWorkflowAction(item, "reject", true)}>Tolak Proker</button>
+                          <button className="directory-action" type="button" disabled={workflowBusy !== null}
+                            onClick={() => void runWorkflowAction(item, "request-changes", true)}>Minta revisi</button>
+                        </>
+                      )}
+                      {!["cancelled", "rejected"].includes(item.workflow_status) && (
+                        <button className="directory-action" type="button" disabled={workflowBusy !== null}
+                          onClick={() => void runWorkflowAction(item, "cancel", true)}>Batalkan Proker</button>
+                      )}
+                      <button className="directory-action" type="button" onClick={() => void toggleHistory(item)}>
+                        {historyOpen[item.id] ? "Tutup riwayat" : "Lihat riwayat"}
+                      </button>
+                    </div>
+                    {["submitted", "admin_reviewed", "approved"].includes(item.workflow_status) && (
+                      <label className="auth-label">
+                        Alasan tindakan (wajib untuk revisi, penolakan, pembatalan, dan keputusan)
+                        <textarea rows={2} value={workflowReasons[item.id] ?? ""}
+                          onChange={(event) => setWorkflowReasons((current) => ({ ...current, [item.id]: event.target.value }))}
+                          aria-label={`Alasan tindakan untuk ${item.title}`} />
+                      </label>
+                    )}
+                    {historyOpen[item.id] && (
+                      <div className="member-detail-section" aria-label={`Riwayat ${item.title}`}>
+                        {(historyItems[item.id] ?? []).length === 0 ? <p>Belum ada riwayat atau sedang memuat.</p> : (
+                          <ol>
+                            {(historyItems[item.id] ?? []).map((entry) => (
+                              <li key={entry.id}>
+                                <strong>{entry.action.replaceAll("_", " ")}</strong>
+                                {entry.version_number ? ` · versi ${entry.version_number}` : ""}
+                                <span> · {new Date(entry.created_at).toLocaleString("id-ID")}</span>
+                                {entry.reason && <p>{entry.reason}</p>}
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </div>
                     )}
                   </article>
                 ))}
