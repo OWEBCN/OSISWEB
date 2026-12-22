@@ -14,7 +14,7 @@
 - [x] Independent text extraction, Unicode preservation, and record/event completeness are covered by PR #157 (merged; all three CI checks passed).
 - [x] PDF active-content detection, JavaScript regression, malformed-font rejection, and canceled-render behavior are covered by PR #160 (merged; all three CI jobs passed).
 - [x] Long names/reasons, multi-page text extraction, and invisible-formatting-character sanitization are covered by PR #162 (merged; all three CI jobs passed).
-- [ ] Exact 100-record acceptance and 101-record rejection are covered by PRs #165 and #166; both are awaiting final Browser E2E completion.
+- [ ] Exact 100-record acceptance and 101-record rejection are covered by PRs #168 and #169; both are awaiting final Browser E2E completion.
 - [x] The 5,000-event rejection and 256 KiB source-text rejection have focused renderer tests; the 16 MiB font input bound is also tested.
 - [ ] Add a focused regression test for the 8 MiB generated-output ceiling; the runtime bound exists but this specific boundary is not yet directly exercised.
 - [ ] No export HTTP route or UI is registered.
