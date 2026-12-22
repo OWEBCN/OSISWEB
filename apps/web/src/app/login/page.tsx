@@ -55,6 +55,7 @@ export default function LoginPage() {
   const [user, setUser] = useState<MeResponse | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [canExecutePlacement, setCanExecutePlacement] = useState(false);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -94,6 +95,12 @@ export default function LoginPage() {
     setUser(current);
     setStep(current.must_change_password ? "password" : "authenticated");
     setPassword("");
+    try {
+      const capability = await request<{ can_execute: boolean }>("/api/v1/organization/division-placement/capability");
+      setCanExecutePlacement(capability.can_execute);
+    } catch {
+      setCanExecutePlacement(false);
+    }
   }
 
   async function handleMFA(event: FormEvent<HTMLFormElement>) {
@@ -196,6 +203,7 @@ export default function LoginPage() {
     try {
       await request<void>("/api/v1/auth/logout", { method: "POST", body: "{}" });
       setUser(null);
+      setCanExecutePlacement(false);
       setRecoveryCodes([]);
       setChallengeToken("");
       setCode("");
@@ -293,6 +301,9 @@ export default function LoginPage() {
         {step === "authenticated" && user && (
           <div className="auth-form">
             <p className="auth-note">Login sebagai <strong>{user.username}</strong>.</p>
+            {canExecutePlacement && (
+              <a className="home-login-link" href="/organization/division-placement">Cari anggota untuk penempatan divisi →</a>
+            )}
             <button type="button" className="auth-secondary" onClick={() => { setError(""); setStep("password"); }}>
               Ganti password
             </button>
