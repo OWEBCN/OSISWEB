@@ -1,0 +1,70 @@
+# Delegation history export — production enablement gates
+
+**Status:** post-merge implementation checklist. This document does not enable routes, UI, permissions, database grants, or production infrastructure.
+
+## Verified repository state
+- [x] Delegation history read model and scoped visibility service are implemented.
+- [x] Structured append-only delegation export audit ledger and writer are implemented.
+- [x] Bounded export service requires a successful audit write before returning PDF bytes.
+- [x] Unicode-capable in-memory PDF renderer is implemented; TrueType font bytes are injected by the caller.
+- [x] PR #129 merged after Go API/database, Web, and real-browser E2E checks passed.
+- [ ] Production database trust boundary has not been verified.
+- [ ] A production font asset, coverage, and license have not been selected/provisioned.
+- [ ] No export HTTP route or UI is registered.
+- [ ] No delegation management permission or route is enabled.
+
+## Gate A — deployed database trust boundary (blocking)
+
+Perform read-only inspection against the actual deployed database, after the deployment target is selected. Record evidence without exposing credentials or personal data.
+- [ ] Identify current and session database principals used by the API.
+- [ ] Inspect role attributes, inherited memberships, and SET ROLE paths.
+- [ ] Inspect ownership of schemas, tables, sequences, functions, triggers, and SECURITY DEFINER routines.
+- [ ] Inspect effective grants, including PUBLIC, schema privileges, default privileges, and inherited privileges.
+- [ ] Confirm the API runtime principal cannot directly forge or alter delegation lifecycle events, canonical state, or export audit records.
+- [ ] Inventory migrations, operational scripts, scheduled jobs, manual DBA procedures, and external writers that can mutate these objects.
+- [ ] Verify append-only protections are effective under the real runtime principal, not merely under the migration/test owner.
+- [ ] Establish an authenticated actor provenance channel that the runtime caller cannot forge. Do not use caller-settable GUCs or request-body actor IDs.
+- [ ] Preserve query outputs/evidence in a reviewed security record with secrets redacted.
+
+**Pass condition:** the actual deployed privilege graph and all effective write paths are understood; runtime direct-DML forgery is prevented; authenticated actor provenance is unforgeable. Otherwise stop and request a separate security/infrastructure decision. Do not invent role names or grants.
+
+## Gate B — PDF font and rendering
+- [ ] Select a maintained TrueType font with adequate Indonesian and required Unicode glyph coverage.
+- [ ] Verify redistribution/embedding license and record the exact font version and source.
+- [ ] Provision font bytes through the chosen deployment's approved secret/config/artifact mechanism; do not download at request time.
+- [ ] Confirm renderer startup/configuration fails closed when font bytes are absent or invalid.
+- [ ] Test names and reasons containing Indonesian diacritics, punctuation, and supported non-Latin scripts.
+- [ ] Test control/invisible formatting character sanitization, long text bounds, pagination, 100-record cap, and 8 MiB output cap.
+- [ ] Inspect generated PDFs with an independent parser/viewer and verify no text clipping, silent truncation, or active content.
+
+## Gate C — authenticated read/export HTTP boundary (not yet registered)
+- [ ] Build a thin handler that derives actor identity only from the authenticated server session.
+- [ ] Reject caller-supplied actor, grantor, role, scope, visibility, and permission fields.
+- [ ] Reuse the same server-side visibility service for history and export; never trust client-provided role or scope.
+- [ ] Verify Ketua OSIS sees only own-issued grants and Wakil sees only grants where they are delegate; unrelated users receive indistinguishable not-found/denied behavior.
+- [ ] Confirm closed-period records remain read-only and status is derived from database state.
+- [ ] Require a valid original grant period and normalized, allowlisted filters.
+- [ ] Return the PDF as a private attachment with no-store/no-cache protections; do not persist it or expose a public object URL.
+- [ ] Ensure response headers, filename, content type, and error mapping are safe and deterministic.
+- [ ] Keep the handler unregistered until Gates A and B plus all required tests pass.
+
+## Gate D — audit and failure behavior
+- [ ] Confirm every completed export attempt records actor, period, normalized filters, outcome, timestamp, and result count without recording PDF contents, names, or reasons.
+- [ ] Confirm success audit commits before any PDF bytes are released.
+- [ ] Confirm renderer, history query, overflow, and request-cancellation failures attempt bounded failure-audit persistence.
+- [ ] Confirm audit persistence failure never returns a PDF.
+- [ ] Review invalid actor/filter and authorization-denial behavior: determine whether these are logged by the existing security/audit boundary or require a structured denied export event. Do not log untrusted identities as authenticated actors.
+- [ ] Verify export audit rows are immutable and protected from direct runtime mutation under the actual production role.
+- [ ] Test database outage, timeout, client disconnect, and partial response behavior.
+
+## Gate E — integration and release evidence
+- [ ] Add HTTP integration tests against real PostgreSQL and the authenticated session middleware.
+- [ ] Test Ketua own-issued, Wakil recipient, unrelated actor, inactive account, ended appointment, archived period, revoked, expired, scheduled, and legacy NULL grant-period cases.
+- [ ] Compare list and PDF record sets for identical filters and actor.
+- [ ] Test concurrent period closure/read/export behavior and confirm no mutation is possible through export.
+- [ ] Run Go API/database, Web, and Browser E2E checks on the final integrated commit.
+- [ ] Obtain security review of Gates A–D and record explicit pass/fail evidence.
+- [ ] Only then propose route registration and any narrowly scoped permission decision in a separate reviewed change.
+
+## Explicit non-goals
+This checklist does not authorize delegation CRUD routes, access.delegation.manage grants, UI exposure, database role/grant changes, production font selection, hosting/storage configuration, or notification-provider selection. The delegation management feature remains disabled until its own trust-boundary gates pass.
