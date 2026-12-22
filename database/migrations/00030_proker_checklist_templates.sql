@@ -179,7 +179,7 @@ BEGIN
   END IF;
   RETURN inserted_count;
 END;
-$;
+$$;
 -- +goose StatementEnd
 
 -- +goose Down
