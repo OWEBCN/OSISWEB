@@ -163,6 +163,7 @@ func parseDelegationReadFilter(r *http.Request, allowCursor bool, requirePeriod 
 		return filter, ErrInvalidDelegationHistoryFilter
 	}
 	if allowCursor {
+		filter.Limit = DefaultDelegationHistoryPageSize
 		if values, exists := query["limit"]; exists {
 			raw := values[0]
 			if raw == "" {
