@@ -351,7 +351,7 @@ func TestProjectWithoutDivisionRequiresPeriodAssignment(t *testing.T) {
 
 func TestProjectScopeRejectsProjectsFromAnotherPeriod(t *testing.T) {
 	f := newFixture(t)
-	periodID, divisionID := f.periodAndDivision(t, "project_scope_source_period")
+	periodID, _ := f.periodAndDivision(t, "project_scope_source_period")
 	otherPeriodID, _ := f.periodAndDivision(t, "project_scope_other_period")
 	insertProject := func(projectPeriodID, code string) string {
 		t.Helper()
