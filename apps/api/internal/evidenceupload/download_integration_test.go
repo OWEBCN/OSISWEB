@@ -42,11 +42,11 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 	createUser := func(prefix string) string {
 		t.Helper()
 		var userID string
-		if err := tx.QueryRowContext(ctx, \`
+		if err := tx.QueryRowContext(ctx, `
 			INSERT INTO identity.users(username, password_hash, status)
 			VALUES ($1, 'integration-test-only-placeholder', 'active')
 			RETURNING id::text
-		\`, prefix+"_"+suffix).Scan(&userID); err != nil {
+		`, prefix+"_"+suffix).Scan(&userID); err != nil {
 			t.Fatalf("create %s user: %v", prefix, err)
 		}
 		return userID
@@ -57,58 +57,58 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 	downloadActorID := createUser("evidence_download_actor")
 
 	var periodID, planID, revisionID, lineID, requestID string
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO organization.periods(period_code, name, starts_on, status)
 		VALUES ($1, 'Evidence download integration test', CURRENT_DATE, 'draft')
 		RETURNING id::text
-	\`, "evd_"+suffix).Scan(&periodID); err != nil {
+	`, "evd_"+suffix).Scan(&periodID); err != nil {
 		t.Fatalf("create evidence download period: %v", err)
 	}
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.budget_plans(period_id, scope_type, plan_key, title, created_by)
 		VALUES ($1::uuid, 'organization', $2, 'Evidence download budget', $3::uuid)
 		RETURNING id::text
-	\`, periodID, "evidence_download_"+suffix, requesterID).Scan(&planID); err != nil {
+	`, periodID, "evidence_download_"+suffix, requesterID).Scan(&planID); err != nil {
 		t.Fatalf("create budget plan: %v", err)
 	}
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.budget_revisions(budget_plan_id, period_id, revision_number, currency_code, created_by)
 		VALUES ($1::uuid, $2::uuid, 1, 'IDR', $3::uuid)
 		RETURNING id::text
-	\`, planID, periodID, requesterID).Scan(&revisionID); err != nil {
+	`, planID, periodID, requesterID).Scan(&revisionID); err != nil {
 		t.Fatalf("create budget revision: %v", err)
 	}
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.budget_lines(
 			budget_revision_id, budget_plan_id, period_id, line_key, category_code, description, planned_amount
 		)
 		VALUES ($1::uuid, $2::uuid, $3::uuid, 'evidence', 'facility', 'Evidence download test', 1000)
 		RETURNING id::text
-	\`, revisionID, planID, periodID).Scan(&lineID); err != nil {
+	`, revisionID, planID, periodID).Scan(&lineID); err != nil {
 		t.Fatalf("create budget line: %v", err)
 	}
-	if _, err := tx.ExecContext(ctx, \`
+	if _, err := tx.ExecContext(ctx, `
 		UPDATE finance.budget_revisions
 		SET status='submitted', submitted_by=$2::uuid, submitted_at=CURRENT_TIMESTAMP
 		WHERE id=$1::uuid
-	\`, revisionID, requesterID); err != nil {
+	`, revisionID, requesterID); err != nil {
 		t.Fatalf("submit budget revision: %v", err)
 	}
-	if _, err := tx.ExecContext(ctx, \`
+	if _, err := tx.ExecContext(ctx, `
 		UPDATE finance.budget_revisions
 		SET reviewed_by=$2::uuid, reviewed_at=CURRENT_TIMESTAMP
 		WHERE id=$1::uuid
-	\`, revisionID, reviewerID); err != nil {
+	`, revisionID, reviewerID); err != nil {
 		t.Fatalf("review budget revision: %v", err)
 	}
-	if _, err := tx.ExecContext(ctx, \`
+	if _, err := tx.ExecContext(ctx, `
 		UPDATE finance.budget_revisions
 		SET status='approved', decided_by=$2::uuid, decided_at=CURRENT_TIMESTAMP
 		WHERE id=$1::uuid
-	\`, revisionID, approverID); err != nil {
+	`, revisionID, approverID); err != nil {
 		t.Fatalf("approve budget revision: %v", err)
 	}
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.fund_requests(
 			period_id, budget_plan_id, budget_revision_id, budget_line_id,
 			purpose, category_code, requested_amount, created_by
@@ -116,19 +116,19 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid,
 		        'Evidence download test request', 'facility', 500, $5::uuid)
 		RETURNING id::text
-	\`, periodID, planID, revisionID, lineID, requesterID).Scan(&requestID); err != nil {
+	`, periodID, planID, revisionID, lineID, requesterID).Scan(&requestID); err != nil {
 		t.Fatalf("create fund request: %v", err)
 	}
 
 	var evidenceID, cleanVersionID, objectID string
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.fund_request_evidence(fund_request_id, period_id, label, created_by)
 		VALUES ($1::uuid, $2::uuid, 'Clean receipt', $3::uuid)
 		RETURNING id::text
-	\`, requestID, periodID, requesterID).Scan(&evidenceID); err != nil {
+	`, requestID, periodID, requesterID).Scan(&evidenceID); err != nil {
 		t.Fatalf("create evidence item: %v", err)
 	}
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.fund_request_evidence_versions(
 			evidence_id, fund_request_id, period_id, version_number, storage_object_id,
 			original_file_name, media_type, byte_size, checksum_sha256, uploaded_by
@@ -136,7 +136,7 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 		VALUES ($1::uuid, $2::uuid, $3::uuid, 1, gen_random_uuid(),
 		        'receipt.pdf', 'application/pdf', 1234, repeat('a', 64), $4::uuid)
 		RETURNING id::text, storage_object_id::text
-	\`, evidenceID, requestID, periodID, requesterID).Scan(&cleanVersionID, &objectID); err != nil {
+	`, evidenceID, requestID, periodID, requesterID).Scan(&cleanVersionID, &objectID); err != nil {
 		t.Fatalf("create pending evidence version: %v", err)
 	}
 	if err := evidencescan.RecordTerminalResult(ctx, tx, cleanVersionID, evidencescan.VerdictClean); err != nil {
@@ -144,30 +144,30 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 	}
 
 	var roleID, permissionID string
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO access.roles(role_code, name)
 		VALUES ($1, 'Evidence download integration role')
 		RETURNING id::text
-	\`, "evidence_download_"+suffix).Scan(&roleID); err != nil {
+	`, "evidence_download_"+suffix).Scan(&roleID); err != nil {
 		t.Fatalf("create download test role: %v", err)
 	}
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		SELECT id::text FROM access.permissions WHERE permission_code='finance.fund_request.read'
-	\`).Scan(&permissionID); err != nil {
+	`).Scan(&permissionID); err != nil {
 		t.Fatalf("resolve existing fund-request read permission: %v", err)
 	}
-	if _, err := tx.ExecContext(ctx, \`
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO access.role_permissions(role_id, permission_id)
 		VALUES ($1::uuid, $2::uuid)
-	\`, roleID, permissionID); err != nil {
+	`, roleID, permissionID); err != nil {
 		t.Fatalf("grant read permission to test role: %v", err)
 	}
 	var assignmentID string
-	if err := tx.QueryRowContext(ctx, \`
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO access.user_role_assignments(user_id, role_id, scope_type, period_id)
 		VALUES ($1::uuid, $2::uuid, 'period', $3::uuid)
 		RETURNING id::text
-	\`, downloadActorID, roleID, periodID).Scan(&assignmentID); err != nil {
+	`, downloadActorID, roleID, periodID).Scan(&assignmentID); err != nil {
 		t.Fatalf("assign read permission in exact period: %v", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -242,13 +242,13 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 		t.Fatalf("response exposed storage object identity: %v", payload)
 	}
 	var issued int
-	if err := db.QueryRowContext(ctx, \`
+	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM audit.events
 		WHERE actor_user_id=$1::uuid
 		  AND action='finance.evidence.download_url.issued'
 		  AND entity_type='finance_evidence_version'
 		  AND entity_id=$2::uuid
-	\`, downloadActorID, cleanVersionID).Scan(&issued); err != nil {
+	`, downloadActorID, cleanVersionID).Scan(&issued); err != nil {
 		t.Fatalf("read download issuance audit: %v", err)
 	}
 	if issued != 1 {
@@ -266,23 +266,23 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 		t.Fatalf("non-clean/missing version response exposed a download capability: %s", pending.Body.String())
 	}
 
-	if _, err := db.ExecContext(ctx, \`
+	if _, err := db.ExecContext(ctx, `
 		UPDATE access.user_role_assignments SET revoked_at=CURRENT_TIMESTAMP
 		WHERE id=$1::uuid
-	\`, assignmentID); err != nil {
+	`, assignmentID); err != nil {
 		t.Fatalf("revoke test read assignment: %v", err)
 	}
 	revoked := call(path)
 	if revoked.Code != http.StatusForbidden {
 		t.Fatalf("download after permission revocation status=%d body=%s, want 403", revoked.Code, revoked.Body.String())
 	}
-	if err := db.QueryRowContext(ctx, \`
+	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM audit.events
 		WHERE actor_user_id=$1::uuid
 		  AND action='finance.evidence.download_url.issued'
 		  AND entity_type='finance_evidence_version'
 		  AND entity_id=$2::uuid
-	\`, downloadActorID, cleanVersionID).Scan(&issued); err != nil {
+	`, downloadActorID, cleanVersionID).Scan(&issued); err != nil {
 		t.Fatalf("recount download issuance audit: %v", err)
 	}
 	if issued != 1 {
