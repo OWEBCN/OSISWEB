@@ -2,6 +2,7 @@ package member
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -522,4 +523,122 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 		"/api/v1/organization/members/"+f.targetID+"/change-requests/division-placement",
 		fmt.Sprintf(`{"division_id":%q,"reason":"Attempting an unauthorized division placement"}`, toDivision))
 	if denied.Code != http.StatusForbidden { t.Fatalf("PSDM executor status=%d body=%s, want 403", denied.Code, denied.Body.String()) }
+}
+
+
+func TestMemberPeriodWriteLockRejectsArchivedPeriod(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	var archivedPeriodID string
+	code := fmt.Sprintf("member_archived_lock_%d", time.Now().UnixNano())
+	if err := f.db.QueryRow(`
+		INSERT INTO organization.periods (period_code,name,starts_on,status)
+		VALUES ($1,'Archived member lock test',CURRENT_DATE,'archived')
+		RETURNING id::text
+	`, code).Scan(&archivedPeriodID); err != nil {
+		t.Fatalf("create archived period: %v", err)
+	}
+	tx, err := f.db.Begin()
+	if err != nil { t.Fatal(err) }
+	defer func() { _ = tx.Rollback() }()
+	if err := lockWritableMemberPeriod(context.Background(), tx, archivedPeriodID); err != errMemberWritablePeriodArchived {
+		t.Fatalf("lock archived period error=%v, want %v", err, errMemberWritablePeriodArchived)
+	}
+}
+
+func TestChangeRequestPeriodLockRejectsArchivedPeriod(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	code := fmt.Sprintf("member_archived_request_lock_%d", time.Now().UnixNano())
+	var archivedPeriodID, memberID, membershipID, requestID string
+	if err := f.db.QueryRow(`
+		INSERT INTO organization.periods (period_code,name,starts_on,status)
+		VALUES ($1,'Archived change request lock test',CURRENT_DATE,'archived')
+		RETURNING id::text
+	`, code).Scan(&archivedPeriodID); err != nil {
+		t.Fatalf("create archived period: %v", err)
+	}
+	memberID = f.createMemberRecord(t, "active")
+	if err := f.db.QueryRow(`
+		INSERT INTO organization.memberships (member_id,period_id,status,starts_on)
+		VALUES ($1::uuid,$2::uuid,'active',CURRENT_DATE)
+		RETURNING id::text
+	`, memberID, archivedPeriodID).Scan(&membershipID); err != nil {
+		t.Fatalf("create archived-period membership: %v", err)
+	}
+	if err := f.db.QueryRow(`
+		INSERT INTO organization.member_change_requests
+			(membership_id,period_id,submitted_by,requested_changes,reason,requires_approval,status,submitted_at)
+		VALUES ($1::uuid,$2::uuid,$3::uuid,jsonb_build_object('membership_status','inactive'),
+			'Archived-period lock test',TRUE,'awaiting_approval',CURRENT_TIMESTAMP)
+		RETURNING id::text
+	`, membershipID, archivedPeriodID, f.ketuaID).Scan(&requestID); err != nil {
+		t.Fatalf("create archived-period change request: %v", err)
+	}
+	tx, err := f.db.Begin()
+	if err != nil { t.Fatal(err) }
+	defer func() { _ = tx.Rollback() }()
+	if _, err := lockChangeRequestWritablePeriod(context.Background(), tx, requestID); err != errMemberWritablePeriodArchived {
+		t.Fatalf("lock archived change-request period error=%v, want %v", err, errMemberWritablePeriodArchived)
+	}
+}
+
+func TestMemberPeriodWriteLockSerializesOnPeriodRow(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	f.db.SetMaxOpenConns(3)
+	var draftPeriodID string
+	if err := f.db.QueryRow(`
+		SELECT ms.period_id::text
+		FROM organization.memberships ms
+		WHERE ms.member_id=$1::uuid
+	`, f.outsideID).Scan(&draftPeriodID); err != nil {
+		t.Fatalf("resolve draft period: %v", err)
+	}
+	closer, err := f.db.Begin()
+	if err != nil { t.Fatal(err) }
+	defer func() { _ = closer.Rollback() }()
+	var status string
+	if err := closer.QueryRow(`
+		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
+	`, draftPeriodID).Scan(&status); err != nil {
+		t.Fatalf("lock parent period: %v", err)
+	}
+	if status != "draft" { t.Fatalf("fixture period status=%q, want draft", status) }
+
+	writer, err := f.db.Begin()
+	if err != nil { t.Fatal(err) }
+	defer func() { _ = writer.Rollback() }()
+	var writerPID int
+	if err := writer.QueryRow("SELECT pg_backend_pid()").Scan(&writerPID); err != nil {
+		t.Fatalf("resolve writer backend: %v", err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		result <- lockWritableMemberPeriod(context.Background(), writer, draftPeriodID)
+	}()
+
+	deadline := time.Now().Add(3 * time.Second)
+	waiting := false
+	for time.Now().Before(deadline) {
+		var isWaiting bool
+		if err := f.db.QueryRow(`
+			SELECT EXISTS (
+				SELECT 1 FROM pg_stat_activity
+				WHERE pid=$1 AND wait_event_type='Lock'
+			)
+		`, writerPID).Scan(&isWaiting); err != nil {
+			t.Fatalf("inspect writer lock wait: %v", err)
+		}
+		if isWaiting { waiting = true; break }
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !waiting {
+		t.Fatal("member writer did not wait for the authoritative period row lock")
+	}
+	if err := closer.Commit(); err != nil { t.Fatalf("release period lock: %v", err) }
+	select {
+	case err := <-result:
+		if err != nil { t.Fatalf("writer lock after period lock release: %v", err) }
+	case <-time.After(3 * time.Second):
+		t.Fatal("member writer did not resume after period lock release")
+	}
+	if err := writer.Rollback(); err != nil { t.Fatalf("rollback writer transaction: %v", err) }
 }
