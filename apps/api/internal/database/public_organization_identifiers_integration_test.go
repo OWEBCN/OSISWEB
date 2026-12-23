@@ -183,6 +183,12 @@ func TestPublicOrganizationIdentifiers(t *testing.T) {
 	assertRejected("period person number immutable", `
 		UPDATE organization.memberships SET period_person_number=99 WHERE id=$1::uuid
 	`, membershipOneID)
+	assertRejected("membership person identity immutable", `
+		UPDATE organization.memberships SET member_id=$2::uuid WHERE id=$1::uuid
+	`, membershipOneID, memberTwoID)
+	assertRejected("membership history cannot be deleted", `
+		DELETE FROM organization.memberships WHERE id=$1::uuid
+	`, membershipOneID)
 	assertRejected("appointment public code immutable", `
 		UPDATE organization.member_appointments SET public_code='OKO.267.99' WHERE id=$1::uuid
 	`, appointmentID)
@@ -305,8 +311,8 @@ func TestPeriodPersonNumberAllocationSerializesConcurrentMemberships(t *testing.
 	if _, err := db.ExecContext(ctx, `
 		DELETE FROM organization.memberships
 		WHERE member_id=$1::uuid AND period_id=$2::uuid
-	`, firstMemberID, periodID); err != nil {
-		t.Fatalf("delete first test membership: %v", err)
+	`, firstMemberID, periodID); err == nil {
+		t.Fatal("membership history must not be deletable")
 	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO organization.memberships(member_id, period_id, status, starts_on)
