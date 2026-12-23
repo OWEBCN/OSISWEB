@@ -202,7 +202,7 @@ $$;
 -- +goose StatementEnd
 
 CREATE TRIGGER memberships_allocate_period_person_number
-BEFORE INSERT OR UPDATE OF period_id, period_person_number
+BEFORE INSERT OR UPDATE OF member_id, period_id, period_person_number
 ON organization.memberships
 FOR EACH ROW
 EXECUTE FUNCTION organization.allocate_period_person_number();
