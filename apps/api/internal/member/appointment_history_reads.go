@@ -1,0 +1,96 @@
+package member
+
+import (
+	"database/sql"
+	"net/http"
+	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+)
+
+type appointmentHistoryItem struct {
+	AppointmentID string  `json:"appointment_id"`
+	PublicCode    *string `json:"public_code"`
+	PositionID    string  `json:"position_id"`
+	Position      string  `json:"position"`
+	DivisionID    *string `json:"division_id"`
+	Division      *string `json:"division"`
+	Status        string  `json:"status"`
+	StartsOn      *string `json:"starts_on"`
+	EndsOn        *string `json:"ends_on"`
+}
+
+type appointmentHistoryResponse struct {
+	MemberID string                  `json:"member_id"`
+	Items    []appointmentHistoryItem `json:"items"`
+}
+
+// appointmentHistory is a read-only view of appointment transitions in the
+// active organizational period. The member.read permission is checked by the
+// route middleware; this endpoint never mutates appointment or position data.
+func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	memberID := r.PathValue("memberID")
+	if !validUUID(memberID) {
+		writeError(w, http.StatusNotFound)
+		return
+	}
+
+	var result appointmentHistoryResponse
+	result.MemberID = memberID
+	result.Items = make([]appointmentHistoryItem, 0)
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT ap.id::text, ap.public_code, pos.id::text, pos.name,
+		       div.id::text, div.name, ap.status, ap.starts_on, ap.ends_on
+		FROM organization.memberships ms
+		JOIN organization.periods p ON p.id=ms.period_id AND p.status='active'
+		JOIN organization.member_appointments ap
+		  ON ap.membership_id=ms.id AND ap.period_id=ms.period_id
+		JOIN organization.positions pos
+		  ON pos.id=ap.position_id AND pos.period_id=ap.period_id
+		LEFT JOIN organization.divisions div
+		  ON div.id=ap.division_id AND div.period_id=ap.period_id
+		WHERE ms.member_id=$1::uuid AND ms.period_id=$2::uuid
+		  AND ms.status='active'
+		ORDER BY ap.starts_on ASC NULLS FIRST, ap.id
+	`, memberID, scope.PeriodID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item appointmentHistoryItem
+		var divisionID, division sql.NullString
+		var startsOn, endsOn sql.NullTime
+		if err := rows.Scan(&item.AppointmentID, &item.PublicCode, &item.PositionID, &item.Position,
+			&divisionID, &division, &item.Status, &startsOn, &endsOn); err != nil {
+			writeError(w, http.StatusServiceUnavailable)
+			return
+		}
+		if divisionID.Valid {
+			item.DivisionID = &divisionID.String
+		}
+		if division.Valid {
+			item.Division = &division.String
+		}
+		if startsOn.Valid {
+			value := startsOn.Time.Format(time.DateOnly)
+			item.StartsOn = &value
+		}
+		if endsOn.Valid {
+			value := endsOn.Time.Format(time.DateOnly)
+			item.EndsOn = &value
+		}
+		result.Items = append(result.Items, item)
+	}
+	if err := rows.Err(); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}

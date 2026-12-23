@@ -1,0 +1,273 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
+
+type Correspondence = {
+  id: string; direction: "incoming" | "outgoing"; reference_number: string | null;
+  subject: string; counterparty_name: string; correspondence_date: string | null;
+  received_at: string | null; sent_at: string | null; status: string; notes: string;
+};
+type DocumentRecord = {
+  id: string; title: string; category: string; description: string;
+  correspondence_id?: string; version_count: number; latest_version: number;
+};
+type EventRecord = {
+  id: string; event_type: string; actor_user_id: string; created_at: string;
+  reason: string; after_state: Record<string, unknown>;
+};
+type VersionRecord = {
+  id: string; version_number: number; file_name: string; media_type: string;
+  byte_size?: number; checksum_sha256?: string; metadata_note: string; recorded_at: string;
+};
+
+const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
+
+async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method, credentials: "include", cache: "no-store",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    if (response.status === 401) throw new Error("Sesi login berakhir. Silakan masuk kembali.");
+    if (response.status === 403) throw new Error("Akun belum memiliki izin untuk register Sekretariat ini.");
+    if (response.status === 409) throw new Error("Nomor referensi sudah digunakan pada periode dan arah surat tersebut.");
+    throw new Error(`Permintaan gagal (HTTP ${response.status}).`);
+  }
+  return (await response.json()) as T;
+}
+
+export default function SecretariatRegistersPage() {
+  const [periodID, setPeriodID] = useState("");
+  const [correspondence, setCorrespondence] = useState<Correspondence[]>([]);
+  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [history, setHistory] = useState<Record<string, EventRecord[]>>({});
+  const [versions, setVersions] = useState<Record<string, VersionRecord[]>>({});
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [correspondenceQuery, setCorrespondenceQuery] = useState("");
+  const [correspondenceFilter, setCorrespondenceFilter] = useState<"all" | "incoming" | "outgoing">("all");
+  const [documentQuery, setDocumentQuery] = useState("");
+
+  const [direction, setDirection] = useState<"incoming" | "outgoing">("incoming");
+  const [reference, setReference] = useState("");
+  const [subject, setSubject] = useState("");
+  const [counterparty, setCounterparty] = useState("");
+  const [letterDate, setLetterDate] = useState("");
+  const [receiptOrDispatchDate, setReceiptOrDispatchDate] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const [documentTitle, setDocumentTitle] = useState("");
+  const [documentCategory, setDocumentCategory] = useState("correspondence");
+  const [documentDescription, setDocumentDescription] = useState("");
+  const [documentCorrespondenceID, setDocumentCorrespondenceID] = useState("");
+  const [versionDocumentID, setVersionDocumentID] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [mediaType, setMediaType] = useState("application/pdf");
+  const [byteSize, setByteSize] = useState("");
+  const [checksum, setChecksum] = useState("");
+  const [versionNote, setVersionNote] = useState("");
+
+  const base = periodID ? `/api/v1/operations/periods/${periodID}` : "";
+
+  const normalizedCorrespondenceQuery = correspondenceQuery.trim().toLocaleLowerCase("id-ID");
+  const filteredCorrespondence = correspondence.filter((item) => {
+    const matchesDirection = correspondenceFilter === "all" || item.direction === correspondenceFilter;
+    const searchable = [item.reference_number ?? "", item.subject, item.counterparty_name, item.status]
+      .join(" ").toLocaleLowerCase("id-ID");
+    return matchesDirection && (!normalizedCorrespondenceQuery || searchable.includes(normalizedCorrespondenceQuery));
+  });
+  const normalizedDocumentQuery = documentQuery.trim().toLocaleLowerCase("id-ID");
+  const filteredDocuments = documents.filter((item) =>
+    [item.title, item.category, item.description].join(" ").toLocaleLowerCase("id-ID").includes(normalizedDocumentQuery)
+  );
+  const refresh = useCallback(async () => {
+    if (!periodID) return;
+    const [letters, files] = await Promise.all([
+      request<{ items: Correspondence[] }>(`${base}/correspondence`),
+      request<{ items: DocumentRecord[] }>(`${base}/documents`),
+    ]);
+    setCorrespondence(letters.items);
+    setDocuments(files.items);
+  }, [periodID, base]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        setError("");
+        const overview = await request<{ period_id: string }>("/api/v1/operations/secretariat/overview");
+        if (!active) return;
+        setPeriodID(overview.period_id);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Register gagal dimuat.");
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!periodID) return;
+    void refresh().catch((cause) => setError(cause instanceof Error ? cause.message : "Register gagal dimuat."));
+  }, [periodID, refresh]);
+
+  async function submitCorrespondence(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      await request(`${base}/correspondence`, "POST", {
+        direction, reference_number: reference || null, subject, counterparty_name: counterparty,
+        correspondence_date: letterDate || null,
+        received_at: direction === "incoming" ? receiptOrDispatchDate || null : null,
+        sent_at: direction === "outgoing" ? receiptOrDispatchDate || null : null,
+        notes,
+      });
+      setReference(""); setSubject(""); setCounterparty(""); setLetterDate(""); setReceiptOrDispatchDate(""); setNotes("");
+      await refresh(); setNotice("Surat berhasil dicatat.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Surat gagal dicatat."); }
+    finally { setBusy(false); }
+  }
+
+  async function submitDocument(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      await request(`${base}/documents`, "POST", {
+        title: documentTitle, category: documentCategory, description: documentDescription,
+        correspondence_id: documentCorrespondenceID || null,
+      });
+      setDocumentTitle(""); setDocumentDescription(""); setDocumentCorrespondenceID("");
+      await refresh(); setNotice("Metadata dokumen berhasil dicatat. Belum ada berkas yang diunggah.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Dokumen gagal dicatat."); }
+    finally { setBusy(false); }
+  }
+
+  async function submitVersion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      await request(`${base}/documents/${versionDocumentID}/versions`, "POST", {
+        file_name: fileName, media_type: mediaType,
+        byte_size: byteSize ? Number(byteSize) : null, checksum_sha256: checksum || null,
+        metadata_note: versionNote,
+      });
+      setFileName(""); setByteSize(""); setChecksum(""); setVersionNote("");
+      await refresh(); await loadVersions(versionDocumentID);
+      setNotice("Metadata versi berhasil dicatat; sistem belum menyimpan file fisik.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Versi gagal dicatat."); }
+    finally { setBusy(false); }
+  }
+
+  async function loadHistory(id: string) {
+    setError("");
+    try {
+      const result = await request<{ items: EventRecord[] }>(`${base}/correspondence/${id}/history`);
+      setHistory((current) => ({ ...current, [id]: result.items }));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Riwayat gagal dimuat."); }
+  }
+
+  async function loadVersions(id: string) {
+    setError("");
+    try {
+      const result = await request<{ items: VersionRecord[] }>(`${base}/documents/${id}/versions`);
+      setVersions((current) => ({ ...current, [id]: result.items }));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Versi gagal dimuat."); }
+  }
+
+  return (
+    <main className="auth-page directory-page">
+      <section className="auth-card directory-card" style={{ maxWidth: "1120px" }}>
+        <header className="auth-header">
+          <a className="auth-brand" href="/">OWEB</a>
+          <a className="directory-back-link" href="/operations/secretariat">← Dashboard Sekretariat</a>
+          <p className="auth-eyebrow">Operasional · Administrasi</p>
+          <h1>Register Surat & Dokumen</h1>
+          <p>Register metadata terbatas pada periode aktif. Nomor surat tidak dibuat otomatis dan berkas fisik belum diunggah.</p>
+        </header>
+
+        {error && <p role="alert" className="auth-error">{error}</p>}
+        {notice && <p role="status" className="member-detail-section">{notice}</p>}
+
+        <section className="member-detail-section">
+          <h2>Catat surat masuk / keluar</h2>
+          <form onSubmit={submitCorrespondence} className="auth-form">
+            <label>Arah surat
+              <select value={direction} onChange={(event) => setDirection(event.target.value as "incoming" | "outgoing")}>
+                <option value="incoming">Surat masuk</option><option value="outgoing">Surat keluar</option>
+              </select>
+            </label>
+            <label>Nomor referensi (opsional)<input value={reference} onChange={(event) => setReference(event.target.value)} maxLength={100} /></label>
+            <label>Perihal<input required value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={240} /></label>
+            <label>Pengirim / penerima<input value={counterparty} onChange={(event) => setCounterparty(event.target.value)} maxLength={180} /></label>
+            <label>Tanggal surat<input type="date" value={letterDate} onChange={(event) => setLetterDate(event.target.value)} /></label>
+            <label>{direction === "incoming" ? "Tanggal diterima" : "Tanggal dikirim"}<input type="date" value={receiptOrDispatchDate} onChange={(event) => setReceiptOrDispatchDate(event.target.value)} /></label>
+            <label>Catatan<textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={8000} /></label>
+            <button type="submit" disabled={busy || !periodID}>Simpan surat</button>
+          </form>
+        </section>
+
+        <section className="member-detail-section">
+          <div className="directory-pagination"><h2>Daftar surat ({filteredCorrespondence.length} dari {correspondence.length})</h2><button type="button" onClick={() => void refresh()} disabled={busy}>Muat ulang</button></div>
+          <div className="auth-form">
+            <label>Cari surat<input value={correspondenceQuery} onChange={(event) => setCorrespondenceQuery(event.target.value)} placeholder="Nomor, perihal, pihak, atau status" /></label>
+            <label>Filter arah<select value={correspondenceFilter} onChange={(event) => setCorrespondenceFilter(event.target.value as "all" | "incoming" | "outgoing")}>
+              <option value="all">Semua surat</option><option value="incoming">Surat masuk</option><option value="outgoing">Surat keluar</option>
+            </select></label>
+          </div>
+          {correspondence.length === 0 ? <p>Belum ada surat tercatat.</p> : filteredCorrespondence.length === 0 ? <p>Tidak ada surat yang cocok dengan pencarian dan filter.</p> : (
+            <div style={{ overflowX: "auto" }}><table><thead><tr><th>Arah</th><th>Nomor</th><th>Perihal</th><th>Pihak</th><th>Tanggal</th><th>Status</th><th>Riwayat</th></tr></thead>
+              <tbody>{filteredCorrespondence.map((item) => <tr key={item.id}>
+                <td>{item.direction === "incoming" ? "Masuk" : "Keluar"}</td><td>{item.reference_number ?? "—"}</td>
+                <td>{item.subject}</td><td>{item.counterparty_name || "—"}</td><td>{item.correspondence_date ?? "—"}</td><td>{item.status}</td>
+                <td><button type="button" onClick={() => void loadHistory(item.id)}>Lihat riwayat</button>
+                  {history[item.id]?.map((entry) => <p key={entry.id}>{entry.event_type} · {new Date(entry.created_at).toLocaleString("id-ID")}</p>)}</td>
+              </tr>)}</tbody>
+            </table></div>
+          )}
+        </section>
+
+        <section className="member-detail-section">
+          <h2>Daftarkan metadata dokumen</h2>
+          <form onSubmit={submitDocument} className="auth-form">
+            <label>Judul dokumen<input required value={documentTitle} onChange={(event) => setDocumentTitle(event.target.value)} maxLength={240} /></label>
+            <label>Kategori<input required value={documentCategory} onChange={(event) => setDocumentCategory(event.target.value)} maxLength={48} /></label>
+            <label>Hubungkan ke surat (opsional)<select value={documentCorrespondenceID} onChange={(event) => setDocumentCorrespondenceID(event.target.value)}>
+              <option value="">Tidak dihubungkan</option>{correspondence.map((item) => <option key={item.id} value={item.id}>{item.subject}</option>)}
+            </select></label>
+            <label>Deskripsi<textarea value={documentDescription} onChange={(event) => setDocumentDescription(event.target.value)} maxLength={8000} /></label>
+            <button type="submit" disabled={busy || !periodID}>Simpan metadata dokumen</button>
+          </form>
+        </section>
+
+        <section className="member-detail-section">
+          <h2>Daftar dokumen ({filteredDocuments.length} dari {documents.length})</h2>
+          <label>Cari dokumen<input value={documentQuery} onChange={(event) => setDocumentQuery(event.target.value)} placeholder="Judul, kategori, atau deskripsi" /></label>
+          {documents.length === 0 ? <p>Belum ada dokumen tercatat.</p> : filteredDocuments.length === 0 ? <p>Tidak ada dokumen yang cocok dengan pencarian.</p> : (
+            <div style={{ overflowX: "auto" }}><table><thead><tr><th>Judul</th><th>Kategori</th><th>Versi</th><th>Riwayat versi</th></tr></thead>
+              <tbody>{filteredDocuments.map((item) => <tr key={item.id}><td>{item.title}</td><td>{item.category}</td>
+                <td>{item.version_count} versi · terbaru {item.latest_version || "—"}</td>
+                <td><button type="button" onClick={() => { setVersionDocumentID(item.id); void loadVersions(item.id); }}>Lihat versi</button>
+                  {versions[item.id]?.map((version) => <p key={version.id}>v{version.version_number} · {version.file_name} · {version.media_type}</p>)}</td>
+              </tr>)}</tbody>
+            </table></div>
+          )}
+        </section>
+
+        <section className="member-detail-section">
+          <h2>Catat metadata versi dokumen</h2>
+          <form onSubmit={submitVersion} className="auth-form">
+            <label>Dokumen<select required value={versionDocumentID} onChange={(event) => setVersionDocumentID(event.target.value)}>
+              <option value="">Pilih dokumen</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            </select></label>
+            <label>Nama berkas<input required value={fileName} onChange={(event) => setFileName(event.target.value)} maxLength={240} /></label>
+            <label>Media type<input required value={mediaType} onChange={(event) => setMediaType(event.target.value)} maxLength={120} /></label>
+            <label>Ukuran byte (opsional)<input type="number" min="0" max="10000000000" value={byteSize} onChange={(event) => setByteSize(event.target.value)} /></label>
+            <label>Checksum SHA-256 (opsional)<input value={checksum} onChange={(event) => setChecksum(event.target.value)} maxLength={64} /></label>
+            <label>Catatan versi<textarea value={versionNote} onChange={(event) => setVersionNote(event.target.value)} maxLength={8000} /></label>
+            <p>Ini hanya mencatat metadata versi. File tidak diunggah, disimpan, atau dapat diunduh.</p>
+            <button type="submit" disabled={busy || !versionDocumentID}>Catat versi</button>
+          </form>
+        </section>
+      </section>
+    </main>
+  );
+}

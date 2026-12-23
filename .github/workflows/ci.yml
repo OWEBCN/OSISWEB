@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, feat/m2.2-operational-core-foundation, feat/m2.3-secretariat-administration, 'feat/m2-4-*']
+  push:
+    branches: [main, chore/m0-foundation]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web checks
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install dependencies
+        run: npm install
+      - name: Type check
+        run: npm run typecheck:web
+      - name: Production build
+        run: npm run build:web
+      - name: Install Playwright test runner
+        run: npm install --no-save @playwright/test@1.56.1
+      - name: Verify preinstalled Playwright browsers
+        run: npx playwright install --list
+      - name: Browser end-to-end tests
+        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it|real API MFA enrollment, TOTP replay protection, and single-use recovery codes|real API password update rejects invalid current credential and revokes all sessions|real API Admin recovery and distinct Pembina MFA reset approval|real API keeps every Operational Core area default-deny for an ordinary account|real API rejects unauthenticated Operational Core reads and writes|real API completes Proker workflow with separate submitter, reviewer, approver, and immutable history|real API sends no-store headers on private Secretariat collection reads"
+
+  api:
+    name: Go API and database checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: oweb_test
+          POSTGRES_PASSWORD: oweb_test
+          POSTGRES_DB: oweb_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U oweb_test -d oweb_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://oweb_test:oweb_test@localhost:5432/oweb_test?sslmode=disable
+      OWEB_TEST_DATABASE_URL: postgres://oweb_test:oweb_test@localhost:5432/oweb_test?sslmode=disable
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/api/go.mod
+      - name: Apply database migrations
+        run: go run ./apps/api/cmd/migrate up
+      - name: Verify migration status
+        run: go run ./apps/api/cmd/migrate status
+      - name: Test
+        env:
+          OWEB_PDF_VISUAL_FIXTURE_PATH: ${{ runner.temp }}/delegation-history-visual-review.pdf
+        run: go test -p 1 ./apps/api/...
+      - name: Upload delegation PDF visual-review fixture
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: delegation-pdf-visual-review
+          path: ${{ runner.temp }}/delegation-history-visual-review.pdf
+          if-no-files-found: error
+          retention-days: 7
+      - name: Vet
+        run: go vet ./apps/api/...
+
+  browser-real-api:
+    name: Browser E2E with Go API and PostgreSQL
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: oweb_test
+          POSTGRES_PASSWORD: oweb_test
+          POSTGRES_DB: oweb_e2e_test
+        options: >-
+          --health-cmd "pg_isready -U oweb_test -d oweb_e2e_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://oweb_test:oweb_test@postgres:5432/oweb_e2e_test?sslmode=disable
+      E2E_TEST_USERNAME: oweb-e2e-user
+      E2E_MFA_TEST_USERNAME: oweb-e2e-mfa-user
+      E2E_PASSWORD_CHANGE_USERNAME: oweb-e2e-password-user
+      E2E_ADMIN_RECOVERY_USERNAME: oweb-e2e-admin-recovery-user
+      E2E_PEMBINA_REVIEW_USERNAME: oweb-e2e-pembina-review-user
+      E2E_MFA_RESET_TARGET_USERNAME: oweb-e2e-mfa-reset-target-user
+      E2E_LOGIN_TEST_USERNAME: oweb-e2e-login-user
+      E2E_OPERATIONS_SUBMITTER_USERNAME: oweb-e2e-operations-submitter
+      E2E_OPERATIONS_REVIEWER_USERNAME: oweb-e2e-operations-reviewer
+      E2E_OPERATIONS_APPROVER_USERNAME: oweb-e2e-operations-approver
+      E2E_TEST_PASSWORD: only-for-ephemeral-test-database
+      APP_ENV: development
+      TRUSTED_ORIGINS: http://localhost:3000
+      PLAYWRIGHT_BASE_URL: http://localhost:3000
+      OWEB_API_INTERNAL_URL: http://127.0.0.1:8080
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/api/go.mod
+      - name: Install dependencies
+        run: npm install
+      - name: Install Playwright test runner
+        run: npm install --no-save @playwright/test@1.56.1
+      - name: Create ephemeral MFA encryption key
+        shell: bash
+        run: echo "MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Apply database migrations
+        run: go run ./apps/api/cmd/migrate up
+      - name: Seed isolated browser test account
+        run: go run ./apps/api/cmd/e2e-seed
+      - name: Build web application
+        run: npm run build:web
+      - name: Start Go API
+        shell: bash
+        run: |
+          go run ./apps/api/cmd/api > /tmp/oweb-e2e-api.log 2>&1 &
+          echo $! > /tmp/oweb-e2e-api.pid
+      - name: Wait for Go API readiness
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/readyz >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/oweb-e2e-api.log
+          exit 1
+      - name: Run real API browser tests
+        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts apps/web/e2e/auth.password-change.real-api.spec.ts apps/web/e2e/auth.recovery.real-api.spec.ts apps/web/e2e/operations.default-deny.real-api.spec.ts apps/web/e2e/operations.unauthenticated.real-api.spec.ts apps/web/e2e/operations.workflow.real-api.spec.ts
