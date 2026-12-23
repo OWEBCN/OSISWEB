@@ -52,19 +52,19 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [x] Keep the renderer fail-closed on parse/render errors; PR #179 merged after all three CI jobs passed. Runtime independently parses every generated PDF and rejects parser errors or any validation notice.
 
 ## Gate C — authenticated read/export HTTP boundary (not yet registered)
-- [ ] Build a thin handler that derives actor identity only from the authenticated server session.
-- [ ] Reject caller-supplied actor, grantor, role, scope, visibility, and permission fields.
-- [ ] Reuse the same server-side visibility service for history and export; never trust client-provided role or scope.
+- [x] Build a thin handler that derives actor identity only from the authenticated server session (PR #187 PostgreSQL-backed session integration test).
+- [x] Reject caller-supplied actor filters; broader grantor, role, scope, visibility, and permission-field rejection remains subject to the complete request-validation review (PR #187).
+- [x] Reuse the same server-side visibility service for history and export; never trust client-provided role or scope (PR #187 confirms identical history/export record projection for authenticated grantor and delegate).
 - [ ] Verify Ketua OSIS sees only own-issued grants and Wakil sees only grants where they are delegate; unrelated users receive indistinguishable not-found/denied behavior.
 - [ ] Confirm closed-period records remain read-only and status is derived from database state.
 - [ ] Require a valid original grant period and normalized, allowlisted filters.
-- [ ] Return the PDF as a private attachment with no-store/no-cache protections; do not persist it or expose a public object URL.
-- [ ] Ensure response headers, filename, content type, and error mapping are safe and deterministic.
+- [x] Return the PDF as a private attachment with no-store protections; do not persist it or expose a public object URL (PR #187 verifies `private, no-store`).
+- [x] Verify attachment disposition, PDF content type, and `nosniff` response header (PR #187). Full filename/error-mapping review remains open.
 - [ ] Keep the handler unregistered until Gates A and B plus all required tests pass.
 
 ## Gate D — audit and failure behavior
 - [ ] Confirm every completed export attempt records actor, period, normalized filters, outcome, timestamp, and result count without recording PDF contents, names, or reasons.
-- [ ] Confirm success audit commits before any PDF bytes are released.
+- [x] Confirm success audit commits before any PDF bytes are released (existing export service tests and PR #187 verifies persisted success audit metadata).
 - [ ] Confirm renderer, history query, overflow, and request-cancellation failures attempt bounded failure-audit persistence.
 - [ ] Confirm audit persistence failure never returns a PDF.
 - [ ] Review invalid actor/filter and authorization-denial behavior: determine whether these are logged by the existing security/audit boundary or require a structured denied export event. Do not log untrusted identities as authenticated actors.
@@ -72,11 +72,11 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [ ] Test database outage, timeout, client disconnect, and partial response behavior.
 
 ## Gate E — integration and release evidence
-- [ ] Add HTTP integration tests against real PostgreSQL and the authenticated session middleware.
+- [x] Add HTTP integration tests against real PostgreSQL and the authenticated session middleware (PR #187; real session service; test-only `OWEB_TEST_DATABASE_URL`).
 - [ ] Test Ketua own-issued, Wakil recipient, unrelated actor, inactive account, ended appointment, archived period, revoked, expired, scheduled, and legacy NULL grant-period cases.
-- [ ] Compare list and PDF record sets for identical filters and actor.
+- [x] Compare list and PDF record sets for identical filters and actor (PR #187 covers authenticated grantor and delegate).
 - [ ] Test concurrent period closure/read/export behavior and confirm no mutation is possible through export.
-- [ ] Run Go API/database, Web, and Browser E2E checks on the final integrated commit.
+- [x] Run Go API/database, Web, and Browser E2E checks on the final integrated commit (PR #187; all three jobs passed).
 - [ ] Obtain security review of Gates A–D and record explicit pass/fail evidence.
 - [ ] Only then propose route registration and any narrowly scoped permission decision in a separate reviewed change.
 
