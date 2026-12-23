@@ -98,14 +98,22 @@ var (
 
 // lockWritableEvidencePeriod establishes the common lock order for evidence
 // writes: authoritative period first, then request/evidence/session rows.
-func lockWritableEvidencePeriod(ctx context.Context, tx *sql.Tx, periodID string) error {
+func lockEvidencePeriod(ctx context.Context, tx *sql.Tx, periodID string) (string, error) {
 	var status string
 	err := tx.QueryRowContext(ctx, `
 		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
 	`, periodID).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
-		return errEvidencePeriodNotFound
+		return "", errEvidencePeriodNotFound
 	}
+	if err != nil {
+		return "", err
+	}
+	return status, nil
+}
+
+func lockWritableEvidencePeriod(ctx context.Context, tx *sql.Tx, periodID string) error {
+	status, err := lockEvidencePeriod(ctx, tx, periodID)
 	if err != nil {
 		return err
 	}
@@ -552,17 +560,36 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 
 	token, err := newUUID()
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
-	result, err := h.db.ExecContext(r.Context(), `
+	leaseTx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	defer leaseTx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), leaseTx, periodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
+	var lockedOwner string
+	if err := leaseTx.QueryRowContext(r.Context(), `
+		SELECT created_by::text FROM finance.fund_request_evidence_upload_sessions
+		WHERE id=$1::uuid AND period_id=$2::uuid
+		  AND (state='uploaded' OR (state='finalizing' AND finalization_lease_until<=clock_timestamp()))
+		  AND expires_at>clock_timestamp()
+		FOR UPDATE
+	`, sessionID, periodID).Scan(&lockedOwner); err != nil || lockedOwner != event.ActorUserID {
+		writeError(w, http.StatusConflict)
+		return
+	}
+	result, err := leaseTx.ExecContext(r.Context(), `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state='finalizing',finalization_token=$2::uuid,
 		    finalization_lease_until=clock_timestamp()+INTERVAL '3 minutes'
-		WHERE id=$1::uuid AND (
+		WHERE id=$1::uuid AND created_by=$3::uuid AND period_id=$4::uuid AND (
 		  state='uploaded' OR (state='finalizing' AND finalization_lease_until<=clock_timestamp())
 		) AND expires_at>clock_timestamp()
-	`, sessionID, token)
+	`, sessionID, token, event.ActorUserID, periodID)
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	affected, err := result.RowsAffected()
 	if err != nil || affected != 1 { writeError(w, http.StatusConflict); return }
+	if err := leaseTx.Commit(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
 
 	scanCtx, cancel := context.WithTimeout(r.Context(), evidenceScanTimeout)
 	verified, scanErr := evidencescan.HeadInspectApprovedEvidenceAndScan(
