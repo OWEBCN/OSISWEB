@@ -216,8 +216,22 @@ ALTER TABLE organization.member_appointments
 CREATE FUNCTION organization.refresh_member_appointment_public_codes(target_period_id UUID)
 RETURNS VOID
 LANGUAGE plpgsql
-AS $$
+AS $
+DECLARE
+    period_status VARCHAR(16);
 BEGIN
+    -- Backfill follows the same parent-period-first lock order as ordinary
+    -- appointment mutations and is never permitted after archival.
+    SELECT status INTO period_status
+    FROM organization.periods
+    WHERE id = target_period_id
+    FOR UPDATE;
+
+    IF NOT FOUND OR period_status = 'archived' THEN
+        RAISE EXCEPTION 'cannot backfill appointment identifiers for an archived or missing period'
+            USING ERRCODE = '23514';
+    END IF;
+
     UPDATE organization.member_appointments AS appointment
     SET public_code = NULL
     WHERE appointment.period_id = target_period_id
@@ -368,8 +382,7 @@ BEGIN
         END IF;
         SELECT status INTO period_status
         FROM organization.periods
-        WHERE id = OLD.period_id
-        FOR UPDATE;
+        WHERE id = OLD.period_id;
         IF NOT FOUND OR period_status = 'archived' THEN
             RAISE EXCEPTION 'cannot configure public role code for an archived or missing period'
                 USING ERRCODE = '23514';
@@ -404,29 +417,8 @@ AFTER UPDATE OF public_period_code ON organization.periods
 FOR EACH ROW
 EXECUTE FUNCTION organization.refresh_appointments_after_period_code();
 
--- +goose StatementBegin
-CREATE FUNCTION organization.refresh_appointments_after_position_code()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    IF OLD.public_role_code IS NULL AND NEW.public_role_code IS NOT NULL THEN
-        PERFORM organization.refresh_member_appointment_public_codes(NEW.period_id);
-    END IF;
-    RETURN NEW;
-END;
-$$;
--- +goose StatementEnd
-
-CREATE TRIGGER positions_refresh_appointment_codes
-AFTER UPDATE OF public_role_code ON organization.positions
-FOR EACH ROW
-EXECUTE FUNCTION organization.refresh_appointments_after_position_code();
-
 -- +goose Down
 
-DROP TRIGGER IF EXISTS positions_refresh_appointment_codes ON organization.positions;
-DROP FUNCTION IF EXISTS organization.refresh_appointments_after_position_code();
 DROP TRIGGER IF EXISTS periods_refresh_appointment_codes ON organization.periods;
 DROP FUNCTION IF EXISTS organization.refresh_appointments_after_period_code();
 DROP TRIGGER IF EXISTS positions_public_role_code_immutable ON organization.positions;
