@@ -849,6 +849,18 @@ func rejectDuplicateEvidenceJSONKeys(body []byte) error {
 	return nil
 }
 
+func canonicalEvidenceJSONKey(key string) string {
+	var builder strings.Builder
+	for _, current := range key {
+		canonical := current
+		for folded := unicode.SimpleFold(current); folded != current; folded = unicode.SimpleFold(folded) {
+			if folded < canonical { canonical = folded }
+		}
+		builder.WriteRune(canonical)
+	}
+	return builder.String()
+}
+
 func consumeEvidenceJSONValue(decoder *json.Decoder) error {
 	token, err := decoder.Token()
 	if err != nil { return err }
@@ -862,10 +874,9 @@ func consumeEvidenceJSONValue(decoder *json.Decoder) error {
 			if err != nil { return err }
 			key, ok := keyToken.(string)
 			if !ok { return errors.New("JSON object key must be a string") }
-			for existing := range seen {
-				if strings.EqualFold(existing, key) { return errors.New("duplicate JSON object key") }
-			}
-			seen[key] = struct{}{}
+			foldedKey := canonicalEvidenceJSONKey(key)
+			if _, exists := seen[foldedKey]; exists { return errors.New("duplicate JSON object key") }
+			seen[foldedKey] = struct{}{}
 			if err := consumeEvidenceJSONValue(decoder); err != nil { return err }
 		}
 		closing, err := decoder.Token()
