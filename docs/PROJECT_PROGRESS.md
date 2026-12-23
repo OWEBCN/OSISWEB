@@ -786,3 +786,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Baseline main setelah merge PR #396: `7f97fca484e6638f75d4cae98a53d8535d309fe3`. Post-merge CI pada commit ini harus tetap diverifikasi sebelum menyatakan kondisi main sepenuhnya hijau.
 - Gate teknis tetap terbuka: Finance source-to-ledger atomic posting, audit coupling/idempotency dan reconciliation; approved role/action matrix; trusted persisted Pembina provenance sebelum period-close lifecycle diaktifkan; M2.5–M2.6 discovery/inventory; serta production storage/scanner/DB privilege/backup/retention/operational readiness dan provider hosting. Tidak ada grant Finance, production config, atau asumsi provider baru yang dibuat.
 - Skala 60 PR tetap target throughput bersyarat. PR baru hanya dibuat untuk pekerjaan independen yang punya implementasi, hasil yang dapat diverifikasi, dan test yang sesuai; jangan membuat PR artifisial atau menganggap inventory 60 file sebagai 60 PR.
+
+
+## Documentation follow-through — 24 Desember 2026
+
+- Setelah PR #396 merged, dokumen delivery plan diperbarui untuk merekonsiliasi baseline/target concurrency (commit `e15054d5b909554021783bf6bbf17c6274f68587`). Inventaris wave 15 juga diperbarui: exact head PR #396 dan CI final 3/3 dicatat (commit `3252d35f01fb1279a42dca733d51f91ccf70d3c0`).
+- `main` terakhir diverifikasi pada `3252d35f01fb1279a42dca733d51f91ccf70d3c0`. Push CI untuk commit `7f97fca...`, `11c12f0...`, `e15054d...`, dan `3252d35...` sedang antre/berjalan saat pemeriksaan; PR #396 pre-merge exact-head CI tetap SUCCESS 3/3. Jangan menyamakan pre-merge CI dengan post-merge CI.
+- Tidak ada PR terbuka atau issue terbuka yang ditemukan pada repository saat rekonsiliasi ini. Kandidat berikutnya harus berasal dari audit source/backlog 600 item, dipisah menurut ownership file/dependency, bukan dibuat untuk mengejar angka.
