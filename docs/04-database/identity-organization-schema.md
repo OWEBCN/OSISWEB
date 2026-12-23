@@ -72,3 +72,17 @@ go run ./apps/api/cmd/migrate status
 ```
 
 Do not edit this migration after applying it in a shared environment. Add a new migration for subsequent schema changes.
+
+
+## Public organization identifiers (migration 00050)
+
+The UUID primary keys remain authoritative. Public identifiers are display/reference values only and must never be used to grant permissions, resolve an account, or infer a role.
+
+- `organization.members.public_id` is a permanent individual identifier in the `OID.000001` format. Existing members receive deterministic backfill values ordered by `created_at, id`; new values come from a non-cycling database sequence. The value is immutable and is not the legacy `member_number`.
+- `organization.memberships.period_person_number` is allocated once per person and period. It is global within that period, not per role. All appointments for the same membership share the same number. The parent period row is locked before allocation; archived periods reject new memberships. The number is immutable and is never recycled.
+- `organization.periods.public_period_code` is an explicit three-digit mapping, for example `267`. It is deliberately nullable until an authorized catalog-maintenance workflow supplies the approved value; the migration does not infer it from free-form `period_code`.
+- `organization.positions.public_role_code` is an explicit mapping to the approved role-code registry (PB, KO, WO, BB, SB, KP/WP/AP, KM/WM/AM, KH/WH/AH, KK/WK/AK, KB/WB/AB). It is deliberately nullable until explicitly configured; the migration does not infer it from position names or free-form `position_code`.
+- `organization.membership_role_identifiers` preserves one structural public identifier per membership and role code, such as `OKO.267.01`. Repeated appointment history for the same role reuses that identifier; separate role codes receive separate identifiers. The appointment UUID remains the unique row identity.
+- Appointment public codes are populated automatically only after both the period and position mappings exist. When a missing mapping is explicitly configured, existing eligible appointments are backfilled. Until then, the appointment's public code remains NULL rather than inventing a value.
+
+Backfill is forward-only. Public member IDs and period person numbers are not derived from or written into legacy `member_number`. The migration does not seed real-world period/position mappings, alter account UUIDs, change permissions, or modify Proker/temporary assignment identifiers. Public identifiers are immutable and non-reusable.
