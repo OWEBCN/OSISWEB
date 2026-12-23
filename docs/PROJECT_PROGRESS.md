@@ -578,13 +578,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Next delivery remains dependency-aware: finish remaining source/DB writer audit; continue Finance Core/evidence operational gates; resolve trusted Ketua/Pembina provenance through a separate approved design; then proceed with M2.5/M2.6 discovery and later milestones.
 
 
-## Status verifikasi terkini — 23 Desember 2026
+## Snapshot verifikasi sebelum delivery wave #4
 
-- Main SHA: `b3defae9708065d1341038be59a39fdfa28abda6` (PR #268). Push CI run `51338101597`: Web checks, Go API/database, dan Browser E2E dengan Go API/PostgreSQL semuanya lulus.
-- PR #260–#268: seluruh sembilan PR telah merged setelah ketiga job wajib lulus pada head SHA masing-masing. Rincian #266–#268 tercatat di pembaruan delivery wave #3 di bawah.
-- PR #269: pembaruan dokumentasi progress/backlog sedang menunggu seluruh job CI; jangan anggap merged sampai status final diverifikasi.
-- Backlog `oweb-600-work-item-backlog.md`: 600 ID unik (`OWB-001`–`OWB-600`) dalam 11 lane. Status awal tetap UNVERIFIED, kecuali item yang nanti ditandai dengan bukti spesifik.
-- 600 item adalah unit audit/verifikasi, bukan 600 defect atau 600 implementasi yang telah selesai. Setiap status PASS/FIX/BLOCKED/NOT-APPLICABLE wajib disertai bukti.
+- Snapshot ini merekam main `b3defae9708065d1341038be59a39fdfa28abda6` setelah PR #268; status PR #269 pada saat itu masih menunggu CI.
+- Snapshot tersebut telah disupersede oleh pembaruan delivery wave #4 di bawah: PR #269, #271, dan #273 sudah merged dan masing-masing memiliki tiga job wajib yang lulus pada head SHA yang tercatat.
+- Baseline backlog tetap historis pada `b3defae9708065d1341038be59a39fdfa28abda6`; backlog bukan klaim 600 defect dan status setiap unit tetap memerlukan bukti.
 
 
 ## Pembaruan delivery wave #4 — 23 Desember 2026
