@@ -930,3 +930,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Added an isolated PostgreSQL integration test proving the database rejects self-delegation and the seeded `access.role_assignment.manage` permission remains non-delegable and cannot be attached to a delegation.
 - The test does not add delegation-management APIs, roles, permission grants, or change delegation policy. OWB-070 remains UNVERIFIED until exact-head CI and the full protected-role invariant review are complete.
+
+
+## Concurrent membership-request cancellation regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP concurrency test that submits two simultaneous cancellation requests for the same pending membership-status request from its authenticated submitter.
+- The test requires one successful cancellation, one conflict, exactly one terminal domain event and one immutable audit event, and no change to the underlying active membership.
+- This is additional race coverage for the membership workflow; exact-head CI is required before the result can be treated as verified.
