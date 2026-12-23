@@ -917,3 +917,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #402 merged as `0e442fd4a314420a9ed83624cf52772de335f0b0` from exact head `7b42e4fe26478b85829fb1c31ee929ca8f020770`.
 - Exact-head CI run `51451550497` completed **SUCCESS 3/3**: Go API/database, Web checks, and Browser E2E with Go API + PostgreSQL.
 - The earlier failed run `51449136835` exposed an invalid fixture (empty division ID); the test now uses a persisted division in the same period. OWB-066 and OWB-067 are marked PASS for the tested evaluator/default-deny and scope-validation cases only. Other delegation lifecycle, grantor-provenance, race, and administration requirements remain separate.
+
+
+## Membership requester/decision-maker separation regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP test that gives the requester a test-only combination of submit and approval permissions, then proves the requester still cannot approve their own membership-status request.
+- The test verifies HTTP 409, unchanged active membership, request remains awaiting approval with no decision actor, and no success-approval audit event. The extra permission is confined to the integration fixture and does not change production role grants.
+- OWB-083 remains UNVERIFIED until exact-head CI passes and the full executor/decision separation matrix is reconciled.
