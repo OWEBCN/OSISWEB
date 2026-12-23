@@ -294,8 +294,8 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		if list.Code != http.StatusOK {
 			t.Fatalf("%s approved role list status=%d body=%s, want 200", actor.label, list.Code, list.Body.String())
 		}
-		if !strings.Contains(list.Body.String(), f.targetID) {
-			t.Fatalf("active member missing from list: %s", list.Body.String())
+		if !strings.Contains(list.Body.String(), f.targetID) || !strings.Contains(list.Body.String(), `"public_id":"OID.`) || !strings.Contains(list.Body.String(), `"period_person_number":`) {
+			t.Fatalf("active member list must expose permanent public ID and period person number without replacing internal UUID: %s", list.Body.String())
 		}
 		for _, hiddenID := range []string{f.expiredID, f.inactiveID, f.outsideID} {
 			if strings.Contains(list.Body.String(), hiddenID) {
@@ -305,6 +305,9 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		detail := f.request(t, userID, "/api/v1/organization/members/"+f.targetID)
 		if detail.Code != http.StatusOK {
 			t.Fatalf("approved role detail status=%d body=%s, want 200", detail.Code, detail.Body.String())
+		}
+		if !strings.Contains(detail.Body.String(), `"public_id":"OID.`) || !strings.Contains(detail.Body.String(), `"period_person_number":`) || !strings.Contains(detail.Body.String(), `"member_number":`) {
+			t.Fatalf("member detail must expose immutable public identifiers and retain legacy member_number: %s", detail.Body.String())
 		}
 		history := f.request(t, userID, "/api/v1/organization/members/"+f.targetID+"/appointment-history")
 		if history.Code != http.StatusOK {
@@ -319,7 +322,8 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 			!strings.Contains(changeHistory.Body.String(), `"event_type":"submitted"`) {
 			t.Fatalf("membership change history must include request and immutable events: %s", changeHistory.Body.String())
 		}
-		if !strings.Contains(history.Body.String(), `"status":"ended"`) ||
+		if !strings.Contains(history.Body.String(), `"public_code":null`) ||
+			!strings.Contains(history.Body.String(), `"status":"ended"`) ||
 			!strings.Contains(history.Body.String(), `"status":"active"`) ||
 			!strings.Contains(history.Body.String(), "Ketua OSIS test") {
 			t.Fatalf("appointment history must retain ended and active placements: %s", history.Body.String())
