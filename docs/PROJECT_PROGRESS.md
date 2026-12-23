@@ -930,3 +930,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Added an isolated PostgreSQL integration test proving the database rejects self-delegation and the seeded `access.role_assignment.manage` permission remains non-delegable and cannot be attached to a delegation.
 - The test does not add delegation-management APIs, roles, permission grants, or change delegation policy. OWB-070 remains UNVERIFIED until exact-head CI and the full protected-role invariant review are complete.
+
+
+## Membership-status revision/resubmission lifecycle regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP integration test covering submitter request, distinct Pembina `needs_revision` decision, submitter correction, same-request resubmission, and final Pembina approval.
+- The test verifies the same request ID is retained, corrected value is stored, the request returns to `awaiting_approval`, the membership remains active until final approval, and revision/update/resubmission domain events preserve the correct actor identities.
+- OWB-091/095 existing PASS scope is extended with this regression case; broader archive, cancellation, and race boundaries remain separately tracked.
