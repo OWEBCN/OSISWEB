@@ -8,7 +8,7 @@
 ## 1. Inventory result
 
 - 60 Go test files were retrieved and their declared Test functions inventoried in parallel batches.
-- PR #396 head 6157ac1608640d2c1c7f9e5a0cee60310872b3ad completed the Go API/database job successfully. Browser-real-API E2E was still running at the time of review; no overall PR green status is implied.
+- PR #396 final head `316f56533bf3627c02cd4690a4631db1be684aa3` completed all required CI jobs successfully (run `51442572185`: Go API/database, Web, and Browser E2E with real Go API + PostgreSQL); PR merged at `7f97fca484e6638f75d4cae98a53d8535d309fe3`.
 - Post-merge CI for PR #387 commit 98252eea759fd2fd6ed8e08a5ffaacffb1a103a9 completed all three jobs successfully, including browser E2E.
 - Presence of a test file/function is not proof of complete behavior coverage. This inventory is a navigation and reconciliation aid.
 
