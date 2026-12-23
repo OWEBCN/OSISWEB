@@ -26,7 +26,7 @@ var (
 	ErrAssignmentNotActive = errors.New("role assignment is already revoked")
 	ErrSelfAssignment = errors.New("users cannot assign or revoke their own roles")
 	ErrExecutiveAppointmentRequired = errors.New("executive role requires a current organization-wide appointment")
-	ErrAssignmentPeriodUnavailable = errors.New("role assignment period is not active")
+	ErrAssignmentPeriodUnavailable = errors.New("role assignment period is archived or unavailable")
 )
 
 type AssignmentService struct {
@@ -53,14 +53,14 @@ func NewAssignmentService(db *sql.DB, authorization *Service) (*AssignmentServic
 	return &AssignmentService{db: db, authorization: authorization}, nil
 }
 
-// lockActiveAssignmentPeriod serializes assignment writes with period closure.
-// Only an active period can receive or lose ordinary role assignments.
-func lockActiveAssignmentPeriod(ctx context.Context, tx *sql.Tx, periodID string) error {
+// lockWritableAssignmentPeriod serializes assignment writes with period closure.
+// Draft and active periods remain writable; archived periods are final.
+func lockWritableAssignmentPeriod(ctx context.Context, tx *sql.Tx, periodID string) error {
 	var status string
 	err := tx.QueryRowContext(ctx,
 		"SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE", periodID,
 	).Scan(&status)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && status != "active") {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && status == "archived") {
 		return ErrAssignmentPeriodUnavailable
 	}
 	if err != nil {
@@ -130,7 +130,7 @@ func (s *AssignmentService) AssignRole(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := lockActiveAssignmentPeriod(auditCtx, tx, input.Scope.PeriodID); err != nil {
+	if err := lockWritableAssignmentPeriod(auditCtx, tx, input.Scope.PeriodID); err != nil {
 		return "", err
 	}
 
@@ -323,7 +323,7 @@ func (s *AssignmentService) RevokeRoleAssignment(
 	if !resolvedPeriodID.Valid {
 		return ErrAssignmentPeriodUnavailable
 	}
-	if err := lockActiveAssignmentPeriod(auditCtx, tx, resolvedPeriodID.String); err != nil {
+	if err := lockWritableAssignmentPeriod(auditCtx, tx, resolvedPeriodID.String); err != nil {
 		return err
 	}
 
