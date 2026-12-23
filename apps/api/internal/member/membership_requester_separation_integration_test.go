@@ -16,8 +16,18 @@ func TestMembershipRequesterCannotApproveOwnRequestEvenWithApprovalPermission(t 
 	if err := f.db.QueryRow("SELECT id::text FROM access.permissions WHERE permission_code='member.change.approve'").Scan(&approvalPermissionID); err != nil {
 		t.Fatalf("resolve membership approval permission: %v", err)
 	}
-	if _, err := f.db.Exec("INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid) ON CONFLICT DO NOTHING", roleID, approvalPermissionID); err != nil {
+	grantResult, err := f.db.Exec("INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid) ON CONFLICT DO NOTHING", roleID, approvalPermissionID)
+	if err != nil {
 		t.Fatalf("add test-only approval permission to requester role: %v", err)
+	}
+	inserted, err := grantResult.RowsAffected()
+	if err != nil {
+		t.Fatalf("inspect test-only approval permission grant: %v", err)
+	}
+	if inserted == 1 {
+		t.Cleanup(func() {
+			_, _ = f.db.Exec("DELETE FROM access.role_permissions WHERE role_id=$1::uuid AND permission_id=$2::uuid", roleID, approvalPermissionID)
+		})
 	}
 
 	submit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
