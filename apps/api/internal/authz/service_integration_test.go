@@ -325,7 +325,7 @@ func TestProjectWithoutDivisionRequiresPeriodAssignment(t *testing.T) {
 		INSERT INTO operations.prokers (period_id, division_id, code, title, created_by)
 		VALUES ($1::uuid, NULL, $2, $2, $3::uuid)
 		RETURNING id::text
-	`, periodID, fmt.Sprintf("project_period_scope_%d", time.Now().UnixNano()), periodFixture.userID).Scan(&periodProjectID); err != nil {
+	`, periodID, fmt.Sprintf("pps_%d", time.Now().UnixNano()), periodFixture.userID).Scan(&periodProjectID); err != nil {
 		t.Fatalf("create period-scoped project without division: %v", err)
 	}
 	periodFixture.assign(t, ScopePeriod, periodID, "")
