@@ -127,6 +127,7 @@ func TestRoleAssignmentCreateDuplicateAndRevokeAreAudited(t *testing.T) {
 		WHERE actor_user_id=$1::uuid
 		  AND action='authz.role_assignment.denied'
 		  AND reason_code='self_role_revocation_denied'
+		  AND reason_code='self_role_revocation_denied'
 	`, targetID).Scan(&selfRevokeAudit); err != nil {
 		t.Fatal(err)
 	}
@@ -710,5 +711,69 @@ func TestRoleAssignmentCannotBeCreatedAfterPeriodIsArchived(t *testing.T) {
 	}
 	if assignmentCount != 0 {
 		t.Fatalf("closed-period assignment created %d role rows, want 0", assignmentCount)
+	}
+}
+
+
+func TestRoleAssignmentRevocationRequiresMatchingManagementScope(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "assignment_revoke_scope")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assignmentID, err := service.AssignRole(context.Background(), f.userID, RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+		Reason: "Create an assignment for scoped revocation authorization testing.",
+	})
+	if err != nil {
+		t.Fatalf("create role assignment: %v", err)
+	}
+
+	// This actor is a valid active member of the same period, but has no
+	// role-assignment management grant. Knowing the assignment ID is not
+	// sufficient authority to revoke it.
+	unauthorizedActorID := createAssignmentTargetInPeriod(t, f.db, periodID)
+	err = service.RevokeRoleAssignment(context.Background(), unauthorizedActorID, assignmentID,
+		"Attempted revocation without management authority.")
+	if !errors.Is(err, ErrAssignmentDenied) {
+		t.Fatalf("unauthorized RevokeRoleAssignment error=%v, want ErrAssignmentDenied", err)
+	}
+
+	var revokedAt sql.NullTime
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT revoked_at FROM access.user_role_assignments WHERE id=$1::uuid
+	`, assignmentID).Scan(&revokedAt); err != nil {
+		t.Fatal(err)
+	}
+	if revokedAt.Valid {
+		t.Fatalf("unauthorized actor revoked assignment at %s", revokedAt.Time)
+	}
+
+	var deniedAuditCount, revokedAuditCount int
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid
+		  AND action='authz.access.denied'
+		  AND reason_code='access.role_assignment.manage'
+	`, unauthorizedActorID).Scan(&deniedAuditCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid
+		  AND action='authz.role_assignment.revoked'
+		  AND entity_id=$2::uuid
+	`, unauthorizedActorID, assignmentID).Scan(&revokedAuditCount); err != nil {
+		t.Fatal(err)
+	}
+	if deniedAuditCount != 1 || revokedAuditCount != 0 {
+		t.Fatalf("unauthorized revocation audit counts denied=%d revoked=%d, want 1 and 0",
+			deniedAuditCount, revokedAuditCount)
 	}
 }
