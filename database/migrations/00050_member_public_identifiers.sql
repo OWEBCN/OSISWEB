@@ -105,7 +105,7 @@ GROUP BY period_id;
 CREATE FUNCTION organization.guard_period_membership_counter()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.last_number <> 1 THEN
@@ -142,7 +142,7 @@ BEGIN
     RAISE EXCEPTION 'period membership counters are retained and cannot be deleted or truncated'
         USING ERRCODE = '23514';
 END;
-$;
+$$;
 -- +goose StatementEnd
 
 CREATE TRIGGER period_membership_counters_guard_rows
