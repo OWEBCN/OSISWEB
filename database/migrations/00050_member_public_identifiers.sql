@@ -164,7 +164,8 @@ DECLARE
     period_status VARCHAR(16);
 BEGIN
     IF TG_OP = 'UPDATE' THEN
-        IF NEW.period_id IS DISTINCT FROM OLD.period_id
+        IF NEW.member_id IS DISTINCT FROM OLD.member_id
+           OR NEW.period_id IS DISTINCT FROM OLD.period_id
            OR NEW.period_person_number IS DISTINCT FROM OLD.period_person_number THEN
             RAISE EXCEPTION 'membership period identity is immutable'
                 USING ERRCODE = '23514';
@@ -205,6 +206,30 @@ BEFORE INSERT OR UPDATE OF period_id, period_person_number
 ON organization.memberships
 FOR EACH ROW
 EXECUTE FUNCTION organization.allocate_period_person_number();
+
+-- Membership rows are the durable person/period identity. Leaving and
+-- rejoining is represented by lifecycle state, never delete-and-recreate.
+-- +goose StatementBegin
+CREATE FUNCTION organization.reject_membership_history_deletion()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'period memberships are retained as permanent history'
+        USING ERRCODE = '23514';
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER memberships_reject_delete
+BEFORE DELETE ON organization.memberships
+FOR EACH ROW
+EXECUTE FUNCTION organization.reject_membership_history_deletion();
+
+CREATE TRIGGER memberships_reject_truncate
+BEFORE TRUNCATE ON organization.memberships
+FOR EACH STATEMENT
+EXECUTE FUNCTION organization.reject_membership_history_deletion();
 
 -- These mappings must be explicitly populated from the approved organization
 -- catalog. We intentionally do not infer them from free-form period/position
@@ -524,6 +549,9 @@ ALTER TABLE organization.periods
     DROP CONSTRAINT IF EXISTS periods_public_period_code_unique,
     DROP CONSTRAINT IF EXISTS periods_public_period_code_format_check,
     DROP COLUMN IF EXISTS public_period_code;
+DROP TRIGGER IF EXISTS memberships_reject_truncate ON organization.memberships;
+DROP TRIGGER IF EXISTS memberships_reject_delete ON organization.memberships;
+DROP FUNCTION IF EXISTS organization.reject_membership_history_deletion();
 DROP TRIGGER IF EXISTS memberships_allocate_period_person_number ON organization.memberships;
 DROP FUNCTION IF EXISTS organization.allocate_period_person_number();
 DROP TRIGGER IF EXISTS period_membership_counters_guard_truncate ON organization.period_membership_counters;
