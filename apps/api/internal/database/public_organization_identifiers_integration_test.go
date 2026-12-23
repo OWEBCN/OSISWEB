@@ -1,6 +1,7 @@
 package database
 
 import (
+	"database/sql"
 	"context"
 	"fmt"
 	"regexp"
@@ -328,5 +329,81 @@ func TestPeriodPersonNumberAllocationSerializesConcurrentMemberships(t *testing.
 	}
 	if nextNumber != 3 {
 		t.Fatalf("deleted membership number must not be reused; got next number %d, want 3", nextNumber)
+	}
+}
+
+
+func TestPublicIdentifiersAllowActivePeriodWrites(t *testing.T) {
+	db := openAuditIntegrationDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin active-period identifier test: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Reuse the persisted active period when one exists. The integration
+	// database has a single-active-period invariant, so never create a second
+	// active period merely to make this test fixture unique.
+	var periodID string
+	err = tx.QueryRowContext(ctx, \`
+		SELECT id::text
+		FROM organization.periods
+		WHERE status='active'
+		ORDER BY starts_on DESC, id
+		LIMIT 1
+	\`).Scan(&periodID)
+	if err == sql.ErrNoRows {
+		if err := tx.QueryRowContext(ctx, \`
+			INSERT INTO organization.periods(period_code, name, starts_on, status)
+			VALUES ($1, 'Active public identifier test', CURRENT_DATE, 'active')
+			RETURNING id::text
+		\`, fmt.Sprintf("active_identifier_%d", time.Now().UnixNano())).Scan(&periodID); err != nil {
+			t.Fatalf("create active test period: %v", err)
+		}
+	} else if err != nil {
+		t.Fatalf("find active test period: %v", err)
+	}
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var memberID, membershipID, positionID, appointmentID string
+	if err := tx.QueryRowContext(ctx, \`
+		INSERT INTO organization.members(member_number, full_name, status)
+		VALUES ($1, 'Active Identifier Member', 'active')
+		RETURNING id::text
+	\`, "active_identifier_member_"+suffix).Scan(&memberID); err != nil {
+		t.Fatalf("create active-period test member: %v", err)
+	}
+	var personNumber int64
+	if err := tx.QueryRowContext(ctx, \`
+		INSERT INTO organization.memberships(member_id, period_id, status, starts_on)
+		VALUES ($1::uuid, $2::uuid, 'active', CURRENT_DATE)
+		RETURNING id::text, period_person_number
+	\`, memberID, periodID).Scan(&membershipID, &personNumber); err != nil {
+		t.Fatalf("active period must allow membership and number allocation: %v", err)
+	}
+	if personNumber < 1 {
+		t.Fatalf("active-period membership number must be positive, got %d", personNumber)
+	}
+	if err := tx.QueryRowContext(ctx, \`
+		INSERT INTO organization.positions(period_id, position_code, name, status)
+		VALUES ($1::uuid, $2, 'Active Identifier Position', 'active')
+		RETURNING id::text
+	\`, periodID, "active_identifier_position_"+suffix).Scan(&positionID); err != nil {
+		t.Fatalf("create active-period test position: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, \`
+		INSERT INTO organization.member_appointments(
+			membership_id, period_id, position_id, status, starts_on
+		)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'active', CURRENT_DATE)
+		RETURNING id::text
+	\`, membershipID, periodID, positionID).Scan(&appointmentID); err != nil {
+		t.Fatalf("active period must allow appointment creation: %v", err)
+	}
+	if appointmentID == "" {
+		t.Fatal("expected active-period appointment identity")
 	}
 }
