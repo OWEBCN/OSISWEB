@@ -527,6 +527,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Finalization lease acquisition is serialized with archival. Migration 00049 binds each new lease to `finalization_started_at` and prevents timestamp rewrites during that lease.
 - After archival, only a terminal scanner result for the exact previously issued token-bound lease may commit; it persists immutable evidence version metadata, `finance-evidence-scanner` terminal audit, and session completion/rejection in one transaction.
 - New finalization, ordinary upload changes, pre-scan rejection/expiry, and nonterminal lease release remain blocked after archival.
-- PostgreSQL integration test covers timestamp requirement/immutability and in-flight terminal scan audit after archival.
+- PostgreSQL integration tests cover archived-period rejection, period-lock serialization against archival, timestamp requirement/immutability, and in-flight terminal scan audit after archival.
 - PR #218 requires Go API/database, Web checks, and Browser E2E to pass on the exact final head before merge.
 - PR #217 merged as `1384247c475ce247f0ffd0b05d12ed8a5b89d10e`.
