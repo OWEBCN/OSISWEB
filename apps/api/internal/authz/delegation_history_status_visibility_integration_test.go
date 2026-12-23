@@ -16,8 +16,8 @@ func TestDelegationHistoryRequiresActiveMemberMembershipAndPosition(t *testing.T
 		{name: "delegate member inactive", target: "delegate", updateSQL: `UPDATE organization.members member SET status='inactive' FROM identity.users account WHERE account.member_id=member.id AND account.id=$1::uuid`},
 		{name: "grantor membership inactive", target: "grantor", updateSQL: `UPDATE organization.memberships membership SET status='inactive' FROM identity.users account WHERE account.member_id=membership.member_id AND account.id=$1::uuid AND membership.period_id=$2::uuid`},
 		{name: "delegate membership inactive", target: "delegate", updateSQL: `UPDATE organization.memberships membership SET status='inactive' FROM identity.users account WHERE account.member_id=membership.member_id AND account.id=$1::uuid AND membership.period_id=$2::uuid`},
-		{name: "grantor position inactive", target: "grantor", updateSQL: `UPDATE organization.positions position SET status='inactive' WHERE position.period_id=$2::uuid AND position.position_code=$3`},
-		{name: "delegate position inactive", target: "delegate", updateSQL: `UPDATE organization.positions position SET status='inactive' WHERE position.period_id=$2::uuid AND position.position_code=$3`},
+		{name: "grantor position inactive", target: "grantor", updateSQL: `UPDATE organization.positions position SET status='inactive' WHERE position.period_id=$1::uuid AND position.position_code=$2`},
+		{name: "delegate position inactive", target: "delegate", updateSQL: `UPDATE organization.positions position SET status='inactive' WHERE position.period_id=$1::uuid AND position.position_code=$2`},
 	}
 
 	for _, tt := range tests {
@@ -42,13 +42,16 @@ func TestDelegationHistoryRequiresActiveMemberMembershipAndPosition(t *testing.T
 			}
 
 			var result sql.Result
-			if tt.name == "grantor position inactive" || tt.name == "delegate position inactive" {
+			switch tt.name {
+			case "grantor position inactive", "delegate position inactive":
 				positionCode := executive.grantorPosition
 				if tt.target == "delegate" {
 					positionCode = executive.delegatePosition
 				}
-				result, err = f.db.ExecContext(context.Background(), tt.updateSQL, targetID, executive.periodID, positionCode)
-			} else {
+				result, err = f.db.ExecContext(context.Background(), tt.updateSQL, executive.periodID, positionCode)
+			case "grantor member inactive", "delegate member inactive":
+				result, err = f.db.ExecContext(context.Background(), tt.updateSQL, targetID)
+			default:
 				result, err = f.db.ExecContext(context.Background(), tt.updateSQL, targetID, executive.periodID)
 			}
 			if err != nil {
