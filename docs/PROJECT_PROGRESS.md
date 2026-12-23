@@ -849,6 +849,49 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Run `51449207079` pada merge commit #401 juga **SUCCESS 3/3**. Keduanya memverifikasi code path setelah integrasi; run `51449284550` adalah validasi main setelah catatan progress merge ditambahkan.
 
 
+## Backlog evidence reconciliation — public identifier period locking (24 Desember 2026)
+
+- OWB-113 diverifikasi **PASS** berdasarkan migration `00050_member_public_identifiers.sql`: trigger `organization.allocate_period_person_number()` mengambil `organization.periods FOR UPDATE` berdasarkan `NEW.period_id` sebelum counter dialokasikan, menolak periode hilang/archived, dan mengunci parent period sebagai serialisasi terhadap archival.
+- Bukti PostgreSQL berada di `apps/api/internal/database/public_organization_identifiers_integration_test.go`: pembuatan membership, alokasi nomor paralel yang menghasilkan nomor unik berurutan, penolakan penghapusan history, dan nomor berikutnya tidak menggunakan ulang nomor yang pernah dialokasikan.
+- OWB-114 tetap **UNVERIFIED** sampai test positif active-period yang baru ditambahkan lulus CI exact-head; fixture migration 00050 yang ada membuktikan draft-period acceptance dan archived-period rejection.
+- OWB-115 tetap **UNVERIFIED** karena bukti database tidak menetapkan pemisahan aktor requester, decision-maker, dan executor pada jalur aplikasi.
+
+## Regression coverage added — active-period public identifiers (24 Desember 2026)
+
+- Menambahkan PostgreSQL integration test yang menggunakan periode aktif yang sudah ada (atau membuat satu hanya jika database test belum memilikinya) untuk membuktikan pembuatan membership, alokasi nomor periode, dan appointment tetap diterima.
+- Test memakai transaksi dan rollback sehingga tidak mengubah periode aktif yang sudah ada. Status backlog OWB-114 tidak dinaikkan sebelum exact-head CI membuktikan test ini lulus.
+
+## Merge dan validasi — PR #397 (24 Desember 2026)
+
+- PR #397 `fix(member): enforce effective membership dates on history reads` merged setelah exact-head `dfd297df0d529cdaafef1463f309d1bfcdde53d5` diverifikasi.
+- CI run `51446184670` pada exact head tersebut **SUCCESS 3/3**: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
+- Merge commit: `4249abfbc54fe5d7db69241aed2f8d519a6b329b`. Perubahan membatasi effective-date checks khusus pada dua endpoint history aktif; resolver bersama untuk detail, division placement, dan mutasi tetap mempertahankan kontrak sebelumnya.
+- Jalur arsip eksplisit per periode tetap pekerjaan terpisah sesuai `period-scoped-historical-read-contract.md`; merge ini tidak mengklaim mengimplementasikan archive reader.
+
+
+## CI correction — PR #400 active-period identifier test (24 Desember 2026)
+
+- Exact-head run `51447300568` gagal pada Go API/database karena karakter backslash literal sebelum delimiter raw SQL Go di test baru (`illegal character U+005C`); Web checks lulus dan Browser E2E masih berjalan saat kegagalan ditemukan.
+- Akar masalah berada pada penulisan test, bukan migration atau runtime code. Delimiter SQL sudah dinormalisasi menjadi raw-string backtick Go yang valid; seluruh predicate/test intent tetap sama.
+- CI harus dijalankan ulang pada exact head yang telah dikoreksi. Jangan merge berdasarkan run gagal atau hasil job lain yang masih berjalan.
+
+
+## Post-merge CI — PR #397 main verification (24 Desember 2026)
+
+- Push workflow run `51447134264` pada merge commit `4249abfbc54fe5d7db69241aed2f8d519a6b329b` selesai **SUCCESS 3/3**: Browser E2E dengan Go API + PostgreSQL, Web checks, dan Go API/database checks.
+- Ini memverifikasi kondisi main setelah merge PR #397; bukti tersebut terpisah dari exact-head PR CI run `51446184670`.
+
+
+- Pemeriksaan schema tambahan: kode periode dan kode posisi test fixture dipendekkan agar selalu berada di bawah batas kolom `VARCHAR(32)`, termasuk jalur fallback ketika database test belum memiliki periode aktif. Ini hanya fixture test dan tidak mengubah format identifier produksi.
+
+
+## PR #400 merged — public identifier active-period coverage (24 Desember 2026)
+
+- PR #400 `test(db): verify public identifier period write boundaries` merged as `6fb6ebae97de72680c620057f84662aefccec02d` from exact head `bf33e913963dcb56f40677fab515e07cfa059b51`.
+- Exact-head CI run `51450349560` completed **SUCCESS 3/3**: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
+- OWB-114 is now **PASS**: active-period membership, period-person number allocation, and appointment writes are covered by the new PostgreSQL test; draft and archived boundaries are covered by the existing migration/integration suite. OWB-115 remains UNVERIFIED because actor separation for role-code configuration is a distinct application authorization question.
+
+
 ## Delegation negative-path regression coverage (24 Desember 2026)
 
 - Added PostgreSQL-backed evaluator coverage for anonymous subjects, grantors attempting to consume delegate-only grants, ordinary accounts without assignments, and malformed/cross-shaped scope objects.
