@@ -489,3 +489,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - PR #212 terverifikasi merged; merge commit `44942dd7dc2b25ed8f81f3a42567c7432069c253`.
 - Tidak ada production deployment, production DB privilege verification, R2 provisioning, atau ClamAV worker deployment yang dilakukan oleh pembaruan ini.
+
+## Update — 23 December 2026: member period-first locking (PR #214)
+
+- PR #213 was merged after all three CI jobs passed; merge commit `84667555657fc522cc8904527bda95b852799c03`.
+- PR #214 implements period-first locking for member mutations in `apps/api/internal/member/mutations.go`.
+- Covered flows: direct profile and member-number changes, membership-status request submission, division placement and its appointment transition, Pembina decision/application, submitter revision, cancellation, and resubmission.
+- The transaction resolves the authoritative period, locks `organization.periods` first with `FOR UPDATE`, rejects archived periods, then locks/revalidates the related membership/member/appointment/change-request rows. Existing permissions, role authority, approval separation, audit actor identity, immutable event history, and transaction semantics are preserved.
+- Integration tests cover archived-period rejection for member and change-request locks and PostgreSQL serialization on the parent period row.
+- PR #214 is not merged until all required CI jobs pass and the exact PR head is reverified.
+- Next after this scope: period-first locking for organization-wide role-assignment create/revoke. Then Finance/cashbook and evidence lifecycle writers. Production infrastructure gates remain unselected/unverified as recorded above.
