@@ -1023,3 +1023,52 @@ Evidence mutations follow the same authoritative lock order as Finance: organiza
 - Scanner actor remains the immutable system identity `finance-evidence-scanner`; no user account or permission is created.
 
 PostgreSQL integration tests cover archived-period rejection, period-lock serialization against archival, required lease timestamp, timestamp immutability, and successful terminal scanner audit for an in-flight lease after archival. Production storage/scanner infrastructure remains unconfigured pending provider selection.
+
+
+## Reconciliation addendum — post-PR #214–#221 baseline (23 Dec 2026)
+
+This addendum supersedes earlier “outstanding writer” statements where later merged implementation updates have closed the corresponding scope. Earlier sections are retained as historical audit snapshots, not as the current implementation status.
+
+### Writer-lock status reconciled
+
+- Membership and member-change mutations: period-first locking is implemented by PR #214.
+- Organization role-assignment create/revoke: period-first locking is implemented by PR #215.
+- Finance budget and fund-request mutation families: period-first locking is implemented by PR #217 (some earlier text in this document calls it PR #216; that reference is incorrect).
+- Evidence item/session creation, upload confirmation, finalization, and the narrowly bound in-flight terminal scanner verdict: period-first locking is implemented by PR #218. The terminal scanner exception remains limited to the already-started, token-bound finalization lease; it is not a general post-closure business-write exception.
+- The cashbook remains append-only and fund-request disbursement posts its ledger transaction through the existing database mechanism inside the period-locked transaction. No duplicate posting path is required.
+- PR #219 established member and appointment public identifiers; PR #220 exposed the approved identifiers through read-only member API/UI. PR #221 reconciled project progress documentation.
+
+These merged changes do not prove every Operations handler, database trigger/function, maintenance command, or production-side worker has been exhaustively audited. The broad repository-wide writer inventory remains a required pre-implementation gate. Do not repeat the old claim that Finance/Evidence period locking is wholly outstanding.
+
+### Historical-read compatibility — concrete current gaps
+
+The current member API is intentionally active-period-oriented in several places:
+
+- `memberPeriodScope` in `apps/api/internal/member/http.go` resolves a member's active membership period only.
+- `appointmentHistory` joins `organization.periods` with `status='active'`.
+- `membershipChangeHistory` filters `p.status='active'`.
+- `myChangeRequests` selects the active period, while the shared change-request list filters `p.status='active'`.
+- Member directory, member detail, organization structure, and division-placement lookup paths also contain active-period constraints.
+
+Therefore, these endpoints do not yet constitute an archived-period history interface. Removing active predicates alone is unsafe: scope resolution and authorization must still bind the request to a specific persisted period and preserve the existing member/submitter/resource visibility rules. The implementation must add or adapt explicit period-scoped historical reads without creating a general cross-period directory or broadening existing permissions. Include IDOR tests for mismatched member/period pairs, unauthorized submitters, and cross-period access.
+
+### Closure-authority boundary — unresolved, fail closed
+
+The existing authorization service has explicit configuration for canonical Ketua OSIS and Wakil Ketua OSIS position codes. Its executive direct-role path is tied to an active authority period and does not establish a closed-period closure capability. The inspected code does not establish an equivalent narrowly scoped Pembina closure authorization path.
+
+The approved product policy says Ketua OSIS OR Pembina may close independently, but that policy does not itself create an implementation-ready authorization primitive. Before adding a closure endpoint, identify the authoritative persisted Pembina role/appointment representation and prove the existing authorization catalog can express exactly these two actors for the target period without granting unrelated permissions. Do not infer authority from public role codes, display labels, account role names, or technical Admin status. If the existing model cannot express the approved rule narrowly, stop for a separate authorization design rather than broadening a permission.
+
+### Database lifecycle and metadata gates
+
+The period table's existing status constraint and one-active-period index do not by themselves prevent an archived period from being changed back to active. The closure migration still needs:
+- server-generated `closed_at` and authenticated `closed_by` set atomically with `active -> archived`;
+- immutable closure metadata and a database-level one-way transition guard that preserves legitimate draft/activation behavior;
+- an append-only audit event in the same transaction, with failure rolling back the close;
+- deterministic duplicate-close conflict behavior that cannot replace the original actor or timestamp;
+- a period-row lock shared with all period-bound writers, followed by a concurrency test proving no ordinary writer commits after closure commits.
+
+Do not infer closure metadata for legacy archived rows from `ends_on`, `updated_at`, or migration time. Such rows remain ineligible for automatic evidence destruction until an evidence-backed backfill is separately approved.
+
+### Current implementation decision
+
+No closure endpoint, permission grant, UI action, or closure migration is authorized by this audit addendum. The next runtime change must be gated on (1) a complete writer/worker lock-order audit, (2) a narrowly proven Ketua/Pembina authorization path, and (3) explicit period-scoped historical-read compatibility tests. Production infrastructure choices remain out of scope.
