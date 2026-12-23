@@ -841,3 +841,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head CI run `51448294693` completed SUCCESS 3/3: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
 - The integration test verifies a clean evidence version can issue a private signed GET URL only after period-scoped read authorization; it checks security response headers, metadata exposure, immutable issuance audit, pending-version denial, and fresh authorization after assignment revocation.
 - The test uses fixture credentials and does not prove production bucket privacy, object existence/reconciliation, R2 provisioning, CORS, or production credential safety. Those remain separate operational gates; no provider-specific deployment configuration was introduced.
+
+
+## Post-merge CI — PR #401 main verification (24 Desember 2026)
+
+- Push workflow run `51449284550` pada main setelah merge PR #401 dan pembaruan progress selesai **SUCCESS 3/3**: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
+- Run `51449207079` pada merge commit #401 juga **SUCCESS 3/3**. Keduanya memverifikasi code path setelah integrasi; run `51449284550` adalah validasi main setelah catatan progress merge ditambahkan.
