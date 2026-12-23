@@ -743,3 +743,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Sasaran sampai 60 PR aktif hanya berlaku bagi pekerjaan independen yang punya outcome/test/evidence jelas. Skala bertahap 20 → 30 → 40 → 60 bergantung pada kapasitas CI, review, konflik, dan post-merge health. Tidak boleh membuat PR kosong/artifisial.
 - Dua kerusakan format Markdown di dokumen progres diperbaiki pada PR pengganti dokumentasi. Tidak ada perubahan runtime, schema, permission, role grant, business rule, atau konfigurasi produksi.
 - Gate yang tetap berlaku: trusted persisted Pembina provenance yang terikat periode sebelum lifecycle penutupan diaktifkan; periode tertutup final/tidak dapat dibuka kembali; cashbook posting atomik belum tersedia; Finance disbursement tetap default-deny; M2.5–M2.6 tetap discovery/inventory; provider/hosting dan seluruh konfigurasi produksi yang bergantung padanya belum boleh diasumsikan.
+
+
+## Update — 24 Desember 2026: PR dokumentasi scale-up #396
+
+- PR #395 ditutup tanpa merge karena branch-nya tertinggal/diverged setelah PR #387 masuk ke main. Tidak ada perubahan produk yang hilang; seluruh pembaruan dokumentasi dibawa ulang dari baseline main terbaru ke PR #396.
+- PR #396 dibuat dari main `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`, head awal `029a60fcb4a7ee0fd334926d877fea42d9651be8`; mencakup perbaikan Markdown dan rencana concurrency bertahap sampai 60 PR. PR #396 masih menunggu CI.
+- CI post-merge PR #387 pada main commit `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`, run `51441285228`, masih berjalan saat update ini. Jangan klaim post-merge sukses sebelum ketiga job selesai.
+- PR #396 adalah perubahan dokumentasi saja; tidak menutup gate teknis M2.4/Finance/period lifecycle dan tidak mengubah izin atau konfigurasi produksi.
