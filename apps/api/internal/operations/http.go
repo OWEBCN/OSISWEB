@@ -231,7 +231,7 @@ func (h *Handler) listDivisions(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listProkers(w http.ResponseWriter, r *http.Request) {
 	scope, ok := authz.ScopeFromContext(r.Context())
-	if !ok || scope.Type != authz.ScopePeriod {
+	if !ok || scope.Type != authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -275,7 +275,7 @@ func (h *Handler) listProkers(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) getProker(w http.ResponseWriter, r *http.Request) {
 	scope, ok := authz.ScopeFromContext(r.Context())
-	if !ok || scope.Type != authz.ScopeProject {
+	if !ok || scope.Type != authz.ScopeProject || !validOperationsUUID(scope.ProjectID) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
