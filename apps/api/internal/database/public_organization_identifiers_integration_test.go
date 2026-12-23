@@ -87,7 +87,7 @@ func TestPublicOrganizationIdentifiers(t *testing.T) {
 		INSERT INTO organization.positions(period_id, position_code, name, status)
 		VALUES ($1::uuid, $2, 'Identifier Test Position', 'active')
 		RETURNING id::text
-	`, periodID, "public_id_position_"+suffix).Scan(&positionID); err != nil {
+	`, periodID, "pid_"+suffix).Scan(&positionID); err != nil {
 		t.Fatalf("create position: %v", err)
 	}
 
