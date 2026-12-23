@@ -3,7 +3,6 @@ package operations
 import (
 	"context"
 	"testing"
-	"time"
 )
 
 func TestHasActivePeriodMembershipRequiresCurrentEffectiveMembership(t *testing.T) {
@@ -23,7 +22,7 @@ func TestHasActivePeriodMembershipRequiresCurrentEffectiveMembership(t *testing.
 		}
 		if err := db.QueryRowContext(ctx, `
 			INSERT INTO organization.memberships(member_id,period_id,status,starts_on,ends_on)
-			VALUES($1::uuid,$2::uuid,$3,NULLIF($4,'')::date,NULLIF($5,'')::date)
+			VALUES($1::uuid,$2::uuid,$3,CASE WHEN $4='future' THEN CURRENT_DATE+1 END,CASE WHEN $5='past' THEN CURRENT_DATE-1 END)
 			RETURNING id::text
 		`, memberID, periodID, membershipStatus, startsOn, endsOn).Scan(&membershipID); err != nil {
 			t.Fatalf("create %s membership: %v", name, err)
@@ -34,8 +33,8 @@ func TestHasActivePeriodMembershipRequiresCurrentEffectiveMembership(t *testing.
 	active := createMembership("Active operational member", "active", "active", "", "")
 	inactiveMember := createMembership("Inactive global member", "inactive", "active", "", "")
 	inactiveMembership := createMembership("Inactive period membership", "active", "inactive", "", "")
-	futureMembership := createMembership("Future operational member", "active", "active", time.Now().AddDate(0, 0, 1).Format("2006-01-02"), "")
-	expiredMembership := createMembership("Expired operational member", "active", "active", "", time.Now().AddDate(0, 0, -1).Format("2006-01-02"))
+	futureMembership := createMembership("Future operational member", "active", "active", "future", "")
+	expiredMembership := createMembership("Expired operational member", "active", "active", "", "past")
 
 	tests := []struct {
 		name         string
