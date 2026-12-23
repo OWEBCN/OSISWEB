@@ -96,6 +96,11 @@ func (h *Handler) createProker(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
+	if err := lockWritablePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
+
 	var prokerID string
 	err = tx.QueryRowContext(r.Context(), `
 		INSERT INTO operations.prokers (
