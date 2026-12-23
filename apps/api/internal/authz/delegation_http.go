@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"unicode"
 	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
@@ -243,6 +244,20 @@ func rejectDuplicateDelegationJSONKeys(raw []byte) error {
 	return nil
 }
 
+func canonicalDelegationJSONKey(key string) string {
+	var builder strings.Builder
+	for _, current := range key {
+		canonical := current
+		for folded := unicode.SimpleFold(current); folded != current; folded = unicode.SimpleFold(folded) {
+			if folded < canonical {
+				canonical = folded
+			}
+		}
+		builder.WriteRune(canonical)
+	}
+	return builder.String()
+}
+
 func consumeDelegationJSONValue(decoder *json.Decoder) error {
 	token, err := decoder.Token()
 	if err != nil {
@@ -264,12 +279,11 @@ func consumeDelegationJSONValue(decoder *json.Decoder) error {
 			if !ok {
 				return errors.New("JSON object key must be a string")
 			}
-			for existingKey := range seen {
-				if strings.EqualFold(existingKey, key) {
-					return errors.New("duplicate JSON object key")
-				}
+			foldedKey := canonicalDelegationJSONKey(key)
+			if _, exists := seen[foldedKey]; exists {
+				return errors.New("duplicate JSON object key")
 			}
-			seen[key] = struct{}{}
+			seen[foldedKey] = struct{}{}
 			if err := consumeDelegationJSONValue(decoder); err != nil {
 				return err
 			}
