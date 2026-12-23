@@ -740,6 +740,54 @@ func TestMembershipMutationRejectsInactiveActorAndMembership(t *testing.T) {
 			t.Fatalf("inactive membership submission status=%d body=%s, want 403", response.Code, response.Body.String())
 		}
 	})
+	t.Run("future membership is not currently eligible", func(t *testing.T) {
+		f := newMemberHTTPFixture(t)
+		if _, err := f.db.Exec(`
+			UPDATE organization.memberships
+			SET starts_on=CURRENT_DATE+1,ends_on=NULL
+			WHERE member_id=$1::uuid AND period_id=$2::uuid
+		`, f.targetID, f.periodID); err != nil { t.Fatal(err) }
+		response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+			"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+			`{"status":"completed","reason":"Requesting completion of future membership"}`)
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("future membership submission status=%d body=%s, want 404", response.Code, response.Body.String())
+		}
+		var count int
+		if err := f.db.QueryRow("SELECT COUNT(*) FROM organization.member_change_requests WHERE membership_id=(SELECT id FROM organization.memberships WHERE member_id=$1::uuid AND period_id=$2::uuid)", f.targetID, f.periodID).Scan(&count); err != nil { t.Fatal(err) }
+		if count != 0 { t.Fatalf("future membership created %d change requests", count) }
+	})
+	t.Run("expired membership is not currently eligible", func(t *testing.T) {
+		f := newMemberHTTPFixture(t)
+		if _, err := f.db.Exec(`
+			UPDATE organization.memberships
+			SET starts_on=NULL,ends_on=CURRENT_DATE-1
+			WHERE member_id=$1::uuid AND period_id=$2::uuid
+		`, f.targetID, f.periodID); err != nil { t.Fatal(err) }
+		response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+			"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+			`{"status":"completed","reason":"Requesting completion of expired membership"}`)
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("expired membership submission status=%d body=%s, want 404", response.Code, response.Body.String())
+		}
+		var count int
+		if err := f.db.QueryRow("SELECT COUNT(*) FROM organization.member_change_requests WHERE membership_id=(SELECT id FROM organization.memberships WHERE member_id=$1::uuid AND period_id=$2::uuid)", f.targetID, f.periodID).Scan(&count); err != nil { t.Fatal(err) }
+		if count != 0 { t.Fatalf("expired membership created %d change requests", count) }
+	})
+	t.Run("same-day membership boundaries remain inclusive", func(t *testing.T) {
+		f := newMemberHTTPFixture(t)
+		if _, err := f.db.Exec(`
+			UPDATE organization.memberships
+			SET starts_on=CURRENT_DATE,ends_on=CURRENT_DATE
+			WHERE member_id=$1::uuid AND period_id=$2::uuid
+		`, f.targetID, f.periodID); err != nil { t.Fatal(err) }
+		response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+			"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+			`{"status":"completed","reason":"Requesting completion on inclusive membership boundary"}`)
+		if response.Code != http.StatusAccepted {
+			t.Fatalf("same-day membership submission status=%d body=%s, want 202", response.Code, response.Body.String())
+		}
+	})
 }
 
 func TestMembershipReviewAndCancellationSerializeWithoutDoubleTransition(t *testing.T) {
