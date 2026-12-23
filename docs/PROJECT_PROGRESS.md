@@ -802,3 +802,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Pada kelima run, Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL nyata masing-masing selesai dengan conclusion `success`. Tidak ada kegagalan pada kelima run ini.
 - Catatan ini hanya merekonsiliasi bukti CI; tidak mengubah status implementasi, permission, role grants, milestone, atau release gates. Finance source-to-ledger atomic posting dan kebijakan akun/rekonsiliasi tetap belum selesai; Finance disbursement tetap default-deny.
 - Commit pencatatan progres ini memicu CI push baru. Status CI untuk commit pencatatan harus diverifikasi terpisah; hasil kelima run di atas tidak otomatis menjadi bukti CI bagi commit baru.
+
+
+## Regression coverage added — active-period public identifiers (24 Desember 2026)
+
+- PR #399 menambahkan PostgreSQL integration test yang menggunakan periode aktif yang sudah ada (atau membuat satu hanya jika database test belum memilikinya) untuk membuktikan pembuatan membership, alokasi nomor periode, dan appointment tetap diterima.
+- Test ini melengkapi fixture migration 00050 yang sebelumnya membuktikan draft-period acceptance dan archived-period rejection. Test baru tidak mengubah status periode yang sudah ada dan seluruh fixture dibatalkan melalui transaksi.
+- Status backlog OWB-114 belum dinaikkan sebelum CI exact-head selesai; bukti positif harus lulus bersama seluruh regression suite.
