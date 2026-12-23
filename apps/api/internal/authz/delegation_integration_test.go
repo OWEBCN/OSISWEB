@@ -799,6 +799,7 @@ func TestDelegationDefaultDeniesAnonymousGrantorAndOrdinaryActorsAndMalformedSco
 	})
 
 	validScope := Scope{Type: ScopePeriod, PeriodID: executive.periodID}
+	divisionID := f.divisionInPeriod(t, executive.periodID)
 	tests := []struct {
 		name           string
 		userID         string
@@ -809,7 +810,7 @@ func TestDelegationDefaultDeniesAnonymousGrantorAndOrdinaryActorsAndMalformedSco
 		{name: "grantor cannot consume delegate-only grant", userID: executive.grantorID, scope: validScope, wantReasonCode: "no_matching_active_assignment_or_delegation"},
 		{name: "ordinary account without assignments", userID: ordinaryUserID, scope: validScope, wantReasonCode: "no_matching_active_assignment_or_delegation"},
 		{name: "period scope missing period ID", userID: ordinaryUserID, scope: Scope{Type: ScopePeriod}, wantReasonCode: "invalid_scope"},
-		{name: "period scope with extra division ID", userID: ordinaryUserID, scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID, DivisionID: executive.divisionID}, wantReasonCode: "invalid_scope"},
+		{name: "period scope with extra division ID", userID: ordinaryUserID, scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID, DivisionID: divisionID}, wantReasonCode: "invalid_scope"},
 		{name: "division scope missing division ID", userID: ordinaryUserID, scope: Scope{Type: ScopeDivision, PeriodID: executive.periodID}, wantReasonCode: "invalid_scope"},
 		{name: "global scope with period identifier", userID: ordinaryUserID, scope: Scope{Type: ScopeGlobal, PeriodID: executive.periodID}, wantReasonCode: "invalid_scope"},
 		{name: "unknown scope type", userID: ordinaryUserID, scope: Scope{Type: ScopeType("cross_period"), PeriodID: executive.periodID}, wantReasonCode: "invalid_scope"},
