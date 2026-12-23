@@ -3,9 +3,10 @@ package operations
 import (
 	"context"
 	"testing"
+	"time"
 )
 
-func TestHasActivePeriodMembershipRequiresBothLifecycleStates(t *testing.T) {
+func TestHasActivePeriodMembershipRequiresCurrentEffectiveMembership(t *testing.T) {
 	db := openPeriodLockIntegrationDB(t)
 	ctx := context.Background()
 	periodID := createPeriodLockFixture(t, db, "draft")
