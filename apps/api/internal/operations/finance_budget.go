@@ -87,6 +87,10 @@ func (h *Handler) createBudgetPlan(w http.ResponseWriter,r *http.Request) {
 	if (q.ScopeType=="division" && (q.DivisionID==nil||q.ProkerID!=nil)) || (q.ScopeType=="proker"&&(q.ProkerID==nil||q.DivisionID!=nil)) || ((q.ScopeType=="organization"||q.ScopeType=="psdm")&&(q.DivisionID!=nil||q.ProkerID!=nil)) || (q.ScopeType!="organization"&&q.ScopeType!="division"&&q.ScopeType!="psdm"&&q.ScopeType!="proker"){writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.created");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var planID,revisionID string
 	err=tx.QueryRowContext(r.Context(),`INSERT INTO finance.budget_plans(period_id,scope_type,division_id,proker_id,plan_key,title,description,created_by)
 		VALUES($1::uuid,$2,$3::uuid,$4::uuid,$5,$6,$7,$8::uuid) RETURNING id::text`,s.PeriodID,q.ScopeType,nullableString(q.DivisionID),nullableString(q.ProkerID),q.PlanKey,q.Title,q.Description,ev.ActorUserID).Scan(&planID)
@@ -114,6 +118,10 @@ func (h *Handler) createBudgetRevision(w http.ResponseWriter,r *http.Request){
 	var q budgetRevisionRequest;if !decodeBudgetJSON(w,r,&q){return};q.ChangeReason=strings.TrimSpace(q.ChangeReason);if q.ChangeReason==""||len(q.ChangeReason)>4000{writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.revision_created");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var latestID,currency,status string;var latest int
 	err=tx.QueryRowContext(r.Context(),`SELECT id::text,revision_number,currency_code,status FROM finance.budget_revisions WHERE budget_plan_id=$1::uuid AND period_id=$2::uuid ORDER BY revision_number DESC LIMIT 1 FOR UPDATE`,plan,s.PeriodID).Scan(&latestID,&latest,&currency,&status)
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,404);return};if err!=nil{writeOperationsError(w,503);return}
@@ -140,6 +148,10 @@ func (h *Handler) createBudgetLine(w http.ResponseWriter,r *http.Request){
 	if q.LineKey==""||len(q.LineKey)>64||q.CategoryCode==""||len(q.CategoryCode)>48||q.Description==""||len(q.Description)>2000||q.PlannedAmount<=0||q.SortOrder<0||q.SortOrder>1000000{writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.line_created");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var planID string
 	err=tx.QueryRowContext(r.Context(),`SELECT budget_plan_id::text FROM finance.budget_revisions WHERE id=$1::uuid AND period_id=$2::uuid AND status IN ('draft','revision_required') FOR UPDATE`,revision,s.PeriodID).Scan(&planID)
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,409);return};if err!=nil{writeOperationsError(w,503);return}
@@ -155,6 +167,10 @@ func (h *Handler) submitBudgetRevision(w http.ResponseWriter,r *http.Request){
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"));if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.submitted");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var planID,status string;var revisionNumber int;var count int
 	err=tx.QueryRowContext(r.Context(),`SELECT budget_plan_id::text,status,revision_number FROM finance.budget_revisions WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE`,revision,s.PeriodID).Scan(&planID,&status,&revisionNumber)
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,404);return};if err!=nil{writeOperationsError(w,503);return};if status!="draft"&&status!="revision_required"{writeOperationsError(w,409);return}
@@ -169,6 +185,10 @@ func (h *Handler) reviewBudgetRevision(w http.ResponseWriter,r *http.Request){
 	var q budgetReviewRequest;if !decodeBudgetJSON(w,r,&q){return};q.Action=strings.TrimSpace(q.Action);q.Reason=strings.TrimSpace(q.Reason);if (q.Action!="review"&&q.Action!="request_changes")||len(q.Reason)>4000||(q.Action=="request_changes"&&q.Reason==""){writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.reviewed");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var planID,status,submitter string;err=tx.QueryRowContext(r.Context(),`SELECT budget_plan_id::text,status,submitted_by::text FROM finance.budget_revisions WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE`,revision,s.PeriodID).Scan(&planID,&status,&submitter)
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,404);return};if err!=nil{writeOperationsError(w,503);return};if status!="submitted"||submitter==ev.ActorUserID{writeOperationsError(w,409);return}
 	if q.Action=="request_changes"{if _,err=tx.ExecContext(r.Context(),`UPDATE finance.budget_revisions SET status='revision_required',reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,revision,ev.ActorUserID);err!=nil{writeOperationsError(w,409);return}}else{if _,err=tx.ExecContext(r.Context(),`UPDATE finance.budget_revisions SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,revision,ev.ActorUserID);err!=nil{writeOperationsError(w,409);return}}
@@ -182,6 +202,10 @@ func (h *Handler) decideBudgetRevision(w http.ResponseWriter,r *http.Request){
 	var q budgetDecisionRequest;if !decodeBudgetJSON(w,r,&q){return};q.Decision=strings.TrimSpace(q.Decision);q.Reason=strings.TrimSpace(q.Reason);if (q.Decision!="approve"&&q.Decision!="reject")||len(q.Reason)>4000||(q.Decision=="reject"&&q.Reason==""){writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.decided");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var planID,status,submitter string;var reviewer sql.NullString
 	err=tx.QueryRowContext(r.Context(),`SELECT budget_plan_id::text,status,submitted_by::text,reviewed_by::text FROM finance.budget_revisions WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE`,revision,s.PeriodID).Scan(&planID,&status,&submitter,&reviewer)
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,404);return};if err!=nil{writeOperationsError(w,503);return};if status!="submitted"||!reviewer.Valid||submitter==ev.ActorUserID||reviewer.String==ev.ActorUserID{writeOperationsError(w,409);return}
@@ -200,6 +224,10 @@ func (h *Handler) updateBudgetLine(w http.ResponseWriter,r *http.Request){
 	if q.LineKey==""||len(q.LineKey)>64||q.CategoryCode==""||len(q.CategoryCode)>48||q.Description==""||len(q.Description)>2000||q.PlannedAmount<=0||q.SortOrder<0||q.SortOrder>1000000{writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.line_updated");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var planID,oldKey,oldCategory,oldDesc string;var oldAmount int64;var oldOrder int
 	err=tx.QueryRowContext(r.Context(),`SELECT l.budget_plan_id::text,l.line_key,l.category_code,l.description,l.planned_amount,l.sort_order
 		FROM finance.budget_lines l INNER JOIN finance.budget_revisions br ON br.id=l.budget_revision_id
@@ -218,6 +246,10 @@ func (h *Handler) deleteBudgetLine(w http.ResponseWriter,r *http.Request){
 	if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision)||!validOperationsUUID(line){writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.line_removed");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var planID,key,category,desc string;var amount int64;var order int
 	err=tx.QueryRowContext(r.Context(),`SELECT l.budget_plan_id::text,l.line_key,l.category_code,l.description,l.planned_amount,l.sort_order
 		FROM finance.budget_lines l INNER JOIN finance.budget_revisions br ON br.id=l.budget_revision_id
