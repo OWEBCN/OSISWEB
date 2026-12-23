@@ -1072,3 +1072,43 @@ Do not infer closure metadata for legacy archived rows from `ends_on`, `updated_
 ### Current implementation decision
 
 No closure endpoint, permission grant, UI action, or closure migration is authorized by this audit addendum. The next runtime change must be gated on (1) a complete writer/worker lock-order audit, (2) a narrowly proven Ketua/Pembina authorization path, and (3) explicit period-scoped historical-read compatibility tests. Production infrastructure choices remain out of scope.
+
+
+## Addendum — process entrypoint and indirect-writer audit (23 December 2026)
+
+This addendum records repository evidence gathered after PR #223. It narrows the process inventory but does not claim a complete proof that every database writer has been reviewed.
+
+### Enumerated Go command entrypoints
+
+A recursive Git tree inspection of the current `main` branch found exactly these directories under `apps/api/cmd`:
+
+| Entrypoint | Purpose evidenced by source | Period-bound production writer status |
+|---|---|---|
+| `apps/api/cmd/api/main.go` | Long-running HTTP API. Registers auth, member, operations, and evidence-upload handlers. Configures R2 only when all required credentials are present; configures ClamAV only when `CLAMAV_ADDRESS` is set. | The only identified long-running Go service entrypoint. Its business writes are handled by the registered packages and their transactions. No separate in-process scheduler/worker is started in this entrypoint. |
+| `apps/api/cmd/migrate/main.go` | Explicit Goose migration CLI supporting `up`, `status`, `version`, and `down`. | Administrative schema operation, not a scheduled business-data worker. Migration SQL must still be audited for indirect writes and lifecycle triggers. |
+| `apps/api/cmd/e2e-seed/main.go` | Creates isolated browser-test accounts, roles, permissions, memberships, and synthetic Proker fixtures. It explicitly requires the connected database name to end in `_test`. | Test-only fixture writer; not a production worker. Keep its test-only grants and fixture behavior out of production authority policy. |
+
+The recursive repository tree contained 346 entries and was not truncated. It showed no additional `apps/api/cmd` entrypoint, no repository `scripts/` directory, and no path named for a worker, cron, or scheduled job. This is a repository-tree observation, not proof against externally managed processes or tools outside this repository.
+
+### Workflow and local infrastructure evidence
+
+- `.github/workflows/ci.yml` defines Web checks, Go API/database checks, and Browser E2E with a disposable PostgreSQL service. The real-API E2E job runs the migration CLI, E2E seed command, and API command; it is test automation, not a production scheduler.
+- `infrastructure/docker/compose.yaml` defines only a local PostgreSQL service and persistent development volume. It does not define an API deployment, ClamAV service, R2 integration worker, cron, or production stack.
+- Root `package.json` scripts are limited to Web development, build, start, and typecheck commands.
+
+### Indirect database mutation surfaces inspected
+
+- Migration `00047_period_archive_is_final.sql` installs a trigger preventing an already archived period from transitioning to a non-archived status. It does not implement the close operation or acquire the period lock for every child writer.
+- Migration `00048_checklist_period_first_lock.sql` replaces checklist-template instantiation with a database function that locks the authoritative period row first, rejects archived periods, then locks the Proker and template before inserting checklist items and immutable events. Its down migration restores the older child-first implementation if deliberately rolled back; migration rollback must therefore remain a controlled administrative operation.
+- Migration `00050_member_public_identifiers.sql` installs member ID and membership-number allocation/immutability triggers. Membership allocation locks the parent period first and rejects archived periods; these triggers protect identity allocation, not every unrelated membership/appointment mutation.
+- Finance migrations install state/immutability triggers for budgets, fund requests, evidence versions, and append-only cashbook records. These document and evidence lifecycle guards are not substitutes for a common period lock on every transaction that writes period-bound rows.
+- The cashbook trigger records append-only events after ledger insertion. Existing fund-request disbursement remains the identified business insertion path; no separate cashbook HTTP mutation route or cashbook worker was found in the inspected route inventory.
+- Evidence scanner terminal verdict persistence is invoked through the evidence finalization/scanning application flow. No dedicated scanner daemon or scheduled worker entrypoint is present in this repository tree. This does not establish how an eventual external scanner deployment will be operated; that remains gated on provider/hosting selection and a separate operational design.
+
+### Explicit audit boundary and next verification
+
+The findings above establish the checked-in command entrypoints, CI workflow, local compose services, and selected lifecycle database functions. They do **not** establish a complete table-by-table proof for all 50 migration files, every SQL statement in every package, manual DBA access, external integrations, or externally scheduled jobs. In particular, no production DB or production process inventory was available for inspection.
+
+Before a period-close endpoint is implemented, the remaining audit must enumerate all INSERT/UPDATE/DELETE statements touching period-bound tables across the full Go source and migration history, map indirect trigger/function writes, and prove the period-first lock order and audit actor for each production writer. It must also explicitly classify the scanner's post-close terminal-verdict exception and object-upload orphan reconciliation. Do not infer that a writer is safe merely because its table has a trigger or because no worker path was found.
+
+No endpoint, permission, UI action, schema migration, production worker, R2 bucket, ClamAV deployment, or hosting configuration is enabled by this documentation update.
