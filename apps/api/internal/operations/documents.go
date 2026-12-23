@@ -31,15 +31,8 @@ type documentVersionRequest struct {
 var sha256Pattern = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 
 func decodeDocumentJSON(w http.ResponseWriter, r *http.Request, target any) bool {
-	r.Body = http.MaxBytesReader(w,r.Body,16*1024)
-	decoder:=json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err:=decoder.Decode(target); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
-	var trailing any
-	if err:=decoder.Decode(&trailing); err!=io.EOF { writeOperationsError(w,http.StatusBadRequest); return false }
-	return true
+	return decodeOperationsJSON(w, r, target, 16*1024)
 }
-
 func (h *Handler) listDocuments(w http.ResponseWriter,r *http.Request) {
 	scope,ok:=authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type!=authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) { writeOperationsError(w,http.StatusServiceUnavailable); return }
