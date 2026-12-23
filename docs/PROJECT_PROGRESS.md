@@ -904,3 +904,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Audit review found `confirmUploaded` finalized an expired session but retained the default success action `finance.evidence.uploaded`, unlike the byte-upload path which correctly records `finance.evidence.upload.expired` with failure outcome/reason.
 - Corrected the expired reconciliation branch to write the explicit expiry action, failure outcome, and `upload_session_expired` reason before the terminal transition.
 - Extended the PostgreSQL-backed HTTP test to verify idempotent uploaded confirmation, 410 for expired sessions, persisted terminal expiry state, exactly one expiry audit, and no false uploaded-success audit. OWB-204 remains UNVERIFIED until exact-head CI succeeds.
+
+
+## CI failure diagnosis — expired upload confirmation (24 Desember 2026)
+
+- Exact-head Go API/database run `51450967168` failed the new expired-session HTTP case: expected 410, received 503. Web checks passed; Browser E2E was still running.
+- The 503 is emitted when `finishUploadSession` returns an error. A diagnostic assertion has been added to surface the underlying transaction/audit error on the next exact-head run; no production behavior is being relaxed. The backlog remains UNVERIFIED until the root cause is fixed and all three checks pass.
