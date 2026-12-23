@@ -728,12 +728,43 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"completed","version_id":versionID})
 }
 
+func lockFinalizationSession(ctx context.Context, tx *sql.Tx, sessionID, token string) (string, error) {
+	var periodID string
+	if err := hQueryFinalizationPeriod(ctx, tx, sessionID, &periodID); err != nil {
+		return "", err
+	}
+	periodStatus, err := lockEvidencePeriod(ctx, tx, periodID)
+	if err != nil {
+		return "", err
+	}
+	var persistedToken, state string
+	var startedAt sql.NullTime
+	err = tx.QueryRowContext(ctx, `
+		SELECT finalization_token::text,state,finalization_started_at
+		FROM finance.fund_request_evidence_upload_sessions
+		WHERE id=$1::uuid AND period_id=$2::uuid
+		FOR UPDATE
+	`, sessionID, periodID).Scan(&persistedToken, &state, &startedAt)
+	if err != nil {
+		return "", err
+	}
+	if state != "finalizing" || persistedToken != token || (periodStatus == "archived" && !startedAt.Valid) {
+		return "", errors.New("finalization lease is not valid for this period state")
+	}
+	return periodID, nil
+}
+
+func hQueryFinalizationPeriod(ctx context.Context, tx *sql.Tx, sessionID string, periodID *string) error {
+	return tx.QueryRowContext(ctx, `
+		SELECT period_id::text FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid
+	`, sessionID).Scan(periodID)
+}
+
 func (h *Handler) finishFinalization(ctx context.Context, sessionID, token string, event auditlog.Event, mutate func(*sql.Tx) error) error {
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return err }
 	defer tx.Rollback()
-	var lockedID string
-	if err := tx.QueryRowContext(ctx, `SELECT id::text FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid FOR UPDATE`, sessionID, token).Scan(&lockedID); err != nil { return err }
+	if _, err := lockFinalizationSession(ctx, tx, sessionID, token); err != nil { return err }
 	if err := mutate(tx); err != nil { return err }
 	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
 	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil { return err }
@@ -744,6 +775,7 @@ func (h *Handler) releaseFinalizationLease(ctx context.Context, sessionID, token
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return err }
 	defer tx.Rollback()
+	if _, err := lockFinalizationSession(ctx, tx, sessionID, token); err != nil { return err }
 	result, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state='uploaded',finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
