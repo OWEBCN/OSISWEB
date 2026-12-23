@@ -924,3 +924,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Added a PostgreSQL-backed concurrent integration test that submits the same period-scoped role assignment from two goroutines at once.
 - The test requires exactly one successful creation, exactly one rejected/conflicting attempt, exactly one active assignment row, and exactly one successful immutable creation audit event. This covers the race boundary without weakening serializable transactions or adding uniqueness shortcuts that could alter assignment history.
 - OWB-064 remains UNVERIFIED until the corrected exact-head CI passes; this test does not claim to cover every stale-assignment or revocation race.
+
+
+## Membership-status revision/resubmission lifecycle regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP integration test covering submitter request, distinct Pembina `needs_revision` decision, submitter correction, same-request resubmission, and final Pembina approval.
+- The test verifies the same request ID is retained, corrected value is stored, the request returns to `awaiting_approval`, the membership remains active until final approval, and revision/update/resubmission domain events preserve the correct actor identities.
+- OWB-091/095 existing PASS scope is extended with this regression case; broader archive, cancellation, and race boundaries remain separately tracked.
