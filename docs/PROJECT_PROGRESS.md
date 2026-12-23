@@ -544,7 +544,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Mapping administration untuk `public_period_code` dan `public_role_code` belum memiliki kewenangan organisasi yang disetujui. Jangan membuat route, UI, atau grant untuk mengubah mapping sampai kebijakan aktor dan batas kewenangannya diputuskan. Admin teknis tidak otomatis memperoleh kewenangan organisasi.
 - Production deployment tetap belum dipilih. Jangan mengaktifkan ClamAV worker, R2, production DB grants, CORS, atau provider-specific configuration berdasarkan asumsi.
 
-## Pembaruan 23 Desember 2026 — delivery wave #2 dan backlog 400 butir
+## Pembaruan 23 Desember 2026 — delivery wave #2 dan backlog 600 butir
 
 ### Integrasi PR yang telah diverifikasi
 
@@ -560,7 +560,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Main berada pada 26778f8dca6db354b600ba2437f2e45630df5c25 per 23 Desember 2026.
 - Dokumen ini sebelumnya tertinggal pada PR #220. Pembaruan ini merekonsiliasi enam PR berikutnya (#260–#265); riwayat #234–#259 sudah masuk ke main sebagaimana tercermin dalam commit history dan catatan delivery.
-- Ditambahkan docs/07-implementation/oweb-400-work-item-backlog.md: 400 butir audit/verifikasi dalam 10 lane. Ini backlog pemeriksaan, bukan klaim 400 defect atau 400 implementasi selesai. Status awal seluruh butir UNVERIFIED sampai bukti diperiksa.
+- Ditambahkan docs/07-implementation/oweb-400-work-item-backlog.md: 600 butir audit/verifikasi dalam 10 lane. Ini backlog pemeriksaan, bukan klaim 400 defect atau 400 implementasi selesai. Status awal seluruh butir UNVERIFIED sampai bukti diperiksa.
 - Target paralel: 40–80 unit audit/verifikasi independen dapat berjalan bersamaan; implementasi dibatasi dependency dan kapasitas CI, dengan kisaran awal 20–30 PR aktif hanya bila queue/review/konflik stabil. Jangan membuat PR placeholder.
 - Prioritas gelombang berikutnya: (1) audit dan tutup writer/trigger/close-vs-write yang belum tercakup; (2) Finance Core dan evidence lifecycle operational gates; (3) authorization provenance Ketua/Pembina dan role mapping yang masih memerlukan desain/kewenangan; (4) historical reads, retention, dan production trust-boundary evidence; (5) M2.5–M5 sesuai baseline A–J.
 - Tetap terblokir: konfigurasi provider/hosting produksi, R2 credentials/bucket/CORS, deploy ClamAV worker, production DB grants/ownership, backup/restore production, serta fitur/permission yang memerlukan keputusan otoritas. Tidak ada asumsi provider atau pemberian kewenangan baru.
