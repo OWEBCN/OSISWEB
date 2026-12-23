@@ -917,3 +917,30 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #402 merged as `0e442fd4a314420a9ed83624cf52772de335f0b0` from exact head `7b42e4fe26478b85829fb1c31ee929ca8f020770`.
 - Exact-head CI run `51451550497` completed **SUCCESS 3/3**: Go API/database, Web checks, and Browser E2E with Go API + PostgreSQL.
 - The earlier failed run `51449136835` exposed an invalid fixture (empty division ID); the test now uses a persisted division in the same period. OWB-066 and OWB-067 are marked PASS for the tested evaluator/default-deny and scope-validation cases only. Other delegation lifecycle, grantor-provenance, race, and administration requirements remain separate.
+
+
+## Upload-session confirmation replay regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP integration test for the existing creator-bound upload-session confirmation route. Repeated confirmation of an already-uploaded session must return the same uploaded state, remain no-store, preserve the database state, and create no duplicate audit event.
+- The fixture uses a period-scoped `finance.fund_request.create` assignment and a test presigner; the uploaded-state replay path must return before any external object HEAD is attempted.
+- OWB-204 remains UNVERIFIED until exact-head CI passes and the remaining finalization replay/lease-expiry paths are verified separately.
+
+
+## Expired upload confirmation audit correction (24 Desember 2026)
+
+- Audit review found `confirmUploaded` finalized an expired session but retained the default success action `finance.evidence.uploaded`, unlike the byte-upload path which correctly records `finance.evidence.upload.expired` with failure outcome/reason.
+- Corrected the expired reconciliation branch to write the explicit expiry action, failure outcome, and `upload_session_expired` reason before the terminal transition.
+- Extended the PostgreSQL-backed HTTP test to verify idempotent uploaded confirmation, 410 for expired sessions, persisted terminal expiry state, exactly one expiry audit, and no false uploaded-success audit. OWB-204 remains UNVERIFIED until exact-head CI succeeds.
+
+
+## CI failure diagnosis — expired upload confirmation (24 Desember 2026)
+
+- Exact-head Go API/database run `51450967168` failed the new expired-session HTTP case: expected 410, received 503. Web checks passed; Browser E2E was still running.
+- The 503 is emitted when `finishUploadSession` returns an error. A diagnostic assertion has been added to surface the underlying transaction/audit error on the next exact-head run; no production behavior is being relaxed. The backlog remains UNVERIFIED until the root cause is fixed and all three checks pass.
+
+
+## Root cause and fix — expired upload terminal transition (24 Desember 2026)
+
+- Diagnostic exact-head run `51451887866` exposed the database error: `inconsistent types deduced for parameter $3 (SQLSTATE 42P08)` in `finishUploadSession`.
+- The same SQL parameter was inferred once from `state=$3` and again in `CASE WHEN $3 IN (...)`, producing a PostgreSQL type-inference conflict. This affected the shared terminal helper used for both expiry and pre-scan rejection.
+- Fixed by setting `uploaded_at=NULL` directly in this helper. Its callers only record terminal `expired`/`rejected` outcomes, for which NULL is the required invariant. The integration test retains HTTP-level expiry, audit, and replay assertions; diagnostic-only code was removed. Exact-head CI must rerun before merge.
