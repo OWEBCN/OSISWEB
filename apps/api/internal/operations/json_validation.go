@@ -27,7 +27,7 @@ func rejectDuplicateOperationsJSONKeys(body []byte) error {
 	return nil
 }
 
-func decodeOperationsJSON(w http.ResponseWriter, r *http.Request, target any, maxBytes int64) bool {
+func validateOperationsJSONBody(w http.ResponseWriter, r *http.Request, maxBytes int64) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -38,7 +38,15 @@ func decodeOperationsJSON(w http.ResponseWriter, r *http.Request, target any, ma
 		writeOperationsError(w, http.StatusBadRequest)
 		return false
 	}
-	decoder := json.NewDecoder(bytes.NewReader(body))
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	return true
+}
+
+func decodeOperationsJSON(w http.ResponseWriter, r *http.Request, target any, maxBytes int64) bool {
+	if !validateOperationsJSONBody(w, r, maxBytes) {
+		return false
+	}
+	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		writeOperationsError(w, http.StatusBadRequest)
