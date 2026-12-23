@@ -145,6 +145,7 @@ func (h *Handler) createCorrespondence(w http.ResponseWriter, r *http.Request) {
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable})
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err:=lockWritablePeriod(r.Context(),tx,scope.PeriodID); err!=nil { writeWritablePeriodLockError(w,err); return }
 	var id string
 	err=tx.QueryRowContext(r.Context(),`
 		INSERT INTO operations.correspondence_records
