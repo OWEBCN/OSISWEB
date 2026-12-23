@@ -2,7 +2,8 @@
 
 **Status:** source-level audit slice; not a production database privilege audit.  
 **Baseline:** `main` after PR #225 merge (`b536d67d339c8cd68648e7dafb0a9e835ca16c18`).  
-**Scope:** migrations `00032`–`00049` that define finance, delegation, checklist, or period-lifecycle triggers/functions.  
+**Reconciled through:** main after PR #280 merge (`5a3c8f5ab2ff836aecfaa36d4272fd1f07aa0fa2`).  
+**Scope:** migrations `00032`–`00051` that define finance, delegation, checklist, member identifier, or period-lifecycle triggers/functions.  
 **Purpose:** distinguish lifecycle/state-integrity triggers from triggers that actually serialize writes against period closure. This document changes no runtime behavior, schema, permissions, or deployment configuration.
 
 ## Findings
@@ -20,14 +21,16 @@
 | `00047_period_archive_is_final.sql` — `periods_archived_final_guard` | Rejects any update that changes an already archived period to a different status. | The no-reopen database guard **already exists**. It protects finality, but does not create/authorize closure, record `closed_at/closed_by`, serialize child writers, or prevent direct active-to-archived updates by a principal with table privileges. |
 | `00048_checklist_period_first_lock.sql` — checklist template instantiation function | Resolves Proker period, locks `organization.periods` first, rejects archived state, then locks/revalidates Proker and template before inserts/events. | Positive period-first database-function pattern. Keep this order and concurrency coverage. |
 | `00049_finance_evidence_finalization_period_binding.sql` — finalization lease guard | Requires a finalization start timestamp and makes it immutable for the same lease. | Enforces lease identity/timing, not the period lock itself. The close-vs-finalize protocol also depends on the API transaction and the approved in-flight terminal scanner exception. |
+| `00050_member_public_identifiers.sql` — member, membership, and appointment public identifiers | Allocates immutable per-period membership numbers under a parent-period `FOR UPDATE` lock; rejects new memberships in archived periods; appointment public-code assignment locks the parent period and rejects new appointments after archival; public IDs and structural codes are immutable. | The original position public-role-code mapping guard checked status without locking the period; migration `00051` corrects that race. Direct database privilege boundaries remain unverified until production DB roles are selected and inspected. |
+| `00051_member_public_role_code_period_lock.sql` — public role-code mapping guard | Replaces the `00050` guard so first-time role-code mapping locks the owning period row with `FOR UPDATE` before checking archived status; PostgreSQL concurrency coverage proves an archive that wins the parent lock causes the mapping update to fail. | The row-level position trigger may already hold the position row before taking the parent lock. Any future authorized application writer must explicitly lock the period first, before touching the position. No mapping-maintenance API or organizational authority is approved. |
 
 ## Concrete conclusions
 
 1. Database triggers in the finance area primarily protect document workflow, evidence state, append-only history, and audit integrity. They do not collectively form a universal parent-period guard.
 2. A trigger that locks a request, revision, or cashbook row can create a lock-order inversion if an application path locks that child first and later tries to lock the period. The required order remains: resolve authoritative parent IDs without locking; lock the period row; verify writable state; then lock request/document/child rows; write business state and audit atomically.
-3. Delegation lifecycle and checklist template instantiation already demonstrate period-first DB-level locking. Their exact order should be preserved.
+3. Delegation lifecycle and checklist template instantiation already demonstrate period-first DB-level locking. Migration `00050` adds parent-period locks for membership numbering and appointment code assignment; migration `00051` serializes first-time position role-code mapping against archival. Preserve the existing lock order in every future application writer.
 4. Migration `00047` already provides the database no-reopen invariant. Earlier inventory passages that describe the absence of an archived-final trigger are historical observations from before migration `00047`; they must not be read as current-main state.
-5. No trigger reviewed here establishes that production runtime roles cannot bypass these guards by owning tables, disabling triggers, using elevated `SECURITY DEFINER` functions, or writing through a separate principal. This requires a separate production privilege/ownership inspection when the production database and deployment provider are selected. No production infrastructure is selected now.
+5. No trigger reviewed here establishes that production runtime roles cannot bypass these guards by owning tables, disabling triggers, using elevated `SECURITY DEFINER` functions, or writing through a separate principal. This requires a separate production privilege/ownership inspection when the production database and deployment provider are selected. No production infrastructure is selected now.\n6. The migration `00051` regression test covers the trigger-level archive-vs-role-code race; PR #283 adds PostgreSQL concurrency coverage for the Operations `lockWritableProject` and `lockWritableActivity` helper paths. Neither replaces the remaining repository-wide writer inventory or production privilege audit.
 
 ## Required verification before closure runtime work
 
