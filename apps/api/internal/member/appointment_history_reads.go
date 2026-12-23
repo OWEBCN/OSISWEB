@@ -10,6 +10,7 @@ import (
 
 type appointmentHistoryItem struct {
 	AppointmentID string  `json:"appointment_id"`
+	PublicCode    *string `json:"public_code"`
 	PositionID    string  `json:"position_id"`
 	Position      string  `json:"position"`
 	DivisionID    *string `json:"division_id"`
@@ -43,7 +44,7 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 	result.MemberID = memberID
 	result.Items = make([]appointmentHistoryItem, 0)
 	rows, err := h.db.QueryContext(r.Context(), `
-		SELECT ap.id::text, pos.id::text, pos.name,
+		SELECT ap.id::text, ap.public_code, pos.id::text, pos.name,
 		       div.id::text, div.name, ap.status, ap.starts_on, ap.ends_on
 		FROM organization.memberships ms
 		JOIN organization.periods p ON p.id=ms.period_id AND p.status='active'
@@ -66,7 +67,7 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		var item appointmentHistoryItem
 		var divisionID, division sql.NullString
 		var startsOn, endsOn sql.NullTime
-		if err := rows.Scan(&item.AppointmentID, &item.PositionID, &item.Position,
+		if err := rows.Scan(&item.AppointmentID, &item.PublicCode, &item.PositionID, &item.Position,
 			&divisionID, &division, &item.Status, &startsOn, &endsOn); err != nil {
 			writeError(w, http.StatusServiceUnavailable)
 			return
