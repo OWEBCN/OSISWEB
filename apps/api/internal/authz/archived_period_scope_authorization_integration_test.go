@@ -79,12 +79,6 @@ func TestExecutiveAppointmentDoesNotAuthorizeArchivedPeriod(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	periodID, _ := f.periodAndDivision(t, "archived_executive")
-	if _, err := f.db.ExecContext(ctx, `
-		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
-	`, periodID); err != nil {
-		t.Fatalf("archive test period: %v", err)
-	}
-
 	memberCode := fmt.Sprintf("archive_exec_member_%d", time.Now().UnixNano())
 	var memberID string
 	if err := f.db.QueryRowContext(ctx, `
@@ -134,6 +128,14 @@ func TestExecutiveAppointmentDoesNotAuthorizeArchivedPeriod(t *testing.T) {
 		VALUES ($1::uuid, $2::uuid, 'period', $3::uuid)
 	`, f.userID, ketuaRoleID, periodID); err != nil {
 		t.Fatalf("assign Ketua role in archived period: %v", err)
+	}
+
+	// Create the historical appointment while the period is writable, then
+	// archive it before evaluating whether the former executive still has authority.
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
+	`, periodID); err != nil {
+		t.Fatalf("archive test period: %v", err)
 	}
 
 	service, err := NewServiceWithConfig(f.db, Config{
