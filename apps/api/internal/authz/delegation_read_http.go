@@ -1,6 +1,7 @@
 package authz
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -11,12 +12,20 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
+
+type delegationReadAuditWriter interface {
+	Write(context.Context, auditlog.Event) error
+}
 
 type DelegationReadHTTPHandler struct {
 	auth    *DelegationHTTPHandler
 	history *DelegationHistoryService
 	export  *DelegationExportService
+	audit   delegationReadAuditWriter
 }
 
 func NewDelegationReadHTTPHandler(
@@ -27,7 +36,7 @@ func NewDelegationReadHTTPHandler(
 	if auth == nil || history == nil || export == nil {
 		return nil, ErrDelegationUnavailable
 	}
-	return &DelegationReadHTTPHandler{auth: auth, history: history, export: export}, nil
+	return &DelegationReadHTTPHandler{auth: auth, history: history, export: export, audit: auditlog.NewWriter(auth.db)}, nil
 }
 
 // HistoryHandler returns an authenticated, private read handler. It is
@@ -52,17 +61,29 @@ func (h *DelegationReadHTTPHandler) historyPage(w http.ResponseWriter, r *http.R
 	}
 	principal, err := h.auth.authenticate(r)
 	if err != nil {
+		if isDelegationAuthenticationDenial(err) && h.recordDeniedAudit(r, "", "authn.delegation_history.authentication_failed", "authentication_required") != nil {
+			writeDelegationHTTPError(w, http.StatusServiceUnavailable, "delegation history is temporarily unavailable")
+			return
+		}
 		writeDelegationAuthenticationError(w, err)
 		return
 	}
 	filter, err := parseDelegationReadFilter(r, true, false)
 	if err != nil {
+		if h.recordDeniedAudit(r, principal.UserID, "authz.delegation_history.denied", "invalid_filter") != nil {
+			writeDelegationHTTPError(w, http.StatusServiceUnavailable, "delegation history is temporarily unavailable")
+			return
+		}
 		writeDelegationHTTPError(w, http.StatusBadRequest, "invalid history filter")
 		return
 	}
 	page, err := h.history.ListVisible(r.Context(), principal.UserID, filter)
 	if err != nil {
 		if errors.Is(err, ErrInvalidDelegationHistoryFilter) {
+			if h.recordDeniedAudit(r, principal.UserID, "authz.delegation_history.denied", "invalid_filter") != nil {
+				writeDelegationHTTPError(w, http.StatusServiceUnavailable, "delegation history is temporarily unavailable")
+				return
+			}
 			writeDelegationHTTPError(w, http.StatusBadRequest, "invalid history filter")
 			return
 		}
@@ -90,15 +111,26 @@ func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Req
 	}
 	principal, err := h.auth.authenticate(r)
 	if err != nil {
+		if isDelegationAuthenticationDenial(err) && h.recordDeniedAudit(r, "", "authn.delegation_export.authentication_failed", "authentication_required") != nil {
+			writeDelegationHTTPError(w, http.StatusServiceUnavailable, "delegation export is temporarily unavailable")
+			return
+		}
 		writeDelegationAuthenticationError(w, err)
 		return
 	}
 	filter, err := parseDelegationReadFilter(r, false, true)
 	if err != nil {
+		if h.recordDeniedAudit(r, principal.UserID, "authz.delegation_export.denied", "invalid_filter") != nil {
+			writeDelegationHTTPError(w, http.StatusServiceUnavailable, "delegation export is temporarily unavailable")
+			return
+		}
 		writeDelegationHTTPError(w, http.StatusBadRequest, "invalid export filter")
 		return
 	}
-	requestID, err := newDelegationExportRequestID()
+	requestID := auditlog.RequestMetadataFromContext(r.Context()).RequestID
+	if requestID == "" {
+		requestID, err = newDelegationExportRequestID()
+	}
 	if err != nil {
 		writeDelegationHTTPError(w, http.StatusServiceUnavailable, "delegation export is temporarily unavailable")
 		return
@@ -107,6 +139,10 @@ func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidDelegationHistoryFilter):
+			if h.recordDeniedAudit(r, principal.UserID, "authz.delegation_export.denied", "invalid_filter") != nil {
+				writeDelegationHTTPError(w, http.StatusServiceUnavailable, "delegation export is temporarily unavailable")
+				return
+			}
 			writeDelegationHTTPError(w, http.StatusBadRequest, "invalid export filter")
 		case errors.Is(err, ErrDelegationExportTooManyRecords), errors.Is(err, ErrDelegationHistoryEventsExceeded):
 			writeDelegationHTTPError(w, http.StatusUnprocessableEntity, "export exceeds a bounded result limit; narrow the filters")
@@ -128,6 +164,23 @@ func (h *DelegationReadHTTPHandler) exportPDF(w http.ResponseWriter, r *http.Req
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(result.PDF)
+}
+
+func isDelegationAuthenticationDenial(err error) bool {
+	return errors.Is(err, session.ErrUnauthenticated) || errors.Is(err, session.ErrInvalidToken)
+}
+
+func (h *DelegationReadHTTPHandler) recordDeniedAudit(r *http.Request, actorUserID, action, reason string) error {
+	if h.audit == nil {
+		return errors.New("delegation read audit writer is unavailable")
+	}
+	ctx := r.Context()
+	if actorUserID != "" {
+		ctx = auditlog.WithActor(ctx, auditlog.Actor{UserID: actorUserID, Type: auditlog.ActorUser})
+	}
+	event := auditlog.EventFromContext(ctx, action, auditlog.OutcomeDenied)
+	event.ReasonCode = reason
+	return h.audit.Write(ctx, event)
 }
 
 func setDelegationPrivateResponseHeaders(w http.ResponseWriter) {
