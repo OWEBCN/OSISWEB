@@ -17,7 +17,9 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
 
-type delegationReadAuditWriter interface { Write(context.Context, auditlog.Event) error }
+type delegationReadAuditWriter interface {
+	Write(context.Context, auditlog.Event) error
+}
 
 type DelegationReadHTTPHandler struct {
 	auth    *DelegationHTTPHandler
