@@ -924,3 +924,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Added a PostgreSQL-backed concurrent integration test that submits the same period-scoped role assignment from two goroutines at once.
 - The test requires exactly one successful creation, exactly one rejected/conflicting attempt, exactly one active assignment row, and exactly one successful immutable creation audit event. This covers the race boundary without weakening serializable transactions or adding uniqueness shortcuts that could alter assignment history.
 - OWB-064 remains UNVERIFIED until the corrected exact-head CI passes; this test does not claim to cover every stale-assignment or revocation race.
+
+
+## Concurrent membership-status request regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP concurrency test submitting the same pending membership-status transition simultaneously from Ketua OSIS and Sekretaris BPH.
+- The test requires exactly one accepted request and one conflict, exactly one pending request row, and no change to the active membership before a distinct Pembina decision. The test builds two independent authenticated handlers and uses multiple DB connections to exercise the database lock/unique-index race rather than serializing in the test client.
+- OWB-089/090 remain UNVERIFIED until exact-head CI and the broader period-lock/draft/active/archive matrix are complete.
