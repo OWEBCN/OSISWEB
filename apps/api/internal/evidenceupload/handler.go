@@ -828,12 +828,58 @@ func (h *Handler) getUploadSession(w http.ResponseWriter, r *http.Request) {
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
-	decoder := json.NewDecoder(r.Body)
+	body, err := io.ReadAll(r.Body)
+	if err != nil { writeError(w, http.StatusBadRequest); return false }
+	if err := rejectDuplicateEvidenceJSONKeys(body); err != nil { writeError(w, http.StatusBadRequest); return false }
+	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil { writeError(w, http.StatusBadRequest); return false }
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) { writeError(w, http.StatusBadRequest); return false }
 	return true
+}
+
+func rejectDuplicateEvidenceJSONKeys(body []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	if err := consumeEvidenceJSONValue(decoder); err != nil { return err }
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		if err == nil { return errors.New("request must contain one JSON value") }
+		return err
+	}
+	return nil
+}
+
+func consumeEvidenceJSONValue(decoder *json.Decoder) error {
+	token, err := decoder.Token()
+	if err != nil { return err }
+	delimiter, ok := token.(json.Delim)
+	if !ok { return nil }
+	switch delimiter {
+	case '{':
+		seen := make(map[string]struct{})
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil { return err }
+			key, ok := keyToken.(string)
+			if !ok { return errors.New("JSON object key must be a string") }
+			for existing := range seen {
+				if strings.EqualFold(existing, key) { return errors.New("duplicate JSON object key") }
+			}
+			seen[key] = struct{}{}
+			if err := consumeEvidenceJSONValue(decoder); err != nil { return err }
+		}
+		closing, err := decoder.Token()
+		if err != nil || closing != json.Delim('}') { return errors.New("malformed JSON object") }
+	case '[':
+		for decoder.More() {
+			if err := consumeEvidenceJSONValue(decoder); err != nil { return err }
+		}
+		closing, err := decoder.Token()
+		if err != nil || closing != json.Delim(']') { return errors.New("malformed JSON array") }
+	default:
+		return errors.New("unexpected JSON delimiter")
+	}
+	return nil
 }
 
 func validFileName(value string) bool {
