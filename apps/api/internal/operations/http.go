@@ -184,7 +184,7 @@ func (h *Handler) createProkerScope(r *http.Request) (authz.Scope, error) {
 
 func (h *Handler) projectScope(r *http.Request) (authz.Scope, error) {
 	projectID := strings.TrimSpace(r.PathValue("prokerID"))
-	if len(projectID) != 36 {
+	if !validOperationsUUID(projectID) {
 		return authz.Scope{}, errors.New("invalid Proker id")
 	}
 	return authz.Scope{Type: authz.ScopeProject, ProjectID: projectID}, nil
