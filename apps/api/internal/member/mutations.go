@@ -679,6 +679,7 @@ func decodeMutationBody(r *http.Request, target any) error {
 	if r.Body == nil { return errors.New("request body is required") }
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxMutationBody+1))
 	if err != nil || len(body) == 0 || len(body) > maxMutationBody { return errors.New("request body is invalid") }
+	if err := rejectDuplicateMemberJSONKeys(body); err != nil { return err }
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil { return err }
