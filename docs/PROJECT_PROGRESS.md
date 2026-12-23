@@ -810,3 +810,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Bukti PostgreSQL berada di `apps/api/internal/database/public_organization_identifiers_integration_test.go`: pembuatan membership, alokasi nomor paralel yang menghasilkan nomor unik berurutan, penolakan penghapusan history, dan nomor berikutnya tidak menggunakan ulang nomor yang pernah dialokasikan.
 - OWB-114 tetap **UNVERIFIED**: bukti yang diperiksa membuktikan draft-period acceptance dan archived-period denial, tetapi belum menunjukkan test positif untuk active period dalam unit test yang sama. OWB-115 tetap **UNVERIFIED** karena migrasi database tidak membuktikan pemisahan aktor requester, decision-maker, dan executor pada jalur aplikasi.
 - Tidak ada perubahan runtime, schema, migration, permission, role grant, atau kebijakan. Hanya status backlog yang memiliki bukti memadai yang direkonsiliasi; item lain tidak dinaikkan secara spekulatif.
+
+
+## Merge dan validasi — PR #397 (24 Desember 2026)
+
+- PR #397 `fix(member): enforce effective membership dates on history reads` merged setelah exact-head `dfd297df0d529cdaafef1463f309d1bfcdde53d5` diverifikasi.
+- CI run `51446184670` pada exact head tersebut **SUCCESS 3/3**: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
+- Merge commit: `4249abfbc54fe5d7db69241aed2f8d519a6b329b`. Perubahan membatasi effective-date checks khusus pada dua endpoint history aktif; resolver bersama untuk detail, division placement, dan mutasi tetap mempertahankan kontrak sebelumnya.
+- Jalur arsip eksplisit per periode tetap pekerjaan terpisah sesuai `period-scoped-historical-read-contract.md`; merge ini tidak mengklaim mengimplementasikan archive reader.
