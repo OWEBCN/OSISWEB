@@ -125,8 +125,8 @@ func TestRoleAssignmentCreateDuplicateAndRevokeAreAudited(t *testing.T) {
 	if err := f.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM audit.events
 		WHERE actor_user_id=$1::uuid
-		  AND action='authz.access.denied'
-		  AND reason_code='role_assignment.manage'
+		  AND action='authz.role_assignment.denied'
+		  AND reason_code='self_role_revocation_denied'
 		  AND reason_code='self_role_revocation_denied'
 	`, targetID).Scan(&selfRevokeAudit); err != nil {
 		t.Fatal(err)
@@ -759,7 +759,8 @@ func TestRoleAssignmentRevocationRequiresMatchingManagementScope(t *testing.T) {
 	if err := f.db.QueryRowContext(context.Background(), `
 		SELECT COUNT(*) FROM audit.events
 		WHERE actor_user_id=$1::uuid
-		  AND action='authz.role_assignment.denied'
+		  AND action='authz.access.denied'
+		  AND reason_code='access.role_assignment.manage'
 	`, unauthorizedActorID).Scan(&deniedAuditCount); err != nil {
 		t.Fatal(err)
 	}
