@@ -92,6 +92,25 @@ func (s *AssignmentService) ListRoleAssignments(
 		return RoleAssignmentListResult{}, ErrAssignmentDenied
 	}
 
+	// Division identifiers are period-bound. Validate this only after
+	// authorization so an unauthorized caller cannot probe division existence.
+	if filter.Scope.Type == ScopeDivision {
+		var divisionBelongsToPeriod bool
+		if err := s.db.QueryRowContext(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM organization.divisions
+				WHERE id = $1::uuid
+				  AND period_id = $2::uuid
+			)
+		`, filter.Scope.DivisionID, filter.Scope.PeriodID).Scan(&divisionBelongsToPeriod); err != nil {
+			return RoleAssignmentListResult{}, fmt.Errorf("validate role assignment list division scope: %w", err)
+		}
+		if !divisionBelongsToPeriod {
+			return RoleAssignmentListResult{}, ErrInvalidAssignment
+		}
+	}
+
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT
 			assignment.id::text,
