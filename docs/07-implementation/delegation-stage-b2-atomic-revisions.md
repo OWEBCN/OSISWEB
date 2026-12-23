@@ -158,3 +158,15 @@ Do not add the `access.delegation.manage` role-permission link or enable managem
 - the existing feature-disabled/default-deny behavior remains intact.
 
 Production role grants, ownership, backup/restore, hosting, and notification provider remain separate gates. This document does not authorize production provisioning or new organizational permissions.
+
+## Current-main reconciliation — lifecycle service and database invariants (23 December 2026)
+
+This section supersedes the earlier baseline statements in this document that no production delegation create/amend/revoke service exists and that creation events are not mandatory.
+
+- `apps/api/internal/authz/delegations.go` now implements `DelegationService.Create`, `Amend`, and `Revoke`. The service uses one PostgreSQL transaction, locks the authoritative grant period before delegation/resource rows, enforces original grantor ownership, validates the approved delegable permission set and scope, and writes lifecycle/revision events plus audit atomically.
+- Migration `00043_require_delegation_creation_event.sql` requires the revision-1 `created` event for every new delegation at transaction commit. Migration `00044_delegation_canonical_revision_snapshots.sql` binds effective state and permission-set changes to canonical revision snapshots and lifecycle events. The former direct-insert-without-created-event bypass described in the original baseline is closed by these migrations for the guarded database path.
+- `apps/api/internal/authz/delegation_http.go` and `delegation_read_http.go` provide handler factories, but they are intentionally not registered in the production router. The service and factories are not evidence that management/read/export routes are live.
+- The production database trust boundary is still unverified: effective runtime identity, ownership, grants, inherited memberships, direct DML, trigger-alter privileges, and any SECURITY DEFINER paths require inspection against the selected production database. Until then, keep `access.delegation.manage` without role grants and do not register routes or expose UI.
+- Existing tests exercise the service and the mandatory event/snapshot constraints against the isolated integration database. They do not establish production database privilege isolation or operational enablement.
+
+This reconciliation changes documentation only. It does not grant permissions, register routes, alter migrations, or change delegation policy.
