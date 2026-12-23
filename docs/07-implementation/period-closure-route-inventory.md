@@ -1326,3 +1326,29 @@ This addendum supersedes earlier historical snapshots in this inventory that des
 - The approved policy remains: ordinary role-assignment revocation after period closure is prohibited; no automatic emergency exception is implied. This addendum does not authorize any new provisioning workflow or alter protected Admin/Pembina boundaries.
 
 This is a bounded source/test reconciliation, not proof that period closure itself is implemented or that every repository writer, worker, SQL principal, or production database privilege has been audited. The closure endpoint/UI, trusted period-bound Pembina provenance, complete cross-repository writer inventory, and production DB trust-boundary verification remain separate gates.
+
+
+## Current-source reconciliation — member and Secretariat period-first writers (24 December 2026)
+
+This addendum supersedes earlier historical observations in this inventory that described member mutations or Secretariat correspondence/document creation and versioning as missing an in-transaction parent-period lock. Those observations remain part of the historical audit trail, but are not the current implementation state.
+
+### Member mutation family
+
+Rechecked against current `main`:
+
+- `apps/api/internal/member/mutations.go` (blob `e4a5647e65b48542de4519224f7eaace1065dca3`) defines `lockWritableMemberPeriod`, which takes `organization.periods FOR UPDATE` and rejects a missing or archived period. `lockChangeRequestWritablePeriod` resolves the request's authoritative `period_id` before acquiring that same parent lock.
+- Direct member profile/number changes, direct division placement, and membership-status request submission acquire the parent period lock before locking membership/member/appointment rows.
+- Change-request decision, cancellation, revision, and resubmission paths resolve and lock the request's period before locking or mutating request/membership rows. Existing submitter ownership, approval separation, active-period checks, field allowlists, event history, and audit behavior remain in place.
+- `apps/api/internal/member/mutations_integration_test.go` (blob `9a2c991ae2c742badf5301c249ecba3d0ecb20da`) includes PostgreSQL coverage for archived-period rejection on member and change-request locks, writer serialization against a competing period lock, and active-period acceptance. This is source/test evidence for the member mutation family, not a claim that historical reads for archived periods have been enabled.
+
+### Secretariat correspondence and documents
+
+- `apps/api/internal/operations/correspondence.go` (blob `7b391ddb3baa2e711a499f98ee314e3cfe393541`) creates correspondence inside a serializable transaction after `lockWritablePeriod` has locked and validated the route-resolved period.
+- `apps/api/internal/operations/documents.go` (blob `1c74e2a7def9d4849e03f2ff6f5a7c432457f0d9`) acquires `lockWritablePeriod` before creating a document and before locking a document record and inserting a new version. The document parent is then locked before version allocation/insertion.
+- These findings supersede the earlier broad inventory rows that presented Secretariat writes as still awaiting period-lock implementation. They do not establish that every read route has archived-period semantics, nor do they prove production database privilege boundaries.
+
+### Remaining boundaries
+
+- The historical-read compatibility gap remains separate: current member history/scope resolution must not be assumed to expose archived records. Do not broaden member or Secretariat read authorization without an explicit period-scoped contract and PostgreSQL authorization tests.
+- This is a bounded source/test reconciliation. It does not claim a complete repository-wide writer audit, period-close endpoint/UI, trusted period-bound Pembina provenance, production DB least-privilege verification, or deployment readiness.
+- No runtime behavior, schema, permission, role grant, route registration, UI, or production infrastructure is changed by this documentation-only update.
