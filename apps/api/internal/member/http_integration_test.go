@@ -360,6 +360,37 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		}
 	}
 
+	// Membership rows can remain status='active' after their effective end date.
+	// They must not authorize current-directory history reads or disclose old requests.
+	var expiredMembershipID, expiredRequestID string
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT id::text FROM organization.memberships
+		WHERE member_id=$1::uuid AND period_id=$2::uuid AND status='active'
+	`, f.expiredID, f.periodID).Scan(&expiredMembershipID); err != nil {
+		t.Fatalf("lookup expired membership: %v", err)
+	}
+	if err := f.db.QueryRowContext(context.Background(), `
+		INSERT INTO organization.member_change_requests
+			(membership_id, period_id, submitted_by, requested_changes, reason, status, submitted_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, '{"membership_status":"completed"}'::jsonb,
+		        'expired membership private history fixture', 'awaiting_approval', CURRENT_TIMESTAMP)
+		RETURNING id::text
+	`, expiredMembershipID, f.periodID, f.ketuaID).Scan(&expiredRequestID); err != nil {
+		t.Fatalf("create expired membership change history fixture: %v", err)
+	}
+	for _, path := range []string{
+		"/api/v1/organization/members/" + f.expiredID + "/appointment-history",
+		"/api/v1/organization/members/" + f.expiredID + "/membership-change-history",
+	} {
+		response := f.request(t, f.pembinaID, path)
+		if response.Code != http.StatusForbidden {
+			t.Errorf("expired membership history %s status=%d body=%s, want 403", path, response.Code, response.Body.String())
+		}
+		if strings.Contains(response.Body.String(), expiredRequestID) || strings.Contains(response.Body.String(), "expired membership private history fixture") {
+			t.Errorf("expired membership history disclosed private request data: %s", response.Body.String())
+		}
+	}
+
 	for _, memberID := range []string{f.expiredID, f.inactiveID, f.outsideID} {
 		response := f.request(t, f.pembinaID, "/api/v1/organization/members/"+memberID)
 		if response.Code == http.StatusOK || strings.Contains(response.Body.String(), memberID) {

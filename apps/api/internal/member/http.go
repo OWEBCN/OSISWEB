@@ -63,7 +63,9 @@ func (h *Handler) memberPeriodScope(r *http.Request) (authz.Scope, error) {
 		return authz.Scope{}, errors.New("invalid member id")
 	}
 	var periodID string
-	err := h.db.QueryRow("SELECT p.id::text FROM organization.periods p JOIN organization.memberships ms ON ms.period_id=p.id JOIN organization.members m ON m.id=ms.member_id WHERE p.status='active' AND ms.status='active' AND m.id=$1::uuid AND m.status='active'", memberID).Scan(&periodID)
+	err := h.db.QueryRow("SELECT p.id::text FROM organization.periods p JOIN organization.memberships ms ON ms.period_id=p.id JOIN organization.members m ON m.id=ms.member_id WHERE p.status='active' AND ms.status='active' AND m.id=$1::uuid AND m.status='active'
+		AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)", memberID).Scan(&periodID)
 	if err != nil {
 		return authz.Scope{}, err
 	}

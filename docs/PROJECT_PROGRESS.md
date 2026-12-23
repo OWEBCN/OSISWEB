@@ -802,3 +802,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Pada kelima run, Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL nyata masing-masing selesai dengan conclusion `success`. Tidak ada kegagalan pada kelima run ini.
 - Catatan ini hanya merekonsiliasi bukti CI; tidak mengubah status implementasi, permission, role grants, milestone, atau release gates. Finance source-to-ledger atomic posting dan kebijakan akun/rekonsiliasi tetap belum selesai; Finance disbursement tetap default-deny.
 - Commit pencatatan progres ini memicu CI push baru. Status CI untuk commit pencatatan harus diverifikasi terpisah; hasil kelima run di atas tidak otomatis menjadi bukti CI bagi commit baru.
+
+
+## Update — 24 Desember 2026: regression hardening untuk riwayat membership efektif
+
+- Branch implementasi: `fix/member-active-membership-history-scope`, dibuat dari baseline `eea8feb303a7ea9c35fd6ccf639ff43cdf1fac7b`.
+- Audit source menemukan resolver `memberPeriodScope` dan dua query riwayat masih mengandalkan `membership.status='active'` tanpa memeriksa `starts_on/ends_on`. Ini berbeda dari direktori aktif yang sudah membatasi tanggal efektif dan berpotensi membuka endpoint riwayat untuk membership yang tanggal akhirnya lewat.
+- Perbaikan membatasi scope resolver serta query appointment-history dan membership-change-history pada membership yang efektif hari ini. Regression integration test menyiapkan request privat pada membership kedaluwarsa dan memastikan kedua endpoint menolak akses serta tidak mengembalikan identitas/alasan request.
+- Perubahan ini tidak mengaktifkan historical archive access, tidak mengubah permission/grants, dan tidak mengubah aturan penutupan periode. Validasi CI exact-head masih menunggu setelah PR dibuat.

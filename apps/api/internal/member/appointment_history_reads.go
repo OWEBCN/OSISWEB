@@ -56,6 +56,8 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		  ON div.id=ap.division_id AND div.period_id=ap.period_id
 		WHERE ms.member_id=$1::uuid AND ms.period_id=$2::uuid
 		  AND ms.status='active'
+		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
 		ORDER BY ap.starts_on ASC NULLS FIRST, ap.id
 	`, memberID, scope.PeriodID)
 	if err != nil {
