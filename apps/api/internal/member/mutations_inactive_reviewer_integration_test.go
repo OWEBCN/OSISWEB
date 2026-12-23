@@ -2,6 +2,7 @@ package member
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"testing"
 )
