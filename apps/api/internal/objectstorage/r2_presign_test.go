@@ -157,3 +157,31 @@ func TestPresignReadURLsDoNotRequireUploadHeaders(t *testing.T) {
 		if u.Query().Get("X-Amz-SignedHeaders") != "host" { t.Fatalf("%s signed headers = %q", tc.name, u.Query().Get("X-Amz-SignedHeaders")) }
 	}
 }
+
+
+func TestPresignDownloadIsShortLivedAndScopedToOpaqueObject(t *testing.T) {
+	const objectID = "123e4567-e89b-12d3-a456-426614174000"
+	got, err := testPresigner(t).PresignDownload(objectID, 2*time.Minute)
+	if err != nil {
+		t.Fatalf("PresignDownload: %v", err)
+	}
+	u, err := url.Parse(got.URL)
+	if err != nil {
+		t.Fatalf("parse download URL: %v", err)
+	}
+	if got.Method != "GET" {
+		t.Fatalf("method = %q, want GET", got.Method)
+	}
+	if u.Path != "/oweb-private-evidence/"+objectID {
+		t.Fatalf("path = %q, want one opaque object key", u.Path)
+	}
+	if u.Query().Get("X-Amz-Expires") != "120" || u.Query().Get("X-Amz-Signature") == "" {
+		t.Fatalf("download URL is not signed for a two-minute lifetime: %s", got.URL)
+	}
+	if strings.Contains(got.URL, objectID) == false || strings.Contains(got.URL, "test-secret-key") {
+		t.Fatalf("download URL did not retain its opaque key or leaked secret material")
+	}
+	if !got.ExpiresAt.Equal(time.Date(2026, 12, 22, 12, 2, 0, 0, time.UTC)) {
+		t.Fatalf("expires at = %s, want fixed test time plus two minutes", got.ExpiresAt)
+	}
+}
