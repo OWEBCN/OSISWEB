@@ -817,3 +817,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head PR CI run `51444932168` gagal pada Go API/database dan Browser E2E; Web checks lulus. Log menunjukkan akar masalah yang sama: query SQL di `memberPeriodScope` ditulis sebagai interpreted Go string yang terpotong newline, sehingga package `internal/member` gagal dikompilasi (`newline in string`). Browser E2E ikut gagal karena API tidak dapat dibangun/start.
 - Ini kegagalan implementasi nyata, bukan flaky test. Perbaikan: ubah query multi-line menjadi raw string literal Go (backtick), tanpa mengubah predicate tanggal efektif atau kebijakan akses.
 - Regression integration test belum sempat dieksekusi sampai selesai pada run gagal tersebut. Wajib menunggu ulang ketiga CI job pada exact head baru sebelum merge.
+
+
+## CI correction — PR #397 follow-up (24 Desember 2026)
+
+- Setelah koreksi literal SQL, run exact-head `51445570683` dan `51445662042` menunjukkan Go API/database masih gagal pada tiga regresi kontrak: endpoint division-placement dan dua pengajuan mutasi untuk membership future/expired mengembalikan 403, sedangkan kontrak yang sudah diuji sebelumnya mengharuskan 404. Web checks lulus; Browser E2E tertahan karena API gagal start.
+- Akar masalah: predicate tanggal efektif ditempatkan pada resolver bersama `memberPeriodScope`, sehingga cakupannya melampaui dua endpoint riwayat yang menjadi tujuan hardening.
+- Koreksi lanjutan: kembalikan `memberPeriodScope` ke perilaku semula dan gunakan resolver `memberHistoryPeriodScope` khusus untuk appointment-history serta membership-change-history. Predicate tanggal efektif tetap diterapkan langsung pada kedua query riwayat sebagai defense in depth.
+- Tujuan koreksi ini mempertahankan kontrak 404 untuk detail/penempatan/mutasi sambil tetap menolak akses riwayat membership yang belum efektif atau sudah kedaluwarsa. CI exact-head setelah koreksi ini wajib lulus seluruh tiga job sebelum merge.
