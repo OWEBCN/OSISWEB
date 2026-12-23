@@ -1112,3 +1112,41 @@ The findings above establish the checked-in command entrypoints, CI workflow, lo
 Before a period-close endpoint is implemented, the remaining audit must enumerate all INSERT/UPDATE/DELETE statements touching period-bound tables across the full Go source and migration history, map indirect trigger/function writes, and prove the period-first lock order and audit actor for each production writer. It must also explicitly classify the scanner's post-close terminal-verdict exception and object-upload orphan reconciliation. Do not infer that a writer is safe merely because its table has a trigger or because no worker path was found.
 
 No endpoint, permission, UI action, schema migration, production worker, R2 bucket, ClamAV deployment, or hosting configuration is enabled by this documentation update.
+
+
+## Addendum — line-level Operations writer audit (23 December 2026)
+
+A line-level pass reviewed all 19 non-test Go handler/source files in `apps/api/internal/operations` that contain or coordinate business mutations. The review was performed against the repository tree at the PR #224 merge baseline. It supplements, and does not replace, the member/authz/evidence audits above.
+
+### Period-first enforcement observed
+
+| Source family | Mutating paths reviewed | Parent lock observed |
+|---|---|---|
+| Proker create/update/workflow | `create.go`, `update.go`, `workflow.go` | `lockWritablePeriod` before writes/Proker row lock |
+| Proker amendments | `amendments.go` | `lockWritableProject` before amendment/Proker locks in create and review/transition |
+| Checklist items | `checklist.go` | Resolve Proker period, lock period, then lock/revalidate Proker and checklist rows |
+| Checklist templates | `checklist_templates_admin.go` | All inspected create/item/publish/version mutation transactions call `lockWritablePeriod` before template/item locks |
+| Activities, needs, rundown | `activities.go` | Create uses `lockWritableProject`; activity/need/rundown mutations use `lockWritableActivity` before child row locks |
+| Committee | `committee.go` | Create section, add member, and end member use `lockWritableProject` first |
+| Milestones/dependencies | `milestones.go` | Create/update/reorder/dependency add/remove use `lockWritableProject` before milestone/dependency locks |
+| Issues | `issues.go` | Create/update use `lockWritableProject` before issue locks/writes |
+| Project roles | `project_roles.go` | Assign/end use `lockWritableProject` before membership/role locks |
+| Tasks | `tasks.go` | Create/update resolve and lock parent period before Proker/task locks |
+| Budget and fund requests | `finance_budget.go`, `finance_fund_request.go` | Existing merged PR #217 period-first transactions |
+| Correspondence and documents | `correspondence.go`, `documents.go` | Create/version transactions call `lockWritablePeriod` before writes/document locks |
+| Cashbook/dashboard | `finance_cashbook.go`, `secretariat_dashboard.go` | Read-only HTTP handlers; no independent business mutation path observed |
+
+### Result and limits
+
+- No new missing period-first lock was identified in the reviewed Operations handler mutation paths at this baseline. These findings corroborate the existing shared lock helpers and prior PRs; they do not justify changing already-correct handlers.
+- The checklist template instantiation database function remains a separate indirect writer and is guarded by migration `00048` with period-first locking.
+- The cashbook remains append-only and is posted through the existing fund-request disbursement flow; do not add a second posting route.
+- This pass does not cover every SQL statement in every migration, every trigger/function reachable from every write, external processes, DBA/manual access, or production runtime roles. It is not a claim of a fully closed repository-wide audit.
+- No new runtime code, migration, endpoint, permission, UI, or infrastructure is included in this addendum.
+
+### Remaining blockers before closure runtime
+
+1. Prove the exact persisted Pembina identity/authority representation and a narrow authorization decision for Ketua OSIS OR Pembina. Current evidence does not authorize inferring this from a role label or technical Admin.
+2. Design explicit period-scoped historical reads under existing permissions; active-period-only member history endpoints are not an archive interface.
+3. Finish the cross-package SQL/trigger/function audit, especially member/authz/evidence exceptions and all indirect writes, then add the close-vs-writer tests.
+4. Only after those gates, implement the atomic close metadata, immutable audit, one-way DB guard, endpoint, and UI.
