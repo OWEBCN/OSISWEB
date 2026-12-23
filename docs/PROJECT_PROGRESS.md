@@ -883,3 +883,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 
 - Pemeriksaan schema tambahan: kode periode dan kode posisi test fixture dipendekkan agar selalu berada di bawah batas kolom `VARCHAR(32)`, termasuk jalur fallback ketika database test belum memiliki periode aktif. Ini hanya fixture test dan tidak mengubah format identifier produksi.
+
+
+## PR #400 merged — public identifier active-period coverage (24 Desember 2026)
+
+- PR #400 `test(db): verify public identifier period write boundaries` merged as `6fb6ebae97de72680c620057f84662aefccec02d` from exact head `bf33e913963dcb56f40677fab515e07cfa059b51`.
+- Exact-head CI run `51450349560` completed **SUCCESS 3/3**: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
+- OWB-114 is now **PASS**: active-period membership, period-person number allocation, and appointment writes are covered by the new PostgreSQL test; draft and archived boundaries are covered by the existing migration/integration suite. OWB-115 remains UNVERIFIED because actor separation for role-code configuration is a distinct application authorization question.
