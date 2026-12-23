@@ -146,8 +146,16 @@ func (h *Handler) createChecklistTemplate(w http.ResponseWriter, r *http.Request
 	}
 	event:=auditlog.EventFromContext(r.Context(),"operations.proker_checklist_template.created",auditlog.OutcomeSuccess)
 	if event.ActorType!=auditlog.ActorUser || !validOperationsUUID(event.ActorUserID) { writeOperationsError(w,http.StatusUnauthorized); return }
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	defer tx.Rollback()
+	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeChecklistPeriodLockError(w, err)
+		return
+	}
+
 	var item checklistTemplate
-	err:=h.db.QueryRowContext(r.Context(),`
+	err=tx.QueryRowContext(r.Context(),`
 		INSERT INTO operations.proker_checklist_templates(period_id,template_key,version_number,name,description,status,created_by)
 		VALUES($1::uuid,$2,1,$3,$4,'draft',$5::uuid)
 		RETURNING id::text,period_id::text,template_key,version_number,name,description,status,
@@ -159,7 +167,8 @@ func (h *Handler) createChecklistTemplate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	event.EntityType="proker_checklist_template"; event.EntityID=item.ID
-	if err=auditlog.NewWriter(h.db).Write(r.Context(),event); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if err=auditlog.NewWriter(tx).Write(r.Context(),event); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if err = tx.Commit(); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
 	item.Items=make([]checklistTemplateItem,0)
 	writeOperationsJSON(w,http.StatusCreated,item)
 }
@@ -181,8 +190,19 @@ func (h *Handler) addChecklistTemplateItem(w http.ResponseWriter,r *http.Request
 	}
 	event:=auditlog.EventFromContext(r.Context(),"operations.proker_checklist_template.item_created",auditlog.OutcomeSuccess)
 	if event.ActorType!=auditlog.ActorUser || !validOperationsUUID(event.ActorUserID) { writeOperationsError(w,http.StatusUnauthorized); return }
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	defer tx.Rollback()
+	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeChecklistPeriodLockError(w, err)
+		return
+	}
+
+	var status string
+	if err = tx.QueryRowContext(r.Context(), `SELECT status FROM operations.proker_checklist_templates WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE`, templateID, scope.PeriodID).Scan(&status); err != nil { writeOperationsError(w, http.StatusConflict); return }
+	if status != "draft" { writeOperationsError(w, http.StatusConflict); return }
 	var item checklistTemplateItem
-	err:=h.db.QueryRowContext(r.Context(),`
+	err=tx.QueryRowContext(r.Context(),`
 		INSERT INTO operations.proker_checklist_template_items(template_id,period_id,item_key,title,description,is_required,due_offset_days,sort_order)
 		SELECT t.id,t.period_id,$3,$4,$5,$6,$7,$8
 		FROM operations.proker_checklist_templates t
@@ -196,7 +216,8 @@ func (h *Handler) addChecklistTemplateItem(w http.ResponseWriter,r *http.Request
 		return
 	}
 	event.EntityType="proker_checklist_template_item"; event.EntityID=item.ID
-	if err=auditlog.NewWriter(h.db).Write(r.Context(),event); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if err=auditlog.NewWriter(tx).Write(r.Context(),event); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if err = tx.Commit(); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
 	writeOperationsJSON(w,http.StatusCreated,item)
 }
 
@@ -217,8 +238,19 @@ func (h *Handler) updateChecklistTemplateItem(w http.ResponseWriter,r *http.Requ
 	}
 	event:=auditlog.EventFromContext(r.Context(),"operations.proker_checklist_template.item_updated",auditlog.OutcomeSuccess)
 	if event.ActorType!=auditlog.ActorUser || !validOperationsUUID(event.ActorUserID) { writeOperationsError(w,http.StatusUnauthorized); return }
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	defer tx.Rollback()
+	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeChecklistPeriodLockError(w, err)
+		return
+	}
+
+	var status string
+	if err = tx.QueryRowContext(r.Context(), `SELECT status FROM operations.proker_checklist_templates WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE`, templateID, scope.PeriodID).Scan(&status); err != nil { writeOperationsError(w, http.StatusConflict); return }
+	if status != "draft" { writeOperationsError(w, http.StatusConflict); return }
 	var item checklistTemplateItem
-	err:=h.db.QueryRowContext(r.Context(),`
+	err=tx.QueryRowContext(r.Context(),`
 		UPDATE operations.proker_checklist_template_items i
 		SET item_key=$4,title=$5,description=$6,is_required=$7,due_offset_days=$8,sort_order=$9
 		FROM operations.proker_checklist_templates t
@@ -233,7 +265,8 @@ func (h *Handler) updateChecklistTemplateItem(w http.ResponseWriter,r *http.Requ
 		return
 	}
 	event.EntityType="proker_checklist_template_item"; event.EntityID=item.ID
-	if err=auditlog.NewWriter(h.db).Write(r.Context(),event); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if err=auditlog.NewWriter(tx).Write(r.Context(),event); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if err = tx.Commit(); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
 	writeOperationsJSON(w,http.StatusOK,item)
 }
 
@@ -248,6 +281,10 @@ func (h *Handler) publishChecklistTemplate(w http.ResponseWriter,r *http.Request
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable})
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeChecklistPeriodLockError(w, err)
+		return
+	}
 	var key string
 	var status string
 	var version int
@@ -299,6 +336,10 @@ func (h *Handler) createChecklistTemplateVersion(w http.ResponseWriter,r *http.R
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable})
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeChecklistPeriodLockError(w, err)
+		return
+	}
 	var key,name,description string
 	err=tx.QueryRowContext(r.Context(),`
 		SELECT template_key,name,description FROM operations.proker_checklist_templates
