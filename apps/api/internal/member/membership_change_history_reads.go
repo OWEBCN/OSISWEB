@@ -61,6 +61,8 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		JOIN organization.periods p ON p.id=ms.period_id
 		WHERE ms.member_id=$1::uuid AND ms.period_id=$2::uuid
 		  AND ms.status='active' AND p.status='active'
+		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
 		ORDER BY cr.created_at DESC, cr.id DESC
 		LIMIT 100
 	`, memberID, scope.PeriodID)

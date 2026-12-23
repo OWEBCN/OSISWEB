@@ -30,8 +30,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/organization/members/capability", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.activePeriodScope)(http.HandlerFunc(h.memberReadCapability)))
 	mux.Handle("GET /api/v1/organization/members", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.activePeriodScope)(http.HandlerFunc(h.list)))
 	mux.Handle("GET /api/v1/organization/members/{memberID}", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.memberPeriodScope)(http.HandlerFunc(h.detail)))
-	mux.Handle("GET /api/v1/organization/members/{memberID}/appointment-history", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.memberPeriodScope)(http.HandlerFunc(h.appointmentHistory)))
-	mux.Handle("GET /api/v1/organization/members/{memberID}/membership-change-history", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.memberPeriodScope)(http.HandlerFunc(h.membershipChangeHistory)))
+	mux.Handle("GET /api/v1/organization/members/{memberID}/appointment-history", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.memberHistoryPeriodScope)(http.HandlerFunc(h.appointmentHistory)))
+	mux.Handle("GET /api/v1/organization/members/{memberID}/membership-change-history", authz.RequirePermission(h.sessions, h.authorization, "member.read", h.memberHistoryPeriodScope)(http.HandlerFunc(h.membershipChangeHistory)))
 	mux.Handle("GET /api/v1/organization/members/{memberID}/division-placement", authz.RequirePermission(h.sessions, h.authorization, "member.division_placement.execute", h.memberPeriodScope)(http.HandlerFunc(h.divisionPlacementOptions)))
 	mux.Handle("GET /api/v1/organization/division-placement/capability", authz.RequirePermission(h.sessions, h.authorization, "member.division_placement.execute", h.activePeriodScope)(http.HandlerFunc(h.divisionPlacementCapability)))
 	mux.Handle("GET /api/v1/organization/division-placement/member-search", authz.RequirePermission(h.sessions, h.authorization, "member.division_placement.execute", h.activePeriodScope)(http.HandlerFunc(h.searchDivisionPlacementMembers)))
@@ -64,6 +64,27 @@ func (h *Handler) memberPeriodScope(r *http.Request) (authz.Scope, error) {
 	}
 	var periodID string
 	err := h.db.QueryRow("SELECT p.id::text FROM organization.periods p JOIN organization.memberships ms ON ms.period_id=p.id JOIN organization.members m ON m.id=ms.member_id WHERE p.status='active' AND ms.status='active' AND m.id=$1::uuid AND m.status='active'", memberID).Scan(&periodID)
+	if err != nil {
+		return authz.Scope{}, err
+	}
+	return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
+}
+
+// memberHistoryPeriodScope applies the effective-date boundary only to the
+// private history endpoints. Other member routes retain their established
+// not-found behavior for future or expired memberships.
+func (h *Handler) memberHistoryPeriodScope(r *http.Request) (authz.Scope, error) {
+	memberID := strings.TrimSpace(r.PathValue("memberID"))
+	if !validUUID(memberID) {
+		return authz.Scope{}, errors.New("invalid member id")
+	}
+	var periodID string
+	err := h.db.QueryRow(`SELECT p.id::text FROM organization.periods p
+		JOIN organization.memberships ms ON ms.period_id=p.id
+		JOIN organization.members m ON m.id=ms.member_id
+		WHERE p.status='active' AND ms.status='active' AND m.id=$1::uuid AND m.status='active'
+		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)`, memberID).Scan(&periodID)
 	if err != nil {
 		return authz.Scope{}, err
 	}
