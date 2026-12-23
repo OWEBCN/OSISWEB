@@ -793,3 +793,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Setelah PR #396 merged, dokumen delivery plan diperbarui untuk merekonsiliasi baseline/target concurrency (commit `e15054d5b909554021783bf6bbf17c6274f68587`). Inventaris wave 15 juga diperbarui: exact head PR #396 dan CI final 3/3 dicatat (commit `3252d35f01fb1279a42dca733d51f91ccf70d3c0`).
 - `main` terakhir diverifikasi pada `3252d35f01fb1279a42dca733d51f91ccf70d3c0`. Push CI untuk commit `7f97fca...`, `11c12f0...`, `e15054d...`, dan `3252d35...` sedang antre/berjalan saat pemeriksaan; PR #396 pre-merge exact-head CI tetap SUCCESS 3/3. Jangan menyamakan pre-merge CI dengan post-merge CI.
 - Tidak ada PR terbuka atau issue terbuka yang ditemukan pada repository saat rekonsiliasi ini. Kandidat berikutnya harus berasal dari audit source/backlog 600 item, dipisah menurut ownership file/dependency, bukan dibuat untuk mengejar angka.
+
+
+## CI reconciliation — post-merge documentation follow-through (24 Desember 2026)
+
+- Baseline sebelum pencatatan ini: `main` = `b601250a75fe6fbe89479146bb189c6e1df68f22`.
+- Lima push workflow run pasca-merge/dokumentasi yang sebelumnya masih menunggu Browser E2E kini seluruhnya **SUCCESS 3/3**: `51443430674`, `51443480259`, `51443550699`, `51443567649`, dan `51443610876`.
+- Pada kelima run, Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL nyata masing-masing selesai dengan conclusion `success`. Tidak ada kegagalan pada kelima run ini.
+- Catatan ini hanya merekonsiliasi bukti CI; tidak mengubah status implementasi, permission, role grants, milestone, atau release gates. Finance source-to-ledger atomic posting dan kebijakan akun/rekonsiliasi tetap belum selesai; Finance disbursement tetap default-deny.
+- Commit pencatatan progres ini memicu CI push baru. Status CI untuk commit pencatatan harus diverifikasi terpisah; hasil kelima run di atas tidak otomatis menjadi bukti CI bagi commit baru.
