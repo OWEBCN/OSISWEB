@@ -349,6 +349,34 @@ func TestProjectWithoutDivisionRequiresPeriodAssignment(t *testing.T) {
 	}
 }
 
+func TestProjectScopeRejectsProjectsFromAnotherPeriod(t *testing.T) {
+	f := newFixture(t)
+	periodID, divisionID := f.periodAndDivision(t, "project_scope_source_period")
+	otherPeriodID, _ := f.periodAndDivision(t, "project_scope_other_period")
+	insertProject := func(projectPeriodID, code string) string {
+		t.Helper()
+		var projectID string
+		if err := f.db.QueryRowContext(context.Background(), `
+			INSERT INTO operations.prokers (period_id, division_id, code, title, created_by)
+			VALUES ($1::uuid, NULL, $2, $2, $3::uuid)
+			RETURNING id::text
+		`, projectPeriodID, fmt.Sprintf("%s_%d", code, time.Now().UnixNano()), f.userID).Scan(&projectID); err != nil {
+			t.Fatalf("create project in period %s: %v", projectPeriodID, err)
+		}
+		return projectID
+	}
+	matchingProjectID := insertProject(periodID, "project_scope_matching_period")
+	otherPeriodProjectID := insertProject(otherPeriodID, "project_scope_other_period")
+	f.assign(t, ScopeDivision, periodID, divisionID)
+
+	if decision := f.authorize(t, Scope{Type: ScopeProject, ProjectID: matchingProjectID}); !decision.Allowed {
+		t.Fatalf("division assignment should authorize project in its period: %+v", decision)
+	}
+	if decision := f.authorize(t, Scope{Type: ScopeProject, ProjectID: otherPeriodProjectID}); decision.Allowed {
+		t.Fatalf("division assignment must not authorize project in another period: %+v", decision)
+	}
+}
+
 func TestDeniedAuthorizationIsAudited(t *testing.T) {
 	f := newFixture(t)
 	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
