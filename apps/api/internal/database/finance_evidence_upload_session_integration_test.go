@@ -145,6 +145,31 @@ func TestFinanceEvidenceUploadSessionDatabaseLifecycle(t *testing.T) {
 		 SET finalization_started_at=CURRENT_TIMESTAMP+INTERVAL '1 second'
 		 WHERE id=$1::uuid`,
 		sessionID)
+	const rejectedObjectID = "66666666-6666-4666-8666-666666666666"
+	const rejectedSessionID = "77777777-7777-4777-8777-777777777777"
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO finance.fund_request_evidence_upload_sessions(
+			id,evidence_id,fund_request_id,period_id,storage_object_id,original_file_name,created_by,expires_at
+		) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,'rejected.pdf',$6::uuid,CURRENT_TIMESTAMP+INTERVAL '10 minutes')
+	`, rejectedSessionID, evidenceID, requestID, periodID, rejectedObjectID, userID); err != nil {
+		t.Fatalf("create second upload session before archival: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='uploaded',uploaded_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, rejectedSessionID); err != nil {
+		t.Fatalf("mark second upload session uploaded: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='finalizing',finalization_token='88888888-8888-4888-8888-888888888888'::uuid,
+		    finalization_lease_until=CURRENT_TIMESTAMP+INTERVAL '2 minutes',
+		    finalization_started_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, rejectedSessionID); err != nil {
+		t.Fatalf("start second scanner lease before archival: %v", err)
+	}
 	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
 		t.Fatalf("archive period while scanner lease is in flight: %v", err)
 	}
@@ -167,6 +192,38 @@ func TestFinanceEvidenceUploadSessionDatabaseLifecycle(t *testing.T) {
 		sessionID, versionID,
 	); err != nil {
 		t.Fatalf("transition finalizing to completed after archival: %v", err)
+	}
+	var rejectedVersionID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_request_evidence_versions(
+			evidence_id,fund_request_id,period_id,version_number,storage_object_id,
+			original_file_name,media_type,byte_size,checksum_sha256,uploaded_by
+		) VALUES($1::uuid,$2::uuid,$3::uuid,2,$4::uuid,'rejected.pdf','application/pdf',2345,repeat('b',64),$5::uuid)
+		RETURNING id::text
+	`, evidenceID, requestID, periodID, rejectedObjectID, userID).Scan(&rejectedVersionID); err != nil {
+		t.Fatalf("create second evidence version for rejected scan after archival: %v", err)
+	}
+	if err := evidencescan.RecordTerminalResult(ctx, tx, rejectedVersionID, evidencescan.VerdictRejected); err != nil {
+		t.Fatalf("record in-flight rejected scan after archival: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='rejected',failure_code='malware_detected',
+		    finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
+		WHERE id=$1::uuid
+	`, rejectedSessionID); err != nil {
+		t.Fatalf("transition second finalizing session to rejected after archival: %v", err)
+	}
+	var actorType, actorLabel, action string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT actor_type,actor_label,action
+		FROM audit.events
+		WHERE entity_type='finance_evidence_version' AND entity_id=$1::uuid
+	`, rejectedVersionID).Scan(&actorType, &actorLabel, &action); err != nil {
+		t.Fatalf("read rejected terminal scan audit after archival: %v", err)
+	}
+	if actorType != "system" || actorLabel != evidencescan.ScannerActorLabel || action != "finance.evidence.scan.rejected" {
+		t.Fatalf("unexpected rejected scan audit after archival: type=%q label=%q action=%q", actorType, actorLabel, action)
 	}
 
 	assertRejected("completed session is immutable",
