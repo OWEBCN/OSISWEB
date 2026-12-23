@@ -53,11 +53,13 @@ Perform read-only inspection against the actual deployed database, after the dep
 
 ## Gate C — authenticated read/export HTTP boundary (not yet registered)
 - [x] Build a thin handler that derives actor identity only from the authenticated server session (PR #187 PostgreSQL-backed session integration test).
-- [x] Reject caller-supplied actor filters; broader grantor, role, scope, visibility, and permission-field rejection remains subject to the complete request-validation review (PR #187).
+- [x] Reject caller-supplied actor and authorization-dimension filters (`actor_user_id`, `grantor_user_id`, `delegate_user_id`, `role`, `position_code`, `visibility`, `scope`, `scope_type`, `scope_id`, `permission_code`, `permission_codes`) for both participants on history and export (PR #197; 44 PostgreSQL-backed HTTP cases). Positive filter allowlist and full malformed-input review remain open.
 - [x] Reuse the same server-side visibility service for history and export; never trust client-provided role or scope (PR #187 confirms identical history/export record projection for authenticated grantor and delegate).
-- [ ] Verify Ketua OSIS sees only own-issued grants and Wakil sees only grants where they are delegate; unrelated users receive indistinguishable not-found/denied behavior.
-- [ ] Confirm closed-period records remain read-only and status is derived from database state.
-- [ ] Require a valid original grant period and normalized, allowlisted filters.
+- [x] Verify authenticated grantor/delegate projections and outsider isolation for history/export (PR #187 and #196; direct handlers, real PostgreSQL sessions).
+- [x] Verify archived-period history remains visible to authorized participants with the closed-period status (PR #196).
+- [ ] Verify the specific Ketua own-issued and Wakil recipient policy against the final production role/position mapping; synthetic grantor/delegate coverage is not a substitute for this policy review.
+- [ ] Verify legacy NULL original-grant-period compatibility and reject records without a valid original grant period.
+- [ ] Confirm normalized, allowlisted positive filters and database-derived status across every supported filter combination.
 - [x] Return the PDF as a private attachment with no-store protections; do not persist it or expose a public object URL (PR #187 verifies `private, no-store`).
 - [x] Verify attachment disposition, PDF content type, and `nosniff` response header (PR #187). Full filename/error-mapping review remains open.
 - [ ] Keep the handler unregistered until Gates A and B plus all required tests pass.
@@ -73,7 +75,10 @@ Perform read-only inspection against the actual deployed database, after the dep
 
 ## Gate E — integration and release evidence
 - [x] Add HTTP integration tests against real PostgreSQL and the authenticated session middleware (PR #187; real session service; test-only `OWEB_TEST_DATABASE_URL`).
-- [ ] Test Ketua own-issued, Wakil recipient, unrelated actor, inactive account, ended appointment, archived period, revoked, expired, scheduled, and legacy NULL grant-period cases.
+- [x] Test outsider isolation, archived period, inactive accounts/members/memberships/positions, ended appointments, and non-active participant lifecycle statuses (PR #193, #196, #199, #200; PostgreSQL-backed history/HTTP coverage).
+- [x] Test scheduled, expired, and revoked delegation history visibility and derived status for grantor and delegate (PR #195).
+- [ ] Test explicit Ketua own-issued versus Wakil recipient policy using production-mapped roles/positions.
+- [ ] Test legacy NULL original-grant-period cases.
 - [x] Compare list and PDF record sets for identical filters and actor (PR #187 covers authenticated grantor and delegate).
 - [ ] Test concurrent period closure/read/export behavior and confirm no mutation is possible through export.
 - [x] Run Go API/database, Web, and Browser E2E checks on the final integrated commit (PR #187; all three jobs passed).
@@ -83,3 +88,17 @@ Perform read-only inspection against the actual deployed database, after the dep
 
 ## Explicit non-goals
 This checklist does not authorize delegation CRUD routes, access.delegation.manage grants, UI exposure, database role/grant changes, hosting/storage configuration, or notification-provider selection. The delegation management feature remains disabled until its own trust-boundary gates pass.
+
+
+## Reconciliation — PR #193–#200 (23 Desember 2026)
+
+The following merged test evidence is now reflected in the gate status; these tests do not register routes or activate the feature:
+- PR #193: PostgreSQL history visibility when either participant account/member appointment becomes inactive or an appointment ends; the unaffected participant retains their own history.
+- PR #195 (superseding closed PR #194): scheduled, expired, and revoked delegations remain in immutable history for both participants with the expected derived status and status-filter behavior. PR #194 itself was not merged.
+- PR #196: outsider receives an empty history projection and export with no records; authorized grantor retains the archived-period record and matching export projection.
+- PR #197: both grantor and delegate receive HTTP 400 when any of 11 caller-controlled authorization dimensions is supplied to history or export (44 cases total).
+- PR #198: history visibility is removed for participants whose membership or appointment dates are not current.
+- PR #199: history visibility is removed for inactive member, membership, or position states.
+- PR #200: history visibility is removed for pending/locked accounts, alumni/removed members, completed memberships, and cancelled appointments for either participant.
+
+Still open after reconciliation: exact Ketua/Wakil policy mapping review; legacy NULL original-grant-period behavior; positive normalized filter allowlist coverage; full denial/failure audit matrix; concurrency and cancellation/partial-response tests; production DB trust-boundary and effective privilege review; security review. PR #193–#200 do not close these broader gates.
