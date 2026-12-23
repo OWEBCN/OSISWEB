@@ -82,10 +82,24 @@ func (h *Handler) createProkerAmendment(w http.ResponseWriter, r *http.Request) 
 	}
 	defer tx.Rollback()
 
+	_, approved, lockErr := lockWritableProject(r.Context(), tx, scope.ProjectID)
+	if errors.Is(lockErr, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusNotFound)
+		return
+	}
+	if lockErr != nil {
+		writeWritablePeriodLockError(w, lockErr)
+		return
+	}
+	if !approved {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+
 	var code, divisionID, workflowStatus string
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT code, COALESCE(division_id::text,''), workflow_status
-		FROM operations.prokers WHERE id=$1::uuid FOR UPDATE
+		FROM operations.prokers WHERE id=$1::uuid
 	`, scope.ProjectID).Scan(&code, &divisionID, &workflowStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeOperationsError(w, http.StatusNotFound)
@@ -223,19 +237,16 @@ func (h *Handler) transitionProkerAmendment(w http.ResponseWriter, r *http.Reque
 	}
 	defer tx.Rollback()
 
-	var parentWorkflowStatus string
-	err = tx.QueryRowContext(r.Context(), `
-		SELECT workflow_status FROM operations.prokers WHERE id=$1::uuid FOR UPDATE
-	`, scope.ProjectID).Scan(&parentWorkflowStatus)
-	if errors.Is(err, sql.ErrNoRows) {
+	_, approved, lockErr := lockWritableProject(r.Context(), tx, scope.ProjectID)
+	if errors.Is(lockErr, sql.ErrNoRows) {
 		writeOperationsError(w, http.StatusNotFound)
 		return
 	}
-	if err != nil {
-		writeOperationsError(w, http.StatusServiceUnavailable)
+	if lockErr != nil {
+		writeWritablePeriodLockError(w, lockErr)
 		return
 	}
-	if parentWorkflowStatus != "approved" {
+	if !approved {
 		writeOperationsError(w, http.StatusConflict)
 		return
 	}
