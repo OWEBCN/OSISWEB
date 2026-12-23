@@ -155,3 +155,28 @@ func TestDownloadEvidenceRequiresResolvedAuthorizedPeriodScope(t *testing.T) {
 		t.Fatalf("unauthorized response exposed a download capability: %s", recorder.Body.String())
 	}
 }
+
+
+func TestDecodeJSONRejectsDuplicateKeys(t *testing.T) {
+	bodies := []string{
+		`{"label":"first","label":"second"}`,
+		`{"label":"first","LABEL":"second"}`,
+		`{"label":"evidence","metadata":{"mode":"safe","mode":"unsafe"}}`,
+		`{"label":"evidence","metadata":{"mode":"safe","MODE":"unsafe"}}`,
+		`{"label":"evidence","metadata":{"Key":"safe","key":"unsafe"}}`,
+	}
+	for _, body := range bodies {
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		var input struct {
+			Label string `json:"label"`
+			Metadata map[string]string `json:"metadata"`
+		}
+		if decodeJSON(rec, req, &input) {
+			t.Errorf("decodeJSON accepted duplicate-key payload %q", body)
+		}
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("status = %d for duplicate-key payload %q, want 400", rec.Code, body)
+		}
+	}
+}
