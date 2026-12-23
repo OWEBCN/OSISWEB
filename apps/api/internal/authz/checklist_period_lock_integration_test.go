@@ -30,7 +30,7 @@ func TestChecklistTemplateInstantiationRespectsPeriodLifecycle(t *testing.T) {
 		}
 		if err := f.db.QueryRowContext(ctx, `
 			INSERT INTO operations.proker_checklist_templates
-				(period_id, template_key, version_number, name, status, created_by, published_at)
+				(period_id, template_key, version_number, name, status, created_by)
 			VALUES ($1::uuid, $2, 1, 'Checklist lock test template', 'draft', $3::uuid)
 			RETURNING id::text
 		`, periodID, suffix, f.userID).Scan(&templateID); err != nil {
