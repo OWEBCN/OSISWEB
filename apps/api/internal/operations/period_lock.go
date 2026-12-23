@@ -32,6 +32,17 @@ func lockWritablePeriod(ctx context.Context, tx *sql.Tx, periodID string) error 
 	return nil
 }
 
+func lockWritableProject(ctx context.Context, tx *sql.Tx, projectID string) (string, bool, error) {
+	var periodID string
+	if err := tx.QueryRowContext(ctx, `SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`, projectID).Scan(&periodID); err != nil { return "", false, err }
+	if err := lockWritablePeriod(ctx, tx, periodID); err != nil { return "", false, err }
+	var lockedPeriodID string
+	var approved bool
+	if err := tx.QueryRowContext(ctx, `SELECT period_id::text, workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`, projectID).Scan(&lockedPeriodID, &approved); err != nil { return "", false, err }
+	if lockedPeriodID != periodID { return "", false, errors.New("proker period changed while acquiring period lock") }
+	return periodID, approved, nil
+}
+
 func writeWritablePeriodLockError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, errWritablePeriodNotFound):
