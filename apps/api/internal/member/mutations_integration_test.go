@@ -736,8 +736,8 @@ func TestMembershipMutationRejectsInactiveActorAndMembership(t *testing.T) {
 		response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
 			"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
 			`{"status":"completed","reason":"Requesting completion of membership"}`)
-		if response.Code != http.StatusNotFound {
-			t.Fatalf("inactive membership submission status=%d body=%s, want 404", response.Code, response.Body.String())
+		if response.Code != http.StatusForbidden {
+			t.Fatalf("inactive membership submission status=%d body=%s, want 403", response.Code, response.Body.String())
 		}
 	})
 }
