@@ -1293,3 +1293,23 @@ No API route, permission, UI, production infrastructure, or historical data chan
 - Trusted, persisted Pembina authority bound to the exact period has not been established. The public `PB` identity/display code is not authorization provenance. Do not broaden permissions or infer authority from it.
 - Historical reads remain subject to existing authorization and data scope. Current-period read endpoints must not be repurposed as archive readers or widened to expose unrelated archived records.
 - Closure remains unimplemented until the authorized actor proof, writer inventory, lock ordering, immutable audit, and narrowly scoped historical-read behavior are complete. No production deployment assumptions are introduced.
+
+## Addendum — delegation service and handler-factory reconciliation (23 December 2026)
+
+This addendum supersedes the older “Delegation lifecycle audit” statements in this file that say no production delegation service exists. Those statements were accurate for an earlier source snapshot but are no longer current.
+
+### Current checked-in implementation
+
+- `apps/api/internal/authz/delegations.go` contains `DelegationService` with `Create`, `Amend`, and `Revoke`. Create locks and validates the active grant period before inserting the grant and its creation event/audit. Amend and revoke resolve the immutable `grant_period_id`, lock that period before the delegation row, require the authenticated actor to be the original grantor, and append revision/lifecycle events with audit in the transaction.
+- `apps/api/internal/authz/delegation_http.go` contains authenticated handler factories for create/amend/revoke. `apps/api/internal/authz/delegation_read_http.go` contains read/history/export handler factories. Factories are not equivalent to router registration.
+- `apps/api/internal/authz/assignment_http.go` registers role-assignment routes only. The delegation management and history/export factories are deliberately not registered in the production router. No UI route is enabled by this implementation.
+- `access.delegation.manage` remains non-delegable and has no role-permission grant. Do not enable it, register the factories, or expose UI until the production database actor/trust boundary, direct-DML denial, least-privilege runtime principal, and all production enablement checks are verified.
+- The policy approval for Ketua-only delegation management does not itself establish the production actor channel or authorize Pembina, Admin, Wakil, or any other role to manage delegations.
+
+### Database lifecycle corrections
+
+- Migration `00043_require_delegation_creation_event.sql` adds a deferred constraint requiring a revision-1 `created` lifecycle event for a new delegation before commit. The older statement that migration 00041 leaves creation without a mandatory event is superseded.
+- Migration `00044_delegation_canonical_revision_snapshots.sql` enforces canonical state snapshots and same-transaction consistency across effective delegation state, permission membership, and lifecycle events. The old claim that the event ledger is not atomic with effective state is superseded for the guarded mutation paths.
+- Migrations `00041`–`00046` provide grant-period binding, immutable lifecycle events, mandatory creation event, canonical revision snapshots, export audit, and bounded export audit counts. They do not prove production runtime principals cannot bypass triggers or directly forge actor identity; that remains a deployment trust-boundary gate.
+
+No runtime behavior, schema, permission grant, route registration, UI, or production infrastructure is changed by this documentation correction.
