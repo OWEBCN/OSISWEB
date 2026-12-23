@@ -93,9 +93,8 @@ func (h *Handler) createProkerCommitteeSection(w http.ResponseWriter,r *http.Req
 	event:=auditlog.EventFromContext(r.Context(),"operations.committee.section_created",auditlog.OutcomeSuccess)
 	if event.ActorType!=auditlog.ActorUser || !validOperationsUUID(event.ActorUserID) { writeOperationsError(w,http.StatusUnauthorized); return }
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable}); if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; defer tx.Rollback()
-	var approved bool
-	err=tx.QueryRowContext(r.Context(),`SELECT workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&approved)
-	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }; if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; if !approved { writeOperationsError(w,http.StatusConflict); return }
+	_,approved,lockErr:=lockWritableProject(r.Context(),tx,scope.ProjectID)
+	if errors.Is(lockErr,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }; if lockErr!=nil { writeWritablePeriodLockError(w,lockErr); return }; if !approved { writeOperationsError(w,http.StatusConflict); return }
 	var item committeeSection
 	err=tx.QueryRowContext(r.Context(),`INSERT INTO operations.committee_sections(proker_id,name,description,sort_order) VALUES($1::uuid,$2,$3,$4) RETURNING id::text,proker_id::text,name,description,sort_order`,scope.ProjectID,req.Name,req.Description,req.SortOrder).Scan(&item.ID,&item.ProkerID,&item.Name,&item.Description,&item.SortOrder)
 	if err!=nil { writeOperationsError(w,http.StatusConflict); return }
@@ -117,9 +116,8 @@ func (h *Handler) assignProkerCommitteeMember(w http.ResponseWriter,r *http.Requ
 	event:=auditlog.EventFromContext(r.Context(),"operations.committee.member_assigned",auditlog.OutcomeSuccess)
 	if event.ActorType!=auditlog.ActorUser || !validOperationsUUID(event.ActorUserID) { writeOperationsError(w,http.StatusUnauthorized); return }
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable}); if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; defer tx.Rollback()
-	var periodID string; var approved bool
-	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text,workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&periodID,&approved)
-	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }; if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; if !approved { writeOperationsError(w,http.StatusConflict); return }
+	periodID,approved,lockErr:=lockWritableProject(r.Context(),tx,scope.ProjectID)
+	if errors.Is(lockErr,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }; if lockErr!=nil { writeWritablePeriodLockError(w,lockErr); return }; if !approved { writeOperationsError(w,http.StatusConflict); return }
 	var active bool
 	err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM organization.memberships ms JOIN organization.members m ON m.id=ms.member_id WHERE ms.id=$1::uuid AND ms.period_id=$2::uuid AND ms.status='active' AND m.status='active')`,req.MembershipID,periodID).Scan(&active)
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; if !active { writeOperationsError(w,http.StatusBadRequest); return }
@@ -151,10 +149,9 @@ func (h *Handler) endProkerCommitteeMember(w http.ResponseWriter,r *http.Request
 	event:=auditlog.EventFromContext(r.Context(),"operations.committee.member_ended",auditlog.OutcomeSuccess)
 	if event.ActorType!=auditlog.ActorUser || !validOperationsUUID(event.ActorUserID) { writeOperationsError(w,http.StatusUnauthorized); return }
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable}); if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; defer tx.Rollback()
-	var approved bool
-	err=tx.QueryRowContext(r.Context(),"SELECT workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE",scope.ProjectID).Scan(&approved)
-	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
-	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	_,approved,lockErr:=lockWritableProject(r.Context(),tx,scope.ProjectID)
+	if errors.Is(lockErr,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
+	if lockErr!=nil { writeWritablePeriodLockError(w,lockErr); return }
 	if !approved { writeOperationsError(w,http.StatusConflict); return }
 	var before []byte
 	err=tx.QueryRowContext(r.Context(),`SELECT jsonb_build_object('id',id,'membership_id',membership_id,'section_id',section_id,'role_label',role_label,'is_person_in_charge',is_person_in_charge,'starts_at',starts_at,'ends_at',ends_at) FROM operations.committee_members WHERE id=$1::uuid AND proker_id=$2::uuid AND ends_at IS NULL FOR UPDATE`,memberID,scope.ProjectID).Scan(&before)
