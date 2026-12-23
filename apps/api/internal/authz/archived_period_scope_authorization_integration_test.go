@@ -16,6 +16,7 @@ func TestArchivedPeriodAssignmentAuthorizesOnlyItsExactPeriod(t *testing.T) {
 
 	archivedPeriodID, _ := f.periodAndDivision(t, "archived_scope")
 	otherPeriodID, _ := f.periodAndDivision(t, "other_scope")
+	f.assign(t, ScopePeriod, archivedPeriodID, "")
 	if _, err := f.db.ExecContext(ctx, `
 		UPDATE organization.periods
 		SET status='archived'
@@ -23,8 +24,6 @@ func TestArchivedPeriodAssignmentAuthorizesOnlyItsExactPeriod(t *testing.T) {
 	`, archivedPeriodID); err != nil {
 		t.Fatalf("archive test period: %v", err)
 	}
-
-	f.assign(t, ScopePeriod, archivedPeriodID, "")
 	exact := f.authorize(t, Scope{Type: ScopePeriod, PeriodID: archivedPeriodID})
 	if !exact.Allowed {
 		t.Fatalf("exact archived-period assignment denied: %+v", exact)
@@ -56,11 +55,6 @@ func TestRevokedArchivedPeriodAssignmentRemainsDenied(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	periodID, _ := f.periodAndDivision(t, "archived_revoked")
-	if _, err := f.db.ExecContext(ctx, `
-		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
-	`, periodID); err != nil {
-		t.Fatalf("archive test period: %v", err)
-	}
 	f.assign(t, ScopePeriod, periodID, "")
 	if _, err := f.db.ExecContext(ctx, `
 		UPDATE access.user_role_assignments
@@ -68,6 +62,11 @@ func TestRevokedArchivedPeriodAssignmentRemainsDenied(t *testing.T) {
 		WHERE user_id=$1::uuid
 	`, f.userID); err != nil {
 		t.Fatalf("revoke test assignment: %v", err)
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
+	`, periodID); err != nil {
+		t.Fatalf("archive test period: %v", err)
 	}
 	if decision := f.authorize(t, Scope{Type: ScopePeriod, PeriodID: periodID}); decision.Allowed {
 		t.Fatalf("revoked assignment authorized archived-period read: %+v", decision)
