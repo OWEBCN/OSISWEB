@@ -147,3 +147,31 @@ func TestLockWritableActivitySerializesWithArchival(t *testing.T) {
 		t.Fatalf("rollback activity writer transaction: %v", err)
 	}
 }
+
+
+func TestLockWritableActivityRejectsCrossProjectActivity(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	periodID := createPeriodLockFixture(t, db, "draft")
+	projectA, activityA := createActivityPeriodLockFixture(t, db, periodID)
+	projectB, _ := createActivityPeriodLockFixture(t, db, periodID)
+	if projectA == projectB {
+		t.Fatal("fixture projects unexpectedly share an ID")
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin cross-project activity probe: %v", err)
+	}
+	defer tx.Rollback()
+
+	_, _, err = lockWritableActivity(ctx, tx, activityA, projectB)
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("lockWritableActivity(activity from project A, project B scope) error=%v, want sql.ErrNoRows", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("rollback cross-project activity probe: %v", err)
+	}
+}
