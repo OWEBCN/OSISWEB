@@ -397,13 +397,13 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound); return
 	}
 
-	var objectID, ownerID, state string
+	var objectID, ownerID, state, periodID string
 	var expired bool
 	err := h.db.QueryRowContext(r.Context(), `
-		SELECT storage_object_id::text,created_by::text,state,expires_at<=clock_timestamp()
+		SELECT storage_object_id::text,created_by::text,state,expires_at<=clock_timestamp(),period_id::text
 		FROM finance.fund_request_evidence_upload_sessions
 		WHERE id=$1::uuid
-	`, sessionID).Scan(&objectID, &ownerID, &state, &expired)
+	`, sessionID).Scan(&objectID, &ownerID, &state, &expired, &periodID)
 	if err != nil || ownerID != event.ActorUserID { writeError(w, http.StatusNotFound); return }
 	if state == "uploaded" {
 		writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"uploaded"})
@@ -447,6 +447,10 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), tx, periodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
 	result, err := tx.ExecContext(r.Context(), `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state='uploaded',uploaded_at=clock_timestamp()
@@ -465,9 +469,18 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 // finishUploadSession records a terminal pre-scan failure. Terminal session
 // rows are immutable by database trigger and retain their opaque object key.
 func (h *Handler) finishUploadSession(ctx context.Context, sessionID, actorID, state, failureCode string, event auditlog.Event) error {
+	var periodID string
+	if err := h.db.QueryRowContext(ctx, `
+		SELECT period_id::text FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid
+	`, sessionID).Scan(&periodID); err != nil {
+		return fmt.Errorf("resolve upload session period: %w", err)
+	}
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return fmt.Errorf("begin upload session terminal transaction: %w", err) }
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(ctx, tx, periodID); err != nil {
+		return fmt.Errorf("lock upload session period: %w", err)
+	}
 	result, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state=$3,uploaded_at=CASE WHEN $3 IN ('expired','rejected') THEN NULL ELSE clock_timestamp() END,failure_code=$4
