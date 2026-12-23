@@ -1022,4 +1022,4 @@ Evidence mutations follow the same authoritative lock order as Finance: organiza
 - A new finalization cannot start after archival. Nonterminal lease release, expiry, and pre-scan rejection remain blocked after archival; the exception is not a general post-closure write path.
 - Scanner actor remains the immutable system identity `finance-evidence-scanner`; no user account or permission is created.
 
-Tests cover required lease timestamp, timestamp immutability, and successful terminal scanner audit for an in-flight lease after archival. Production storage/scanner infrastructure remains unconfigured pending provider selection.
+PostgreSQL integration tests cover archived-period rejection, period-lock serialization against archival, required lease timestamp, timestamp immutability, and successful terminal scanner audit for an in-flight lease after archival. Production storage/scanner infrastructure remains unconfigured pending provider selection.
