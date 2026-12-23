@@ -719,7 +719,7 @@ func TestMemberAppliedMutationPersistsAuthenticatedActorAudit(t *testing.T) {
 func TestMembershipMutationRejectsInactiveActorAndMembership(t *testing.T) {
 	t.Run("inactive actor", func(t *testing.T) {
 		f := newMemberHTTPFixture(t)
-		if _, err := f.db.Exec("UPDATE identity.users SET status='inactive' WHERE id=$1::uuid", f.ketuaID); err != nil { t.Fatal(err) }
+		if _, err := f.db.Exec("UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", f.ketuaID); err != nil { t.Fatal(err) }
 		response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
 			"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
 			`{"status":"inactive","reason":"Requesting an inactive membership status"}`)
