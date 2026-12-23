@@ -529,7 +529,7 @@ func TestDivisionPlacementExecutionIsPeriodBoundAtomicAndPreservesPositions(t *t
 func TestMemberPeriodWriteLockRejectsArchivedPeriod(t *testing.T) {
 	f := newMemberHTTPFixture(t)
 	var archivedPeriodID string
-	code := fmt.Sprintf("member_archived_lock_%d", time.Now().UnixNano())
+	code := fmt.Sprintf("m_arch_%08d", time.Now().UnixNano()%100000000)
 	if err := f.db.QueryRow(`
 		INSERT INTO organization.periods (period_code,name,starts_on,status)
 		VALUES ($1,'Archived member lock test',CURRENT_DATE,'archived')
@@ -547,7 +547,7 @@ func TestMemberPeriodWriteLockRejectsArchivedPeriod(t *testing.T) {
 
 func TestChangeRequestPeriodLockRejectsArchivedPeriod(t *testing.T) {
 	f := newMemberHTTPFixture(t)
-	code := fmt.Sprintf("member_archived_request_lock_%d", time.Now().UnixNano())
+	code := fmt.Sprintf("m_req_arch_%08d", time.Now().UnixNano()%100000000)
 	var archivedPeriodID, memberID, membershipID, requestID string
 	if err := f.db.QueryRow(`
 		INSERT INTO organization.periods (period_code,name,starts_on,status)
