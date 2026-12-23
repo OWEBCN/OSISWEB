@@ -847,3 +847,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Push workflow run `51449284550` pada main setelah merge PR #401 dan pembaruan progress selesai **SUCCESS 3/3**: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
 - Run `51449207079` pada merge commit #401 juga **SUCCESS 3/3**. Keduanya memverifikasi code path setelah integrasi; run `51449284550` adalah validasi main setelah catatan progress merge ditambahkan.
+
+
+## Role-assignment concurrent duplicate regression coverage (24 Desember 2026)
+
+- Added a PostgreSQL-backed concurrent integration test that submits the same period-scoped role assignment from two goroutines at once.
+- The test requires exactly one successful creation, exactly one rejected/conflicting attempt, exactly one active assignment row, and exactly one successful immutable creation audit event. This covers the race boundary without weakening serializable transactions or adding uniqueness shortcuts that could alter assignment history.
+- OWB-064 remains UNVERIFIED until the corrected exact-head CI passes; this test does not claim to cover every stale-assignment or revocation race.
