@@ -849,3 +849,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - The test asserts explicit default-deny reason codes for each case. It does not create a delegation-management endpoint, grant roles/permissions, or change delegation policy.
 - OWB-066 and OWB-067 are marked PASS only for the tested evaluator paths; remaining delegation lifecycle, race, and production administration gaps retain their existing status.
 - Validation is pending exact-head CI for PR #402; do not treat the test addition as proof until Go API/database and Browser E2E complete successfully.
+
+- Test fixture correction before CI: the cross-shaped period-scope case now uses a real division ID from the same period, so `Scope.Validate` is actually exercised against an extra identifier rather than an empty optional value. Exact-head CI must validate this corrected branch head.
