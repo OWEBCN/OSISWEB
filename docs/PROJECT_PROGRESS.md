@@ -910,3 +910,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Run `51449136835` failed only in Go API/database: `TestDelegationDefaultDeniesAnonymousGrantorAndOrdinaryActorsAndMalformedScopes/period_scope_with_extra_division_ID` expected `invalid_scope` but got the normal no-matching-assignment denial.
 - Root cause: the first fixture version supplied an empty division ID because the period-scoped executive fixture does not create a division. The test therefore did not actually construct a cross-shaped scope.
 - Corrected by creating/resolving a real division in the same period and supplying its persisted ID. The corrected test is on the current branch; backlog remains UNVERIFIED until the latest exact-head CI passes.
+
+
+## PR #402 merged — delegation default-deny and scope validation (24 Desember 2026)
+
+- PR #402 merged as `0e442fd4a314420a9ed83624cf52772de335f0b0` from exact head `7b42e4fe26478b85829fb1c31ee929ca8f020770`.
+- Exact-head CI run `51451550497` completed **SUCCESS 3/3**: Go API/database, Web checks, and Browser E2E with Go API + PostgreSQL.
+- The earlier failed run `51449136835` exposed an invalid fixture (empty division ID); the test now uses a persisted division in the same period. OWB-066 and OWB-067 are marked PASS for the tested evaluator/default-deny and scope-validation cases only. Other delegation lifecycle, grantor-provenance, race, and administration requirements remain separate.
