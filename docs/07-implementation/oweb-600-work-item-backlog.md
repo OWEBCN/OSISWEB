@@ -228,7 +228,7 @@
 | OWB-186 | Correction, reversal, and append-only ledger history | Verify period-first locking and archived-period mutation rejection; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
 | OWB-187 | Correction, reversal, and append-only ledger history | Verify amount precision, sign, currency, and rounding boundaries; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
 | OWB-188 | Correction, reversal, and append-only ledger history | Verify duplicate/idempotency and concurrent posting prevention; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
-| OWB-189 | Correction, reversal, and append-only ledger history | Verify append-only correction/reversal without rewriting original entries; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
+| OWB-189 | Correction, reversal, and append-only ledger history | Verify append-only correction/reversal without rewriting original entries; record code/test/evidence and fix only a proven gap. | [x] PASS — PostgreSQL integration verifies a reversal is linked to the original ledger entry with the same period/currency/amount, database-generated `posted`/`reversed` events are created, duplicate reversals are rejected, and transaction/event UPDATE/DELETE are denied: [finance_budget_integration_test.go#L323-L390](https://github.com/OWEBCN/OSISWEB/blob/main/apps/api/internal/database/finance_budget_integration_test.go#L323-L390). Database-level ledger integrity only; this does not prove an application disbursement route automatically posts to cashbook or approve a new source-to-ledger workflow. |
 | OWB-190 | Correction, reversal, and append-only ledger history | Verify source-to-ledger linkage and referential integrity; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
 | OWB-191 | Correction, reversal, and append-only ledger history | Verify audit actor, immutable event, and failed-audit rollback; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
 | OWB-192 | Correction, reversal, and append-only ledger history | Verify private response/cache policy and report scope isolation; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
@@ -712,3 +712,9 @@ These items expand the broad module lanes into concrete role workflows found in 
 - Current source baseline: `be96dbe85d5f18f59412f334970d38fbf99f90c0` after PR #319.
 - This update verifies three additional delegation invariants: valid scoped delegated authorization (OWB-065), period/division isolation (OWB-068), and closed grant-period revocation denial (OWB-069). Evidence is linked to PostgreSQL integration tests.
 - These checks do not establish trusted Pembina provenance or implement period closure. They preserve the existing rule that ordinary delegation revocation is denied after its grant period has been archived.
+
+
+## Baseline update — 23 Desember 2026 (cashbook database-integrity verification)
+
+- Current code baseline: `34acf1458f5122b547414e0c6a9deb156c55cef9` after PR #320 and #321.
+- OWB-189 is marked PASS for the database-level append-only reversal contract, backed by PostgreSQL integration tests. This is intentionally narrower than application-level fund-request disbursement posting. The automatic source-to-ledger application workflow remains unapproved/default-deny until its source contract and permission matrix are explicitly approved.
