@@ -890,3 +890,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #400 `test(db): verify public identifier period write boundaries` merged as `6fb6ebae97de72680c620057f84662aefccec02d` from exact head `bf33e913963dcb56f40677fab515e07cfa059b51`.
 - Exact-head CI run `51450349560` completed **SUCCESS 3/3**: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
 - OWB-114 is now **PASS**: active-period membership, period-person number allocation, and appointment writes are covered by the new PostgreSQL test; draft and archived boundaries are covered by the existing migration/integration suite. OWB-115 remains UNVERIFIED because actor separation for role-code configuration is a distinct application authorization question.
+
+
+## Upload-session confirmation replay regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP integration test for the existing creator-bound upload-session confirmation route. Repeated confirmation of an already-uploaded session must return the same uploaded state, remain no-store, preserve the database state, and create no duplicate audit event.
+- The fixture uses a period-scoped `finance.fund_request.create` assignment and a test presigner; the uploaded-state replay path must return before any external object HEAD is attempted.
+- OWB-204 remains UNVERIFIED until exact-head CI passes and the remaining finalization replay/lease-expiry paths are verified separately.
+
+
+## Expired upload confirmation audit correction (24 Desember 2026)
+
+- Audit review found `confirmUploaded` finalized an expired session but retained the default success action `finance.evidence.uploaded`, unlike the byte-upload path which correctly records `finance.evidence.upload.expired` with failure outcome/reason.
+- Corrected the expired reconciliation branch to write the explicit expiry action, failure outcome, and `upload_session_expired` reason before the terminal transition.
+- Extended the PostgreSQL-backed HTTP test to verify idempotent uploaded confirmation, 410 for expired sessions, persisted terminal expiry state, exactly one expiry audit, and no false uploaded-success audit. OWB-204 remains UNVERIFIED until exact-head CI succeeds.

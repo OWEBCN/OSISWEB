@@ -420,6 +420,7 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 	if state != "created" { writeError(w, http.StatusConflict); return }
 
 	if expired {
+		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.upload.expired", auditlog.OutcomeFailure, "upload_session_expired"
 		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "expired", "upload_session_expired", event); err != nil {
 			writeError(w, http.StatusServiceUnavailable); return
 		}
