@@ -75,7 +75,7 @@ func TestDelegationHistoryRejectsMalformedFilterCombinations(t *testing.T) {
 		{name: "cursor without timestamp", filter: DelegationHistoryFilter{BeforeID: executive.delegationID}},
 		{name: "timestamp without cursor id", filter: DelegationHistoryFilter{BeforeCreatedAt: &validTime}},
 		{name: "reversed date range", filter: DelegationHistoryFilter{CreatedFrom: &validTime, CreatedUntil: ptrTime(validTime)}},
-		{name: "zero page size is defaulted only by explicit API convention", filter: DelegationHistoryFilter{Limit: -1}},
+		{name: "negative page size", filter: DelegationHistoryFilter{Limit: -1}},
 		{name: "page size above maximum", filter: DelegationHistoryFilter{Limit: MaxDelegationHistoryPageSize + 1}},
 	}
 	for _, tt := range invalid {
