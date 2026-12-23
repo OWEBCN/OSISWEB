@@ -43,6 +43,21 @@ func lockWritableProject(ctx context.Context, tx *sql.Tx, projectID string) (str
 	return periodID, approved, nil
 }
 
+// lockWritableActivity serializes an activity and its children with period archival.
+// Lock order is authoritative period -> Proker -> activity -> child row.
+func lockWritableActivity(ctx context.Context, tx *sql.Tx, activityID, projectID string) (string, bool, error) {
+	var periodID, lockedProjectID string
+	if err := tx.QueryRowContext(ctx, `SELECT period_id::text,proker_id::text FROM operations.activities WHERE id=$1::uuid AND proker_id=$2::uuid`, activityID, projectID).Scan(&periodID, &lockedProjectID); err != nil { return "", false, err }
+	if err := lockWritablePeriod(ctx, tx, periodID); err != nil { return "", false, err }
+	var currentPeriodID string
+	var approved bool
+	if err := tx.QueryRowContext(ctx, `SELECT period_id::text,workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`, lockedProjectID).Scan(&currentPeriodID, &approved); err != nil { return "", false, err }
+	if currentPeriodID != periodID { return "", false, errors.New("activity period changed while acquiring period lock") }
+	var lockedActivityID string
+	if err := tx.QueryRowContext(ctx, `SELECT id::text FROM operations.activities WHERE id=$1::uuid AND proker_id=$2::uuid AND period_id=$3::uuid FOR UPDATE`, activityID, projectID, periodID).Scan(&lockedActivityID); err != nil { return "", false, err }
+	return periodID, approved, nil
+}
+
 func writeWritablePeriodLockError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, errWritablePeriodNotFound):
