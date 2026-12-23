@@ -178,4 +178,19 @@ func TestPublishedChecklistTemplateItemsAreImmutableAtDatabaseBoundary(t *testin
 	`, draftTemplateID, periodID); err == nil {
 		t.Fatal("expected insert into newly published template to be rejected")
 	}
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE operations.proker_checklist_templates
+		SET status='retired'
+		WHERE id=$1::uuid
+	`, draftTemplateID); err != nil {
+		t.Fatalf("retire published template: %v", err)
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO operations.proker_checklist_template_items
+			(template_id, period_id, item_key, title)
+		VALUES ($1::uuid, $2::uuid, 'late_insert_after_retirement', 'Must be rejected')
+	`, draftTemplateID, periodID); err == nil {
+		t.Fatal("expected insert into retired template to be rejected")
+	}
 }
