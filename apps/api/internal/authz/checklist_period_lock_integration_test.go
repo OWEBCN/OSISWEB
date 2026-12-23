@@ -79,3 +79,96 @@ func TestChecklistTemplateInstantiationRespectsPeriodLifecycle(t *testing.T) {
 		t.Fatalf("archived Proker checklist item count=%d, want 0", itemCount)
 	}
 }
+
+func TestPublishedChecklistTemplateItemsAreImmutableAtDatabaseBoundary(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	suffix := fmt.Sprintf("immut_%d", time.Now().UnixNano())
+
+	var periodID, draftTemplateID, publishedTemplateID, draftItemID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO organization.periods (period_code, name, starts_on, status)
+		VALUES ($1, $1, CURRENT_DATE, 'draft')
+		RETURNING id::text
+	`, suffix).Scan(&periodID); err != nil {
+		t.Fatalf("create period: %v", err)
+	}
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO operations.proker_checklist_templates
+			(period_id, template_key, version_number, name, status, created_by)
+		VALUES ($1::uuid, $2, 1, 'Draft template', 'draft', $3::uuid)
+		RETURNING id::text
+	`, periodID, suffix+"_draft", f.userID).Scan(&draftTemplateID); err != nil {
+		t.Fatalf("create draft template: %v", err)
+	}
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO operations.proker_checklist_templates
+			(period_id, template_key, version_number, name, status, created_by, published_at)
+		VALUES ($1::uuid, $2, 1, 'Published template', 'published', $3::uuid, CURRENT_TIMESTAMP)
+		RETURNING id::text
+	`, periodID, suffix+"_published", f.userID).Scan(&publishedTemplateID); err != nil {
+		t.Fatalf("create published template: %v", err)
+	}
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO operations.proker_checklist_template_items
+			(template_id, period_id, item_key, title)
+		VALUES ($1::uuid, $2::uuid, 'draft_item', 'Draft item')
+		RETURNING id::text
+	`, draftTemplateID, periodID).Scan(&draftItemID); err != nil {
+		t.Fatalf("create draft template item: %v", err)
+	}
+
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO operations.proker_checklist_template_items
+			(template_id, period_id, item_key, title)
+		VALUES ($1::uuid, $2::uuid, 'late_insert', 'Must be rejected')
+	`, publishedTemplateID, periodID); err == nil {
+		t.Fatal("expected direct insert into published template to be rejected")
+	}
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE operations.proker_checklist_template_items
+		SET template_id=$1::uuid
+		WHERE id=$2::uuid
+	`, publishedTemplateID, draftItemID); err == nil {
+		t.Fatal("expected moving a draft item into a published template to be rejected")
+	}
+
+	var retainedTemplateID string
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT template_id::text FROM operations.proker_checklist_template_items WHERE id=$1::uuid
+	`, draftItemID).Scan(&retainedTemplateID); err != nil {
+		t.Fatalf("read retained draft item: %v", err)
+	}
+	if retainedTemplateID != draftTemplateID {
+		t.Fatalf("draft item template_id=%s, want original %s", retainedTemplateID, draftTemplateID)
+	}
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE operations.proker_checklist_templates
+		SET status='published', published_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, draftTemplateID); err != nil {
+		t.Fatalf("publish draft template: %v", err)
+	}
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE operations.proker_checklist_template_items
+		SET title='Tampered published item'
+		WHERE id=$1::uuid
+	`, draftItemID); err == nil {
+		t.Fatal("expected update of published template item to be rejected")
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		DELETE FROM operations.proker_checklist_template_items WHERE id=$1::uuid
+	`, draftItemID); err == nil {
+		t.Fatal("expected delete of published template item to be rejected")
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO operations.proker_checklist_template_items
+			(template_id, period_id, item_key, title)
+		VALUES ($1::uuid, $2::uuid, 'late_insert_after_publish', 'Must be rejected')
+	`, draftTemplateID, periodID); err == nil {
+		t.Fatal("expected insert into newly published template to be rejected")
+	}
+}
