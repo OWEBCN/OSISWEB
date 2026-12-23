@@ -4,7 +4,7 @@
 
 ## Operating rules
 
-- Baseline: main at b3defae9708065d1341038be59a39fdfa28abda6 (23 December 2026).
+- Baseline at backlog creation: `b3defae9708065d1341038be59a39fdfa28abda6` (23 December 2026). Current verification baseline: `df0d17e3a1809aad49f126e327b8dbab4d884bdd` after PR #311–#312; see the dated baseline updates below.
 - 600 individually trackable verification units across 11 lanes; this is a multi-wave backlog, not a single PR batch.
 - Run 40–80 independent audit/verification tasks concurrently where practical. Keep implementation PR concurrency around 20–30 until CI queue, review quality, and merge-conflict rates demonstrate safe headroom.
 - Each task may end as PASS (evidence exists), FIX (gap found and corrected), BLOCKED (policy/provider/authority gate), or NOT-APPLICABLE (with reason). Initial state is UNVERIFIED.
@@ -688,3 +688,11 @@ These items expand the broad module lanes into concrete role workflows found in 
 - CHECKLIST.txt (Library file: `CHECKLIST.txt`, 937 lines) is the cross-cutting engineering/quality checklist covering planning, UI/UX, mobile-first, PWA, technology, AI/tool governance, architecture, frontend/backend, database, auth/security, API, accessibility, privacy, performance, SEO, analytics, notifications, storage, integrations, development workflow, QA, DevOps, CI/CD, deployment, observability, maintenance, and final acceptance. Map each applicable section to the relevant lane and do not mark conditional/provider-dependent entries complete without evidence.
 - Pasted text.txt is a terminal transcript containing migration/schema and local environment snippets; it is not an independent approval to create production credentials or deployment settings.
 
+
+
+## Baseline update — 23 December 2026 (after PR #311–#312)
+
+- Current `main` baseline is `df0d17e3a1809aad49f126e327b8dbab4d884bdd`.
+- PR #311 and #312 are merged; post-merge CI runs `51373621658` and `51373689058` both completed successfully with 3/3 jobs, including real API/PostgreSQL Browser E2E.
+- This baseline update does not change the verification state of any `OWB-001`–`OWB-600` item. Each item remains UNVERIFIED until its own current-source/test evidence is recorded; do not infer PASS from a related PR or from a broad CI run.
+- Keep blocked policy/provider/authority work marked BLOCKED rather than treating it as a code defect or silently closing it. No provider-specific production setup, protected-role grant, period-closure workflow, or cashbook posting contract is authorized by this update.
