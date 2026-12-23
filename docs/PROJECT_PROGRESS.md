@@ -763,3 +763,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Source review mengonfirmasi `finance_cashbook.go` hanya menyediakan read/history; fund-request disbursement handler belum membuat cashbook ledger row. Catalog integration test memverifikasi permission Finance Core baru tidak memiliki direct grants untuk semua seeded roles, dan Operations default-deny E2E menguji disbursement route untuk ordinary account. Tidak ada role grant atau perubahan runtime dilakukan.
 - Source-to-ledger atomic posting, ledger/audit atomicity, idempotency, budget realization/reconciliation, serta approved role/action matrix tetap pekerjaan implementasi yang belum selesai. Jangan membuka production disbursement sebagai jalan pintas.
 - Perluasan ke 60 active PR tetap bertahap dan kondisional pada kapasitas CI/reviewer/conflict/post-merge. Jalankan discovery/test-design/evidence reconciliation paralel; buka PR implementasi hanya untuk perubahan independen dengan outcome dan test yang nyata.
+
+
+## CI reconciliation — PR #396 (24 Desember 2026)
+
+- CI run `51441469922` completed **SUCCESS 3/3** on the prior exact head `6157ac1608640d2c1c7f9e5a0cee60310872b3ad` (Go API/database, Web, Browser E2E).
+- PR #396 was then expanded with the 60-file source inventory and progress reconciliation. Those changes created a new head; the prior green run is not transferable. The latest PR head must pass its own full CI before merge. PR remains open until that exact-head validation is complete.
