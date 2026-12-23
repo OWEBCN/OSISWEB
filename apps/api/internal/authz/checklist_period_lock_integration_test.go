@@ -31,7 +31,7 @@ func TestChecklistTemplateInstantiationRespectsPeriodLifecycle(t *testing.T) {
 		if err := f.db.QueryRowContext(ctx, `
 			INSERT INTO operations.proker_checklist_templates
 				(period_id, template_key, version_number, name, status, created_by, published_at)
-			VALUES ($1::uuid, $2, 1, 'Checklist lock test template', 'published', $3::uuid, CURRENT_TIMESTAMP)
+			VALUES ($1::uuid, $2, 1, 'Checklist lock test template', 'draft', $3::uuid)
 			RETURNING id::text
 		`, periodID, suffix, f.userID).Scan(&templateID); err != nil {
 			t.Fatalf("create %s published template: %v", label, err)
@@ -42,6 +42,13 @@ func TestChecklistTemplateInstantiationRespectsPeriodLifecycle(t *testing.T) {
 			VALUES ($1::uuid, $2::uuid, 'one', 'First checklist item')
 		`, templateID, periodID); err != nil {
 			t.Fatalf("create %s template item: %v", label, err)
+		}
+		if _, err := f.db.ExecContext(ctx, `
+			UPDATE operations.proker_checklist_templates
+			SET status='published', published_at=CURRENT_TIMESTAMP
+			WHERE id=$1::uuid
+		`, templateID); err != nil {
+			t.Fatalf("publish %s template: %v", label, err)
 		}
 		return periodID, prokerID, templateID
 	}
