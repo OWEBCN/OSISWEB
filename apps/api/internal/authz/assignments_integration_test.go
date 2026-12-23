@@ -679,3 +679,38 @@ func TestRoleAssignmentCannotBeRevokedAfterPeriodIsArchived(t *testing.T) {
 		t.Fatalf("closed-period revocation audit count=%d, want 0", revokedAuditCount)
 	}
 }
+
+func TestRoleAssignmentCannotBeCreatedAfterPeriodIsArchived(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "archived_create")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+	if _, err := f.db.ExecContext(context.Background(),
+		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+		t.Fatalf("archive assignment period: %v", err)
+	}
+
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+	_, err = service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+		Reason: "Closed periods must reject new ordinary role assignments.",
+	})
+	if !errors.Is(err, ErrAssignmentPeriodUnavailable) {
+		t.Fatalf("AssignRole after archival error=%v, want ErrAssignmentPeriodUnavailable", err)
+	}
+	var assignmentCount int
+	if err := f.db.QueryRowContext(context.Background(),
+		"SELECT COUNT(*) FROM access.user_role_assignments WHERE user_id=$1::uuid", targetID,
+	).Scan(&assignmentCount); err != nil {
+		t.Fatal(err)
+	}
+	if assignmentCount != 0 {
+		t.Fatalf("closed-period assignment created %d role rows, want 0", assignmentCount)
+	}
+}
