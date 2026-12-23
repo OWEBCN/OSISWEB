@@ -855,3 +855,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Backlog source links now point to the actual regression test range (lines 785–834); no PASS claim relies on lines outside the test.
 
 - Status correction: OWB-066/067 remain UNVERIFIED until exact-head CI passes; test existence alone is not sufficient evidence to mark backlog items PASS.
+
+## CI failure diagnosis — delegation malformed-scope fixture (24 Desember 2026)
+
+- Run `51449136835` failed only in Go API/database: `TestDelegationDefaultDeniesAnonymousGrantorAndOrdinaryActorsAndMalformedScopes/period_scope_with_extra_division_ID` expected `invalid_scope` but got the normal no-matching-assignment denial.
+- Root cause: the first fixture version supplied an empty division ID because the period-scoped executive fixture does not create a division. The test therefore did not actually construct a cross-shaped scope.
+- Corrected by creating/resolving a real division in the same period and supplying its persisted ID. The corrected test is on the current branch; backlog remains UNVERIFIED until the latest exact-head CI passes.
