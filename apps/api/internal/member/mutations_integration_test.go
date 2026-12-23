@@ -647,3 +647,26 @@ func TestMemberPeriodWriteLockSerializesOnPeriodRow(t *testing.T) {
 	}
 	if err := writer.Rollback(); err != nil { t.Fatalf("rollback writer transaction: %v", err) }
 }
+
+
+func TestMemberPeriodWriteLockAllowsActivePeriod(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	var activePeriodID string
+	err := f.db.QueryRowContext(context.Background(),
+		"SELECT id::text FROM organization.periods WHERE status='active' ORDER BY starts_on DESC LIMIT 1",
+	).Scan(&activePeriodID)
+	if errors.Is(err, sql.ErrNoRows) {
+		t.Skip("no active period fixture exists in the isolated integration database")
+	}
+	if err != nil {
+		t.Fatalf("resolve active period fixture: %v", err)
+	}
+	tx, err := f.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockWritableMemberPeriod(context.Background(), tx, activePeriodID); err != nil {
+		t.Fatalf("lockWritableMemberPeriod(active) error=%v, want nil", err)
+	}
+}
