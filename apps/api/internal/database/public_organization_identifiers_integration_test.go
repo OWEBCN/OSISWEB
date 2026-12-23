@@ -107,19 +107,18 @@ func TestPublicOrganizationIdentifiers(t *testing.T) {
 	}
 
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE organization.periods SET public_period_code='267' WHERE id=$1::uuid
-	`, periodID); err != nil {
-		t.Fatalf("configure explicit period code: %v", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
 		UPDATE organization.positions SET public_role_code='KO' WHERE id=$1::uuid
 	`, positionID); err != nil {
 		t.Fatalf("configure explicit role code: %v", err)
 	}
+	// First-time period-code configuration invokes the AFTER UPDATE trigger,
+	// which calls refresh_member_appointment_public_codes in the same
+	// transaction. This also verifies the function's parent-row FOR UPDATE is
+	// safely re-entrant while the period row is already being updated.
 	if _, err := tx.ExecContext(ctx, `
-		SELECT organization.refresh_member_appointment_public_codes($1::uuid)
+		UPDATE organization.periods SET public_period_code='267' WHERE id=$1::uuid
 	`, periodID); err != nil {
-		t.Fatalf("explicitly backfill appointment codes: %v", err)
+		t.Fatalf("configure explicit period code and refresh appointment codes: %v", err)
 	}
 
 	var firstCode string
