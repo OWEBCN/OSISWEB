@@ -67,7 +67,7 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [x] Confirm success audit commits before any PDF bytes are released (existing export service tests and PR #187 verifies persisted success audit metadata).
 - [ ] Confirm renderer, history query, overflow, and request-cancellation failures attempt bounded failure-audit persistence.
 - [ ] Confirm audit persistence failure never returns a PDF.
-- [ ] Review invalid actor/filter and authorization-denial behavior: determine whether these are logged by the existing security/audit boundary or require a structured denied export event. Do not log untrusted identities as authenticated actors.
+- [x] Review invalid actor/filter and authentication-denial behavior: PR #189 records invalid filters as authenticated denied events and invalid/missing sessions as anonymous denied events; PR #191 verifies these events persist in PostgreSQL for history and export denials. The integration test also verifies server-generated request correlation and that an invalid session token is not copied into audit fields. Broader authorization-denial coverage remains open.
 - [ ] Verify export audit rows are immutable and protected from direct runtime mutation under the actual production role.
 - [ ] Test database outage, timeout, client disconnect, and partial response behavior.
 
@@ -77,6 +77,7 @@ Perform read-only inspection against the actual deployed database, after the dep
 - [x] Compare list and PDF record sets for identical filters and actor (PR #187 covers authenticated grantor and delegate).
 - [ ] Test concurrent period closure/read/export behavior and confirm no mutation is possible through export.
 - [x] Run Go API/database, Web, and Browser E2E checks on the final integrated commit (PR #187; all three jobs passed).
+- [x] Verify PostgreSQL persistence of anonymous authentication denials and authenticated invalid history/export filter denials (PR #191; all three CI jobs passed, including real API browser E2E with PostgreSQL).
 - [ ] Obtain security review of Gates A–D and record explicit pass/fail evidence.
 - [ ] Only then propose route registration and any narrowly scoped permission decision in a separate reviewed change.
 
