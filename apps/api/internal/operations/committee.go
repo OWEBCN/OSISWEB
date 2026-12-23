@@ -45,17 +45,9 @@ type committeeMember struct {
 	EndsAt *string `json:"ends_at"`
 }
 
-func decodeCommitteeJSON(w http.ResponseWriter,r *http.Request,dst any) bool {
-	r.Body=http.MaxBytesReader(w,r.Body,64*1024)
-	body,err:=io.ReadAll(r.Body)
-	if err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
-	if err:=rejectDuplicateOperationsJSONKeys(body); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
-	d:=json.NewDecoder(bytes.NewReader(body)); d.DisallowUnknownFields()
-	if err:=d.Decode(dst); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
-	if err:=d.Decode(&struct{}{}); !errors.Is(err,io.EOF) { writeOperationsError(w,http.StatusBadRequest); return false }
-	return true
+func decodeCommitteeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return decodeOperationsJSON(w, r, dst, 64*1024)
 }
-
 func (h *Handler) listProkerCommittee(w http.ResponseWriter,r *http.Request) {
 	scope,ok:=authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type!=authz.ScopeProject || !validOperationsUUID(scope.ProjectID) { writeOperationsError(w,http.StatusServiceUnavailable); return }
