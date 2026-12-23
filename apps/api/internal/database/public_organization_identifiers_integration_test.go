@@ -192,6 +192,17 @@ func TestPublicOrganizationIdentifiers(t *testing.T) {
 	assertRejected("position role code immutable", `
 		UPDATE organization.positions SET public_role_code='WO' WHERE id=$1::uuid
 	`, positionID)
+	assertRejected("membership role identifier immutable", `
+		UPDATE organization.membership_role_identifiers
+		SET public_code='OKO.267.99'
+		WHERE membership_id=$1::uuid AND period_id=$2::uuid AND role_code='KO'
+	`, membershipOneID, periodID)
+	assertRejected("period membership counter cannot reset", `
+		UPDATE organization.period_membership_counters SET last_number=0 WHERE period_id=$1::uuid
+	`, periodID)
+	assertRejected("period membership counter cannot be deleted", `
+		DELETE FROM organization.period_membership_counters WHERE period_id=$1::uuid
+	`, periodID)
 
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
