@@ -924,3 +924,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Added a PostgreSQL-backed concurrent integration test that submits the same period-scoped role assignment from two goroutines at once.
 - The test requires exactly one successful creation, exactly one rejected/conflicting attempt, exactly one active assignment row, and exactly one successful immutable creation audit event. This covers the race boundary without weakening serializable transactions or adding uniqueness shortcuts that could alter assignment history.
 - OWB-064 remains UNVERIFIED until the corrected exact-head CI passes; this test does not claim to cover every stale-assignment or revocation race.
+
+
+## Delegation self-operation and protected permission guard test (24 Desember 2026)
+
+- Added an isolated PostgreSQL integration test proving the database rejects self-delegation and the seeded `access.role_assignment.manage` permission remains non-delegable and cannot be attached to a delegation.
+- The test does not add delegation-management APIs, roles, permission grants, or change delegation policy. OWB-070 remains UNVERIFIED until exact-head CI and the full protected-role invariant review are complete.
