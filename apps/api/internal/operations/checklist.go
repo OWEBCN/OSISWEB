@@ -118,8 +118,8 @@ func (h *Handler) createProkerChecklistItem(w http.ResponseWriter,r *http.Reques
 	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`,scope.ProjectID).Scan(&periodID)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	if err = lockChecklistPeriod(r.Context(), tx, periodID); err != nil {
-		writeChecklistPeriodLockError(w, err)
+	if err = lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
 		return
 	}
 	var lockedPeriodID string
@@ -192,8 +192,8 @@ func (h *Handler) updateProkerChecklistItem(w http.ResponseWriter,r *http.Reques
 	err=tx.QueryRowContext(r.Context(), `SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`, scope.ProjectID).Scan(&periodID)
 	if errors.Is(err, sql.ErrNoRows) { writeOperationsError(w, http.StatusNotFound); return }
 	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
-	if err = lockChecklistPeriod(r.Context(), tx, periodID); err != nil {
-		writeChecklistPeriodLockError(w, err)
+	if err = lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
 		return
 	}
 	var lockedPeriodID string

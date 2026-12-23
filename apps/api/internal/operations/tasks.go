@@ -96,10 +96,15 @@ func (h *Handler) createProkerTask(w http.ResponseWriter,r *http.Request) {
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
 	var periodID string
-	var workflowStatus string
-	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text,workflow_status FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&periodID,&workflowStatus)
+	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`,scope.ProjectID).Scan(&periodID)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if err=lockWritablePeriod(r.Context(),tx,periodID); err!=nil { writeWritablePeriodLockError(w,err); return }
+	var lockedPeriodID,workflowStatus string
+	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text,workflow_status FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&lockedPeriodID,&workflowStatus)
+	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
+	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if lockedPeriodID!=periodID { writeOperationsError(w,http.StatusConflict); return }
 	if workflowStatus!="approved" { writeOperationsError(w,http.StatusConflict); return }
 	if request.AssigneeMembershipID!=nil {
 		var active bool
@@ -161,9 +166,15 @@ func (h *Handler) updateProkerTask(w http.ResponseWriter,r *http.Request) {
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
 	var periodID string
-	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid AND workflow_status='approved' FOR UPDATE`,scope.ProjectID).Scan(&periodID)
+	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid AND workflow_status='approved'`,scope.ProjectID).Scan(&periodID)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusConflict); return }
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if err=lockWritablePeriod(r.Context(),tx,periodID); err!=nil { writeWritablePeriodLockError(w,err); return }
+	var lockedPeriodID string
+	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid AND workflow_status='approved' FOR UPDATE`,scope.ProjectID).Scan(&lockedPeriodID)
+	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusConflict); return }
+	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if lockedPeriodID!=periodID { writeOperationsError(w,http.StatusConflict); return }
 	if request.AssigneeMembershipID!=nil {
 		var active bool
 		err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM organization.memberships WHERE id=$1::uuid AND period_id=$2::uuid AND status='active')`,strings.TrimSpace(*request.AssigneeMembershipID),periodID).Scan(&active)

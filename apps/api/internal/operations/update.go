@@ -78,6 +78,23 @@ func (h *Handler) updateProker(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
+	var periodID string
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid
+	`, scope.ProjectID).Scan(&periodID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
+
 	var prokerID string
 	err = tx.QueryRowContext(r.Context(), `
 		UPDATE operations.prokers AS proker
@@ -85,10 +102,11 @@ func (h *Handler) updateProker(w http.ResponseWriter, r *http.Request) {
 		    updated_at=CURRENT_TIMESTAMP
 		WHERE proker.id=$1::uuid AND proker.updated_at=$7::timestamptz
 		  AND proker.status='draft' AND proker.workflow_status IN ('draft','changes_requested')
+		  AND proker.period_id=$8::uuid
 		  AND EXISTS (SELECT 1 FROM organization.periods p WHERE p.id=proker.period_id AND p.status='active')
 		RETURNING id::text
 	`, scope.ProjectID, request.Title, request.Purpose, request.Description,
-		nullableDate(startsOn), nullableDate(endsOn), expectedUpdatedAt).Scan(&prokerID)
+		nullableDate(startsOn), nullableDate(endsOn), expectedUpdatedAt, periodID).Scan(&prokerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeOperationsError(w, http.StatusConflict)
 		return

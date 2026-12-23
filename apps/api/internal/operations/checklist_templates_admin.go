@@ -149,8 +149,8 @@ func (h *Handler) createChecklistTemplate(w http.ResponseWriter, r *http.Request
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
-	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
-		writeChecklistPeriodLockError(w, err)
+	if err = lockWritablePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
 		return
 	}
 
@@ -193,8 +193,8 @@ func (h *Handler) addChecklistTemplateItem(w http.ResponseWriter,r *http.Request
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
-	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
-		writeChecklistPeriodLockError(w, err)
+	if err = lockWritablePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
 		return
 	}
 
@@ -241,8 +241,8 @@ func (h *Handler) updateChecklistTemplateItem(w http.ResponseWriter,r *http.Requ
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
-	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
-		writeChecklistPeriodLockError(w, err)
+	if err = lockWritablePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
 		return
 	}
 
@@ -281,8 +281,8 @@ func (h *Handler) publishChecklistTemplate(w http.ResponseWriter,r *http.Request
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable})
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
-	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
-		writeChecklistPeriodLockError(w, err)
+	if err = lockWritablePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
 		return
 	}
 	var key string
@@ -336,8 +336,8 @@ func (h *Handler) createChecklistTemplateVersion(w http.ResponseWriter,r *http.R
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable})
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
-	if err = lockChecklistPeriod(r.Context(), tx, scope.PeriodID); err != nil {
-		writeChecklistPeriodLockError(w, err)
+	if err = lockWritablePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
 		return
 	}
 	var key,name,description string

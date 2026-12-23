@@ -80,18 +80,39 @@ func (h *Handler) transitionProker(w http.ResponseWriter, r *http.Request, actio
 	}
 	defer tx.Rollback()
 
-	var status, periodID, divisionID, code, title, purpose, description, startsOn, endsOn string
+	var periodID string
 	err = tx.QueryRowContext(r.Context(), `
-		SELECT workflow_status, period_id::text, COALESCE(division_id::text,''), code, title, purpose, description,
-		       COALESCE(starts_on::text,''), COALESCE(ends_on::text,'')
-		FROM operations.prokers WHERE id=$1::uuid FOR UPDATE
-	`, scope.ProjectID).Scan(&status, &periodID, &divisionID, &code, &title, &purpose, &description, &startsOn, &endsOn)
+		SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid
+	`, scope.ProjectID).Scan(&periodID)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeOperationsError(w, http.StatusNotFound)
 		return
 	}
 	if err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
+
+	var status, lockedPeriodID, divisionID, code, title, purpose, description, startsOn, endsOn string
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT workflow_status, period_id::text, COALESCE(division_id::text,''), code, title, purpose, description,
+		       COALESCE(starts_on::text,''), COALESCE(ends_on::text,'')
+		FROM operations.prokers WHERE id=$1::uuid FOR UPDATE
+	`, scope.ProjectID).Scan(&status, &lockedPeriodID, &divisionID, &code, &title, &purpose, &description, &startsOn, &endsOn)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if lockedPeriodID != periodID {
+		writeOperationsError(w, http.StatusConflict)
 		return
 	}
 	allowed := false
