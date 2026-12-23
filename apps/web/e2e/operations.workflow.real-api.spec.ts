@@ -519,3 +519,35 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
     await Promise.all([submitterPage.close(), reviewerPage.close(), approverPage.close()]);
   }
 });
+
+test("real API sends no-store headers on private Secretariat collection reads", async ({ page }) => {
+  await signIn(page, approverUsername);
+  const result = await page.evaluate(async () => {
+    const dashboard = await fetch("/api/v1/operations/secretariat/overview?page=1&page_size=1", {
+      credentials: "include",
+    });
+    const dashboardBody = await dashboard.json();
+    const periodID = dashboardBody.period_id;
+    const paths = [
+      "/api/v1/operations/secretariat/overview?page=1&page_size=1",
+      `/api/v1/operations/periods/${periodID}/correspondence`,
+      `/api/v1/operations/periods/${periodID}/documents`,
+    ];
+    const responses = [];
+    for (const path of paths) {
+      const response = await fetch(path, { credentials: "include" });
+      responses.push({
+        path,
+        status: response.status,
+        cacheControl: response.headers.get("cache-control"),
+      });
+    }
+    return { periodID, responses };
+  });
+  expect(result.periodID).toBeTruthy();
+  expect(result.responses).toHaveLength(3);
+  for (const response of result.responses) {
+    expect(response.status, `${response.path} status`).toBe(200);
+    expect(response.cacheControl?.toLowerCase(), `${response.path} Cache-Control`).toContain("no-store");
+  }
+});
