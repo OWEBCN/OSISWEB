@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 
 type Member = {
   member_id: string;
+  public_id: string;
+  period_person_number: number;
   member_number: string | null;
   full_name: string;
   member_status: string;
@@ -14,6 +16,7 @@ type Member = {
 
 type AppointmentHistoryItem = {
   appointment_id: string;
+  public_code: string | null;
   position_id: string;
   position: string;
   division_id: string | null;
@@ -150,7 +153,9 @@ export default function MemberDetailPage() {
           <>
             <section className="member-detail-summary">
               <h2>{member.full_name}</h2>
-              <p>{member.member_number ? `No. anggota: ${member.member_number}` : "Nomor anggota belum tersedia"}</p>
+              <p>ID anggota permanen: {member.public_id}</p>
+              <p>Nomor anggota: {member.member_number ?? "Belum tersedia"}</p>
+              <p>Nomor urut periode: {String(member.period_person_number).padStart(2, "0")}</p>
               <div className="member-detail-status">
                 <span>Status data: {member.member_status}</span>
                 <span>Status keanggotaan: {member.membership_status}</span>
@@ -179,7 +184,7 @@ export default function MemberDetailPage() {
                 <ol className="member-history-list">
                   {history.map((item) => (
                     <li key={item.appointment_id}>
-                      <div><strong>{item.position}</strong><span>{item.division ?? "Tanpa divisi"}</span></div>
+                      <div><strong>{item.position}</strong><span>{item.division ?? "Tanpa divisi"}</span>{item.public_code && <small>Kode jabatan: {item.public_code}</small>}</div>
                       <span className={item.status === "active" ? "directory-status" : "member-history-status"}>{item.status}</span>
                       <small>{dateLabel(item.starts_on)} — {dateLabel(item.ends_on)}</small>
                     </li>
