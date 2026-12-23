@@ -29,7 +29,7 @@ func (h *Handler) updateProker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	if !validateOperationsJSONBody(w, r, 64*1024) { return }
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	var request updateProkerRequest

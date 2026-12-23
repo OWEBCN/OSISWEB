@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -250,14 +249,9 @@ func (h *Handler) getProkerTaskHistory(w http.ResponseWriter,r *http.Request) {
 	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items})
 }
 
-func decodeTaskRequest(w http.ResponseWriter,r *http.Request,dst *taskRequest) bool {
-	r.Body=http.MaxBytesReader(w,r.Body,64*1024)
-	decoder:=json.NewDecoder(r.Body); decoder.DisallowUnknownFields()
-	if err:=decoder.Decode(dst); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
-	if err:=decoder.Decode(&struct{}{}); !errors.Is(err,io.EOF) { writeOperationsError(w,http.StatusBadRequest); return false }
-	return true
+func decodeTaskRequest(w http.ResponseWriter, r *http.Request, dst *taskRequest) bool {
+	return decodeOperationsJSON(w, r, dst, 64*1024)
 }
-
 func parseOptionalTimestamp(value *string) (any,error) {
 	if value==nil || strings.TrimSpace(*value)=="" { return nil,nil }
 	parsed,err:=time.Parse(time.RFC3339Nano,strings.TrimSpace(*value))

@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -245,15 +244,13 @@ func (h *Handler) updateProkerChecklistItem(w http.ResponseWriter,r *http.Reques
 	writeOperationsJSON(w,http.StatusOK,item)
 }
 
-func decodeChecklistRequest(w http.ResponseWriter,r *http.Request)(checklistItemRequest,bool) {
-	r.Body=http.MaxBytesReader(w,r.Body,64*1024)
-	decoder:=json.NewDecoder(r.Body); decoder.DisallowUnknownFields()
+func decodeChecklistRequest(w http.ResponseWriter, r *http.Request) (checklistItemRequest, bool) {
 	var request checklistItemRequest
-	if err:=decoder.Decode(&request); err!=nil { writeOperationsError(w,http.StatusBadRequest); return request,false }
-	if err:=decoder.Decode(&struct{}{}); !errors.Is(err,io.EOF) { writeOperationsError(w,http.StatusBadRequest); return request,false }
-	return request,true
+	if !decodeOperationsJSON(w, r, &request, 64*1024) {
+		return request, false
+	}
+	return request, true
 }
-
 func validChecklistStatus(status string) bool {
 	switch status { case "not_started","in_progress","submitted","accepted","needs_revision": return true }
 	return false

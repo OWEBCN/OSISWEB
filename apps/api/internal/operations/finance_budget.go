@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 
@@ -33,13 +32,8 @@ type budgetLineRequest struct {
 type budgetReviewRequest struct { Action string `json:"action"`; Reason string `json:"reason"` }
 type budgetDecisionRequest struct { Decision string `json:"decision"`; Reason string `json:"reason"` }
 
-func decodeBudgetJSON(w http.ResponseWriter,r *http.Request,target any) bool {
-	r.Body=http.MaxBytesReader(w,r.Body,24*1024)
-	d:=json.NewDecoder(r.Body); d.DisallowUnknownFields()
-	if err:=d.Decode(target); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
-	var trailing any
-	if err:=d.Decode(&trailing); err!=io.EOF { writeOperationsError(w,http.StatusBadRequest); return false }
-	return true
+func decodeBudgetJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+	return decodeOperationsJSON(w, r, target, 24*1024)
 }
 func (h *Handler) budgetPeriodScope(r *http.Request)(authz.Scope,error) {
 	id:=strings.TrimSpace(r.PathValue("periodID"))
