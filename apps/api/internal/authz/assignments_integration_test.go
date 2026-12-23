@@ -777,3 +777,83 @@ func TestRoleAssignmentRevocationRequiresMatchingManagementScope(t *testing.T) {
 			deniedAuditCount, revokedAuditCount)
 	}
 }
+
+
+func TestRoleAssignmentRequiresCurrentlyEffectiveTargetMembership(t *testing.T) {
+	tests := []struct {
+		name      string
+		updateSQL string
+		wantError error
+	}{
+		{
+			name: "future membership is rejected",
+			updateSQL: `UPDATE organization.memberships
+				SET starts_on=CURRENT_DATE+1,ends_on=NULL
+				WHERE member_id=(SELECT member_id FROM identity.users WHERE id=$1::uuid)
+				  AND period_id=$2::uuid`,
+			wantError: ErrAssignmentTargetScopeMismatch,
+		},
+		{
+			name: "expired membership is rejected",
+			updateSQL: `UPDATE organization.memberships
+				SET starts_on=NULL,ends_on=CURRENT_DATE-1
+				WHERE member_id=(SELECT member_id FROM identity.users WHERE id=$1::uuid)
+				  AND period_id=$2::uuid`,
+			wantError: ErrAssignmentTargetScopeMismatch,
+		},
+		{
+			name: "same-day membership boundaries are inclusive",
+			updateSQL: `UPDATE organization.memberships
+				SET starts_on=CURRENT_DATE,ends_on=CURRENT_DATE
+				WHERE member_id=(SELECT member_id FROM identity.users WHERE id=$1::uuid)
+				  AND period_id=$2::uuid`,
+			wantError: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			periodID, _ := f.periodAndDivision(t, "assignment_effective_dates")
+			enableRoleAssignmentManagement(t, f, periodID)
+			targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+			if _, err := f.db.ExecContext(context.Background(), tt.updateSQL, targetID, periodID); err != nil {
+				t.Fatalf("set target membership effective dates: %v", err)
+			}
+
+			service, err := NewAssignmentService(f.db, NewService(f.db))
+			if err != nil {
+				t.Fatalf("NewAssignmentService: %v", err)
+			}
+			ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+			assignmentID, err := service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+				TargetUserID: targetID,
+				RoleCode: "anggota",
+				Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+				Reason: "Membership eligibility was verified for the target assignment.",
+			})
+			if tt.wantError != nil {
+				if !errors.Is(err, tt.wantError) {
+					t.Fatalf("AssignRole error=%v, want %v", err, tt.wantError)
+				}
+				var count int
+				if err := f.db.QueryRowContext(context.Background(), `
+					SELECT COUNT(*) FROM access.user_role_assignments
+					WHERE user_id=$1::uuid AND period_id=$2::uuid
+				`, targetID, periodID).Scan(&count); err != nil {
+					t.Fatal(err)
+				}
+				if count != 0 {
+					t.Fatalf("ineligible membership created %d role assignments", count)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("AssignRole on inclusive same-day boundary: %v", err)
+			}
+			if !isUUIDLike(assignmentID) {
+				t.Fatalf("assignment ID is not a UUID: %q", assignmentID)
+			}
+		})
+	}
+}
