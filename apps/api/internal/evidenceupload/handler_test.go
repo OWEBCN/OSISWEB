@@ -163,6 +163,7 @@ func TestDecodeJSONRejectsDuplicateKeys(t *testing.T) {
 		`{"label":"first","LABEL":"second"}`,
 		`{"label":"evidence","metadata":{"mode":"safe","mode":"unsafe"}}`,
 		`{"label":"evidence","metadata":{"mode":"safe","MODE":"unsafe"}}`,
+		`{"label":"evidence","metadata":{"Key":"safe","key":"unsafe"}}`,
 	}
 	for _, body := range bodies {
 		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
