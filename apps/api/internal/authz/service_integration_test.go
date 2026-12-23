@@ -367,13 +367,13 @@ func TestProjectScopeRejectsProjectsFromAnotherPeriod(t *testing.T) {
 	}
 	matchingProjectID := insertProject(periodID, "pm")
 	otherPeriodProjectID := insertProject(otherPeriodID, "po")
-	f.assign(t, ScopeDivision, periodID, divisionID)
+	f.assign(t, ScopePeriod, periodID, "")
 
 	if decision := f.authorize(t, Scope{Type: ScopeProject, ProjectID: matchingProjectID}); !decision.Allowed {
-		t.Fatalf("division assignment should authorize project in its period: %+v", decision)
+		t.Fatalf("period assignment should authorize project in its period: %+v", decision)
 	}
 	if decision := f.authorize(t, Scope{Type: ScopeProject, ProjectID: otherPeriodProjectID}); decision.Allowed {
-		t.Fatalf("division assignment must not authorize project in another period: %+v", decision)
+		t.Fatalf("period assignment must not authorize project in another period: %+v", decision)
 	}
 }
 
