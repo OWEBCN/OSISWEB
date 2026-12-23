@@ -1150,3 +1150,38 @@ A line-level pass reviewed all 19 non-test Go handler/source files in `apps/api/
 2. Design explicit period-scoped historical reads under existing permissions; active-period-only member history endpoints are not an archive interface.
 3. Finish the cross-package SQL/trigger/function audit, especially member/authz/evidence exceptions and all indirect writes, then add the close-vs-writer tests.
 4. Only after those gates, implement the atomic close metadata, immutable audit, one-way DB guard, endpoint, and UI.
+
+
+## Addendum — targeted SQL trigger/function review (23 December 2026)
+
+This pass inspected the period lifecycle and identity/evidence database functions in migrations `00047`–`00050`, plus the repository tree for checked-in Go command entrypoints and worker-like paths. It is a targeted review, not a claim that every trigger in all 50 migrations or every production-side SQL writer has been exhaustively proven safe.
+
+### Findings by migration
+
+| Migration | Indirect behavior inspected | Period-closure interpretation |
+|---|---|---|
+| `00047_period_archive_is_final.sql` | `organization.reject_archived_period_reopen()` and `periods_archived_final_guard` reject a transition from archived to a non-archived status. | Correctly protects finality once archived. It does not create closure metadata, authorize a closer, serialize the initial active-to-archived transition with writers, or make the initial close auditable. |
+| `00048_checklist_period_first_lock.sql` | `operations.instantiate_proker_checklist_template()` resolves the Proker period, locks the period row first, rejects archived status, revalidates/locks the Proker and template, then inserts checklist items and immutable events. | The checked function follows the required parent-first order. Its down migration restores the earlier child-first implementation; rolling back this migration would remove that protection and must remain controlled. |
+| `00049_finance_evidence_finalization_period_binding.sql` | Trigger `finance.guard_evidence_finalization_period_binding()` requires a start timestamp for a finalizing lease and prevents rewriting it within the same token-bound lease. | This trigger protects lease identity/time semantics; it does not itself resolve or lock the period. The application finalization/scanner transaction remains responsible for period-first locking and for validating the narrowly permitted in-flight terminal scan after archival. |
+| `00050_member_public_identifiers.sql` | Member public IDs are immutable; membership number allocation locks the parent period and rejects archived periods; membership and role-identifier history is retained; appointment public-code assignment locks the period; public period/role mappings are explicit and nullable until configured. | The membership allocator and appointment assignment trigger contain parent-period locks. These identity guards do not replace the period-first locks in all member/appointment mutation transactions. |
+
+### Specific review notes and remaining verification
+
+- The archived-period trigger in `00047` is a one-way status guard only. The eventual close migration still needs atomic server-generated `closed_at`/`closed_by`, immutable metadata, append-only audit in the same transaction, stable duplicate-close behavior, and serialization on the period row.
+- The evidence finalization trigger in `00049` does not independently enforce the period lock. The existing application flow is the enforcement boundary for lease acquisition and terminal scanner persistence; keep its post-archive exception restricted to the already-started, persisted-token lease. Do not turn this into general post-close evidence mutation.
+- In `00050`, `organization.guard_position_public_role_code_change()` checks the period status when an explicit role-code mapping is first populated, but that trigger's status lookup is not a `FOR UPDATE` parent-period lock. No dedicated mapping-maintenance API or authorized workflow was identified in this pass. Treat this as an unresolved serialization/design point if mapping writes are enabled: establish a period-first transaction at the authorized write boundary and test the close-vs-mapping race; do not infer who may configure mappings or add a broad Admin permission.
+- `organization.refresh_member_appointment_public_codes()` locks the period and rejects archived/missing periods. Its trigger is invoked after first-time public period-code configuration; because the period row is already being updated in that transaction, verify lock/re-entrancy and transaction behavior in PostgreSQL integration tests before treating this path as fully validated.
+- The `00050` appointment trigger also locks the period when assigning an appointment public code. This is defense in depth for identity assignment, not proof that every appointment update/delete or membership lifecycle operation is serialized correctly; the application mutation transaction must still acquire the parent lock before child rows.
+- Trigger functions used for immutable history, append-only cashbook, evidence metadata, and workflow state are integrity controls. Unless a function explicitly resolves and locks the authoritative period, it must not be counted as period-closure serialization.
+- The repository tree currently exposes three Go command entrypoints: API, migration CLI, and test-only E2E seed. No separate checked-in scheduler/worker command was found. This cannot rule out external schedulers, manually run SQL, DBA operations, or future deployment-side workers.
+- Production DB roles and grants were not inspected against a live production environment. No conclusion is made about bypass through superuser/owner access, external tools, or production process configuration.
+
+### Gate decision
+
+This targeted SQL review does not clear the repository-wide writer audit. Before closure runtime work, still require:
+1. A table-by-table inventory of every production INSERT/UPDATE/DELETE and all trigger/function side effects across the remaining migrations and Go packages.
+2. Explicit period-first lock-order proof for each writer, including mapping/catalog maintenance and evidence upload/scanner race handling.
+3. Narrow persisted-identity proof for Ketua OSIS OR Pembina authorization.
+4. Period-scoped historical-read design and IDOR/visibility integration tests.
+
+No runtime code, migration, endpoint, permission, UI, deployment, or production infrastructure was changed by this addendum.
