@@ -982,3 +982,16 @@ The member mutation family now follows the required period-first lock order:
 Integration coverage added in `apps/api/internal/member/mutations_integration_test.go` verifies archived-period rejection for member and request locks and verifies that a member writer waits on the authoritative period row lock. CI must pass before this work is considered merged.
 
 This implementation closes the member-mutation portion of the period-first inventory only. Organization-wide role-assignment create/revoke and Finance/Evidence writer families remain separate outstanding scopes.
+## Implementation update — organization-wide role assignment (PR #215)
+
+`apps/api/internal/authz/assignments.go` now uses the authoritative period row as the serialization point for ordinary role assignment writes:
+
+1. Assignment creation locks the requested active period with `FOR UPDATE` before authorization evaluation, target membership/appointment checks, duplicate detection, insertion, and audit.
+2. Ordinary assignment revocation first resolves the persisted assignment scope without locking the child row, locks the parent period, then re-reads and locks the assignment row constrained to the same period.
+3. Both operations reject missing/non-active periods. This prevents ordinary assignment creation or revocation from committing after period closure wins the row-lock race.
+4. Existing self-assignment/self-revocation denial, protected `admin`/`pembina` provisioning restrictions, Ketua-only manager permission, exact period/division scope checks, executive appointment validation, immutable assignment history, and audit behavior remain unchanged.
+5. No new permission grants or post-closure exception were added. Protected global roles continue through the existing separate provisioning policy.
+
+PostgreSQL integration tests cover create denial in an archived period, revoke denial without changing historical assignment state after archival, and serialization of assignment writers behind the authoritative period row lock.
+
+Finance/cashbook and evidence upload/finalization/scanner writers remain separate outstanding period-closure scopes.
