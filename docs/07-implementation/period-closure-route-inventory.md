@@ -1255,7 +1255,7 @@ No runtime code, migration, permission, route, UI, or production infrastructure 
 Migration `00052_checklist_template_items_immutable.sql` closes a database-boundary gap in the published checklist-template lifecycle:
 
 - Direct item INSERT is accepted only while the owning template version is `draft`.
-- Item UPDATE and DELETE lock the owning template row with `FOR SHARE` and reject mutation when the parent is published or retired.
+- Accepted same-template UPDATE and DELETE operations lock the owning template row with `FOR SHARE` and reject mutation when the parent is published or retired; attempts to reassign `template_id` are rejected immediately.
 - UPDATE cannot reassign `template_id`; this prevents moving an item from a draft template into a published/retired version.
 - The parent-row lock serializes item writes with concurrent publication/retirement updates. If an item write obtains the shared lock first, publication waits; if publication commits first, the item write observes the non-draft status and is rejected.
 - The existing published-template rule remains: published metadata is immutable, with only the approved published-to-retired transition allowed without changing immutable metadata.
