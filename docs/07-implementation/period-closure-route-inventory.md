@@ -1140,7 +1140,7 @@ A line-level pass reviewed all 19 non-test Go handler/source files in `apps/api/
 
 - No new missing period-first lock was identified in the reviewed Operations handler mutation paths at this baseline. These findings corroborate the existing shared lock helpers and prior PRs; they do not justify changing already-correct handlers.
 - The checklist template instantiation database function remains a separate indirect writer and is guarded by migration `00048` with period-first locking.
-- The cashbook remains append-only and is posted through the existing fund-request disbursement flow; do not add a second posting route.
+- The cashbook remains append-only, but the current `disburseFundRequest` handler does not create a cashbook transaction. No cashbook posting API is registered in the Operations router. Do not describe disbursement as ledger posting or add a posting route until the atomic source-to-ledger contract, authorization, and operational gates are approved.
 - This pass does not cover every SQL statement in every migration, every trigger/function reachable from every write, external processes, DBA/manual access, or production runtime roles. It is not a claim of a fully closed repository-wide audit.
 - No new runtime code, migration, endpoint, permission, UI, or infrastructure is included in this addendum.
 
