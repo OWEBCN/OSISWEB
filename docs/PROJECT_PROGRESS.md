@@ -519,3 +519,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Cashbook HTTP endpoints are read-only; fund-request disbursement creates the existing ledger transaction within the locked fund-request transaction.
 - PR #216 must not merge until Go API/database checks, Web checks, browser E2E, and exact head SHA verification all pass.
 - Evidence upload/finalization remains next, with explicit preservation of terminal scanner audit after closure.
+
+## Update — 23 December 2026: Evidence period-first locking (PR #218)
+
+- Evidence item and upload-session creation now lock the authoritative period before child writes.
+- Content upload, confirmation, and pre-scan terminal session updates acquire the parent period lock before child-row locks/updates.
+- Finalization lease acquisition is serialized with archival. Migration 00049 binds each new lease to `finalization_started_at` and prevents timestamp rewrites during that lease.
+- After archival, only a terminal scanner result for the exact previously issued token-bound lease may commit; it persists immutable evidence version metadata, `finance-evidence-scanner` terminal audit, and session completion/rejection in one transaction.
+- New finalization, ordinary upload changes, pre-scan rejection/expiry, and nonterminal lease release remain blocked after archival.
+- PostgreSQL integration test covers timestamp requirement/immutability and in-flight terminal scan audit after archival.
+- PR #218 requires Go API/database, Web checks, and Browser E2E to pass on the exact final head before merge.
+- PR #217 merged as `1384247c475ce247f0ffd0b05d12ed8a5b89d10e`.
