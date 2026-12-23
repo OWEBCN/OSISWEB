@@ -136,6 +136,17 @@ func TestConfirmedRolePermissionGrantsMatchApprovedBaseline(t *testing.T) {
 			t.Errorf("Finance Core permission %s is missing from the catalog", permissionCode)
 			continue
 		}
+		var delegable bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT is_delegable
+			FROM access.permissions
+			WHERE permission_code = $1
+		`, permissionCode).Scan(&delegable); err != nil {
+			t.Fatalf("check Finance Core permission %s delegability: %v", permissionCode, err)
+		}
+		if delegable {
+			t.Errorf("Finance Core permission %s must remain non-delegable", permissionCode)
+		}
 		for _, roleCode := range seededRoles {
 			var exists bool
 			if err := db.QueryRowContext(ctx, `
