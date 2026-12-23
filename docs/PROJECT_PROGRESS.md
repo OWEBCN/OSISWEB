@@ -845,3 +845,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - CI run `51446184670` pada exact head tersebut **SUCCESS 3/3**: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
 - Merge commit: `4249abfbc54fe5d7db69241aed2f8d519a6b329b`. Perubahan membatasi effective-date checks khusus pada dua endpoint history aktif; resolver bersama untuk detail, division placement, dan mutasi tetap mempertahankan kontrak sebelumnya.
 - Jalur arsip eksplisit per periode tetap pekerjaan terpisah sesuai `period-scoped-historical-read-contract.md`; merge ini tidak mengklaim mengimplementasikan archive reader.
+
+
+## CI correction — PR #400 active-period identifier test (24 Desember 2026)
+
+- Exact-head run `51447300568` gagal pada Go API/database karena karakter backslash literal sebelum delimiter raw SQL Go di test baru (`illegal character U+005C`); Web checks lulus dan Browser E2E masih berjalan saat kegagalan ditemukan.
+- Akar masalah berada pada penulisan test, bukan migration atau runtime code. Delimiter SQL sudah dinormalisasi menjadi raw-string backtick Go yang valid; seluruh predicate/test intent tetap sama.
+- CI harus dijalankan ulang pada exact head yang telah dikoreksi. Jangan merge berdasarkan run gagal atau hasil job lain yang masih berjalan.
