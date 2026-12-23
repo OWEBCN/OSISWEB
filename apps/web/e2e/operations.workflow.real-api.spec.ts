@@ -486,6 +486,9 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
 
     const eligibleMembers = await apiRequest(approverPage, `${base}/eligible-members/roles`);
     expect(eligibleMembers.status, JSON.stringify(eligibleMembers)).toBe(200);
+    const issueEligibleMembers = await apiRequest(approverPage, `${base}/eligible-members/issues`);
+    expect(issueEligibleMembers.status, JSON.stringify(issueEligibleMembers)).toBe(200);
+    expect(issueEligibleMembers.data?.items).toEqual(eligibleMembers.data?.items);
     const operationalMembershipID = eligibleMembers.data?.items?.[0]?.membership_id;
     expect(operationalMembershipID).toBeTruthy();
 
