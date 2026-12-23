@@ -890,3 +890,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #400 `test(db): verify public identifier period write boundaries` merged as `6fb6ebae97de72680c620057f84662aefccec02d` from exact head `bf33e913963dcb56f40677fab515e07cfa059b51`.
 - Exact-head CI run `51450349560` completed **SUCCESS 3/3**: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
 - OWB-114 is now **PASS**: active-period membership, period-person number allocation, and appointment writes are covered by the new PostgreSQL test; draft and archived boundaries are covered by the existing migration/integration suite. OWB-115 remains UNVERIFIED because actor separation for role-code configuration is a distinct application authorization question.
+
+
+## Delegation self-operation and protected permission guard test (24 Desember 2026)
+
+- Added an isolated PostgreSQL integration test proving the database rejects self-delegation and the seeded `access.role_assignment.manage` permission remains non-delegable and cannot be attached to a delegation.
+- The test does not add delegation-management APIs, roles, permission grants, or change delegation policy. OWB-070 remains UNVERIFIED until exact-head CI and the full protected-role invariant review are complete.
