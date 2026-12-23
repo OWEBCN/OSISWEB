@@ -133,3 +133,41 @@ func TestEvidencePeriodLockSerializesWithArchival(t *testing.T) {
 		t.Fatalf("rollback evidence writer transaction: %v", err)
 	}
 }
+
+func TestEvidencePeriodLockAllowsDraftAndActive(t *testing.T) {
+	db := openEvidencePeriodLockTestDB(t)
+	draftPeriodID := createEvidencePeriodLockFixture(t, db, "draft")
+	t.Run("draft", func(t *testing.T) {
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := lockWritableEvidencePeriod(context.Background(), tx, draftPeriodID); err != nil {
+			t.Fatalf("lockWritableEvidencePeriod(draft) error=%v, want nil", err)
+		}
+	})
+
+	// The schema permits only one active period. Reuse an isolated database's
+	// existing active fixture rather than creating a competing active period.
+	var activePeriodID string
+	err := db.QueryRowContext(context.Background(),
+		"SELECT id::text FROM organization.periods WHERE status='active' ORDER BY starts_on DESC LIMIT 1",
+	).Scan(&activePeriodID)
+	if errors.Is(err, sql.ErrNoRows) {
+		t.Skip("no active period fixture exists in the isolated integration database")
+	}
+	if err != nil {
+		t.Fatalf("resolve existing active period fixture: %v", err)
+	}
+	t.Run("active", func(t *testing.T) {
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := lockWritableEvidencePeriod(context.Background(), tx, activePeriodID); err != nil {
+			t.Fatalf("lockWritableEvidencePeriod(active) error=%v, want nil", err)
+		}
+	})
+}
