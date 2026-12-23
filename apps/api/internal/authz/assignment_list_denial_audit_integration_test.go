@@ -17,7 +17,7 @@ func TestListRoleAssignmentsDenialIsAuditedWithoutReturningRecords(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assignmentID, err := service.AssignRole(context.Background(), f.userID, RoleAssignmentInput{
+	_, err = service.AssignRole(context.Background(), f.userID, RoleAssignmentInput{
 		TargetUserID: targetID,
 		RoleCode: "anggota",
 		Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
