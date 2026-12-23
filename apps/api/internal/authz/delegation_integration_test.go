@@ -740,3 +740,43 @@ func TestDelegationWithoutExplicitExpiryEndsWhenGrantPeriodCloses(t *testing.T) 
 		t.Fatal("delegation without explicit expiry must stop when its grant period closes")
 	}
 }
+
+func TestDelegationCannotBeRevokedAfterGrantPeriodIsArchived(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	authorization := configuredDelegationService(t, f, executive)
+	service, err := NewDelegationService(f.db, authorization)
+	if err != nil {
+		t.Fatalf("NewDelegationService: %v", err)
+	}
+	ctx := context.Background()
+
+	if _, err := f.db.ExecContext(ctx,
+		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+		t.Fatalf("archive delegation grant period: %v", err)
+	}
+	if err := service.Revoke(ctx, executive.grantorID, executive.delegationID,
+		"Ordinary delegation revocation is not permitted after period closure."); !errors.Is(err, ErrDelegationNotActive) {
+		t.Fatalf("Revoke after grant-period archival error=%v, want ErrDelegationNotActive", err)
+	}
+
+	var revokedAt sql.NullTime
+	if err := f.db.QueryRowContext(ctx,
+		"SELECT revoked_at FROM access.delegations WHERE id=$1::uuid", executive.delegationID,
+	).Scan(&revokedAt); err != nil {
+		t.Fatal(err)
+	}
+	if revokedAt.Valid {
+		t.Fatalf("closed-period delegation was revoked at %s", revokedAt.Time)
+	}
+	var revokedEvents int
+	if err := f.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM access.delegation_events WHERE delegation_id=$1::uuid AND event_type='revoked'",
+		executive.delegationID,
+	).Scan(&revokedEvents); err != nil {
+		t.Fatal(err)
+	}
+	if revokedEvents != 0 {
+		t.Fatalf("closed-period delegation has %d revocation events, want 0", revokedEvents)
+	}
+}
