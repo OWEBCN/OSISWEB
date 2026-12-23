@@ -825,3 +825,23 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Akar masalah: predicate tanggal efektif ditempatkan pada resolver bersama `memberPeriodScope`, sehingga cakupannya melampaui dua endpoint riwayat yang menjadi tujuan hardening.
 - Koreksi lanjutan: kembalikan `memberPeriodScope` ke perilaku semula dan gunakan resolver `memberHistoryPeriodScope` khusus untuk appointment-history serta membership-change-history. Predicate tanggal efektif tetap diterapkan langsung pada kedua query riwayat sebagai defense in depth.
 - Tujuan koreksi ini mempertahankan kontrak 404 untuk detail/penempatan/mutasi sambil tetap menolak akses riwayat membership yang belum efektif atau sudah kedaluwarsa. CI exact-head setelah koreksi ini wajib lulus seluruh tiga job sebelum merge.
+
+
+## Backlog evidence reconciliation — public identifier period locking (24 Desember 2026)
+
+- OWB-113 diverifikasi **PASS** berdasarkan migration `00050_member_public_identifiers.sql`: trigger `organization.allocate_period_person_number()` mengambil `organization.periods FOR UPDATE` berdasarkan `NEW.period_id` sebelum counter dialokasikan, menolak periode hilang/archived, dan mengunci parent period sebagai serialisasi terhadap archival.
+- Bukti PostgreSQL berada di `apps/api/internal/database/public_organization_identifiers_integration_test.go`: pembuatan membership, alokasi nomor paralel yang menghasilkan nomor unik berurutan, penolakan penghapusan history, dan nomor berikutnya tidak menggunakan ulang nomor yang pernah dialokasikan.
+- OWB-114 tetap **UNVERIFIED** sampai test positif active-period yang baru ditambahkan lulus CI exact-head; fixture migration 00050 yang ada membuktikan draft-period acceptance dan archived-period rejection.
+- OWB-115 tetap **UNVERIFIED** karena bukti database tidak menetapkan pemisahan aktor requester, decision-maker, dan executor pada jalur aplikasi.
+
+## Regression coverage added — active-period public identifiers (24 Desember 2026)
+
+- Menambahkan PostgreSQL integration test yang menggunakan periode aktif yang sudah ada (atau membuat satu hanya jika database test belum memilikinya) untuk membuktikan pembuatan membership, alokasi nomor periode, dan appointment tetap diterima.
+- Test memakai transaksi dan rollback sehingga tidak mengubah periode aktif yang sudah ada. Status backlog OWB-114 tidak dinaikkan sebelum exact-head CI membuktikan test ini lulus.
+
+## Merge dan validasi — PR #397 (24 Desember 2026)
+
+- PR #397 `fix(member): enforce effective membership dates on history reads` merged setelah exact-head `dfd297df0d529cdaafef1463f309d1bfcdde53d5` diverifikasi.
+- CI run `51446184670` pada exact head tersebut **SUCCESS 3/3**: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
+- Merge commit: `4249abfbc54fe5d7db69241aed2f8d519a6b329b`. Perubahan membatasi effective-date checks khusus pada dua endpoint history aktif; resolver bersama untuk detail, division placement, dan mutasi tetap mempertahankan kontrak sebelumnya.
+- Jalur arsip eksplisit per periode tetap pekerjaan terpisah sesuai `period-scoped-historical-read-contract.md`; merge ini tidak mengklaim mengimplementasikan archive reader.
