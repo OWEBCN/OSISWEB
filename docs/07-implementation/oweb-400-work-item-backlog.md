@@ -1,11 +1,11 @@
-# OWEB — 400 Work-Item Backlog & Verification Matrix
+# OWEB — 600 Work-Item Backlog & Verification Matrix
 
 > Status: **audit backlog / verification program**, not a claim that 400 defects exist. Each item must be checked against current code, tests, policy, and evidence. Implement a fix only when a concrete gap is demonstrated. Mark DONE only with a linked commit/PR and passing evidence. Items blocked by policy or infrastructure remain BLOCKED, never silently skipped.
 
 ## Operating rules
 
 - Baseline: main at 26778f8dca6db354b600ba2437f2e45630df5c25 (23 December 2026).
-- 400 individually trackable verification units across 10 lanes; this is a multi-wave backlog, not a single PR batch.
+- 600 individually trackable verification units across 10 lanes; this is a multi-wave backlog, not a single PR batch.
 - Run 40–80 independent audit/verification tasks concurrently where practical. Keep implementation PR concurrency around 20–30 until CI queue, review quality, and merge-conflict rates demonstrate safe headroom.
 - Each task may end as PASS (evidence exists), FIX (gap found and corrected), BLOCKED (policy/provider/authority gate), or NOT-APPLICABLE (with reason). Initial state is UNVERIFIED.
 - Parallelize read-only audits, independent tests, docs reconciliation, and isolated UI/accessibility work. Serialize shared migrations, authorization primitives, router changes, common UI components, and dependent API/schema contracts.
@@ -472,7 +472,7 @@
 - Test DB success is not production DB privilege attestation. CI success is not a restore drill, storage policy proof, or production scanner deployment.
 - A control is production-verified only against the actual selected deployment environment with dated evidence and approval.
 - At the end of each wave, reconcile this matrix with docs/PROJECT_PROGRESS.md, milestone documents, PRs, CI runs, and the security evidence register.
-- Do not convert all 400 items into PRs. Group changes by coherent outcome and dependency; keep each PR independently reviewable and testable.
+- Do not convert all 600 items into PRs. Group changes by coherent outcome and dependency; keep each PR independently reviewable and testable.
 
 
 ## Lane K — Role-specific workflows mapped from ROLE NEEDS.txt (OWB-401–OWB-600)
