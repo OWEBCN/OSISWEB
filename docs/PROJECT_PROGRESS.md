@@ -910,3 +910,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Exact-head Go API/database run `51450967168` failed the new expired-session HTTP case: expected 410, received 503. Web checks passed; Browser E2E was still running.
 - The 503 is emitted when `finishUploadSession` returns an error. A diagnostic assertion has been added to surface the underlying transaction/audit error on the next exact-head run; no production behavior is being relaxed. The backlog remains UNVERIFIED until the root cause is fixed and all three checks pass.
+
+
+## Root cause and fix — expired upload terminal transition (24 Desember 2026)
+
+- Diagnostic exact-head run `51451887866` exposed the database error: `inconsistent types deduced for parameter $3 (SQLSTATE 42P08)` in `finishUploadSession`.
+- The same SQL parameter was inferred once from `state=$3` and again in `CASE WHEN $3 IN (...)`, producing a PostgreSQL type-inference conflict. This affected the shared terminal helper used for both expiry and pre-scan rejection.
+- Fixed by setting `uploaded_at=NULL` directly in this helper. Its callers only record terminal `expired`/`rejected` outcomes, for which NULL is the required invariant. The integration test retains HTTP-level expiry, audit, and replay assertions; diagnostic-only code was removed. Exact-head CI must rerun before merge.
