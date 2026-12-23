@@ -200,7 +200,7 @@
 
 | ID | Area | Verification unit | Initial status |
 |---|---|---|---|
-| OWB-161 | Budget, revision, and budget line | Verify authorized state transitions and separation-of-duties matrix; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
+| OWB-161 | Budget, revision, and budget line | Verify authorized state transitions and separation-of-duties matrix; record code/test/evidence and fix only a proven gap. | [x] PASS — PostgreSQL integration verifies treasurer submission, chair revision/review as a separate step, Pembina final approval only after review, and rejection of chair final approval or Pembina review. Submitted lines/revision terms become immutable, while requested revisions can be corrected and resubmitted: [finance_budget_integration_test.go#L54-L105](https://github.com/OWEBCN/OSISWEB/blob/main/apps/api/internal/database/finance_budget_integration_test.go#L54-L105). |
 | OWB-162 | Budget, revision, and budget line | Verify period-first locking and archived-period mutation rejection; record code/test/evidence and fix only a proven gap. | [x] PASS — all eight budget mutation handlers acquire `lockWritablePeriod` before their business writes; PostgreSQL tests cover draft/active acceptance, archived rejection, and close-vs-writer serialization: [finance_budget.go#L90-L249](https://github.com/OWEBCN/OSISWEB/blob/main/apps/api/internal/operations/finance_budget.go#L90-L249), [period_lock_integration_test.go#L58-L171](https://github.com/OWEBCN/OSISWEB/blob/main/apps/api/internal/operations/period_lock_integration_test.go#L58-L171). |
 | OWB-163 | Budget, revision, and budget line | Verify amount precision, sign, currency, and rounding boundaries; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
 | OWB-164 | Budget, revision, and budget line | Verify duplicate/idempotency and concurrent posting prevention; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
@@ -722,3 +722,5 @@ These items expand the broad module lanes into concrete role workflows found in 
 - OWB-071 is also verified in this wave from delegation lifecycle, export audit, and denial-audit tests. This brings the total explicitly evidenced PASS count recorded by the delivery waves to 16; it does not close remaining delegation, Pembina provenance, or period-closure gates.
 
 - OWB-169 is also verified by the same PostgreSQL-backed fund-request workflow: distinct requester/reviewer/approver/verifier/disburser actors are enforced. Total explicitly evidenced PASS items across the current delivery waves: 17. This does not grant permissions or make the application auto-post disbursements to cashbook.
+
+- OWB-161 is also verified by the PostgreSQL budget revision lifecycle test: submission, separate chair review, Pembina final decision, revision correction/resubmission, and post-submit immutability. Total explicitly evidenced PASS items in the delivery batch: 18.
