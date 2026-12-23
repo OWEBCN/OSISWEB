@@ -585,3 +585,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #269: pembaruan dokumentasi progress/backlog sedang menunggu seluruh job CI; jangan anggap merged sampai status final diverifikasi.
 - Backlog `oweb-600-work-item-backlog.md`: 600 ID unik (`OWB-001`–`OWB-600`) dalam 11 lane. Status awal tetap UNVERIFIED, kecuali item yang nanti ditandai dengan bukti spesifik.
 - 600 item adalah unit audit/verifikasi, bukan 600 defect atau 600 implementasi yang telah selesai. Setiap status PASS/FIX/BLOCKED/NOT-APPLICABLE wajib disertai bukti.
+
+
+## Pembaruan delivery wave #4 — 23 Desember 2026
+
+- PR #269 — rekonsiliasi PROJECT_PROGRESS, koreksi baseline/lane count backlog 600, delivery plan, dan docs index — merged pada `ddabcef3e8024c05ea7b3bb7e8c90c196135c65f`. CI run `51339110973` lulus 3/3 pada head `908394fe53aaad8bb20439281dec7f3beadd70f4`, termasuk Browser E2E dengan Go API dan PostgreSQL.
+- Main sekarang `ddabcef3e8024c05ea7b3bb7e8c90c196135c65f`. Post-merge push CI run `51339973995` masih berjalan pada saat catatan ini ditulis; status post-merge belum dinyatakan lulus.
+- PR #270 menambahkan inventaris source read dan scope gate M2.5; PR #271 merekonsiliasi dokumentasi status evidence lifecycle dan cashbook M2.4. Keduanya masih menunggu seluruh job CI dan belum dianggap selesai.
+- Backlog `oweb-600-work-item-backlog.md` kini konsisten: 600 ID unik, 11 lane, baseline saat dibuat pada main `b3defae9708065d1341038be59a39fdfa28abda6`. Baseline historis tersebut tidak diubah; pembaruan status dan evidence dilakukan terpisah.
+- M2.5 tetap discovery-only. M2.6 tetap discovery/architecture boundary. Tidak ada shared calendar/feed/search/notification permission atau cross-period read yang diaktifkan.
+- M2.4 evidence upload/scanning/private-download source code tersedia; production readiness tetap blocked pada provider/storage, deployed scanner, effective DB privilege, backup/restore, retention/hold, monitoring, dan operational runbooks. Cashbook posting/write API belum tersedia.
