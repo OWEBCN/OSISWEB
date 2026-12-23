@@ -90,6 +90,42 @@ func (h *Handler) uploadSessionScope(r *http.Request) (authz.Scope, error) {
 	return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
 }
 
+
+var (
+	errEvidencePeriodNotFound = errors.New("evidence period not found")
+	errEvidencePeriodArchived = errors.New("evidence period is archived")
+)
+
+// lockWritableEvidencePeriod establishes the common lock order for evidence
+// writes: authoritative period first, then request/evidence/session rows.
+func lockWritableEvidencePeriod(ctx context.Context, tx *sql.Tx, periodID string) error {
+	var status string
+	err := tx.QueryRowContext(ctx, `
+		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
+	`, periodID).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errEvidencePeriodNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if status == "archived" {
+		return errEvidencePeriodArchived
+	}
+	return nil
+}
+
+func writeEvidencePeriodLockError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errEvidencePeriodNotFound):
+		writeError(w, http.StatusNotFound)
+	case errors.Is(err, errEvidencePeriodArchived):
+		writeError(w, http.StatusConflict)
+	default:
+		writeError(w, http.StatusServiceUnavailable)
+	}
+}
+
 type createEvidenceRequest struct { Label string `json:"label"` }
 type createUploadSessionRequest struct { FileName string `json:"file_name"` }
 
@@ -110,6 +146,10 @@ func (h *Handler) createEvidence(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
 	var evidenceID string
 	err = tx.QueryRowContext(r.Context(), `
 		INSERT INTO finance.fund_request_evidence(fund_request_id,period_id,label,created_by)
@@ -140,6 +180,10 @@ func (h *Handler) createUploadSession(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
 	var sessionID, expiresAt string
 	err = tx.QueryRowContext(r.Context(), `
 		INSERT INTO finance.fund_request_evidence_upload_sessions(
