@@ -960,3 +960,25 @@ The following are observations from the inspected `main` baseline, not assumptio
 - The current evaluator must be changed to check the immutable grant-period identity, not merely the current grantor/delegate appointments. A global resource scope must never bypass grant-period lifetime.
 - Keep the feature default-deny and disabled until the migration, legacy-row policy, narrow Ketua-only grant, create/amend/revoke service, immutable audit/revisions, evaluator, history/export, notifications, and integration tests are complete.
 - These gaps are repository-level findings. They do not prove which unmanaged objects or privileges exist in a production database; production inspection remains a separate gate.
+
+## Implementation update — membership period-first locking (PR #214)
+
+The member mutation family now follows the required period-first lock order:
+
+1. `lockWritableMemberPeriod` locks the authoritative `organization.periods` row with `FOR UPDATE` before membership, member, appointment, or change-request rows. Draft periods remain writable; archived periods return a conflict.
+2. Member-targeted mutations use the server-resolved period scope and acquire this lock before loading/locking the target membership:
+   - profile change (direct administrative application);
+   - member-number change (direct administrative application);
+   - membership-status change request submission;
+   - division-placement execution, including its appointment transition and immutable change-request event.
+3. Change-request mutations first resolve the request's persisted `period_id`, lock that period, then lock/revalidate the request and related membership/member rows in the same transaction:
+   - Pembina decision and application;
+   - submitter revision of requested values;
+   - submitter cancellation;
+   - submitter resubmission.
+4. Request lookups are constrained to the same `period_id` whose parent row was locked. Existing active-period checks, membership/date checks, permission middleware, approval separation, audit actor, immutable event history, and transactional boundaries remain in force.
+5. No permission grants, role scopes, appointment authority, or post-closure exception were added. A closed-period pending request cannot be ordinarily approved, edited, cancelled, or resubmitted.
+
+Integration coverage added in `apps/api/internal/member/mutations_integration_test.go` verifies archived-period rejection for member and request locks and verifies that a member writer waits on the authoritative period row lock. CI must pass before this work is considered merged.
+
+This implementation closes the member-mutation portion of the period-first inventory only. Organization-wide role-assignment create/revoke and Finance/Evidence writer families remain separate outstanding scopes.
