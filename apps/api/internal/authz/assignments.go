@@ -353,29 +353,6 @@ func (s *AssignmentService) RevokeRoleAssignment(
 	if revokedAt.Valid {
 		return ErrAssignmentNotActive
 	}
-	if actorUserID == targetUserID {
-		event := auditlog.EventFromContext(auditCtx, "authz.role_assignment.denied", auditlog.OutcomeDenied)
-		event.ReasonCode = "self_role_revocation_denied"
-		if err := auditlog.NewWriter(tx).Write(auditCtx, event); err != nil {
-			return fmt.Errorf("audit denied self role revocation: %w", err)
-		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("commit denied self role revocation audit: %w", err)
-		}
-		return ErrSelfAssignment
-	}
-	if roleCode == "admin" || roleCode == "pembina" {
-		event := auditlog.EventFromContext(auditCtx, "authz.role_assignment.denied", auditlog.OutcomeDenied)
-		event.ReasonCode = "protected_role_requires_manual_provisioning"
-		if err := auditlog.NewWriter(tx).Write(auditCtx, event); err != nil {
-			return fmt.Errorf("audit denied protected role revocation: %w", err)
-		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("commit denied protected role revocation audit: %w", err)
-		}
-		return ErrProtectedRole
-	}
-
 	scope := Scope{Type: ScopeType(scopeType)}
 	if periodID.Valid {
 		scope.PeriodID = periodID.String
