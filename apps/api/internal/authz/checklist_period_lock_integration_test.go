@@ -13,7 +13,7 @@ func TestChecklistTemplateInstantiationRespectsPeriodLifecycle(t *testing.T) {
 
 	createFixture := func(label string) (periodID, prokerID, templateID string) {
 		t.Helper()
-		suffix := fmt.Sprintf("%s_%d", label, time.Now().UnixNano())
+		suffix := fmt.Sprintf("cl_%d", time.Now().UnixNano())
 		if err := f.db.QueryRowContext(ctx, `
 			INSERT INTO organization.periods (period_code, name, starts_on, status)
 			VALUES ($1, $1, CURRENT_DATE, 'draft')
