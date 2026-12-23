@@ -36,6 +36,7 @@ ALTER TABLE organization.members
         CHECK (public_id ~ '^OID\.[0-9]{6,}$'),
     ADD CONSTRAINT members_public_id_unique UNIQUE (public_id);
 
+-- +goose StatementBegin
 CREATE FUNCTION organization.assign_member_public_id()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -55,6 +56,7 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+-- +goose StatementEnd
 
 CREATE TRIGGER members_public_id_immutable
 BEFORE INSERT OR UPDATE OF public_id ON organization.members
@@ -97,6 +99,7 @@ SELECT period_id, MAX(period_person_number)
 FROM organization.memberships
 GROUP BY period_id;
 
+-- +goose StatementBegin
 CREATE FUNCTION organization.allocate_period_person_number()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -139,6 +142,7 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+-- +goose StatementEnd
 
 CREATE TRIGGER memberships_allocate_period_person_number
 BEFORE INSERT OR UPDATE OF period_id, period_person_number
@@ -208,6 +212,7 @@ ALTER TABLE organization.member_appointments
         )
         ON DELETE RESTRICT;
 
+-- +goose StatementBegin
 CREATE FUNCTION organization.refresh_member_appointment_public_codes(target_period_id UUID)
 RETURNS VOID
 LANGUAGE plpgsql
@@ -233,7 +238,9 @@ BEGIN
       );
 END;
 $$;
+-- +goose StatementEnd
 
+-- +goose StatementBegin
 CREATE FUNCTION organization.assign_member_appointment_public_code()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -312,6 +319,7 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+-- +goose StatementEnd
 
 CREATE TRIGGER member_appointments_assign_public_code
 BEFORE INSERT OR UPDATE OF membership_id, period_id, position_id, public_code
@@ -319,6 +327,7 @@ ON organization.member_appointments
 FOR EACH ROW
 EXECUTE FUNCTION organization.assign_member_appointment_public_code();
 
+-- +goose StatementBegin
 CREATE FUNCTION organization.guard_period_public_code_change()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -337,12 +346,14 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+-- +goose StatementEnd
 
 CREATE TRIGGER periods_public_code_immutable
 BEFORE UPDATE OF public_period_code ON organization.periods
 FOR EACH ROW
 EXECUTE FUNCTION organization.guard_period_public_code_change();
 
+-- +goose StatementBegin
 CREATE FUNCTION organization.guard_position_public_role_code_change()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -367,12 +378,14 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+-- +goose StatementEnd
 
 CREATE TRIGGER positions_public_role_code_immutable
 BEFORE UPDATE OF public_role_code ON organization.positions
 FOR EACH ROW
 EXECUTE FUNCTION organization.guard_position_public_role_code_change();
 
+-- +goose StatementBegin
 CREATE FUNCTION organization.refresh_appointments_after_period_code()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -384,12 +397,14 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+-- +goose StatementEnd
 
 CREATE TRIGGER periods_refresh_appointment_codes
 AFTER UPDATE OF public_period_code ON organization.periods
 FOR EACH ROW
 EXECUTE FUNCTION organization.refresh_appointments_after_period_code();
 
+-- +goose StatementBegin
 CREATE FUNCTION organization.refresh_appointments_after_position_code()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -401,6 +416,7 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+-- +goose StatementEnd
 
 CREATE TRIGGER positions_refresh_appointment_codes
 AFTER UPDATE OF public_role_code ON organization.positions
