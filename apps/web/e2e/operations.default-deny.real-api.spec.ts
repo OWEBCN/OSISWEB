@@ -150,7 +150,7 @@ test("real API keeps every Operational Core area default-deny for an ordinary ac
   expect(results.reads, "all Operational Core read endpoints must deny an ordinary account").toEqual(
     results.reads.map((result) => ({ ...result, status: 403 })),
   );
-  expect(results.mutations).toHaveLength(59);
+  expect(results.mutations).toHaveLength(61);
   expect(results.mutations, "all fund request mutation endpoints must deny an ordinary account").toEqual(
     results.mutations.map((result) => ({ ...result, status: 403 })),
   );
