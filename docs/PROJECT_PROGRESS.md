@@ -841,3 +841,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head CI run `51448294693` completed SUCCESS 3/3: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
 - The integration test verifies a clean evidence version can issue a private signed GET URL only after period-scoped read authorization; it checks security response headers, metadata exposure, immutable issuance audit, pending-version denial, and fresh authorization after assignment revocation.
 - The test uses fixture credentials and does not prove production bucket privacy, object existence/reconciliation, R2 provisioning, CORS, or production credential safety. Those remain separate operational gates; no provider-specific deployment configuration was introduced.
+
+
+## Delegation negative-path regression coverage (24 Desember 2026)
+
+- Added PostgreSQL-backed evaluator coverage for anonymous subjects, grantors attempting to consume delegate-only grants, ordinary accounts without assignments, and malformed/cross-shaped scope objects.
+- The test asserts explicit default-deny reason codes for each case. It does not create a delegation-management endpoint, grant roles/permissions, or change delegation policy.
+- OWB-066 and OWB-067 are marked PASS only for the tested evaluator paths; remaining delegation lifecycle, race, and production administration gaps retain their existing status.
+- Validation is pending exact-head CI for PR #402; do not treat the test addition as proof until Go API/database and Browser E2E complete successfully.
