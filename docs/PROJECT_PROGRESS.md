@@ -589,10 +589,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 ## Pembaruan delivery wave #4 — 23 Desember 2026
 
-- PR #269 — rekonsiliasi PROJECT_PROGRESS, koreksi baseline/lane count backlog 600, delivery plan, dan docs index — merged pada `ddabcef3e8024c05ea7b3bb7e8c90c196135c65f`. CI run `51339110973` lulus 3/3 pada head `908394fe53aaad8bb20439281dec7f3beadd70f4`, termasuk Browser E2E dengan Go API dan PostgreSQL.
+- PR #269 — rekonsiliasi progress/backlog 600 item, delivery plan, dan docs index — merged pada `ddabcef3e8024c05ea7b3bb7e8c90c196135c65f`; CI run `51339110973` lulus 3/3 pada head `908394fe53aaad8bb20439281dec7f3beadd70f4`.
 - PR #271 — rekonsiliasi dokumentasi M2.4 evidence lifecycle dan cashbook — merged pada `8368cfa0cc5cd25d1d8642738ff1a7f8e333ee2f`; CI run `51339747875` lulus 3/3 pada head `1c7641aa123ef3ae6ad63d4efadaa53e0037255c`.
-- Main sekarang `8368cfa0cc5cd25d1d8642738ff1a7f8e333ee2f`. Post-merge push CI run `51340577230` masih berjalan pada saat catatan ini ditulis; status post-merge belum dinyatakan lulus.
-- PR #270 ditutup sebagai superseded karena perubahan README bertabrakan dengan pembaruan #269; penggantinya PR #273 membawa inventaris source read M2.5 dan indeks README di atas main terbaru. PR #273 masih menunggu seluruh job CI.
-- Backlog `oweb-600-work-item-backlog.md` kini konsisten: 600 ID unik, 11 lane, baseline saat dibuat pada main `b3defae9708065d1341038be59a39fdfa28abda6`. Baseline historis tersebut tidak diubah; pembaruan status dan evidence dilakukan terpisah.
-- M2.5 tetap discovery-only. M2.6 tetap discovery/architecture boundary. Tidak ada shared calendar/feed/search/notification permission atau cross-period read yang diaktifkan.
-- M2.4 evidence upload/scanning/private-download source code tersedia; production readiness tetap blocked pada provider/storage, deployed scanner, effective DB privilege, backup/restore, retention/hold, monitoring, dan operational runbooks. Cashbook posting/write API belum tersedia.
+- PR #273 — inventaris source read M2.5 dan indeks dokumentasi — merged pada `b0c3cb63b59170242e5e7dc482290f4131da307d`; CI run `51340447738` lulus 3/3 pada head `6c7ca7ca65017ee935de78fc5235ec7a117baf99`, termasuk Browser E2E dengan Go API dan PostgreSQL.
+- PR #270 ditutup sebagai superseded; konten inventaris penggantinya masuk melalui PR #273.
+- Main saat PR #273 digabung adalah `b0c3cb63b59170242e5e7dc482290f4131da307d`. Push CI pasca-merge run `51340577230` dan CI PR #272 run `51340646042` masih berjalan pada saat catatan ini diperbarui; tidak dinyatakan lulus sebelum status terminal.
+- PR #272 sedang diperbarui agar catatan progress tidak lagi menyebut PR #271 terbuka atau PR #273 menunggu CI.
+- Backlog `oweb-600-work-item-backlog.md`: 600 ID unik, 11 lane; baseline historis saat dibuat tetap `b3defae9708065d1341038be59a39fdfa28abda6`. Baseline tidak ditulis ulang; status/evidence diperbarui terpisah.
+- M2.5 tetap discovery-only: shared calendar/feed/search/notifications dan archive aggregation belum disetujui untuk implementasi atau pemberian permission. PR #273 hanya inventaris dokumentasi, tanpa route, schema, grant, atau cross-period access baru.
+- M2.4: upload/session/finalization/scanning/private-download source tersedia, tetapi kesiapan produksi belum terbukti. Cashbook schema dan read/history tersedia; belum ada cashbook posting/write API. Handler disbursement yang ada mengubah status fund request menjadi `disbursed` tanpa membuat ledger row secara atomik. Jangan anggap disbursement sebagai posting cashbook yang lengkap; kontrak akun, waktu transaksi, dan idempotency harus ditetapkan sebelum implementasi writer.
+- Production provider/hosting belum dipilih. R2, kredensial/CORS, ClamAV worker, production DB grants/ownership, backup/restore, retention/hold, monitoring, dan runbooks tetap gate terbuka.
