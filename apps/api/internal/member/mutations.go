@@ -1,8 +1,8 @@
 package member
 
 import (
-	"context"
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
