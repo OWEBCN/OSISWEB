@@ -72,9 +72,12 @@ func (h *Handler) memberPeriodScope(r *http.Request) (authz.Scope, error) {
 type Appointment struct {
 	Position string  `json:"position"`
 	Division *string `json:"division"`
+	PublicCode *string `json:"public_code"`
 }
 type Member struct {
 	MemberID string `json:"member_id"`
+	PublicID string `json:"public_id"`
+	PeriodPersonNumber int64 `json:"period_person_number"`
 	MemberNumber *string `json:"member_number"`
 	FullName string `json:"full_name"`
 	MemberStatus string `json:"member_status"`
@@ -88,7 +91,7 @@ type listResponse struct {
 	Total int `json:"total"`
 }
 
-const appointmentJSON = "COALESCE((SELECT json_agg(json_build_object('position', pos.name, 'division', div.name) ORDER BY pos.sort_order, pos.name) FROM organization.member_appointments ap JOIN organization.positions pos ON pos.id=ap.position_id AND pos.period_id=ap.period_id LEFT JOIN organization.divisions div ON div.id=ap.division_id AND div.period_id=ap.period_id WHERE ap.membership_id=ms.id AND ap.period_id=ms.period_id AND ap.status='active' AND pos.status='active' AND (div.id IS NULL OR div.status='active') AND (ap.starts_on IS NULL OR ap.starts_on<=CURRENT_DATE) AND (ap.ends_on IS NULL OR ap.ends_on>=CURRENT_DATE)), '[]'::json)"
+const appointmentJSON = "COALESCE((SELECT json_agg(json_build_object('position', pos.name, 'division', div.name, 'public_code', ap.public_code) ORDER BY pos.sort_order, pos.name) FROM organization.member_appointments ap JOIN organization.positions pos ON pos.id=ap.position_id AND pos.period_id=ap.period_id LEFT JOIN organization.divisions div ON div.id=ap.division_id AND div.period_id=ap.period_id WHERE ap.membership_id=ms.id AND ap.period_id=ms.period_id AND ap.status='active' AND pos.status='active' AND (div.id IS NULL OR div.status='active') AND (ap.starts_on IS NULL OR ap.starts_on<=CURRENT_DATE) AND (ap.ends_on IS NULL OR ap.ends_on>=CURRENT_DATE)), '[]'::json)"
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	scope, ok := authz.ScopeFromContext(r.Context())
@@ -111,7 +114,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable)
 		return
 	}
-	query := "SELECT m.id::text, m.member_number, m.full_name, m.status, ms.status, " + appointmentJSON + " FROM organization.members m JOIN organization.memberships ms ON ms.member_id=m.id WHERE ms.period_id=$1::uuid AND ms.status='active' AND m.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) AND EXISTS (SELECT 1 FROM organization.periods p WHERE p.id=ms.period_id AND p.status='active') ORDER BY m.full_name, m.id LIMIT $2 OFFSET $3"
+	query := "SELECT m.id::text, m.public_id, ms.period_person_number, m.member_number, m.full_name, m.status, ms.status, " + appointmentJSON + " FROM organization.members m JOIN organization.memberships ms ON ms.member_id=m.id WHERE ms.period_id=$1::uuid AND ms.status='active' AND m.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) AND EXISTS (SELECT 1 FROM organization.periods p WHERE p.id=ms.period_id AND p.status='active') ORDER BY m.full_name, m.id LIMIT $2 OFFSET $3"
 	rows, err := h.db.QueryContext(r.Context(), query, scope.PeriodID, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable)
@@ -123,7 +126,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		var item Member
 		var number sql.NullString
 		var appointments []byte
-		if err := rows.Scan(&item.MemberID, &number, &item.FullName, &item.MemberStatus, &item.MembershipStatus, &appointments); err != nil {
+		if err := rows.Scan(&item.MemberID, &item.PublicID, &item.PeriodPersonNumber, &number, &item.FullName, &item.MemberStatus, &item.MembershipStatus, &appointments); err != nil {
 			writeError(w, http.StatusServiceUnavailable)
 			return
 		}
@@ -157,11 +160,11 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound)
 		return
 	}
-	query := "SELECT m.id::text, m.member_number, m.full_name, m.status, ms.status, " + appointmentJSON + " FROM organization.members m JOIN organization.memberships ms ON ms.member_id=m.id WHERE m.id=$1::uuid AND ms.period_id=$2::uuid AND ms.status='active' AND m.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) AND EXISTS (SELECT 1 FROM organization.periods p WHERE p.id=ms.period_id AND p.status='active')"
+	query := "SELECT m.id::text, m.public_id, ms.period_person_number, m.member_number, m.full_name, m.status, ms.status, " + appointmentJSON + " FROM organization.members m JOIN organization.memberships ms ON ms.member_id=m.id WHERE m.id=$1::uuid AND ms.period_id=$2::uuid AND ms.status='active' AND m.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) AND EXISTS (SELECT 1 FROM organization.periods p WHERE p.id=ms.period_id AND p.status='active')"
 	var item Member
 	var number sql.NullString
 	var appointments []byte
-	err := h.db.QueryRowContext(r.Context(), query, memberID, scope.PeriodID).Scan(&item.MemberID, &number, &item.FullName, &item.MemberStatus, &item.MembershipStatus, &appointments)
+	err := h.db.QueryRowContext(r.Context(), query, memberID, scope.PeriodID).Scan(&item.MemberID, &item.PublicID, &item.PeriodPersonNumber, &number, &item.FullName, &item.MemberStatus, &item.MembershipStatus, &appointments)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound)
 		return
