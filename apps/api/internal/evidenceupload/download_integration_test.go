@@ -120,7 +120,7 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 		t.Fatalf("create fund request: %v", err)
 	}
 
-	var evidenceID, cleanVersionID, objectID string
+	var evidenceID, cleanVersionID, objectID, pendingVersionID string
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.fund_request_evidence(fund_request_id, period_id, label, created_by)
 		VALUES ($1::uuid, $2::uuid, 'Clean receipt', $3::uuid)
@@ -141,6 +141,17 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 	}
 	if err := evidencescan.RecordTerminalResult(ctx, tx, cleanVersionID, evidencescan.VerdictClean); err != nil {
 		t.Fatalf("record clean evidence scan: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_request_evidence_versions(
+			evidence_id, fund_request_id, period_id, version_number, storage_object_id,
+			original_file_name, media_type, byte_size, checksum_sha256, uploaded_by
+		)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 2, gen_random_uuid(),
+		        'pending-receipt.pdf', 'application/pdf', 4321, repeat('b', 64), $4::uuid)
+		RETURNING id::text
+	`, evidenceID, requestID, periodID, requesterID).Scan(&pendingVersionID); err != nil {
+		t.Fatalf("create pending evidence version: %v", err)
 	}
 
 	var roleID, permissionID string
@@ -258,7 +269,7 @@ func TestPrivateEvidenceDownloadRequiresFreshAuthorizationAndAudits(t *testing.T
 	pending := call("/api/v1/operations/periods/" + periodID +
 		"/fund-requests/" + requestID +
 		"/evidence/" + evidenceID +
-		"/versions/00000000-0000-4000-8000-000000000004/download")
+		"/versions/"+pendingVersionID+"/download")
 	if pending.Code != http.StatusNotFound {
 		t.Fatalf("unknown/non-clean version status=%d body=%s, want 404", pending.Code, pending.Body.String())
 	}
