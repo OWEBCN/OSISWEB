@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"sync"
 	"testing"
 	"time"
 )
@@ -205,4 +206,111 @@ func TestPublicOrganizationIdentifiers(t *testing.T) {
 		INSERT INTO organization.member_appointments(membership_id, period_id, position_id, status)
 		VALUES ($1::uuid, $2::uuid, $3::uuid, 'active')
 	`, membershipOneID, periodID, positionID)
+}
+
+
+func TestPeriodPersonNumberAllocationSerializesConcurrentMemberships(t *testing.T) {
+	db := openAuditIntegrationDB(t)
+	db.SetMaxOpenConns(4)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var periodID, firstMemberID, secondMemberID, thirdMemberID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO organization.periods(period_code, name, starts_on, status)
+		VALUES ($1, 'Concurrent period identifier test', CURRENT_DATE, 'draft')
+		RETURNING id::text
+	`, "concurrent_"+suffix).Scan(&periodID); err != nil {
+		t.Fatalf("create concurrent test period: %v", err)
+	}
+
+	createMember := func(number string) string {
+		t.Helper()
+		var memberID string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO organization.members(member_number, full_name, status)
+			VALUES ($1, 'Concurrent Identifier Member', 'active')
+			RETURNING id::text
+		`, number+"_"+suffix).Scan(&memberID); err != nil {
+			t.Fatalf("create concurrent test member: %v", err)
+		}
+		return memberID
+	}
+	firstMemberID = createMember("concurrent_a")
+	secondMemberID = createMember("concurrent_b")
+	thirdMemberID = createMember("concurrent_c")
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for _, memberID := range []string{firstMemberID, secondMemberID} {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			_, err := db.ExecContext(ctx, `
+				INSERT INTO organization.memberships(member_id, period_id, status, starts_on)
+				VALUES ($1::uuid, $2::uuid, 'active', CURRENT_DATE)
+			`, id, periodID)
+			errs <- err
+		}(memberID)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent membership allocation: %v", err)
+		}
+	}
+
+	rows, err := db.QueryContext(ctx, `
+		SELECT period_person_number
+		FROM organization.memberships
+		WHERE period_id=$1::uuid
+		ORDER BY period_person_number
+	`, periodID)
+	if err != nil {
+		t.Fatalf("read concurrently allocated numbers: %v", err)
+	}
+	var numbers []int64
+	for rows.Next() {
+		var number int64
+		if err := rows.Scan(&number); err != nil {
+			_ = rows.Close()
+			t.Fatalf("scan allocated number: %v", err)
+		}
+		numbers = append(numbers, number)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		t.Fatalf("iterate allocated numbers: %v", err)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatalf("close allocated number rows: %v", err)
+	}
+	if len(numbers) != 2 || numbers[0] != 1 || numbers[1] != 2 {
+		t.Fatalf("concurrent allocations must be unique and ordered [1 2], got %v", numbers)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+		DELETE FROM organization.memberships
+		WHERE member_id=$1::uuid AND period_id=$2::uuid
+	`, firstMemberID, periodID); err != nil {
+		t.Fatalf("delete first test membership: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO organization.memberships(member_id, period_id, status, starts_on)
+		VALUES ($1::uuid, $2::uuid, 'active', CURRENT_DATE)
+	`, thirdMemberID, periodID); err != nil {
+		t.Fatalf("create membership after deletion: %v", err)
+	}
+	var nextNumber int64
+	if err := db.QueryRowContext(ctx, `
+		SELECT period_person_number FROM organization.memberships
+		WHERE member_id=$1::uuid AND period_id=$2::uuid
+	`, thirdMemberID, periodID).Scan(&nextNumber); err != nil {
+		t.Fatalf("read membership number after deletion: %v", err)
+	}
+	if nextNumber != 3 {
+		t.Fatalf("deleted membership number must not be reused; got next number %d, want 3", nextNumber)
+	}
 }
