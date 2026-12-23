@@ -260,3 +260,14 @@ Revision numbers begin at 1 for creation and increment by exactly 1 for each suc
 ### Compatibility rollout
 
 A staged NOT VALID check/constraint may be used to avoid an immediate table scan or reject all legacy rows during additive deployment, but it must still reject new invalid writes. Before validating a final NOT NULL constraint, produce a reconciliation report for every legacy delegation, with evidence references and a reviewed outcome. Unknown rows remain non-authorizing; do not delete them simply to make the constraint pass.
+
+## Current-main reconciliation — persisted grant period and lifecycle service (23 December 2026)
+
+The earlier statements in this design describing no persisted original grant-period identity and no production delegation mutation service are historical snapshots and are superseded by the current implementation:
+
+- Migrations `00041`–`00046` persist immutable `grant_period_id`, enforce grant-period-bound event insertion, require a creation event, enforce canonical revision snapshots, and add bounded immutable export audit records.
+- `apps/api/internal/authz/delegations.go` implements create/amend/revoke service operations using the original grant period and period-first lock ordering.
+- The service and authenticated handler factories remain deliberately unregistered. `access.delegation.manage` has no role-permission grant. Do not treat internal service availability as authorization to enable production endpoints.
+- The production DB trust-boundary and actor-provenance review remains blocking. No production role/grant assumptions are made by this update.
+
+No runtime behavior or policy is changed by this documentation update.
