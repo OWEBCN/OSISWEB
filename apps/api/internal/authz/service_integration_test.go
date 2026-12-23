@@ -317,6 +317,38 @@ func TestProjectScopeUsesPersistedPeriodAndDivisionForAuthorization(t *testing.T
 	if decision.Allowed { t.Fatal("division assignment must not grant access to a project in another division") }
 }
 
+func TestProjectWithoutDivisionRequiresPeriodAssignment(t *testing.T) {
+	periodFixture := newFixture(t)
+	periodID, _ := periodFixture.periodAndDivision(t, "project_without_division_period")
+	var periodProjectID string
+	if err := periodFixture.db.QueryRowContext(context.Background(), `
+		INSERT INTO operations.prokers (period_id, division_id, code, title, created_by)
+		VALUES ($1::uuid, NULL, $2, $2, $3::uuid)
+		RETURNING id::text
+	`, periodID, fmt.Sprintf("project_period_scope_%d", time.Now().UnixNano()), periodFixture.userID).Scan(&periodProjectID); err != nil {
+		t.Fatalf("create period-scoped project without division: %v", err)
+	}
+	periodFixture.assign(t, ScopePeriod, periodID, "")
+	if decision := periodFixture.authorize(t, Scope{Type: ScopeProject, ProjectID: periodProjectID}); !decision.Allowed {
+		t.Fatalf("period assignment should authorize project without division: %+v", decision)
+	}
+
+	divisionFixture := newFixture(t)
+	divisionPeriodID, divisionID := divisionFixture.periodAndDivision(t, "project_without_division_restricted")
+	var divisionProjectID string
+	if err := divisionFixture.db.QueryRowContext(context.Background(), `
+		INSERT INTO operations.prokers (period_id, division_id, code, title, created_by)
+		VALUES ($1::uuid, NULL, $2, $2, $3::uuid)
+		RETURNING id::text
+	`, divisionPeriodID, fmt.Sprintf("project_division_scope_%d", time.Now().UnixNano()), divisionFixture.userID).Scan(&divisionProjectID); err != nil {
+		t.Fatalf("create unassigned project for division-scope test: %v", err)
+	}
+	divisionFixture.assign(t, ScopeDivision, divisionPeriodID, divisionID)
+	if decision := divisionFixture.authorize(t, Scope{Type: ScopeProject, ProjectID: divisionProjectID}); decision.Allowed {
+		t.Fatalf("division assignment must not authorize a project without a division: %+v", decision)
+	}
+}
+
 func TestDeniedAuthorizationIsAudited(t *testing.T) {
 	f := newFixture(t)
 	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
