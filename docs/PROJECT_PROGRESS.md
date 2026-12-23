@@ -802,3 +802,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Pada kelima run, Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL nyata masing-masing selesai dengan conclusion `success`. Tidak ada kegagalan pada kelima run ini.
 - Catatan ini hanya merekonsiliasi bukti CI; tidak mengubah status implementasi, permission, role grants, milestone, atau release gates. Finance source-to-ledger atomic posting dan kebijakan akun/rekonsiliasi tetap belum selesai; Finance disbursement tetap default-deny.
 - Commit pencatatan progres ini memicu CI push baru. Status CI untuk commit pencatatan harus diverifikasi terpisah; hasil kelima run di atas tidak otomatis menjadi bukti CI bagi commit baru.
+
+
+## Backlog evidence reconciliation — public identifier period locking (24 Desember 2026)
+
+- OWB-113 diverifikasi **PASS** berdasarkan migration `00050_member_public_identifiers.sql`: trigger `organization.allocate_period_person_number()` mengambil `organization.periods FOR UPDATE` berdasarkan `NEW.period_id` sebelum counter dialokasikan, menolak periode hilang/archived, dan mengunci parent period sebagai serialisasi terhadap archival.
+- Bukti PostgreSQL berada di `apps/api/internal/database/public_organization_identifiers_integration_test.go`: pembuatan membership, alokasi nomor paralel yang menghasilkan nomor unik berurutan, penolakan penghapusan history, dan nomor berikutnya tidak menggunakan ulang nomor yang pernah dialokasikan.
+- OWB-114 tetap **UNVERIFIED**: bukti yang diperiksa membuktikan draft-period acceptance dan archived-period denial, tetapi belum menunjukkan test positif untuk active period dalam unit test yang sama. OWB-115 tetap **UNVERIFIED** karena migrasi database tidak membuktikan pemisahan aktor requester, decision-maker, dan executor pada jalur aplikasi.
+- Tidak ada perubahan runtime, schema, migration, permission, role grant, atau kebijakan. Hanya status backlog yang memiliki bukti memadai yang direkonsiliasi; item lain tidak dinaikkan secara spekulatif.
