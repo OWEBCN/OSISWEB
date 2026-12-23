@@ -95,3 +95,27 @@ func TestReadEvidenceUploadBodyRejectsEmpty(t *testing.T) {
 		t.Fatalf("error = %v, want empty-body rejection", err)
 	}
 }
+
+func TestWriteEvidencePeriodLockErrorMapsLifecycleOutcomes(t *testing.T) {
+	tests := []struct {
+		name string
+		err error
+		wantStatus int
+	}{
+		{name: "missing period", err: errEvidencePeriodNotFound, wantStatus: http.StatusNotFound},
+		{name: "archived period", err: errEvidencePeriodArchived, wantStatus: http.StatusConflict},
+		{name: "database failure", err: errors.New("database unavailable"), wantStatus: http.StatusServiceUnavailable},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			writeEvidencePeriodLockError(recorder, test.err)
+			if recorder.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d", recorder.Code, test.wantStatus)
+			}
+			if got := recorder.Header().Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("Cache-Control = %q, want no-store", got)
+			}
+		})
+	}
+}
