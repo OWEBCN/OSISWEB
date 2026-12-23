@@ -22,6 +22,12 @@ This directory is the source of truth for project specifications and technical d
 | `13-runbooks/` | Operational procedures |
 | `archive/` | Superseded documents |
 
+## Active delivery references
+
+- `PROJECT_PROGRESS.md` — current merged implementation status, CI evidence, and outstanding gates.
+- `07-implementation/parallel-delivery-wave-plan.md` — dependency-aware parallel delivery and merge discipline.
+- `07-implementation/oweb-400-work-item-backlog.md` — 400 uniquely tracked audit and verification work items across 10 lanes; unverified entries are not assumed defects.
+
 ## Document rules
 
 - Give each document a stable identifier, title, version, and status.
