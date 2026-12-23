@@ -114,7 +114,7 @@ The wave is successful when validated changes are merged safely—not when a tar
 
 ## 8. Scale-up addendum — 400-item verification program (23 December 2026)
 
-The 600-item matrix in `oweb-400-work-item-backlog.md` expands the discovery backlog, not the number of simultaneous code changes.
+The 600-item matrix in `oweb-600-work-item-backlog.md` expands the discovery backlog, not the number of simultaneous code changes.
 
 - Maintain at least 600 uniquely identified audit/verification units across 10 lanes; use status and evidence fields to distinguish verified controls, proven defects, blocked decisions, and non-applicable checks.
 - Run 40–80 independent discovery, source-review, test-design, and evidence-reconciliation units concurrently when they do not share mutable files or assumptions.
