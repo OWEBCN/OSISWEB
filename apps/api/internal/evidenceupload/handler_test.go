@@ -120,3 +120,38 @@ func TestWriteEvidencePeriodLockErrorMapsLifecycleOutcomes(t *testing.T) {
 		})
 	}
 }
+
+
+func TestDownloadEvidenceRequiresResolvedAuthorizedPeriodScope(t *testing.T) {
+	presigner, err := objectstorage.NewR2Presigner(objectstorage.R2Config{
+		AccountID:       "0123456789abcdef0123456789abcdef",
+		Bucket:          "oweb-private-evidence",
+		AccessKeyID:     "test-access-key",
+		SecretAccessKey: "test-secret-key",
+	})
+	if err != nil {
+		t.Fatalf("create test presigner: %v", err)
+	}
+
+	handler := &Handler{presigner: presigner}
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/operations/periods/00000000-0000-4000-8000-000000000001/fund-requests/00000000-0000-4000-8000-000000000002/evidence/00000000-0000-4000-8000-000000000003/versions/00000000-0000-4000-8000-000000000004/download", nil)
+	request.SetPathValue("periodID", "00000000-0000-4000-8000-000000000001")
+	request.SetPathValue("requestID", "00000000-0000-4000-8000-000000000002")
+	request.SetPathValue("evidenceID", "00000000-0000-4000-8000-000000000003")
+	request.SetPathValue("versionID", "00000000-0000-4000-8000-000000000004")
+	recorder := httptest.NewRecorder()
+
+	// No authz middleware has attached the DB-resolved period scope. The handler
+	// must deny before touching its nil DB dependency or issuing a signed URL.
+	handler.downloadEvidence(recorder, request)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusNotFound)
+	}
+	if got := recorder.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store", got)
+	}
+	if strings.Contains(recorder.Body.String(), "download_url") || strings.Contains(recorder.Body.String(), "X-Amz-Signature") {
+		t.Fatalf("unauthorized response exposed a download capability: %s", recorder.Body.String())
+	}
+}
