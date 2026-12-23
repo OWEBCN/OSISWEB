@@ -2,6 +2,8 @@ package authz
 
 import (
 	"context"
+	"fmt"
+	"time"
 	"testing"
 )
 
@@ -72,3 +74,80 @@ func TestRevokedArchivedPeriodAssignmentRemainsDenied(t *testing.T) {
 	}
 }
 
+
+func TestExecutiveAppointmentDoesNotAuthorizeArchivedPeriod(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	periodID, _ := f.periodAndDivision(t, "archived_executive")
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
+	`, periodID); err != nil {
+		t.Fatalf("archive test period: %v", err)
+	}
+
+	memberCode := fmt.Sprintf("archive_exec_member_%d", time.Now().UnixNano())
+	var memberID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO organization.members (member_number, full_name, status)
+		VALUES ($1, 'Archived executive test member', 'active')
+		RETURNING id::text
+	`, memberCode).Scan(&memberID); err != nil {
+		t.Fatalf("create executive member: %v", err)
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE identity.users SET member_id=$2::uuid WHERE id=$1::uuid
+	`, f.userID, memberID); err != nil {
+		t.Fatalf("bind executive account to member: %v", err)
+	}
+	var membershipID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO organization.memberships (member_id, period_id, status, starts_on)
+		VALUES ($1::uuid, $2::uuid, 'active', CURRENT_DATE)
+		RETURNING id::text
+	`, memberID, periodID).Scan(&membershipID); err != nil {
+		t.Fatalf("create archived executive membership: %v", err)
+	}
+	positionCode := "ketua_wave15"
+	var positionID string
+	if err := f.db.QueryRowContext(ctx, `
+		INSERT INTO organization.positions (period_id, position_code, name, status)
+		VALUES ($1::uuid, $2, 'Ketua OSIS archived test', 'active')
+		RETURNING id::text
+	`, periodID, positionCode).Scan(&positionID); err != nil {
+		t.Fatalf("create archived executive position: %v", err)
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO organization.member_appointments
+			(membership_id, period_id, position_id, status, starts_on)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'active', CURRENT_DATE)
+	`, membershipID, periodID, positionID); err != nil {
+		t.Fatalf("create archived executive appointment: %v", err)
+	}
+	var ketuaRoleID string
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT id::text FROM access.roles WHERE role_code='ketua_osis'
+	`).Scan(&ketuaRoleID); err != nil {
+		t.Fatalf("lookup Ketua role: %v", err)
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments (user_id, role_id, scope_type, period_id)
+		VALUES ($1::uuid, $2::uuid, 'period', $3::uuid)
+	`, f.userID, ketuaRoleID, periodID); err != nil {
+		t.Fatalf("assign Ketua role in archived period: %v", err)
+	}
+
+	service, err := NewServiceWithConfig(f.db, Config{
+		KetuaPositionCode: positionCode,
+		WakilPositionCode: "wakil_wave15",
+	})
+	if err != nil {
+		t.Fatalf("configure executive authorization: %v", err)
+	}
+	decision, err := service.Authorize(ctx, f.userID, "member.read", Scope{Type: ScopePeriod, PeriodID: periodID})
+	if err != nil {
+		t.Fatalf("authorize archived executive read: %v", err)
+	}
+	if decision.Allowed {
+		t.Fatalf("archived-period Ketua appointment must not authorize current executive access: %+v", decision)
+	}
+}
