@@ -847,3 +847,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Push workflow run `51449284550` pada main setelah merge PR #401 dan pembaruan progress selesai **SUCCESS 3/3**: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
 - Run `51449207079` pada merge commit #401 juga **SUCCESS 3/3**. Keduanya memverifikasi code path setelah integrasi; run `51449284550` adalah validasi main setelah catatan progress merge ditambahkan.
+
+
+## Upload-session confirmation replay regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP integration test for the existing creator-bound upload-session confirmation route. Repeated confirmation of an already-uploaded session must return the same uploaded state, remain no-store, preserve the database state, and create no duplicate audit event.
+- The fixture uses a period-scoped `finance.fund_request.create` assignment and a test presigner; the uploaded-state replay path must return before any external object HEAD is attempted.
+- OWB-204 remains UNVERIFIED until exact-head CI passes and the remaining finalization replay/lease-expiry paths are verified separately.
