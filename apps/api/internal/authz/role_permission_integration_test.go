@@ -100,6 +100,73 @@ func TestConfirmedRolePermissionGrantsMatchApprovedBaseline(t *testing.T) {
 		}
 	}
 
+	// New Finance Core permissions are catalog entries only until a reviewed
+	// role/action matrix explicitly approves direct grants. Keep them default-deny
+	// for every seeded role; legacy finance.disburse is a distinct permission.
+	unapprovedFinancePermissions := []string{
+		"finance.fund_request.create",
+		"finance.fund_request.read",
+		"finance.fund_request.review",
+		"finance.fund_request.decide",
+		"finance.fund_request.verify",
+		"finance.fund_request.disburse",
+		"finance.cashbook.post",
+		"finance.cashbook.adjust",
+	}
+	seededRoles := []string{
+		"admin",
+		"pembina",
+		"ketua_osis",
+		"wakil_ketua_osis",
+		"sekretaris",
+		"bendahara",
+		"anggota",
+		"calon_anggota",
+	}
+	for _, permissionCode := range unapprovedFinancePermissions {
+		var permissionExists bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM access.permissions WHERE permission_code = $1
+			)
+		`, permissionCode).Scan(&permissionExists); err != nil {
+			t.Fatalf("check Finance Core permission %s exists: %v", permissionCode, err)
+		}
+		if !permissionExists {
+			t.Errorf("Finance Core permission %s is missing from the catalog", permissionCode)
+			continue
+		}
+		var delegable bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT is_delegable
+			FROM access.permissions
+			WHERE permission_code = $1
+		`, permissionCode).Scan(&delegable); err != nil {
+			t.Fatalf("check Finance Core permission %s delegability: %v", permissionCode, err)
+		}
+		if delegable {
+			t.Errorf("Finance Core permission %s must remain non-delegable", permissionCode)
+		}
+		for _, roleCode := range seededRoles {
+			var exists bool
+			if err := db.QueryRowContext(ctx, `
+				SELECT EXISTS (
+					SELECT 1
+					FROM access.role_permissions AS mapping
+					INNER JOIN access.roles AS role ON role.id = mapping.role_id
+					INNER JOIN access.permissions AS permission ON permission.id = mapping.permission_id
+					WHERE role.role_code = $1
+					  AND permission.permission_code = $2
+				)
+			`, roleCode, permissionCode).Scan(&exists); err != nil {
+				t.Fatalf("check unapproved mapping %s -> %s: %v", roleCode, permissionCode, err)
+			}
+			if exists {
+				t.Errorf("unapproved Finance Core mapping %s -> %s unexpectedly exists", roleCode, permissionCode)
+			}
+		}
+	}
+
 	var pembinaFinalDelegable bool
 	if err := db.QueryRowContext(ctx, `
 		SELECT is_delegable FROM access.permissions
