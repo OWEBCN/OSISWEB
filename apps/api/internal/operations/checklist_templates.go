@@ -20,7 +20,7 @@ func (h *Handler) applyProkerChecklistTemplate(w http.ResponseWriter, r *http.Re
 		writeOperationsError(w, http.StatusBadRequest)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
+	if !validateOperationsJSONBody(w, r, 8*1024) { return }
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	var request applyChecklistTemplateRequest

@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 
@@ -44,14 +43,9 @@ type committeeMember struct {
 	EndsAt *string `json:"ends_at"`
 }
 
-func decodeCommitteeJSON(w http.ResponseWriter,r *http.Request,dst any) bool {
-	r.Body=http.MaxBytesReader(w,r.Body,64*1024)
-	d:=json.NewDecoder(r.Body); d.DisallowUnknownFields()
-	if err:=d.Decode(dst); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
-	if err:=d.Decode(&struct{}{}); !errors.Is(err,io.EOF) { writeOperationsError(w,http.StatusBadRequest); return false }
-	return true
+func decodeCommitteeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return decodeOperationsJSON(w, r, dst, 64*1024)
 }
-
 func (h *Handler) listProkerCommittee(w http.ResponseWriter,r *http.Request) {
 	scope,ok:=authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type!=authz.ScopeProject || !validOperationsUUID(scope.ProjectID) { writeOperationsError(w,http.StatusServiceUnavailable); return }

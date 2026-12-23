@@ -38,7 +38,7 @@ func (h *Handler) createProkerAmendment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	if !validateOperationsJSONBody(w, r, 64*1024) { return }
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	var request createProkerAmendmentRequest
@@ -207,7 +207,7 @@ func (h *Handler) transitionProkerAmendment(w http.ResponseWriter, r *http.Reque
 		writeOperationsError(w, http.StatusBadRequest)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
+	if !validateOperationsJSONBody(w, r, 8*1024) { return }
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	var request workflowRequest
