@@ -35,6 +35,21 @@ async function apiRequest(page: Page, path: string, method = "GET", body?: unkno
   }, { path, method, body });
 }
 
+async function apiRequestRaw(page: Page, path: string, method: string, body: string) {
+  return page.evaluate(async ({ path, method, body }) => {
+    const response = await fetch(path, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body,
+    });
+    const text = await response.text();
+    let data: any = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    return { status: response.status, data };
+  }, { path, method, body });
+}
+
 test("real API completes Proker workflow with separate submitter, reviewer, approver, and immutable history", async ({ browser }) => {
   const submitterPage = await browser.newPage();
   const reviewerPage = await browser.newPage();
@@ -42,18 +57,28 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
 
   try {
     await signIn(submitterPage, submitterUsername);
-    const created = await apiRequest(submitterPage, "/api/v1/operations/prokers", "POST", {
+    const createPayload = {
       code: `E2E-WORKFLOW-${Date.now()}`,
       title: "Positive Proker workflow E2E",
       purpose: "Verify separated submit, administrative review, and approval.",
       description: "Synthetic record in disposable test database.",
       starts_on: "2026-12-20",
       ends_on: "2026-12-30",
-    });
+    };
+    const trailingCreateJSON = await apiRequestRaw(
+      submitterPage,
+      "/api/v1/operations/prokers",
+      "POST",
+      JSON.stringify(createPayload) + JSON.stringify({ unexpected: true }),
+    );
+    expect(trailingCreateJSON.status, JSON.stringify(trailingCreateJSON)).toBe(400);
+    const created = await apiRequest(submitterPage, "/api/v1/operations/prokers", "POST", createPayload);
     expect(created.status, JSON.stringify(created)).toBe(201);
     expect(created.data?.id).toBeTruthy();
 
     const base = `/api/v1/operations/prokers/${created.data.id}`;
+    const trailingWorkflowJSON = await apiRequestRaw(submitterPage, `${base}/submit`, "POST", "{}{}");
+    expect(trailingWorkflowJSON.status, JSON.stringify(trailingWorkflowJSON)).toBe(400);
     const submit = await apiRequest(submitterPage, `${base}/submit`, "POST", {});
     expect(submit.status, JSON.stringify(submit)).toBe(200);
     expect(submit.data?.workflow_status).toBe("submitted");
