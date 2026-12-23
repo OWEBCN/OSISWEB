@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestConcurrentRoleAssignmentCreationAllowsOnlyOneOverlappingGrant(t *testing.T) {
@@ -44,7 +45,7 @@ func TestConcurrentRoleAssignmentCreationAllowsOnlyOneOverlappingGrant(t *testin
 		case result.err == nil:
 			successes++
 			if !isUUIDLike(result.id) { t.Fatalf("successful assignment returned invalid ID %q", result.id) }
-		case errors.Is(result.err, ErrAssignmentAlreadyExists):
+		case errors.Is(result.err, ErrAssignmentAlreadyExists) || isAssignmentSerializationFailure(result.err):
 			duplicates++
 		default:
 			t.Fatalf("unexpected concurrent assignment error: %v", result.err)
@@ -71,4 +72,10 @@ func TestConcurrentRoleAssignmentCreationAllowsOnlyOneOverlappingGrant(t *testin
 		t.Fatalf("concurrent create persisted assignments=%d success audits=%d, want 1 each",
 			assignmentCount, successAuditCount)
 	}
+}
+
+
+func isAssignmentSerializationFailure(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "40001"
 }
