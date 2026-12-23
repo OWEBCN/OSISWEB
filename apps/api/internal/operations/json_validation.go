@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"unicode"
 )
@@ -24,6 +25,30 @@ func rejectDuplicateOperationsJSONKeys(body []byte) error {
 		return err
 	}
 	return nil
+}
+
+func decodeOperationsJSON(w http.ResponseWriter, r *http.Request, target any, maxBytes int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return false
+	}
+	if err := rejectDuplicateOperationsJSONKeys(body); err != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return false
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return false
+	}
+	return true
 }
 
 func canonicalOperationsJSONKey(key string) string {
