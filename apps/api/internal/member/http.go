@@ -15,13 +15,14 @@ type Handler struct {
 	db *sql.DB
 	sessions authz.SessionAuthenticator
 	authorization *authz.Service
+	originWrap func(http.Handler) http.Handler
 }
 
-func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *authz.Service) (*Handler, error) {
-	if db == nil || sessions == nil || authorization == nil {
+func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *authz.Service, originWrap func(http.Handler) http.Handler) (*Handler, error) {
+	if db == nil || sessions == nil || authorization == nil || originWrap == nil {
 		return nil, errors.New("member handler dependencies are required")
 	}
-	return &Handler{db: db, sessions: sessions, authorization: authorization}, nil
+	return &Handler{db: db, sessions: sessions, authorization: authorization, originWrap: originWrap}, nil
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
