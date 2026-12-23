@@ -751,3 +751,15 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #396 dibuat dari main `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`, head awal `029a60fcb4a7ee0fd334926d877fea42d9651be8`; mencakup perbaikan Markdown dan rencana concurrency bertahap sampai 60 PR. PR #396 masih menunggu CI.
 - CI post-merge PR #387 pada main commit `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`, run `51441285228`, masih berjalan saat update ini. Jangan klaim post-merge sukses sebelum ketiga job selesai.
 - PR #396 adalah perubahan dokumentasi saja; tidak menutup gate teknis M2.4/Finance/period lifecycle dan tidak mengubah izin atau konfigurasi produksi.
+
+
+## Update — 24 Desember 2026: wave 15, 60-file test-surface inventory
+
+- Menyelesaikan source inventory paralel terhadap **60 file test Go**: 20 Authentication/Authorization, 15 Evidence Upload/Scanner/Object Storage, 10 Membership, dan 15 Operations/Finance. Daftar path serta batas temuan ada di `docs/07-implementation/wave-15-backend-test-surface-inventory.md`.
+- Ini adalah 60 review surfaces/file inventory, bukan klaim 60 PR, 60 test executions, atau 60 fitur selesai. Kehadiran test function tidak otomatis berarti semua skenario telah diuji. Status test ditentukan oleh CI exact SHA.
+- CI post-merge PR #387 pada commit `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`, run `51441285228`, **SUCCESS 3/3**: Go API/database, Web, Browser E2E real Go API + PostgreSQL.
+- PR #396 head `6157ac1608640d2c1c7f9e5a0cee60310872b3ad`: Go API/database **SUCCESS**, Web **SUCCESS**, Browser E2E masih **IN_PROGRESS** pada pemeriksaan terakhir. Jangan merge sebelum E2E terminal sukses dan exact head diverifikasi ulang.
+- CI PR #396 run `51441469922` saat update: `in_progress` (conclusion: `pending`), head `6157ac1608640d2c1c7f9e5a0cee60310872b3ad`.
+- Source review mengonfirmasi `finance_cashbook.go` hanya menyediakan read/history; fund-request disbursement handler belum membuat cashbook ledger row. Catalog integration test memverifikasi permission Finance Core baru tidak memiliki direct grants untuk semua seeded roles, dan Operations default-deny E2E menguji disbursement route untuk ordinary account. Tidak ada role grant atau perubahan runtime dilakukan.
+- Source-to-ledger atomic posting, ledger/audit atomicity, idempotency, budget realization/reconciliation, serta approved role/action matrix tetap pekerjaan implementasi yang belum selesai. Jangan membuka production disbursement sebagai jalan pintas.
+- Perluasan ke 60 active PR tetap bertahap dan kondisional pada kapasitas CI/reviewer/conflict/post-merge. Jalankan discovery/test-design/evidence reconciliation paralel; buka PR implementasi hanya untuk perubahan independen dengan outcome dan test yang nyata.
