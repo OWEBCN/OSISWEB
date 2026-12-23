@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -855,5 +856,83 @@ func TestRoleAssignmentRequiresCurrentlyEffectiveTargetMembership(t *testing.T) 
 				t.Fatalf("assignment ID is not a UUID: %q", assignmentID)
 			}
 		})
+	}
+}
+
+
+func TestRoleAssignmentConcurrentDuplicateCreationLeavesSingleActiveGrant(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "assignment_concurrent")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatalf("NewAssignmentService: %v", err)
+	}
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+	input := RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode:     "anggota",
+		Scope:        Scope{Type: ScopePeriod, PeriodID: periodID},
+		Reason:       "Concurrent duplicate assignment integration test.",
+	}
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var wait sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			<-start
+			_, assignErr := service.AssignRole(ctx, f.userID, input)
+			results <- assignErr
+		}()
+	}
+	close(start)
+	wait.Wait()
+	close(results)
+
+	successes, failures := 0, 0
+	for assignErr := range results {
+		if assignErr == nil {
+			successes++
+		} else {
+			failures++
+		}
+	}
+	if successes != 1 || failures != 1 {
+		t.Fatalf("concurrent assignment outcomes: successes=%d failures=%d, want exactly one success and one denial/conflict", successes, failures)
+	}
+
+	var activeAssignments, createdAuditEvents int
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM access.user_role_assignments AS assignment
+		INNER JOIN access.roles AS role ON role.id=assignment.role_id
+		WHERE assignment.user_id=$1::uuid
+		  AND role.role_code='anggota'
+		  AND assignment.scope_type='period'
+		  AND assignment.period_id=$2::uuid
+		  AND assignment.revoked_at IS NULL
+		  AND (assignment.ends_at IS NULL OR assignment.ends_at > clock_timestamp())
+	`, targetID, periodID).Scan(&activeAssignments); err != nil {
+		t.Fatalf("count active duplicate assignments: %v", err)
+	}
+	if activeAssignments != 1 {
+		t.Fatalf("active duplicate assignments=%d, want exactly 1", activeAssignments)
+	}
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM audit.events
+		WHERE actor_user_id=$1::uuid
+		  AND action='authz.role_assignment.created'
+		  AND entity_type='user_role_assignment'
+	`, f.userID).Scan(&createdAuditEvents); err != nil {
+		t.Fatalf("count assignment creation audit events: %v", err)
+	}
+	if createdAuditEvents != 1 {
+		t.Fatalf("successful assignment audit events=%d, want exactly 1", createdAuditEvents)
 	}
 }

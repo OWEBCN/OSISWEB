@@ -917,3 +917,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #402 merged as `0e442fd4a314420a9ed83624cf52772de335f0b0` from exact head `7b42e4fe26478b85829fb1c31ee929ca8f020770`.
 - Exact-head CI run `51451550497` completed **SUCCESS 3/3**: Go API/database, Web checks, and Browser E2E with Go API + PostgreSQL.
 - The earlier failed run `51449136835` exposed an invalid fixture (empty division ID); the test now uses a persisted division in the same period. OWB-066 and OWB-067 are marked PASS for the tested evaluator/default-deny and scope-validation cases only. Other delegation lifecycle, grantor-provenance, race, and administration requirements remain separate.
+
+
+## Role-assignment concurrent duplicate regression coverage (24 Desember 2026)
+
+- Added a PostgreSQL-backed concurrent integration test that submits the same period-scoped role assignment from two goroutines at once.
+- The test requires exactly one successful creation, exactly one rejected/conflicting attempt, exactly one active assignment row, and exactly one successful immutable creation audit event. This covers the race boundary without weakening serializable transactions or adding uniqueness shortcuts that could alter assignment history.
+- OWB-064 remains UNVERIFIED until the corrected exact-head CI passes; this test does not claim to cover every stale-assignment or revocation race.
