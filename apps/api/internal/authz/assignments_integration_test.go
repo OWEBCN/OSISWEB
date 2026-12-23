@@ -524,3 +524,107 @@ func TestKetuaAloneCanManageRoleAssignmentsWithinActivePeriodScope(t *testing.T)
 	}
 }
 
+
+
+func TestRoleAssignmentCreateRejectsArchivedPeriod(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "assignment_create_archived")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+	if _, err := f.db.ExecContext(context.Background(),
+		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+		t.Fatalf("archive assignment period: %v", err)
+	}
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil { t.Fatal(err) }
+	_, err = service.AssignRole(context.Background(), f.userID, RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+		Reason: "Attempted role assignment after the period was archived.",
+	})
+	if !errors.Is(err, ErrAssignmentPeriodUnavailable) {
+		t.Fatalf("AssignRole archived period error=%v, want ErrAssignmentPeriodUnavailable", err)
+	}
+	var count int
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT COUNT(*) FROM access.user_role_assignments
+		WHERE user_id=$1::uuid AND period_id=$2::uuid
+	`, targetID, periodID).Scan(&count); err != nil { t.Fatal(err) }
+	if count != 0 { t.Fatalf("archived-period assignment created %d rows", count) }
+}
+
+func TestRoleAssignmentRevokeRejectsArchivedPeriod(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "assignment_revoke_archived")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil { t.Fatal(err) }
+	assignmentID, err := service.AssignRole(context.Background(), f.userID, RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+		Reason: "Create a valid assignment before closing its period.",
+	})
+	if err != nil { t.Fatalf("create pre-closure assignment: %v", err) }
+	if _, err := f.db.ExecContext(context.Background(),
+		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+		t.Fatalf("archive assignment period: %v", err)
+	}
+	err = service.RevokeRoleAssignment(context.Background(), f.userID, assignmentID,
+		"Attempted ordinary revocation after the period was archived.")
+	if !errors.Is(err, ErrAssignmentPeriodUnavailable) {
+		t.Fatalf("RevokeRoleAssignment archived period error=%v, want ErrAssignmentPeriodUnavailable", err)
+	}
+	var revoked bool
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT revoked_at IS NOT NULL FROM access.user_role_assignments WHERE id=$1::uuid
+	`, assignmentID).Scan(&revoked); err != nil { t.Fatal(err) }
+	if revoked { t.Fatal("archived-period assignment was revoked") }
+}
+
+func TestRoleAssignmentPeriodLockSerializesWithClosure(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "assignment_period_lock")
+	f.db.SetMaxOpenConns(3)
+	closer, err := f.db.Begin()
+	if err != nil { t.Fatal(err) }
+	defer func() { _ = closer.Rollback() }()
+	var status string
+	if err := closer.QueryRow(`
+		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
+	`, periodID).Scan(&status); err != nil { t.Fatalf("lock period for closure: %v", err) }
+	if status != "active" { t.Fatalf("fixture period status=%q, want active", status) }
+
+	writer, err := f.db.Begin()
+	if err != nil { t.Fatal(err) }
+	defer func() { _ = writer.Rollback() }()
+	var writerPID int
+	if err := writer.QueryRow("SELECT pg_backend_pid()").Scan(&writerPID); err != nil { t.Fatal(err) }
+	result := make(chan error, 1)
+	go func() { result <- lockActiveAssignmentPeriod(context.Background(), writer, periodID) }()
+
+	deadline := time.Now().Add(3 * time.Second)
+	waiting := false
+	for time.Now().Before(deadline) {
+		var isWaiting bool
+		if err := f.db.QueryRow(`
+			SELECT EXISTS (
+				SELECT 1 FROM pg_stat_activity
+				WHERE pid=$1 AND wait_event_type='Lock'
+			)
+		`, writerPID).Scan(&isWaiting); err != nil { t.Fatalf("inspect writer lock wait: %v", err) }
+		if isWaiting { waiting = true; break }
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !waiting { t.Fatal("role assignment writer did not wait for the authoritative period row lock") }
+	if err := closer.Commit(); err != nil { t.Fatalf("release period lock: %v", err) }
+	select {
+	case err := <-result:
+		if err != nil { t.Fatalf("assignment period lock after release: %v", err) }
+	case <-time.After(3 * time.Second):
+		t.Fatal("role assignment writer did not resume after period lock release")
+	}
+	if err := writer.Rollback(); err != nil { t.Fatalf("rollback writer transaction: %v", err) }
+}
