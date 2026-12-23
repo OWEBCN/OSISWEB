@@ -2,15 +2,14 @@ package operations
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"testing"
 	"time"
 )
 
-func createProjectPeriodLockFixture(t *testing.T, db interface {
-	QueryRowContext(context.Context, string, ...any) interface{ Scan(...any) error }
-}, periodID string) string {
+func createProjectPeriodLockFixture(t *testing.T, db *sql.DB, periodID string) string {
 	t.Helper()
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	var actorID, projectID string
