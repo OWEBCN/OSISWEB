@@ -110,3 +110,15 @@ Every implementation PR must state:
 7. Dependencies and any remaining policy/operational gate.
 
 The wave is successful when validated changes are merged safely—not when a target PR count is reached.
+
+
+## 8. Scale-up addendum — 400-item verification program (23 December 2026)
+
+The 400-item matrix in `oweb-400-work-item-backlog.md` expands the discovery backlog, not the number of simultaneous code changes.
+
+- Maintain at least 400 uniquely identified audit/verification units across 10 lanes; use status and evidence fields to distinguish verified controls, proven defects, blocked decisions, and non-applicable checks.
+- Run 40–80 independent discovery, source-review, test-design, and evidence-reconciliation units concurrently when they do not share mutable files or assumptions.
+- Keep implementation PR concurrency initially at 20–30. Increase only after at least two stable waves show acceptable CI queue time, reviewer throughput, merge-conflict rate, and post-merge health.
+- Treat PRs as integration units, not work-item counters: one PR may close several tightly related work items, and one work item may require a coordinated multi-PR dependency chain.
+- Do not start all 400 implementations at once. Prioritize security defects, dependency-unblocking work, missing regression evidence, and milestone-critical user outcomes.
+- Keep policy/provider/authority blockers visible in the matrix. In particular, no inferred Ketua/Pembina authority, no new organizational grants, no closed-period reopening, and no production provider assumptions.
