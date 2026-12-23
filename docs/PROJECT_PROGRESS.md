@@ -833,3 +833,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Test juga membuktikan versi yang tidak ditemukan/tidak clean tidak menghasilkan URL dan pencabutan assignment membuat request berikutnya ditolak oleh authorization middleware (fresh authorization), tanpa menambah audit issuance sukses.
 - Test menggunakan presigner dengan credential fixture, bukan koneksi ke bucket produksi. Private bucket policy, R2 provisioning, object-existence/reconciliation di deployment, proxy/log redaction, dan production credentials tetap gate operasional; tidak ada provider atau konfigurasi produksi baru yang diasumsikan.
 - OWB-208 tetap **UNVERIFIED** sampai CI exact-head lulus dan cakupan object reconciliation/production private bucket dibuktikan terpisah.
+
+
+## PR #401 merged — private evidence download regression tests (24 Desember 2026)
+
+- PR #401 (`test(evidence): verify private download authorization and audit`) merged by squash as commit `8bc8249933e99a2248f1affdb80ede213f99fbd4` from exact head `4c9b0d7d306ec6cef88f15902e71d9bc6fded0d7`.
+- Exact-head CI run `51448294693` completed SUCCESS 3/3: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
+- The integration test verifies a clean evidence version can issue a private signed GET URL only after period-scoped read authorization; it checks security response headers, metadata exposure, immutable issuance audit, pending-version denial, and fresh authorization after assignment revocation.
+- The test uses fixture credentials and does not prove production bucket privacy, object existence/reconciliation, R2 provisioning, CORS, or production credential safety. Those remain separate operational gates; no provider-specific deployment configuration was introduced.
