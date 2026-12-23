@@ -61,7 +61,9 @@ func TestLockWritablePeriodAllowsDraftAndActive(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			periodID := createPeriodLockFixture(t, db, status)
 			tx, err := db.Begin()
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			defer func() { _ = tx.Rollback() }()
 			if err := lockWritablePeriod(context.Background(), tx, periodID); err != nil {
 				t.Fatalf("lockWritablePeriod(%s) error=%v, want nil", status, err)
@@ -74,7 +76,9 @@ func TestLockWritablePeriodRejectsArchived(t *testing.T) {
 	db := openPeriodLockIntegrationDB(t)
 	periodID := createPeriodLockFixture(t, db, "archived")
 	tx, err := db.Begin()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer func() { _ = tx.Rollback() }()
 	if err := lockWritablePeriod(context.Background(), tx, periodID); !errors.Is(err, errWritablePeriodArchived) {
 		t.Fatalf("lockWritablePeriod(archived) error=%v, want errWritablePeriodArchived", err)
@@ -87,19 +91,29 @@ func TestLockWritablePeriodSerializesWithArchival(t *testing.T) {
 	periodID := createPeriodLockFixture(t, db, "draft")
 
 	closer, err := db.Begin()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer func() { _ = closer.Rollback() }()
 	var status string
 	if err := closer.QueryRow(`
 		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
-	`, periodID).Scan(&status); err != nil { t.Fatalf("lock period for archival: %v", err) }
-	if status != "draft" { t.Fatalf("fixture status=%q, want draft", status) }
+	`, periodID).Scan(&status); err != nil {
+		t.Fatalf("lock period for archival: %v", err)
+	}
+	if status != "draft" {
+		t.Fatalf("fixture status=%q, want draft", status)
+	}
 
 	writer, err := db.Begin()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer func() { _ = writer.Rollback() }()
 	var writerPID int
-	if err := writer.QueryRow("SELECT pg_backend_pid()").Scan(&writerPID); err != nil { t.Fatal(err) }
+	if err := writer.QueryRow("SELECT pg_backend_pid()").Scan(&writerPID); err != nil {
+		t.Fatal(err)
+	}
 	result := make(chan error, 1)
 	go func() { result <- lockWritablePeriod(context.Background(), writer, periodID) }()
 
@@ -109,15 +123,24 @@ func TestLockWritablePeriodSerializesWithArchival(t *testing.T) {
 		var isWaiting bool
 		if err := db.QueryRow(`
 			SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1 AND wait_event_type='Lock')
-		`, writerPID).Scan(&isWaiting); err != nil { t.Fatalf("inspect period writer lock wait: %v", err) }
-		if isWaiting { waiting = true; break }
+		`, writerPID).Scan(&isWaiting); err != nil {
+			t.Fatalf("inspect period writer lock wait: %v", err)
+		}
+		if isWaiting {
+			waiting = true
+			break
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !waiting { t.Fatal("period-bound writer did not wait for the authoritative period row lock") }
+	if !waiting {
+		t.Fatal("period-bound writer did not wait for the authoritative period row lock")
+	}
 	if _, err := closer.Exec("UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
 		t.Fatalf("archive period while holding parent lock: %v", err)
 	}
-	if err := closer.Commit(); err != nil { t.Fatalf("commit period archival: %v", err) }
+	if err := closer.Commit(); err != nil {
+		t.Fatalf("commit period archival: %v", err)
+	}
 	select {
 	case err := <-result:
 		if !errors.Is(err, errWritablePeriodArchived) {
@@ -126,5 +149,7 @@ func TestLockWritablePeriodSerializesWithArchival(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("period writer did not resume after archival committed")
 	}
-	if err := writer.Rollback(); err != nil { t.Fatalf("rollback writer transaction: %v", err) }
+	if err := writer.Rollback(); err != nil {
+		t.Fatalf("rollback writer transaction: %v", err)
+	}
 }
