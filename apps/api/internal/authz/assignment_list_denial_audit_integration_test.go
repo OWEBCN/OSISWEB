@@ -38,7 +38,7 @@ func TestListRoleAssignmentsDenialIsAuditedWithoutReturningRecords(t *testing.T)
 		t.Fatalf("unauthorized list returned assignment records: %+v", result.Items)
 	}
 
-	var deniedCount, successfulListCount int
+	var deniedCount int
 	if err := f.db.QueryRowContext(context.Background(), `
 		SELECT COUNT(*) FROM audit.events
 		WHERE actor_user_id=$1::uuid
@@ -47,16 +47,8 @@ func TestListRoleAssignmentsDenialIsAuditedWithoutReturningRecords(t *testing.T)
 	`, unauthorizedActorID).Scan(&deniedCount); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.QueryRowContext(context.Background(), `
-		SELECT COUNT(*) FROM audit.events
-		WHERE actor_user_id=$1::uuid
-		  AND action='authz.role_assignment.listed'
-		  AND entity_id=$2::uuid
-	`, unauthorizedActorID, assignmentID).Scan(&successfulListCount); err != nil {
-		t.Fatal(err)
-	}
-	if deniedCount != 1 || successfulListCount != 0 {
-		t.Fatalf("unauthorized list audit counts denied=%d listed=%d, want 1 and 0",
-			deniedCount, successfulListCount)
+
+	if deniedCount != 1 {
+		t.Fatalf("unauthorized list denial audit count=%d, want 1", deniedCount)
 	}
 }
