@@ -760,7 +760,7 @@ func TestRoleAssignmentRevocationRequiresMatchingManagementScope(t *testing.T) {
 		SELECT COUNT(*) FROM audit.events
 		WHERE actor_user_id=$1::uuid
 		  AND action='authz.access.denied'
-		  AND reason_code='access.role_assignment.manage'
+		  AND reason_code='no_matching_active_assignment_or_delegation'
 	`, unauthorizedActorID).Scan(&deniedAuditCount); err != nil {
 		t.Fatal(err)
 	}
