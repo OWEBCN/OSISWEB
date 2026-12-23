@@ -27,7 +27,7 @@ func TestListRoleAssignmentsExcludesSiblingDivisionAssignments(t *testing.T) {
 			JOIN organization.memberships AS membership ON membership.member_id=member.id
 			WHERE account.id=$1::uuid AND membership.period_id=$2::uuid
 		`, userID, periodID).Scan(&membershipID); err != nil { t.Fatalf("find target membership: %v", err) }
-		positionCode := fmt.Sprintf("assignment_list_%s_%d", suffix, time.Now().UnixNano())
+		positionCode := fmt.Sprintf("al%s%08x", suffix, uint64(time.Now().UnixNano())&0xffffffff)
 		var positionID string
 		if err := f.db.QueryRowContext(ctx, `
 			INSERT INTO organization.positions (period_id, position_code, name, status)
