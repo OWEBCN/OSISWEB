@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
 
@@ -66,11 +67,43 @@ func TestDelegationReadAndExportHTTPUseAuthenticatedSessionAndSameProjection(t *
 		t.Fatalf("NewDelegationReadHTTPHandler: %v", err)
 	}
 
-	// A missing session is rejected before any history is disclosed.
+	// Authentication denials are persisted as anonymous audit events. The
+	// invalid cookie value is deliberately recognizable so the test can prove
+	// that credentials are never copied into audit fields.
+	missingToken := "do-not-log-this-session-token"
+	missingRequest := httptest.NewRequest(http.MethodGet, "/history", nil)
+	missingRequest.RemoteAddr = "192.0.2.10:4321"
+	missingRequest.Header.Set("User-Agent", "delegation-audit-integration-test")
+	missingRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: missingToken})
 	missingSession := httptest.NewRecorder()
-	read.HistoryHandler().ServeHTTP(missingSession, httptest.NewRequest(http.MethodGet, "/history", nil))
+	auditlog.HTTPMiddleware(read.HistoryHandler()).ServeHTTP(missingSession, missingRequest)
 	if missingSession.Code != http.StatusUnauthorized {
 		t.Fatalf("missing-session history status=%d body=%s, want 401", missingSession.Code, missingSession.Body.String())
+	}
+	missingRequestID := missingSession.Header().Get(auditlog.RequestIDHeader)
+	if missingRequestID == "" {
+		t.Fatal("missing-session response did not expose server-generated request ID")
+	}
+	var anonymousActor, anonymousType, anonymousAction, anonymousOutcome, anonymousReason, anonymousRequestID, anonymousIP, anonymousUA string
+	if err := f.db.QueryRowContext(context.Background(), `
+		SELECT COALESCE(actor_user_id::text, ''), actor_type, action, outcome, reason_code,
+		       request_id, COALESCE(ip_address::text, ''), COALESCE(user_agent, '')
+		FROM audit.events WHERE request_id=$1
+	`, missingRequestID).Scan(&anonymousActor, &anonymousType, &anonymousAction, &anonymousOutcome,
+		&anonymousReason, &anonymousRequestID, &anonymousIP, &anonymousUA); err != nil {
+		t.Fatalf("read anonymous denial audit event: %v", err)
+	}
+	if anonymousActor != "" || anonymousType != "anonymous" ||
+		anonymousAction != "authn.delegation_history.authentication_failed" ||
+		anonymousOutcome != "denied" || anonymousReason != "authentication_required" ||
+		anonymousRequestID != missingRequestID || anonymousIP != "192.0.2.10" ||
+		anonymousUA != "delegation-audit-integration-test" {
+		t.Fatalf("unexpected anonymous denial audit event: actor=%q type=%q action=%q outcome=%q reason=%q request=%q ip=%q ua=%q",
+			anonymousActor, anonymousType, anonymousAction, anonymousOutcome, anonymousReason, anonymousRequestID, anonymousIP, anonymousUA)
+	}
+	if strings.Contains(strings.Join([]string{anonymousActor, anonymousType, anonymousAction, anonymousOutcome,
+		anonymousReason, anonymousRequestID, anonymousIP, anonymousUA}, " "), missingToken) {
+		t.Fatal("session token leaked into anonymous denial audit event")
 	}
 
 	// Both immutable participants can read the same single delegation, while
@@ -108,9 +141,26 @@ func TestDelegationReadAndExportHTTPUseAuthenticatedSessionAndSameProjection(t *
 				"/history?actor_user_id=00000000-0000-4000-8000-000000000099", nil)
 			spoofRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: actor.token})
 			spoofResponse := httptest.NewRecorder()
-			read.HistoryHandler().ServeHTTP(spoofResponse, spoofRequest)
+			auditlog.HTTPMiddleware(read.HistoryHandler()).ServeHTTP(spoofResponse, spoofRequest)
 			if spoofResponse.Code != http.StatusBadRequest {
 				t.Fatalf("caller actor filter status=%d, want 400", spoofResponse.Code)
+			}
+			denialRequestID := spoofResponse.Header().Get(auditlog.RequestIDHeader)
+			if denialRequestID == "" {
+				t.Fatal("invalid-filter response did not expose server-generated request ID")
+			}
+			var denialActor, denialType, denialAction, denialOutcome, denialReason string
+			if err := f.db.QueryRowContext(context.Background(), `
+				SELECT COALESCE(actor_user_id::text, ''), actor_type, action, outcome, reason_code
+				FROM audit.events WHERE request_id=$1
+			`, denialRequestID).Scan(&denialActor, &denialType, &denialAction, &denialOutcome, &denialReason); err != nil {
+				t.Fatalf("read authenticated denial audit event: %v", err)
+			}
+			if denialActor != actor.id || denialType != "user" ||
+				denialAction != "authz.delegation_history.denied" ||
+				denialOutcome != "denied" || denialReason != "invalid_filter" {
+				t.Fatalf("unexpected authenticated denial audit event: actor=%q type=%q action=%q outcome=%q reason=%q",
+					denialActor, denialType, denialAction, denialOutcome, denialReason)
 			}
 
 			exportRequest := httptest.NewRequest(http.MethodGet,
