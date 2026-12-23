@@ -503,8 +503,8 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - PR #214 merged successfully as `7d2dfacc57b1653307937a3f7368c04e95f4865f`; all three CI jobs passed, including browser E2E.
 - PR #215 implements parent-period `FOR UPDATE` serialization for ordinary role assignment create and revoke in `apps/api/internal/authz/assignments.go`.
-- Creation locks the requested active period before permission evaluation, target scope checks, duplicate detection, insertion, and audit.
-- Revocation resolves the persisted scope without a child lock, locks the parent period first, then locks/revalidates the assignment row in that same period. Archived-period revocation is rejected and historical assignment state is preserved.
+- Creation locks the requested non-archived period before permission evaluation, target scope checks, duplicate detection, insertion, and audit.
+- Revocation resolves the persisted scope without a child lock, locks the parent period first, then locks/revalidates the assignment row in that same period. Archived-period revocation is rejected and historical assignment state is preserved; draft-period behavior remains writable.
 - Integration coverage added for archived create/revoke denial and PostgreSQL lock serialization.
 - Existing permission grants, protected admin/Pembina provisioning, self-operation denials, appointment requirements, audit actor, and historical rows are preserved.
 - PR #215 must not merge until Go API/database checks, Web checks, browser E2E, and exact head SHA verification all pass.
