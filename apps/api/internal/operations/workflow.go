@@ -46,7 +46,7 @@ func (h *Handler) transitionProker(w http.ResponseWriter, r *http.Request, actio
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
+	if !validateOperationsJSONBody(w, r, 8*1024) { return }
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	var request workflowRequest
