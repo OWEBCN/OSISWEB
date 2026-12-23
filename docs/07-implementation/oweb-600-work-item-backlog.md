@@ -1,11 +1,11 @@
 # OWEB — 600 Work-Item Backlog & Verification Matrix
 
-> Status: **audit backlog / verification program**, not a claim that 400 defects exist. Each item must be checked against current code, tests, policy, and evidence. Implement a fix only when a concrete gap is demonstrated. Mark DONE only with a linked commit/PR and passing evidence. Items blocked by policy or infrastructure remain BLOCKED, never silently skipped.
+> Status: **audit backlog / verification program**, not a claim that 600 defects exist. Each item must be checked against current code, tests, policy, and evidence. Implement a fix only when a concrete gap is demonstrated. Mark DONE only with a linked commit/PR and passing evidence. Items blocked by policy or infrastructure remain BLOCKED, never silently skipped.
 
 ## Operating rules
 
-- Baseline: main at 26778f8dca6db354b600ba2437f2e45630df5c25 (23 December 2026).
-- 600 individually trackable verification units across 10 lanes; this is a multi-wave backlog, not a single PR batch.
+- Baseline: main at b3defae9708065d1341038be59a39fdfa28abda6 (23 December 2026).
+- 600 individually trackable verification units across 11 lanes; this is a multi-wave backlog, not a single PR batch.
 - Run 40–80 independent audit/verification tasks concurrently where practical. Keep implementation PR concurrency around 20–30 until CI queue, review quality, and merge-conflict rates demonstrate safe headroom.
 - Each task may end as PASS (evidence exists), FIX (gap found and corrected), BLOCKED (policy/provider/authority gate), or NOT-APPLICABLE (with reason). Initial state is UNVERIFIED.
 - Parallelize read-only audits, independent tests, docs reconciliation, and isolated UI/accessibility work. Serialize shared migrations, authorization primitives, router changes, common UI components, and dependent API/schema contracts.
