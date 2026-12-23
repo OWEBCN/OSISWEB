@@ -982,3 +982,15 @@ The member mutation family now follows the required period-first lock order:
 Integration coverage added in `apps/api/internal/member/mutations_integration_test.go` verifies archived-period rejection for member and request locks and verifies that a member writer waits on the authoritative period row lock. CI must pass before this work is considered merged.
 
 This implementation closes the member-mutation portion of the period-first inventory only. Organization-wide role-assignment create/revoke and Finance/Evidence writer families remain separate outstanding scopes.
+## Implementation update — Finance budget and fund-request period-first locking (PR #216)
+
+The HTTP mutation families for budget plans/revisions/lines and fund requests now acquire the authoritative period row before locking or mutating any finance child row:
+
+- Budget: create plan; create revision; create/update/delete line; submit revision; review/request changes; decide revision.
+- Fund requests: create; edit; submit; review/request changes; approve/reject; verify; disburse; cancel.
+- Every handler uses the server-authorized period scope, begins its existing serializable transaction, then calls `lockWritablePeriod` before child-row reads with `FOR UPDATE`, inserts, updates, or deletes.
+- Draft and active periods remain writable. Archived or missing periods are rejected using the shared period-lock error mapping.
+- Existing permission middleware, separation of duties, request/revision state transitions, immutable finance events, audit actor identity, and transaction boundaries are preserved.
+- Cashbook remains read-only at the HTTP layer; fund-request disbursement continues to create its ledger transaction through the existing database mechanism inside the same period-locked transaction.
+
+PostgreSQL integration tests cover draft/active allowance, archived rejection, and the serialization race where archival wins the parent-row lock before a finance writer. Evidence upload/finalization is a separate scope because in-flight terminal scanner audit must remain possible after closure.
