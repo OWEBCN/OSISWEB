@@ -10,7 +10,7 @@ Use a rolling queue rather than a fixed small batch:
 
 - Maintain a backlog of at least 50 independently reviewable work packages.
 - Start with up to 20 active PRs in a wave when repository capacity permits.
-- Increase toward 25–30+ active PRs when CI queue time, review bandwidth, and merge-conflict rate remain healthy.
+- Increase toward 25–30+ active PRs after stable waves, then scale up to **60 active PRs** only when CI queue time, reviewer bandwidth, merge-conflict rate, and post-merge health demonstrate capacity. The 60-PR target is conditional, not a quota.
 - Do not impose a hard PR-count ceiling. The practical limit is the number of independent changes that can be validated and reconciled safely.
 - Keep each PR narrow, with one observable outcome and its tests. Split unrelated changes.
 - Launch CI as soon as a PR is ready; do not wait for the whole wave.
@@ -79,7 +79,7 @@ The following are work packages, not claims that implementation already exists. 
 
 | Measure | Initial target | Scale-up condition |
 |---|---:|---|
-| Active PRs | 20 | Increase to 25–30+ after two stable waves |
+| Active PRs | 20 | Increase to 25–30+, then up to 60 only after capacity is demonstrated |
 | Backlog | 50+ work packages | Keep at least two waves of ready work |
 | PR size | One outcome; prefer narrow diffs | Split when review or CI diagnosis becomes difficult |
 | CI | Start immediately when ready | Parallelize by independent PR; prioritize required checks |
@@ -118,7 +118,17 @@ The 600-item matrix in `oweb-600-work-item-backlog.md` expands the discovery bac
 
 - Maintain at least 600 uniquely identified audit/verification units across 11 lanes; use status and evidence fields to distinguish verified controls, proven defects, blocked decisions, and non-applicable checks.
 - Run 40–80 independent discovery, source-review, test-design, and evidence-reconciliation units concurrently when they do not share mutable files or assumptions.
-- Keep implementation PR concurrency initially at 20–30. Increase only after at least two stable waves show acceptable CI queue time, reviewer throughput, merge-conflict rate, and post-merge health.
+- Keep implementation PR concurrency initially at 20–30. Increase toward 60 only after at least two stable waves show acceptable CI queue time, reviewer throughput, merge-conflict rate, and post-merge health. If the repository cannot safely validate 60 implementation PRs simultaneously, parallelize 40–80 discovery/test-design/evidence-reconciliation units while keeping implementation PRs within proven capacity.
 - Treat PRs as integration units, not work-item counters: one PR may close several tightly related work items, and one work item may require a coordinated multi-PR dependency chain.
 - Do not start all 600 implementations at once. Prioritize security defects, dependency-unblocking work, missing regression evidence, and milestone-critical user outcomes.
 - Keep policy/provider/authority blockers visible in the matrix. In particular, no inferred Ketua/Pembina authority, no new organizational grants, no closed-period reopening, and no production provider assumptions.
+
+
+## 9. User-directed scale-up target — up to 60 concurrent PRs (24 December 2026)
+
+- The requested throughput target is up to 60 concurrently active implementation PRs, provided every PR represents a real, independently reviewable change with a concrete test/evidence outcome.
+- Start independent lanes together (finance security tests, Operations/Secretariat coverage, Membership read-boundary tests, accessibility/E2E, migration audit, and release-readiness evidence). Serialize shared migrations, authz primitives, shared router changes, and other overlapping files.
+- Use the 600-item backlog to select and trace work; do not convert every checklist row into a separate PR. Bundle related tests/fixes when that produces a safer review unit.
+- Increase concurrency in measured steps (20 → 30 → 40 → 60). Pause expansion when CI queues saturate, reviewers cannot keep up, conflict/rework rises, or post-merge failures appear.
+- Every merge requires final-head CI, dependency order, exact SHA verification, and a post-merge health check. No stale-green merges.
+- This scale-up changes delivery throughput only. It does not approve new permissions, business rules, period exceptions, retention/payment policies, or provider-specific production infrastructure.
