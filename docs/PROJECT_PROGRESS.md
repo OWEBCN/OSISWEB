@@ -516,7 +516,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #216 adds `lockWritablePeriod` to all 8 budget mutation handlers and all 8 fund-request mutation handlers, before any finance child-row lock or mutation.
 - Draft/active periods remain writable; archived/missing periods are rejected. Existing authorization, separation-of-duties, state machines, append-only event history, audit actors, and transaction boundaries remain unchanged.
 - Added PostgreSQL integration coverage for draft/active allowance, archived rejection, and archival-vs-writer serialization.
-- Cashbook HTTP endpoints are read-only; fund-request disbursement creates the existing ledger transaction within the locked fund-request transaction.
+- Cashbook HTTP endpoints are read-only. `disburseFundRequest` changes the fund-request lifecycle and records its domain event/audit in the locked transaction; it does not create a cashbook ledger transaction. Cashbook posting remains gated pending an approved source-to-ledger contract, authorization matrix, and operational readiness.
 - PR #216 must not merge until Go API/database checks, Web checks, browser E2E, and exact head SHA verification all pass.
 - Evidence upload/finalization remains next, with explicit preservation of terminal scanner audit after closure.
 
