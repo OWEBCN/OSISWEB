@@ -90,6 +90,7 @@ func (h *Handler) createDocument(w http.ResponseWriter,r *http.Request) {
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable})
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err:=lockWritablePeriod(r.Context(),tx,scope.PeriodID); err!=nil { writeWritablePeriodLockError(w,err); return }
 	var id string
 	err=tx.QueryRowContext(r.Context(),`
 		INSERT INTO operations.document_records(period_id,correspondence_id,title,category,description,created_by)
@@ -125,6 +126,7 @@ func (h *Handler) createDocumentVersion(w http.ResponseWriter,r *http.Request) {
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable})
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err:=lockWritablePeriod(r.Context(),tx,scope.PeriodID); err!=nil { writeWritablePeriodLockError(w,err); return }
 	var lockedDocumentID string
 	if err:=tx.QueryRowContext(r.Context(),`SELECT id::text FROM operations.document_records WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE`,documentID,scope.PeriodID).Scan(&lockedDocumentID); err!=nil {
 		if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound) } else { writeOperationsError(w,http.StatusServiceUnavailable) }
