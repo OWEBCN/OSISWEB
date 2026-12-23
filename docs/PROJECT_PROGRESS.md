@@ -854,3 +854,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Added a PostgreSQL-backed HTTP integration test for the existing creator-bound upload-session confirmation route. Repeated confirmation of an already-uploaded session must return the same uploaded state, remain no-store, preserve the database state, and create no duplicate audit event.
 - The fixture uses a period-scoped `finance.fund_request.create` assignment and a test presigner; the uploaded-state replay path must return before any external object HEAD is attempted.
 - OWB-204 remains UNVERIFIED until exact-head CI passes and the remaining finalization replay/lease-expiry paths are verified separately.
+
+
+## Expired upload confirmation audit correction (24 Desember 2026)
+
+- Audit review found `confirmUploaded` finalized an expired session but retained the default success action `finance.evidence.uploaded`, unlike the byte-upload path which correctly records `finance.evidence.upload.expired` with failure outcome/reason.
+- Corrected the expired reconciliation branch to write the explicit expiry action, failure outcome, and `upload_session_expired` reason before the terminal transition.
+- Extended the PostgreSQL-backed HTTP test to verify idempotent uploaded confirmation, 410 for expired sessions, persisted terminal expiry state, exactly one expiry audit, and no false uploaded-success audit. OWB-204 remains UNVERIFIED until exact-head CI succeeds.
