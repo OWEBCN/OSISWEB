@@ -628,3 +628,54 @@ func TestRoleAssignmentPeriodLockSerializesWithClosure(t *testing.T) {
 	}
 	if err := writer.Rollback(); err != nil { t.Fatalf("rollback writer transaction: %v", err) }
 }
+
+func TestRoleAssignmentCannotBeRevokedAfterPeriodIsArchived(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "archived_revoke")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+	assignmentID, err := service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+		TargetUserID: targetID,
+		RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+		Reason: "Assignment created before the period was archived.",
+	})
+	if err != nil {
+		t.Fatalf("create role assignment before archival: %v", err)
+	}
+
+	if _, err := f.db.ExecContext(context.Background(),
+		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+		t.Fatalf("archive assignment period: %v", err)
+	}
+	if err := service.RevokeRoleAssignment(ctx, f.userID, assignmentID,
+		"Ordinary revocation must not rewrite a closed period."); !errors.Is(err, ErrAssignmentPeriodUnavailable) {
+		t.Fatalf("RevokeRoleAssignment after archival error=%v, want ErrAssignmentPeriodUnavailable", err)
+	}
+
+	var revokedAt sql.NullTime
+	if err := f.db.QueryRowContext(context.Background(),
+		"SELECT revoked_at FROM access.user_role_assignments WHERE id=$1::uuid", assignmentID,
+	).Scan(&revokedAt); err != nil {
+		t.Fatal(err)
+	}
+	if revokedAt.Valid {
+		t.Fatalf("closed-period assignment was revoked at %s", revokedAt.Time)
+	}
+	var revokedAuditCount int
+	if err := f.db.QueryRowContext(context.Background(),
+		"SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='authz.role_assignment.revoked' AND entity_id=$2::uuid",
+		f.userID, assignmentID,
+	).Scan(&revokedAuditCount); err != nil {
+		t.Fatal(err)
+	}
+	if revokedAuditCount != 0 {
+		t.Fatalf("closed-period revocation audit count=%d, want 0", revokedAuditCount)
+	}
+}
