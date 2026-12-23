@@ -622,3 +622,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - `main` saat pembaruan ini berada pada `2bc21f39a795d4d5411fbdb5b07476bfa8467056`. Tidak ada PR terbuka yang terdeteksi setelah PR #285 merged.
 - PR #285 hanya mengubah integration test; tidak mengubah runtime code, schema, authorization, role mapping, atau konfigurasi produksi.
 - Pekerjaan berikutnya tetap dependency-aware dan dibagi ke empat gelombang kerja paralel. Angka target PR bukan kuota yang boleh dipenuhi dengan perubahan artifisial: setiap PR harus mewakili perubahan teruji yang independen, sementara keputusan otorisasi Pembina, kontrak cashbook, dan provider produksi tetap menjadi gate.
+
+## Update — 23 Desember 2026: rekonsiliasi progres setelah PR #301–#304
+
+- Baseline `main` yang terverifikasi saat catatan ini dibuat: `ff12b16ea49598ac44d717589dbb84e85e73fcc7` (setelah merge PR #303). Ringkasan status di bagian awal dokumen yang menyebut baseline lebih lama harus dibaca bersama pembaruan ini.
+- PR #301 — `fix(db): enforce published checklist item immutability` — merged. Migration `00052_checklist_template_items_immutable.sql` menolak penambahan/perubahan/penghapusan item pada template published/retired, mencegah reassignment template, dan menyerialisasi mutasi item dengan perubahan status parent melalui row lock. Pre-merge CI pada head tepat lulus 3/3; post-merge CI juga lulus 3/3.
+- PR #302 — dokumentasi audit checklist template immutability — merged setelah verifikasi head dan CI pre-merge 3/3.
+- PR #303 — koreksi klaim bahwa fund-request disbursement membuat cashbook ledger transaction — merged. Implementasi `disburseFundRequest` mengubah lifecycle request dan menulis event/audit, tetapi tidak membuat ledger transaction. Cashbook posting tetap gated. Pre-merge CI pada head tepat lulus 3/3.
+- PR #304 — koreksi inventaris cashbook disbursement — masih terbuka pada head `c64b7363b1e51ed897c1b576b99d2fa688fe346d`; Web checks dan Go API/database checks lulus, sedangkan Browser E2E real API/PostgreSQL masih berjalan pada pemeriksaan terakhir. Jangan merge sampai seluruh job pada head yang sama selesai sukses dan head diverifikasi ulang.
+- PR #303 post-merge CI juga masih menjalankan Browser E2E real API/PostgreSQL pada pemeriksaan terakhir; Web dan Go API/database sudah sukses. Status pascamerge wajib diperbarui setelah job terminal.
+- Batasan tetap: lifecycle penutupan periode belum diimplementasikan; otorisasi Pembina tepercaya yang terikat periode belum terbukti; historical read tidak boleh diperluas; tidak ada cashbook writer tanpa kontrak sumber-ke-ledger dan matriks otorisasi; tidak ada konfigurasi produksi sebelum provider hosting/storage/scanner dipilih.
