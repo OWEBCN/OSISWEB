@@ -62,6 +62,7 @@ func writeBudgetEvent(ctx context.Context, tx *sql.Tx, planID,revisionID,periodI
 }
 
 func (h *Handler) listBudgetPlans(w http.ResponseWriter,r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	s,ok:=authz.ScopeFromContext(r.Context()); if !ok || s.Type!=authz.ScopePeriod || !validOperationsUUID(s.PeriodID) { writeOperationsError(w,503); return }
 	rows,err:=h.db.QueryContext(r.Context(),`SELECT p.id::text,p.period_id::text,p.scope_type,p.division_id::text,p.proker_id::text,p.plan_key,p.title,p.description,p.created_at::text,
 		COALESCE((SELECT max(br.revision_number) FROM finance.budget_revisions br WHERE br.budget_plan_id=p.id),0),
@@ -103,6 +104,7 @@ func (h *Handler) createBudgetPlan(w http.ResponseWriter,r *http.Request) {
 	writeOperationsJSON(w,201,map[string]string{"id":planID,"revision_id":revisionID,"status":"draft"})
 }
 func (h *Handler) listBudgetRevisions(w http.ResponseWriter,r *http.Request){
+	w.Header().Set("Cache-Control", "no-store")
 	s,ok:=authz.ScopeFromContext(r.Context());plan:=strings.TrimSpace(r.PathValue("planID"));if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(plan){writeOperationsError(w,400);return}
 	rows,err:=h.db.QueryContext(r.Context(),`SELECT id::text,revision_number,currency_code,status,change_reason,created_by::text,created_at::text,submitted_by::text,submitted_at::text,reviewed_by::text,reviewed_at::text,decided_by::text,decided_at::text FROM finance.budget_revisions WHERE budget_plan_id=$1::uuid AND period_id=$2::uuid ORDER BY revision_number DESC LIMIT 100`,plan,s.PeriodID)
 	if err!=nil{writeOperationsError(w,503);return};defer rows.Close();items:=make([]map[string]any,0)
@@ -136,6 +138,7 @@ func (h *Handler) createBudgetRevision(w http.ResponseWriter,r *http.Request){
 	writeOperationsJSON(w,201,map[string]any{"id":revisionID,"revision_number":latest+1,"status":"draft"})
 }
 func (h *Handler) listBudgetLines(w http.ResponseWriter,r *http.Request){
+	w.Header().Set("Cache-Control", "no-store")
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"));if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
 	rows,err:=h.db.QueryContext(r.Context(),`SELECT l.id::text,l.line_key,l.category_code,l.description,l.planned_amount,l.sort_order FROM finance.budget_lines l INNER JOIN finance.budget_revisions r ON r.id=l.budget_revision_id WHERE r.id=$1::uuid AND r.period_id=$2::uuid ORDER BY l.sort_order,l.line_key LIMIT 500`,revision,s.PeriodID)
 	if err!=nil{writeOperationsError(w,503);return};defer rows.Close();items:=make([]map[string]any,0)
@@ -263,6 +266,7 @@ func (h *Handler) deleteBudgetLine(w http.ResponseWriter,r *http.Request){
 }
 
 func (h *Handler) listBudgetEvents(w http.ResponseWriter,r *http.Request){
+	w.Header().Set("Cache-Control", "no-store")
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"))
 	if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
 	rows,err:=h.db.QueryContext(r.Context(),`SELECT e.id::text,e.event_type,e.before_state,e.after_state,e.reason,e.actor_user_id::text,e.created_at::text
