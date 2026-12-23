@@ -2,8 +2,10 @@ package objectstorage
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -201,4 +203,30 @@ func TestInspectEvidenceContentAcceptsValidJPEGAndPNG(t *testing.T) {
 			}
 		})
 	}
+}
+
+
+func TestInspectEvidenceContentRejectsOversizedImageDimensions(t *testing.T) {
+	// A valid PNG IHDR can be inspected without allocating its decoded bitmap.
+	// 10,000 x 10,000 exceeds MaxEvidenceImagePixels by more than 2x.
+	body := pngHeaderWithDimensions(10_000, 10_000)
+	if _, err := InspectEvidenceContent(body); !errors.Is(err, ErrMediaTypeRejected) {
+		t.Fatalf("oversized image dimensions error = %v, want ErrMediaTypeRejected", err)
+	}
+}
+
+func pngHeaderWithDimensions(width, height uint32) []byte {
+	const pngSignature = "\x89PNG\r\n\x1a\n"
+	chunk := make([]byte, 4+4+13+4)
+	binary.BigEndian.PutUint32(chunk[0:4], 13)
+	copy(chunk[4:8], "IHDR")
+	binary.BigEndian.PutUint32(chunk[8:12], width)
+	binary.BigEndian.PutUint32(chunk[12:16], height)
+	chunk[16] = 8  // bit depth
+	chunk[17] = 2  // truecolor RGB
+	chunk[18] = 0  // compression
+	chunk[19] = 0  // filter
+	chunk[20] = 0  // no interlace
+	binary.BigEndian.PutUint32(chunk[21:25], crc32.ChecksumIEEE(chunk[4:21]))
+	return append([]byte(pngSignature), chunk...)
 }
