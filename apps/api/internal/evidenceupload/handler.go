@@ -539,7 +539,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		if state == "finalizing" {
 			if !finalizationLeaseExpired || !currentToken.Valid { writeError(w, http.StatusConflict); return }
 			expireErr = h.finishFinalization(r.Context(), sessionID, currentToken.String, event, func(tx *sql.Tx) error {
-				result, err := tx.ExecContext(r.Context(), `UPDATE finance.fund_request_evidence_upload_sessions SET state='expired',failure_code='upload_session_expired',finalization_token=NULL,finalization_lease_until=NULL WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid`, sessionID, currentToken.String)
+				result, err := tx.ExecContext(r.Context(), `UPDATE finance.fund_request_evidence_upload_sessions SET state='expired',failure_code='upload_session_expired',finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid`, sessionID, currentToken.String)
 				if err != nil { return err }; affected, err := result.RowsAffected(); if err == nil && affected != 1 { return errors.New("finalization lease was lost") }; return err
 			})
 		} else {
@@ -581,7 +581,8 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	result, err := leaseTx.ExecContext(r.Context(), `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state='finalizing',finalization_token=$2::uuid,
-		    finalization_lease_until=clock_timestamp()+INTERVAL '3 minutes'
+		    finalization_lease_until=clock_timestamp()+INTERVAL '3 minutes',
+		    finalization_started_at=clock_timestamp()
 		WHERE id=$1::uuid AND created_by=$3::uuid AND period_id=$4::uuid AND (
 		  state='uploaded' OR (state='finalizing' AND finalization_lease_until<=clock_timestamp())
 		) AND expires_at>clock_timestamp()
@@ -602,7 +603,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 			if err := h.finishFinalization(r.Context(), sessionID, token, event, func(tx *sql.Tx) error {
 				result, err := tx.ExecContext(r.Context(), `
 					UPDATE finance.fund_request_evidence_upload_sessions
-					SET state='rejected',failure_code=$3,finalization_token=NULL,finalization_lease_until=NULL
+					SET state='rejected',failure_code=$3,finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
 					WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 				`, sessionID, token, event.ReasonCode)
 				if err != nil { return err }
@@ -674,7 +675,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		result, err = tx.ExecContext(r.Context(), `
 			UPDATE finance.fund_request_evidence_upload_sessions
 			SET state='completed',completed_version_id=$3::uuid,
-			    finalization_token=NULL,finalization_lease_until=NULL
+			    finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
 			WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 		`, sessionID,token,versionID)
 		if err == nil {
@@ -688,7 +689,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		result, err = tx.ExecContext(r.Context(), `
 			UPDATE finance.fund_request_evidence_upload_sessions
 			SET state='rejected',failure_code='malware_detected',
-			    finalization_token=NULL,finalization_lease_until=NULL
+			    finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
 			WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 		`, sessionID,token)
 		if err == nil {
@@ -727,7 +728,7 @@ func (h *Handler) releaseFinalizationLease(ctx context.Context, sessionID, token
 	defer tx.Rollback()
 	result, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
-		SET state='uploaded',finalization_token=NULL,finalization_lease_until=NULL
+		SET state='uploaded',finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
 		WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 	`, sessionID, token)
 	if err != nil { return err }
