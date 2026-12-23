@@ -1213,3 +1213,38 @@ The current evidence period helper tests cover archived-period rejection and clo
 - The prior audit wording is retained as historical context; this addendum is the current-main correction for the evidence-upload handler paths. The wider repository writer audit and production privilege inspection remain open.
 
 No runtime code, migration, permission, route, UI, or production infrastructure is changed by this documentation addendum.
+
+
+## Addendum — current Finance budget and fund-request writer verification (23 December 2026)
+
+A current-main source pass enumerated every transaction-owning mutation handler in `apps/api/internal/operations/finance_budget.go` and `finance_fund_request.go`. All 16 inspected handlers begin a transaction, acquire the shared `lockWritablePeriod` before their resource-row locks and business writes, append a domain event, write an audit event in the same transaction, and commit atomically.
+
+| Source | Mutating handler | Period-first lock | Domain event + audit in transaction |
+|---|---|---:|---:|
+| `finance_budget.go` | `createBudgetPlan` | Yes | Yes |
+| `finance_budget.go` | `createBudgetRevision` | Yes | Yes |
+| `finance_budget.go` | `createBudgetLine` | Yes | Yes |
+| `finance_budget.go` | `submitBudgetRevision` | Yes | Yes |
+| `finance_budget.go` | `reviewBudgetRevision` | Yes | Yes |
+| `finance_budget.go` | `decideBudgetRevision` | Yes | Yes |
+| `finance_budget.go` | `updateBudgetLine` | Yes | Yes |
+| `finance_budget.go` | `deleteBudgetLine` | Yes | Yes |
+| `finance_fund_request.go` | `createFundRequest` | Yes | Yes |
+| `finance_fund_request.go` | `updateFundRequest` | Yes | Yes |
+| `finance_fund_request.go` | `submitFundRequest` | Yes | Yes |
+| `finance_fund_request.go` | `reviewFundRequest` | Yes | Yes |
+| `finance_fund_request.go` | `decideFundRequest` | Yes | Yes |
+| `finance_fund_request.go` | `verifyFundRequest` | Yes | Yes |
+| `finance_fund_request.go` | `disburseFundRequest` | Yes | Yes |
+| `finance_fund_request.go` | `cancelFundRequest` | Yes | Yes |
+
+The shared helper is `operations.lockWritablePeriod`; PostgreSQL integration coverage in `period_lock_integration_test.go` verifies draft and active success, archived rejection, and serialization against archival. The disbursement handler changes the fund-request lifecycle and writes its event/audit; this observation does not authorize adding a separate cashbook writer or treating disbursement as an approved ledger posting contract.
+
+### Result and boundary
+
+- No missing period-first lock was identified in these 16 current Finance mutation handlers; no runtime change is justified by this pass.
+- The inventory is a source-level handler audit. It does not prove production database privileges, direct SQL/owner bypass, external jobs, every trigger side effect, or the missing business contract for atomic cashbook posting.
+- Keep fund-request disbursement and cashbook posting gated by the already-recorded Finance Core authorization, operational, and ledger-contract blockers. Do not infer account codes, posting timestamps, or permissions.
+- The shared helper's positive/negative/concurrency integration tests do not replace route-level tests for each Finance transition or production DB privilege verification.
+
+No runtime code, migration, permission, route, UI, or production infrastructure is changed by this addendum.
