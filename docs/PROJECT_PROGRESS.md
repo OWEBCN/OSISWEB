@@ -499,3 +499,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Integration tests cover archived-period rejection for member and change-request locks and PostgreSQL serialization on the parent period row.
 - PR #214 is not merged until all required CI jobs pass and the exact PR head is reverified.
 - Next after this scope: period-first locking for organization-wide role-assignment create/revoke. Then Finance/cashbook and evidence lifecycle writers. Production infrastructure gates remain unselected/unverified as recorded above.
+## Update — 23 December 2026: Finance budget and fund-request period locks (PR #216)
+
+- PR #215 role-assignment work is awaiting final Browser E2E; Go API/database and Web checks passed on the latest run after correcting a stale test helper reference.
+- PR #216 adds `lockWritablePeriod` to all 8 budget mutation handlers and all 8 fund-request mutation handlers, before any finance child-row lock or mutation.
+- Draft/active periods remain writable; archived/missing periods are rejected. Existing authorization, separation-of-duties, state machines, append-only event history, audit actors, and transaction boundaries remain unchanged.
+- Added PostgreSQL integration coverage for draft/active allowance, archived rejection, and archival-vs-writer serialization.
+- Cashbook HTTP endpoints are read-only; fund-request disbursement creates the existing ledger transaction within the locked fund-request transaction.
+- PR #216 must not merge until Go API/database checks, Web checks, browser E2E, and exact head SHA verification all pass.
+- Evidence upload/finalization remains next, with explicit preservation of terminal scanner audit after closure.
