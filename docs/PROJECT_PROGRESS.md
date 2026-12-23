@@ -858,3 +858,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Push workflow run `51447134264` pada merge commit `4249abfbc54fe5d7db69241aed2f8d519a6b329b` selesai **SUCCESS 3/3**: Browser E2E dengan Go API + PostgreSQL, Web checks, dan Go API/database checks.
 - Ini memverifikasi kondisi main setelah merge PR #397; bukti tersebut terpisah dari exact-head PR CI run `51446184670`.
+
+
+- Pemeriksaan schema tambahan: kode periode dan kode posisi test fixture dipendekkan agar selalu berada di bawah batas kolom `VARCHAR(32)`, termasuk jalur fallback ketika database test belum memiliki periode aktif. Ini hanya fixture test dan tidak mengubah format identifier produksi.
