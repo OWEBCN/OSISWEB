@@ -3,6 +3,7 @@ package evidencescan
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"path/filepath"
@@ -76,4 +77,62 @@ func TestNewClamAVScannerValidatesEndpoint(t *testing.T) {
 	if _, err := NewClamAVScanner("tcp://clamav.internal:3310", 1024, time.Second); err != nil {
 		t.Fatalf("valid private service endpoint rejected: %v",err)
 	}
+}
+
+
+func TestClamAVScannerFailsClosedWhenUnavailableOrTimedOut(t *testing.T) {
+	t.Run("unavailable", func(t *testing.T) {
+		socketPath := filepath.Join(t.TempDir(), "missing-clamd.sock")
+		scanner := &ClamAVScanner{
+			network: "unix", address: socketPath, maxBytes: 1024, timeout: 50 * time.Millisecond,
+		}
+		got, err := scanner.Scan(context.Background(), strings.NewReader("evidence bytes"))
+		if !errors.Is(err, ErrScannerUnavailable) || got == VerdictClean {
+			t.Fatalf("unavailable scanner returned (%q, %v), want unavailable error and no clean verdict", got, err)
+		}
+	})
+
+	t.Run("timeout", func(t *testing.T) {
+		socketPath := filepath.Join(t.TempDir(), "slow-clamd.sock")
+		listener, err := net.Listen("unix", socketPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+
+		go func() {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			header := make([]byte, len("zINSTREAM\\x00"))
+			if _, err := io.ReadFull(conn, header); err != nil {
+				return
+			}
+			for {
+				var size [4]byte
+				if _, err := io.ReadFull(conn, size[:]); err != nil {
+					return
+				}
+				n := binary.BigEndian.Uint32(size[:])
+				if n == 0 {
+					break
+				}
+				if _, err := io.CopyN(io.Discard, conn, int64(n)); err != nil {
+					return
+				}
+			}
+			time.Sleep(200 * time.Millisecond)
+			_, _ = io.WriteString(conn, "stream: OK\\x00")
+		}()
+
+		scanner := &ClamAVScanner{
+			network: "unix", address: socketPath, maxBytes: 1024, timeout: 50 * time.Millisecond,
+		}
+		got, err := scanner.Scan(context.Background(), strings.NewReader("evidence bytes"))
+		if err == nil || got == VerdictClean {
+			t.Fatalf("timed-out scanner returned (%q, %v), want error and no clean verdict", got, err)
+		}
+	})
 }
