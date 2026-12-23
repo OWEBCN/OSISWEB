@@ -3,6 +3,7 @@ package authn
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -178,5 +179,48 @@ func TestCORSPrefightValidatesOriginMethodAndHeaders(t *testing.T) {
 	handler.ServeHTTP(badResponse, badHeader)
 	if badResponse.Code != http.StatusForbidden {
 		t.Fatalf("unsupported preflight header status = %d, want 403", badResponse.Code)
+	}
+}
+
+
+func TestDecodeJSONRejectsDuplicateKeys(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{name: "duplicate top-level key", body: `{"username":"first","username":"second"}`},
+		{name: "case-insensitive duplicate top-level key", body: `{"username":"first","USERNAME":"second"}`},
+		{name: "duplicate nested key", body: `{"username":"first","metadata":{"mode":"safe","mode":"unsafe"}}`},
+		{name: "case-insensitive duplicate nested key", body: `{"username":"first","metadata":{"mode":"safe","MODE":"unsafe"}}`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(test.body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			var target struct {
+				Username string         `json:"username"`
+				Metadata map[string]any `json:"metadata"`
+			}
+			if err := decodeJSON(response, request, &target); err == nil {
+				t.Fatal("duplicate JSON keys must be rejected")
+			}
+		})
+	}
+}
+
+func TestDecodeJSONAcceptsOneObjectWithoutDuplicateKeys(t *testing.T) {
+	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"username":"operator","metadata":{"mode":"safe"}}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	var target struct {
+		Username string         `json:"username"`
+		Metadata map[string]any `json:"metadata"`
+	}
+	if err := decodeJSON(response, request, &target); err != nil {
+		t.Fatalf("decode valid JSON: %v", err)
+	}
+	if target.Username != "operator" || target.Metadata["mode"] != "safe" {
+		t.Fatalf("unexpected decoded value: %#v", target)
 	}
 }
