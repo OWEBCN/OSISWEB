@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/challenge"
@@ -567,12 +568,11 @@ func consumeAuthnJSONValue(decoder *json.Decoder) error {
 			if !ok {
 				return errors.New("JSON object key must be a string")
 			}
-			for existing := range seen {
-				if strings.EqualFold(existing, key) {
-					return errors.New("duplicate JSON object key")
-				}
+			foldedKey := canonicalAuthnJSONKey(key)
+			if _, exists := seen[foldedKey]; exists {
+				return errors.New("duplicate JSON object key")
 			}
-			seen[key] = struct{}{}
+			seen[foldedKey] = struct{}{}
 			if err := consumeAuthnJSONValue(decoder); err != nil {
 				return err
 			}
@@ -595,6 +595,20 @@ func consumeAuthnJSONValue(decoder *json.Decoder) error {
 		return errors.New("unexpected JSON delimiter")
 	}
 	return nil
+}
+
+func canonicalAuthnJSONKey(key string) string {
+	var builder strings.Builder
+	for _, current := range key {
+		canonical := current
+		for folded := unicode.SimpleFold(current); folded != current; folded = unicode.SimpleFold(folded) {
+			if folded < canonical {
+				canonical = folded
+			}
+		}
+		builder.WriteRune(canonical)
+	}
+	return builder.String()
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
