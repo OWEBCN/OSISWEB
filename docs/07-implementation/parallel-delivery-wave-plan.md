@@ -1,7 +1,7 @@
 # OWEB — Parallel Delivery Wave Plan
 
 > Status: execution plan, not a product-policy approval.  
-> Baseline: `main` at `e158b01e508169b997f85a1eab3990b3a5bfe23c` (23 December 2026).  
+> Baseline: `main` at `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9` (24 December 2026; PR #387 merged).  
 > Purpose: increase parallel throughput without weakening authorization, auditability, period boundaries, or CI gates.
 
 ## 1. Delivery capacity
