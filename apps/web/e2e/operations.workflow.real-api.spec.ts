@@ -520,7 +520,6 @@ test("real API completes Proker workflow with separate submitter, reviewer, appr
   }
 });
 
-
 test("real API sends no-store headers on private Secretariat collection reads", async ({ page }) => {
   await signIn(page, approverUsername);
   const result = await page.evaluate(async () => {
