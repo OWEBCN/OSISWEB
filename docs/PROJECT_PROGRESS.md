@@ -825,3 +825,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Akar masalah: predicate tanggal efektif ditempatkan pada resolver bersama `memberPeriodScope`, sehingga cakupannya melampaui dua endpoint riwayat yang menjadi tujuan hardening.
 - Koreksi lanjutan: kembalikan `memberPeriodScope` ke perilaku semula dan gunakan resolver `memberHistoryPeriodScope` khusus untuk appointment-history serta membership-change-history. Predicate tanggal efektif tetap diterapkan langsung pada kedua query riwayat sebagai defense in depth.
 - Tujuan koreksi ini mempertahankan kontrak 404 untuk detail/penempatan/mutasi sambil tetap menolak akses riwayat membership yang belum efektif atau sudah kedaluwarsa. CI exact-head setelah koreksi ini wajib lulus seluruh tiga job sebelum merge.
+
+
+## Delegation negative-path regression coverage (24 Desember 2026)
+
+- Added PostgreSQL-backed evaluator coverage for anonymous subjects, grantors attempting to consume delegate-only grants, ordinary accounts without assignments, and malformed/cross-shaped scope objects.
+- The test asserts explicit default-deny reason codes for each case. It does not create a delegation-management endpoint, grant roles/permissions, or change delegation policy.
+- OWB-066 and OWB-067 are marked PASS only for the tested evaluator paths; remaining delegation lifecycle, race, and production administration gaps retain their existing status.
+- Validation is pending exact-head CI for PR #402; do not treat the test addition as proof until Go API/database and Browser E2E complete successfully.
