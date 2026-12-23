@@ -45,8 +45,8 @@ func TestAssignmentHTTPListUsesSessionActorAndIgnoresSpoofedActorInputs(t *testi
 		t.Fatalf("spoofed actor request status=%d body=%s, want %d",
 			response.Code, response.Body.String(), http.StatusForbidden)
 	}
-	if strings.Contains(response.Body.String(), assignmentID) {
-		t.Fatalf("denied response disclosed assignment identifier: %s", response.Body.String())
+	if strings.Contains(response.Body.String(), assignmentID) || strings.Contains(response.Body.String(), targetID) {
+		t.Fatalf("denied response disclosed assignment or target identity: %s", response.Body.String())
 	}
 
 	var deniedCount int
