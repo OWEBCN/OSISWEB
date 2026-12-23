@@ -1035,7 +1035,7 @@ This addendum supersedes earlier “outstanding writer” statements where later
 - Organization role-assignment create/revoke: period-first locking is implemented by PR #215.
 - Finance budget and fund-request mutation families: period-first locking is implemented by PR #217 (some earlier text in this document calls it PR #216; that reference is incorrect).
 - Evidence item/session creation, upload confirmation, finalization, and the narrowly bound in-flight terminal scanner verdict: period-first locking is implemented by PR #218. The terminal scanner exception remains limited to the already-started, token-bound finalization lease; it is not a general post-closure business-write exception.
-- The cashbook remains append-only, but the current fund-request disbursement handler does not post a cashbook ledger transaction. `disburseFundRequest` updates the fund-request lifecycle and records its domain event/audit only. Keep cashbook posting gated until the source-to-ledger contract, authorization matrix, and operational prerequisites are explicitly approved; do not infer a posting path from the database trigger.
+- The cashbook remains append-only, but the current fund-request disbursement handler does not post a ledger transaction. Do not infer a posting path or add a route until the source-to-ledger contract, authorization matrix, and operational gates are approved.
 - PR #219 established member and appointment public identifiers; PR #220 exposed the approved identifiers through read-only member API/UI. PR #221 reconciled project progress documentation.
 
 These merged changes do not prove every Operations handler, database trigger/function, maintenance command, or production-side worker has been exhaustively audited. The broad repository-wide writer inventory remains a required pre-implementation gate. Do not repeat the old claim that Finance/Evidence period locking is wholly outstanding.
@@ -1248,3 +1248,22 @@ The shared helper is `operations.lockWritablePeriod`; PostgreSQL integration cov
 - The shared helper's positive/negative/concurrency integration tests do not replace route-level tests for each Finance transition or production DB privilege verification.
 
 No runtime code, migration, permission, route, UI, or production infrastructure is changed by this addendum.
+
+
+## Addendum — published checklist template item immutability (23 December 2026)
+
+Migration `00052_checklist_template_items_immutable.sql` closes a database-boundary gap in the published checklist-template lifecycle:
+
+- Direct item INSERT is accepted only while the owning template version is `draft`.
+- Accepted same-template UPDATE and DELETE operations lock the owning template row with `FOR SHARE` and reject mutation when the parent is published or retired; attempts to reassign `template_id` are rejected immediately.
+- UPDATE cannot reassign `template_id`; this prevents moving an item from a draft template into a published/retired version.
+- The parent-row lock serializes item writes with concurrent publication/retirement updates. If an item write obtains the shared lock first, publication waits; if publication commits first, the item write observes the non-draft status and is rejected.
+- The existing published-template rule remains: published metadata is immutable, with only the approved published-to-retired transition allowed without changing immutable metadata.
+
+PR #301 adds PostgreSQL integration coverage for direct insert into a published template, ownership reassignment, update/delete after publication, insertion after publication, and insertion after retirement. It also updates the existing fixture to create items in draft before publishing the template. Migration application, Go integration tests, `go vet`, Web checks, and Browser E2E with the real Go API and PostgreSQL all passed on the exact PR head before merge.
+
+### Boundary
+
+This migration protects template-item integrity; it does not implement period closure, alter period authorization, or establish production database privilege guarantees. Its rollback restores the pre-00052 item trigger behavior and therefore reintroduces the previously identified direct-insert/ownership gap. Treat rollback as a security-relevant schema rollback requiring explicit approval and compensating controls, not as a routine neutral downgrade.
+
+No API route, permission, UI, production infrastructure, or historical data change is included.
