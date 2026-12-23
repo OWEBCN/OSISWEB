@@ -1008,3 +1008,18 @@ The HTTP mutation families for budget plans/revisions/lines and fund requests no
 - Cashbook remains read-only at the HTTP layer; fund-request disbursement continues to create its ledger transaction through the existing database mechanism inside the same period-locked transaction.
 
 PostgreSQL integration tests cover draft/active allowance, archived rejection, and the serialization race where archival wins the parent-row lock before a finance writer. Evidence upload/finalization is a separate scope because in-flight terminal scanner audit must remain possible after closure.
+
+## Evidence upload/finalization period locking
+
+Evidence mutations follow the same authoritative lock order as Finance: organization period first, then request/evidence/upload-session rows.
+
+- Evidence item creation and upload-session creation lock the period before inserts.
+- Content upload and confirmation resolve the immutable session period, then lock that period before locking/updating the upload session and request.
+- Expiry/rejection of pre-scan upload sessions locks the period first and is rejected after archival.
+- Finalization lease acquisition locks the writable period before locking the upload session and issuing a random token.
+- Migration `00049_finance_evidence_finalization_period_binding.sql` records `finalization_started_at` for each new lease and guards the timestamp against rewriting within the same lease.
+- A terminal scanner verdict may commit after archival only when the same persisted finalization token and its non-null period-bound start timestamp are verified under the parent period lock. The version metadata, scanner actor trigger audit, and session terminal transition commit atomically.
+- A new finalization cannot start after archival. Nonterminal lease release, expiry, and pre-scan rejection remain blocked after archival; the exception is not a general post-closure write path.
+- Scanner actor remains the immutable system identity `finance-evidence-scanner`; no user account or permission is created.
+
+Tests cover required lease timestamp, timestamp immutability, and successful terminal scanner audit for an in-flight lease after archival. Production storage/scanner infrastructure remains unconfigured pending provider selection.
