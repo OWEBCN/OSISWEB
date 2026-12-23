@@ -1187,3 +1187,29 @@ This targeted SQL review does not clear the repository-wide writer audit. Before
 4. Period-scoped historical-read design and IDOR/visibility integration tests.
 
 No runtime code, migration, endpoint, permission, UI, deployment, or production infrastructure was changed by this addendum.
+
+## Addendum — current evidence-upload period-lock path verification (23 December 2026)
+
+A follow-up inspection of current main source in apps/api/internal/evidenceupload/handler.go supersedes the earlier pre-lock implementation observations in the historical “Finance evidence upload lifecycle audit” section above. The current checked-in handler has period-first locking on the principal evidence business-write paths:
+
+| Path | Current enforcement observed | Post-close interpretation |
+|---|---|---|
+| Create evidence metadata | createEvidence starts a serializable transaction and calls lockWritableEvidencePeriod before inserting evidence metadata and audit. | New evidence metadata is rejected once archival wins the period lock. |
+| Create upload session | createUploadSession locks the writable period before inserting the session and audit. | No new upload session after closure. |
+| Upload content | Performs a non-mutating session preflight and reads the bounded request body, then locks the writable period before locking session/request rows and before the external object PUT. | If closure wins, the handler does not perform the storage PUT or commit an uploaded state. A request body may already have been read; that is not a persisted business mutation. |
+| Confirm uploaded | For a created session, HEAD is a preflight; the handler then locks the writable period before changing the session to uploaded and writing audit. | No new confirmation/reconciliation state transition after closure. An already-uploaded session returns an idempotent representation without changing state. |
+| Pre-scan terminal session failure | finishUploadSession resolves the session period, then calls lockWritableEvidencePeriod before writing expired/rejected state and audit. | Expiry/rejection transitions are denied after closure; they are not treated as scanner terminal completion. |
+| Acquire/reacquire finalization lease | finalizeUpload locks the writable period before locking the session and creating/replacing the finalization lease. | New finalization and retry after closure are denied. |
+| Release finalization lease / pre-scan rejection | releaseFinalizationLease and finishFinalization use lockFinalizationSession, which resolves the period and calls lockWritableEvidencePeriod before locking the session. | Nonterminal lease release and pre-scan rejection cannot mutate the session after closure. |
+| Persist terminal scanner result | After scan, the finalization transaction calls lockEvidencePeriod (not the writable-only helper), then locks and verifies the exact persisted token, finalizing state, and immutable finalization_started_at. An archived period is accepted only when that timestamp exists. | This preserves the narrowly approved exception: a lease already started before closure may finish its terminal scanner verdict and completion atomically. It does not permit a new lease, retry, release, or pre-scan rejection after closure. |
+
+The current evidence period helper tests cover archived-period rejection and close-vs-writer serialization. PR #287 adds positive PostgreSQL integration coverage for draft and active periods, reusing an existing active fixture to respect the single-active-period constraint.
+
+### Remaining verification boundary
+
+- These are source-level observations of the current Go handler and its helper calls, not proof of production database grants, external object-store lifecycle, or every trigger/function reachable from these transactions.
+- The terminal scanner exception must remain bound to the exact persisted finalization token and immutable pre-close finalization_started_at; no broad post-close upload permission is implied.
+- The current test-only migration fixture that writes evidence rows directly after archival demonstrates the database's narrow in-flight terminal processing shape. It does not authorize arbitrary direct SQL writes by production principals.
+- The prior audit wording is retained as historical context; this addendum is the current-main correction for the evidence-upload handler paths. The wider repository writer audit and production privilege inspection remain open.
+
+No runtime code, migration, permission, route, UI, or production infrastructure is changed by this documentation addendum.
