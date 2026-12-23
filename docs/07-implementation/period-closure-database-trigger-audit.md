@@ -45,3 +45,18 @@
 ## Explicit non-changes
 
 No migration, trigger, API route, role grant, UI, worker, R2/ClamAV deployment, or production database privilege was changed by this audit. The Pembina authorization proof and period-scoped historical-read design remain separate blockers. No closure endpoint or UI should be implemented until those blockers and the remaining writer audit are resolved.
+
+## Update — 23 Desember 2026: checklist template item guard (PR #301)
+
+**Reconciled baseline:** `main` after PR #303, commit `ff12b16ea49598ac44d717589dbb84e85e73fcc7`. This update extends the migration scope through `00052`; earlier sections remain historical snapshots and must not be read as the complete current state where superseded below.
+
+| Migration / database object | What the database guard does | Period-close conclusion |
+|---|---|---|
+| `00052_checklist_template_items_immutable.sql` — checklist template item guard | Item INSERT is allowed only while the owning template is draft. UPDATE rejects template reassignment, locks the parent template with `FOR SHARE`, and rejects published/retired templates. DELETE uses the same parent lock and status check. Parent-row locking serializes item mutations against publication/retirement transitions. | This closes the published-template item mutation/reassignment gap at the database boundary. The migration does not implement period closure or replace the period-first lock required for period-bound API writes. Preserve the approved published-to-retired transition and the documented rollback risk: rolling back to the older trigger restores the item-insert/reassignment gap. |
+
+### Current scope reconciliation
+
+- The prior scope statement covering migrations `00032`–`00051` is a historical snapshot. The current trigger audit now includes `00052`.
+- PR #301 merged the migration and its PostgreSQL integration coverage after all three required CI jobs passed on the exact PR head; post-merge CI also passed 3/3.
+- The checklist template guard protects template/item lifecycle integrity. It does not establish a period-close command, trusted Pembina provenance, archived historical-read authorization, production DB privilege boundaries, or production deployment readiness.
+- Do not infer that a migration trigger is bypass-resistant under production runtime roles until actual production table/function ownership, grants, trigger-alter privileges, and SECURITY DEFINER paths can be inspected. Production provider/database remain unselected.
