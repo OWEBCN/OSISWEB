@@ -38,7 +38,7 @@ func decodeBudgetJSON(w http.ResponseWriter,r *http.Request,target any) bool {
 	r.Body=http.MaxBytesReader(w,r.Body,24*1024)
 	body,err:=io.ReadAll(r.Body)
 	if err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
-	if err:=rejectDuplicateOperationsJSONKeys(body); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
+	if err:=rejectDuplicateBudgetJSONKeys(body); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
 	d:=json.NewDecoder(bytes.NewReader(body)); d.DisallowUnknownFields()
 	if err:=d.Decode(target); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
 	var trailing any
