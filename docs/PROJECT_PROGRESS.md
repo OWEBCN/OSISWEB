@@ -355,7 +355,8 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 |---|---|---|
 | A | Baseline dokumentasi dan audit fondasi | Status dokumen konsisten dengan `main`; migrasi evidence/audit dan hak akses runtime ditinjau; temuan dan keputusan terbuka dicatat. |
 | B | Authorization boundary dan upload session evidence | Otorisasi per fund request/periode diuji; sesi upload memiliki lifecycle eksplisit; object key UUID baru per versi; tidak ada role grant baru. |
-| C | Upload finalization dan scanner | Server memverifikasi objek melalui bounded GET, menurunkan MIME/size/SHA-256 dari bytes, memindai bytes yang sama, dan menyimpan terminal verdict bersama audit secara transaksional. || D | Private download dan security tests | Setiap download melakukan otorisasi ulang dan menerbitkan URL singkat; pengujian replay, expiry, cross-period, guessed ID, oversize, MIME spoofing, checksum mismatch, dan outage lulus. |
+| C | Upload finalization dan scanner | Server memverifikasi objek melalui bounded GET, menurunkan MIME/size/SHA-256 dari bytes, memindai bytes yang sama, dan menyimpan terminal verdict bersama audit secara transaksional. |
+| D | Private download dan security tests | Setiap download melakukan otorisasi ulang dan menerbitkan URL singkat; pengujian replay, expiry, cross-period, guessed ID, oversize, MIME spoofing, checksum mismatch, dan outage lulus. |
 | E | Penyelesaian Finance Core | Posting cashbook, integrasi realisasi/pencairan, UI, rekonsiliasi, laporan, penutupan periode, serah-terima, arsip, dan retensi diselesaikan sesuai kebijakan yang disetujui. |
 | F | M2.5 Shared Organization Operations | Operasi lintas divisi/periode dibangun dengan scope, authority, histori, dan audit yang eksplisit. |
 | G | M2.6 Division Extensions | HUMAS, PSDM, MENFOKOM, KESBUD, lalu BUMF setelah core stabil dan kebutuhan tiap divisi tervalidasi. |
@@ -474,7 +475,8 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 3. **Finance dan cashbook:** audit budget/revision/line, fund request transitions, dan cashbook insertion terhadap close-vs-write; pertahankan append-only correction/reversal.
 4. **Evidence lifecycle:** audit evidence metadata creation, upload-session creation, finalization, serta race antara penulisan object eksternal dan closure. Scanner terminal verdict untuk versi yang sudah ada tetap boleh menyelesaikan pemindaian setelah closure sebagai system security operation dengan actor `finance-evidence-scanner` dan immutable audit; pengecualian ini tidak mengizinkan upload atau edit bisnis baru.
 5. **Evidence retention/destruction dan background workers:** tetap gate sampai policy, dual approval, legal hold, object/database reconciliation, serta target deployment terpilih dan diuji.
-6. **M2.4 production gates:** ClamAV/freshclam isolated worker dan smoke test; R2 private bucket/credentials/jurisdiction/CORS; effective DB privileges/ownership pada target deployment; backup/restore; retention/deletion; ingress/timeouts/concurrency. Provider/hosting belum dipilih sehingga jangan membuat konfigurasi produksi berbasis asumsi.7. **M2.5–M2.6 dan milestone berikutnya:** tetap mengikuti baseline roadmap A–J yang disetujui; jangan menganggap milestone selesai hanya karena sebagian fondasi atau writer lock telah masuk.
+6. **M2.4 production gates:** ClamAV/freshclam isolated worker dan smoke test; R2 private bucket/credentials/jurisdiction/CORS; effective DB privileges/ownership pada target deployment; backup/restore; retention/deletion; ingress/timeouts/concurrency. Provider/hosting belum dipilih sehingga jangan membuat konfigurasi produksi berbasis asumsi.
+7. **M2.5–M2.6 dan milestone berikutnya:** tetap mengikuti baseline roadmap A–J yang disetujui; jangan menganggap milestone selesai hanya karena sebagian fondasi atau writer lock telah masuk.
 
 ### Pull request terbuka yang perlu ditriase
 
@@ -730,3 +732,47 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - **Catatan cakupan:** daftar PR di atas adalah rangkaian yang terverifikasi dari snapshot GitHub saat pembaruan ini, bukan klaim bahwa setiap PR #365–#394 telah dirinci satu per satu di sini. Baseline main di atas adalah sumber status merged yang otoritatif.
 - **Gate proyek yang tetap terbuka dan tidak berubah:** lifecycle penutupan periode belum boleh diaktifkan sebelum trusted persisted Pembina provenance yang terikat periode dan kontrak otorisasi final terbukti; periode tertutup final/tidak dapat dibuka kembali; cashbook posting atomik tetap belum tersedia dan disbursement tidak membuat ledger row; Finance disbursement tetap default-deny; M2.5–M2.6 masih discovery/inventory; production storage privat, isolated ClamAV/freshclam worker, effective production DB privilege review, backup/restore, retention/legal-hold/destruction, operational smoke tests, dan pemilihan provider hosting tetap menjadi release gates. Tidak ada provider, R2 credential/bucket/CORS, production worker, atau production DB grant yang boleh diasumsikan.
 - **Disiplin progres ke depan:** setiap perubahan implementasi, PR/commit, status merge, CI/test, keputusan, blocker, atau perubahan milestone wajib direkonsiliasi ke dokumen ini berdasarkan repository dan bukti terbaru. Jangan memperbarui status menjadi selesai tanpa verifikasi exact commit/head dan hasil pemeriksaan yang relevan.
+
+
+## Correction — 24 Desember 2026: PR #387 merged dan target delivery 60 PR
+
+- PR #387 **MERGED** pada commit `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9` (squash). Head yang diverifikasi sebelum merge: `1c95012d705fb21ca68e0c129fe4a5a44f81f281`.
+- CI PR #387 run `51433590923` lulus 3/3 pada exact head: Go API/database, Web checks, dan Browser E2E dengan Go API + PostgreSQL nyata. Merge dilakukan dengan expected head SHA yang sama.
+- CI post-merge pada main commit `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`, run `51441285228`, masih berjalan saat catatan ini ditulis; status akhir wajib diperiksa sebelum menyatakan post-merge green.
+- PR dokumentasi scale-up pertama (#395) dibuat dari baseline sebelum merge #387 dan menjadi diverged setelah merge. Penggantinya dibuat ulang dari main terbaru; jangan merge PR #395 yang stale.
+- Sasaran sampai 60 PR aktif hanya berlaku bagi pekerjaan independen yang punya outcome/test/evidence jelas. Skala bertahap 20 → 30 → 40 → 60 bergantung pada kapasitas CI, review, konflik, dan post-merge health. Tidak boleh membuat PR kosong/artifisial.
+- Dua kerusakan format Markdown di dokumen progres diperbaiki pada PR pengganti dokumentasi. Tidak ada perubahan runtime, schema, permission, role grant, business rule, atau konfigurasi produksi.
+- Gate yang tetap berlaku: trusted persisted Pembina provenance yang terikat periode sebelum lifecycle penutupan diaktifkan; periode tertutup final/tidak dapat dibuka kembali; cashbook posting atomik belum tersedia; Finance disbursement tetap default-deny; M2.5–M2.6 tetap discovery/inventory; provider/hosting dan seluruh konfigurasi produksi yang bergantung padanya belum boleh diasumsikan.
+
+
+## Update — 24 Desember 2026: PR dokumentasi scale-up #396
+
+- PR #395 ditutup tanpa merge karena branch-nya tertinggal/diverged setelah PR #387 masuk ke main. Tidak ada perubahan produk yang hilang; seluruh pembaruan dokumentasi dibawa ulang dari baseline main terbaru ke PR #396.
+- PR #396 dibuat dari main `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`, head awal `029a60fcb4a7ee0fd334926d877fea42d9651be8`; mencakup perbaikan Markdown dan rencana concurrency bertahap sampai 60 PR. PR #396 masih menunggu CI.
+- CI post-merge PR #387 pada main commit `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`, run `51441285228`, masih berjalan saat update ini. Jangan klaim post-merge sukses sebelum ketiga job selesai.
+- PR #396 adalah perubahan dokumentasi saja; tidak menutup gate teknis M2.4/Finance/period lifecycle dan tidak mengubah izin atau konfigurasi produksi.
+
+
+## Update — 24 Desember 2026: wave 15, 60-file test-surface inventory
+
+- Menyelesaikan source inventory paralel terhadap **60 file test Go**: 20 Authentication/Authorization, 15 Evidence Upload/Scanner/Object Storage, 10 Membership, dan 15 Operations/Finance. Daftar path serta batas temuan ada di `docs/07-implementation/wave-15-backend-test-surface-inventory.md`.
+- Ini adalah 60 review surfaces/file inventory, bukan klaim 60 PR, 60 test executions, atau 60 fitur selesai. Kehadiran test function tidak otomatis berarti semua skenario telah diuji. Status test ditentukan oleh CI exact SHA.
+- CI post-merge PR #387 pada commit `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`, run `51441285228`, **SUCCESS 3/3**: Go API/database, Web, Browser E2E real Go API + PostgreSQL.
+- PR #396 head `6157ac1608640d2c1c7f9e5a0cee60310872b3ad`: Go API/database **SUCCESS**, Web **SUCCESS**, Browser E2E masih **IN_PROGRESS** pada pemeriksaan terakhir. Jangan merge sebelum E2E terminal sukses dan exact head diverifikasi ulang.
+- CI PR #396 run `51441469922` saat update: `in_progress` (conclusion: `pending`), head `6157ac1608640d2c1c7f9e5a0cee60310872b3ad`.
+- Source review mengonfirmasi `finance_cashbook.go` hanya menyediakan read/history; fund-request disbursement handler belum membuat cashbook ledger row. Catalog integration test memverifikasi permission Finance Core baru tidak memiliki direct grants untuk semua seeded roles, dan Operations default-deny E2E menguji disbursement route untuk ordinary account. Tidak ada role grant atau perubahan runtime dilakukan.
+- Source-to-ledger atomic posting, ledger/audit atomicity, idempotency, budget realization/reconciliation, serta approved role/action matrix tetap pekerjaan implementasi yang belum selesai. Jangan membuka production disbursement sebagai jalan pintas.
+- Perluasan ke 60 active PR tetap bertahap dan kondisional pada kapasitas CI/reviewer/conflict/post-merge. Jalankan discovery/test-design/evidence reconciliation paralel; buka PR implementasi hanya untuk perubahan independen dengan outcome dan test yang nyata.
+
+
+## CI reconciliation — PR #396 (24 Desember 2026)
+
+- CI run `51441469922` completed **SUCCESS 3/3** on the prior exact head `6157ac1608640d2c1c7f9e5a0cee60310872b3ad` (Go API/database, Web, Browser E2E).
+- PR #396 was then expanded with the 60-file source inventory and progress reconciliation. Those changes created a new head; the prior green run is not transferable. The latest PR head must pass its own full CI before merge. PR remains open until that exact-head validation is complete.
+
+
+## Documentation reconciliation — delivery-plan baseline (24 Desember 2026)
+
+- Baseline header in `docs/07-implementation/parallel-delivery-wave-plan.md` was stale (`e158b01e...`) and is corrected to current main `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9` after PR #387 merge.
+- The 60-file source inventory and conditional 60-active-PR target are documentation/review throughput work only; no claim of 60 implementation PRs opened or merged is made.
+- Any edit to PR #396 changes its head and invalidates prior green checks. Merge only after all three CI jobs pass on the final exact head.
