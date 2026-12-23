@@ -80,6 +80,28 @@ A role-permission link does not grant global access by itself. The user's `acces
 
 The Treasurer `finance.disburse` permission does not replace or bypass Pembina's final finance approval. The finance workflow must separately verify that the transaction has a valid Pembina approval before disbursement.
 
+### Finance Core permission generations — default-deny boundary
+
+The legacy permission `finance.disburse` granted to `bendahara` by migration
+`00008_seed_confirmed_role_permissions.sql` is **not** the same permission as
+`finance.fund_request.disburse` introduced by migration
+`00033_finance_fund_requests.sql`. The legacy grant does not confer the newer
+fund-request action. Likewise, the newer catalog entries
+`finance.fund_request.create`, `read`, `review`, `decide`, `verify`,
+and `disburse` do not grant themselves to any role.
+
+Migration `00034_finance_cashbook.sql` also introduces
+`finance.cashbook.read`, `finance.cashbook.post`, and
+`finance.cashbook.adjust` as catalog entries only. In particular, neither
+cashbook write permission is granted to Bendahara or another role by inference.
+
+Until a separately reviewed Finance Core role/action matrix is approved and
+implemented, all new `finance.fund_request.*` and cashbook write permissions
+remain default-deny for every seeded role. The authorization integration test
+must preserve this boundary. This does not revoke or reinterpret the legacy
+`finance.disburse` mapping; it prevents that older permission from being
+mistaken for approval of the newer workflow.
+
 The permission catalog still marks `proposal.approve.stage` as delegable, but the Wakil role is not directly linked to it. The authorization service accepts this permission for Wakil only through an active delegation that validates the grantor/delegate appointments, exact permission, scope, and time window.
 
 The migration adds the explicit baseline links only; it does not assign roles to any user. Account provisioning and period-specific role assignments remain separate and auditable operations.
