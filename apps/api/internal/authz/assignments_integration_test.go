@@ -595,7 +595,7 @@ func TestRoleAssignmentPeriodLockSerializesWithClosure(t *testing.T) {
 	if err := closer.QueryRow(`
 		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
 	`, periodID).Scan(&status); err != nil { t.Fatalf("lock period for closure: %v", err) }
-	if status != "active" { t.Fatalf("fixture period status=%q, want active", status) }
+	if status != "draft" { t.Fatalf("fixture period status=%q, want draft", status) }
 
 	writer, err := f.db.Begin()
 	if err != nil { t.Fatal(err) }
