@@ -8,9 +8,9 @@ import (
 	"strings"
 )
 
-func rejectDuplicateOperationsJSONKeys(raw []byte) error {
+func rejectDuplicateBudgetJSONKeys(raw []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
-	if err := consumeOperationsJSONValue(decoder); err != nil {
+	if err := consumeBudgetJSONValue(decoder); err != nil {
 		return err
 	}
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
@@ -22,7 +22,7 @@ func rejectDuplicateOperationsJSONKeys(raw []byte) error {
 	return nil
 }
 
-func consumeOperationsJSONValue(decoder *json.Decoder) error {
+func consumeBudgetJSONValue(decoder *json.Decoder) error {
 	token, err := decoder.Token()
 	if err != nil {
 		return err
@@ -49,7 +49,7 @@ func consumeOperationsJSONValue(decoder *json.Decoder) error {
 				}
 			}
 			seen[key] = struct{}{}
-			if err := consumeOperationsJSONValue(decoder); err != nil {
+			if err := consumeBudgetJSONValue(decoder); err != nil {
 				return err
 			}
 		}
@@ -59,7 +59,7 @@ func consumeOperationsJSONValue(decoder *json.Decoder) error {
 		}
 	case '[':
 		for decoder.More() {
-			if err := consumeOperationsJSONValue(decoder); err != nil {
+			if err := consumeBudgetJSONValue(decoder); err != nil {
 				return err
 			}
 		}
