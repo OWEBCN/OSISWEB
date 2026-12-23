@@ -50,6 +50,17 @@ func TestHasActivePeriodMembershipRequiresCurrentEffectiveMembership(t *testing.
 		t.Fatalf("create other-period membership: %v", err)
 	}
 
+	items, err := listEligibleProkerMembers(ctx, db, periodID)
+	if err != nil { t.Fatalf("listEligibleProkerMembers: %v", err) }
+	eligible := make(map[string]bool, len(items))
+	for _, item := range items { eligible[item.MembershipID] = true }
+	for _, membershipID := range []string{active, todayMembership} {
+		if !eligible[membershipID] { t.Errorf("currently effective membership %s missing from eligible picker", membershipID) }
+	}
+	for _, membershipID := range []string{inactiveMember, inactiveMembership, futureMembership, expiredMembership, otherPeriodMembershipID} {
+		if eligible[membershipID] { t.Errorf("ineligible membership %s leaked into eligible picker", membershipID) }
+	}
+
 	tests := []struct {
 		name         string
 		membershipID string

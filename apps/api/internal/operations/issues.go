@@ -53,11 +53,7 @@ func (h *Handler) listProkerIssueEligibleMembers(w http.ResponseWriter,r *http.R
 	err:=h.db.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`,s.ProjectID).Scan(&periodID)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	rows,err:=h.db.QueryContext(r.Context(),`SELECT ms.id::text,m.full_name FROM organization.memberships ms JOIN organization.members m ON m.id=ms.member_id WHERE ms.period_id=$1::uuid AND ms.status='active' AND m.status='active' ORDER BY m.full_name,ms.id LIMIT 500`,periodID)
+	items,err:=listEligibleProkerMembers(r.Context(),h.db,periodID)
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	defer rows.Close()
-	items:=make([]eligibleProkerMember,0)
-	for rows.Next() { var v eligibleProkerMember; if err=rows.Scan(&v.MembershipID,&v.FullName);err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; items=append(items,v) }
-	if rows.Err()!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items})
 }

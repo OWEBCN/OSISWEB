@@ -30,3 +30,40 @@ func hasActivePeriodMembership(ctx context.Context, q operationsQueryRower, memb
 	`, membershipID, periodID).Scan(&active)
 	return active, err
 }
+
+type operationsQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+type eligibleProkerMember struct {
+	MembershipID string `json:"membership_id"`
+	FullName string `json:"full_name"`
+}
+
+// listEligibleProkerMembers is the shared candidate query for every Operations
+// assignment picker. Keep it aligned with hasActivePeriodMembership so the UI
+// never offers a membership that the write path will reject.
+func listEligibleProkerMembers(ctx context.Context, q operationsQueryer, periodID string) ([]eligibleProkerMember, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT ms.id::text,m.full_name
+		FROM organization.memberships ms
+		JOIN organization.members m ON m.id=ms.member_id
+		WHERE ms.period_id=$1::uuid
+		  AND ms.status='active'
+		  AND m.status='active'
+		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
+		ORDER BY m.full_name,ms.id
+		LIMIT 500
+	`, periodID)
+	if err != nil { return nil, err }
+	defer rows.Close()
+	items := make([]eligibleProkerMember, 0)
+	for rows.Next() {
+		var item eligibleProkerMember
+		if err := rows.Scan(&item.MembershipID, &item.FullName); err != nil { return nil, err }
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil { return nil, err }
+	return items, nil
+}
