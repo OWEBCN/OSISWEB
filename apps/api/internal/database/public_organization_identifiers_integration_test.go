@@ -360,7 +360,7 @@ func TestPublicIdentifiersAllowActivePeriodWrites(t *testing.T) {
 			INSERT INTO organization.periods(period_code, name, starts_on, status)
 			VALUES ($1, 'Active public identifier test', CURRENT_DATE, 'active')
 			RETURNING id::text
-		`, fmt.Sprintf("active_identifier_%d", time.Now().UnixNano())).Scan(&periodID); err != nil {
+		`, fmt.Sprintf("act_%d", time.Now().UnixNano())).Scan(&periodID); err != nil {
 			t.Fatalf("create active test period: %v", err)
 		}
 	} else if err != nil {
@@ -391,7 +391,7 @@ func TestPublicIdentifiersAllowActivePeriodWrites(t *testing.T) {
 		INSERT INTO organization.positions(period_id, position_code, name, status)
 		VALUES ($1::uuid, $2, 'Active Identifier Position', 'active')
 		RETURNING id::text
-	`, periodID, "active_identifier_position_"+suffix).Scan(&positionID); err != nil {
+	`, periodID, "actp_"+suffix).Scan(&positionID); err != nil {
 		t.Fatalf("create active-period test position: %v", err)
 	}
 	if err := tx.QueryRowContext(ctx, `
