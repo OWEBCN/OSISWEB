@@ -1005,7 +1005,7 @@ The HTTP mutation families for budget plans/revisions/lines and fund requests no
 - Every handler uses the server-authorized period scope, begins its existing serializable transaction, then calls `lockWritablePeriod` before child-row reads with `FOR UPDATE`, inserts, updates, or deletes.
 - Draft and active periods remain writable. Archived or missing periods are rejected using the shared period-lock error mapping.
 - Existing permission middleware, separation of duties, request/revision state transitions, immutable finance events, audit actor identity, and transaction boundaries are preserved.
-- Cashbook remains read-only at the HTTP layer; fund-request disbursement continues to create its ledger transaction through the existing database mechanism inside the same period-locked transaction.
+- Cashbook remains read-only at the HTTP layer. The current fund-request disbursement handler updates request state and writes event/audit only; it does not create a ledger transaction. Keep posting gated pending an approved source-to-ledger contract and operational authorization.
 
 PostgreSQL integration tests cover draft/active allowance, archived rejection, and the serialization race where archival wins the parent-row lock before a finance writer. Evidence upload/finalization is a separate scope because in-flight terminal scanner audit must remain possible after closure.
 
@@ -1102,7 +1102,7 @@ The recursive repository tree contained 346 entries and was not truncated. It sh
 - Migration `00048_checklist_period_first_lock.sql` replaces checklist-template instantiation with a database function that locks the authoritative period row first, rejects archived periods, then locks the Proker and template before inserting checklist items and immutable events. Its down migration restores the older child-first implementation if deliberately rolled back; migration rollback must therefore remain a controlled administrative operation.
 - Migration `00050_member_public_identifiers.sql` installs member ID and membership-number allocation/immutability triggers. Membership allocation locks the parent period first and rejects archived periods; these triggers protect identity allocation, not every unrelated membership/appointment mutation.
 - Finance migrations install state/immutability triggers for budgets, fund requests, evidence versions, and append-only cashbook records. These document and evidence lifecycle guards are not substitutes for a common period lock on every transaction that writes period-bound rows.
-- The cashbook trigger records append-only events after ledger insertion. Existing fund-request disbursement remains the identified business insertion path; no separate cashbook HTTP mutation route or cashbook worker was found in the inspected route inventory.
+- The cashbook trigger records append-only events after ledger insertion. The current fund-request disbursement handler is not a ledger insertion path; no cashbook HTTP mutation route or cashbook worker was found in the inspected route inventory.
 - Evidence scanner terminal verdict persistence is invoked through the evidence finalization/scanning application flow. No dedicated scanner daemon or scheduled worker entrypoint is present in this repository tree. This does not establish how an eventual external scanner deployment will be operated; that remains gated on provider/hosting selection and a separate operational design.
 
 ### Explicit audit boundary and next verification
