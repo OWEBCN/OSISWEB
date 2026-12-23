@@ -10,12 +10,12 @@ func TestDelegationHistoryDerivesScheduledExpiredAndRevokedStates(t *testing.T) 
 	tests := []struct {
 		name       string
 		wantStatus string
-		transition func(context.Context, *testing.T, *DelegationService, executiveFixture, *fixture)
+		transition func(context.Context, *testing.T, *DelegationService, executiveFixture)
 	}{
 		{
 			name:       "scheduled",
 			wantStatus: "scheduled",
-			transition: func(ctx context.Context, t *testing.T, service *DelegationService, executive executiveFixture, f *fixture) {
+			transition: func(ctx context.Context, t *testing.T, service *DelegationService, executive executiveFixture) {
 				startsAt := time.Now().UTC().Add(time.Hour)
 				endsAt := startsAt.Add(time.Hour)
 				if err := service.Amend(ctx, executive.grantorID, DelegationAmendment{
@@ -23,7 +23,7 @@ func TestDelegationHistoryDerivesScheduledExpiredAndRevokedStates(t *testing.T) 
 					Scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID},
 					StartsAt: startsAt,
 					EndsAt: &endsAt,
-					PermissionCodes: []string{f.permissionCode},
+					PermissionCodes: []string{DelegableProposalStageApproval},
 					Reason: "Schedule future delegation coverage",
 				}); err != nil {
 					t.Fatalf("Amend scheduled delegation: %v", err)
@@ -33,7 +33,7 @@ func TestDelegationHistoryDerivesScheduledExpiredAndRevokedStates(t *testing.T) 
 		{
 			name:       "expired",
 			wantStatus: "expired",
-			transition: func(ctx context.Context, t *testing.T, service *DelegationService, executive executiveFixture, f *fixture) {
+			transition: func(ctx context.Context, t *testing.T, service *DelegationService, executive executiveFixture) {
 				endsAt := time.Now().UTC().Add(-time.Hour)
 				startsAt := endsAt.Add(-time.Hour)
 				if err := service.Amend(ctx, executive.grantorID, DelegationAmendment{
@@ -41,7 +41,7 @@ func TestDelegationHistoryDerivesScheduledExpiredAndRevokedStates(t *testing.T) 
 					Scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID},
 					StartsAt: startsAt,
 					EndsAt: &endsAt,
-					PermissionCodes: []string{f.permissionCode},
+					PermissionCodes: []string{DelegableProposalStageApproval},
 					Reason: "Record elapsed delegation coverage window",
 				}); err != nil {
 					t.Fatalf("Amend expired delegation: %v", err)
@@ -51,7 +51,7 @@ func TestDelegationHistoryDerivesScheduledExpiredAndRevokedStates(t *testing.T) 
 		{
 			name:       "revoked",
 			wantStatus: "revoked",
-			transition: func(ctx context.Context, t *testing.T, service *DelegationService, executive executiveFixture, _ *fixture) {
+			transition: func(ctx context.Context, t *testing.T, service *DelegationService, executive executiveFixture) {
 				if err := service.Revoke(ctx, executive.grantorID, executive.delegationID, "Revoke temporary delegation coverage"); err != nil {
 					t.Fatalf("Revoke delegation: %v", err)
 				}
@@ -63,6 +63,11 @@ func TestDelegationHistoryDerivesScheduledExpiredAndRevokedStates(t *testing.T) 
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t)
 			executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+			if _, err := f.db.ExecContext(context.Background(), `
+				UPDATE access.permissions SET is_delegable=TRUE WHERE permission_code=$1
+			`, DelegableProposalStageApproval); err != nil {
+				t.Fatalf("enable approved delegation permission: %v", err)
+			}
 			ctx := context.Background()
 
 			authorization := configuredDelegationService(t, f, executive)
@@ -75,7 +80,7 @@ func TestDelegationHistoryDerivesScheduledExpiredAndRevokedStates(t *testing.T) 
 				t.Fatalf("NewDelegationHistoryService: %v", err)
 			}
 
-			tt.transition(ctx, t, mutations, executive, f)
+			tt.transition(ctx, t, mutations, executive)
 
 			for _, actorID := range []string{executive.grantorID, executive.delegateID} {
 				all, err := history.ListVisible(ctx, actorID, DelegationHistoryFilter{Status: "all"})
