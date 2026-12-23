@@ -2,8 +2,8 @@ package authz
 
 import (
 	"bytes"
-	"encoding/json"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
