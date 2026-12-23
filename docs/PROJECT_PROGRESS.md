@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0–M1.7 dan M2.1–M2.3 telah digabung ke `main`. M2.4 Finance Core memiliki fondasi budget/fund request, cashbook read/history, upload session, private evidence upload/download, PDF structure validation, dan adapter ClamAV; scanner belum aktif di produksi dan seluruh gate storage/worker/DB/retensi tetap terbuka. Period-first locking untuk membership, organization-wide role assignment, finance budget/fund request, dan evidence lifecycle telah digabung melalui PR #214, #215, #217, dan #218. ID anggota permanen, nomor urut membership per periode, serta kode appointment eksplisit telah diimplementasikan pada PR #219; API dan tampilan detail anggota diperbarui melalui PR #220. Seluruh PR #213–#220 yang disebut dalam update terbaru diverifikasi merged sesuai statusnya. Periode archived tetap final/permanen. Tidak ada permission/role organisasi baru, route mapping administration, production deployment, atau asumsi hosting.
+- **Status saat ini:** M0–M1.7 dan M2.1–M2.3 telah digabung ke `main`. M2.4 Finance Core memiliki fondasi budget/fund request, cashbook read/history, upload session, private evidence upload/download, PDF structure validation, dan adapter ClamAV; scanner belum aktif di produksi dan seluruh gate storage/worker/DB/retensi tetap terbuka. Period-first locking untuk membership, organization-wide role assignment, finance budget/fund request, dan evidence lifecycle telah digabung melalui PR #214, #215, #217, dan #218. ID anggota permanen, nomor urut membership per periode, serta kode appointment eksplisit telah diimplementasikan pada PR #219; API dan tampilan detail anggota diperbarui melalui PR #220. PR #213, #214, #215, #217, #218, #219, dan #220 telah diverifikasi merged sesuai statusnya. Periode archived tetap final/permanen. Tidak ada permission/role organisasi baru, route mapping administration, production deployment, atau asumsi hosting.
 
 ## 2. Status milestone
 
@@ -483,7 +483,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 ### Pull request terbuka yang perlu ditriase
 
 - PR #182 — artifact visual-review PDF delegasi. Ditutup tanpa merge pada 23 Desember 2026 karena fixture, workflow upload, dan dokumentasinya sudah ada di `main` melalui PR #184. Artifact CI run #1044 diperiksa dengan Poppler dan Ghostscript; clipping, wrapping, page breaks, font embedding, dan text extraction lulus. Hasil review dicatat di PR #182.
-- PR #56 — draft konsolidasi master roadmap/traceability. Masih open/draft dan belum menjadi baseline `main`; perlu rekonsiliasi terhadap progres PR #207–#212 sebelum dapat dianggap sebagai roadmap terkini.
+- PR #56 — draft konsolidasi master roadmap/traceability. Masih open/draft dan belum menjadi baseline `main`; isinya masih mencerminkan snapshot PR #55 dan belum direkonsiliasi dengan pekerjaan M2.4, period-first locking PR #207–#218, serta ID anggota PR #219–#220. Jangan menganggapnya sebagai roadmap terkini atau merge sebelum direvisi menyeluruh.
 
 ### Validasi status
 
