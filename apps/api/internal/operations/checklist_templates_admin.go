@@ -2,9 +2,7 @@ package operations
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 
@@ -51,21 +49,8 @@ type checklistTemplateItemRequest struct {
 }
 
 func decodeTemplateJSON(w http.ResponseWriter, r *http.Request, target any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		writeOperationsError(w, http.StatusBadRequest)
-		return false
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		writeOperationsError(w, http.StatusBadRequest)
-		return false
-	}
-	return true
+	return decodeOperationsJSON(w, r, target, 16*1024)
 }
-
 func (h *Handler) checklistTemplatePeriodScope(r *http.Request) (authz.Scope, error) {
 	periodID := strings.TrimSpace(r.PathValue("periodID"))
 	if !validOperationsUUID(periodID) {

@@ -95,7 +95,7 @@ func (h *Handler) createCorrespondence(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
-	r.Body = http.MaxBytesReader(w,r.Body,16*1024)
+	if !validateOperationsJSONBody(w, r, 16*1024) { return }
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	var request correspondenceRequest
