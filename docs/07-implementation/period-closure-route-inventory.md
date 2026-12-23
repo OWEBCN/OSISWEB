@@ -45,8 +45,8 @@ The following families are registered in `apps/api/internal/operations/http.go`.
 ## Specific source observations
 
 - `apps/api/internal/authz/middleware.go`: permission middleware resolves scope and calls authorization service; no period-row lock or status recheck is performed there.
-- `apps/api/internal/operations/tasks.go`: task create/update lock the parent Proker and check its workflow status. The inspected queries do not themselves lock and validate `organization.periods.status`.
-- `apps/api/internal/operations/workflow.go`: Proker workflow transitions lock the Proker and validate workflow state; period status must be enforced in the same transaction.
+- `apps/api/internal/operations/tasks.go`: task create/update now resolve the Proker period, lock the period row first, then lock/revalidate the Proker before task/event/audit writes. The existing approved-workflow and assignee checks remain in place; archived periods are rejected.
+- `apps/api/internal/operations/workflow.go`: workflow transitions now resolve and lock the parent period before locking/revalidating the Proker; existing workflow-state validation and atomic version/event/audit writes remain in place. Archived periods are rejected.
 - `apps/api/internal/operations/finance_budget.go`: `budgetPeriodScope` resolves a period scope from the route parameter. Finance revision/line state guards protect document lifecycle, not the parent period lifecycle.
 - `apps/api/internal/operations/finance_fund_request.go`: fund-request transitions are protected by document-state and audit rules; those rules are not a substitute for checking the parent period.
 - `database/migrations/00032_finance_budget_foundation.sql`: budget triggers enforce identity, editable revision states, and immutable events.
@@ -187,9 +187,9 @@ A repository-wide source search for direct SQL write statements found these addi
 
 | Writer file | Write family / lifecycle | Closure requirement |
 |---|---|---|
-| `operations/create.go`, `update.go` | Proker create and draft edits | Lock period before insert/update; only active period accepts business writes. |
-| `operations/workflow.go`, `amendments.go` | Submit/review/approve/reject/cancel and amendment decisions | Lock period before Proker/amendment rows; preserve pending workflow history after close. |
-| `operations/tasks.go`, `checklist.go`, `checklist_templates_admin.go` | Tasks, administrative checklist, template/item maintenance | Lock period before Proker/template/child rows; deny ordinary post-close edits. |
+| `operations/create.go`, `update.go` | Proker create and draft edits | Implemented period-first lock before insert/update; create accepts writable non-archived periods, while draft edits retain their existing active-period predicate. |
+| `operations/workflow.go`, `amendments.go` | Submit/review/approve/reject/cancel and amendment decisions | Workflow transitions now lock period before Proker; amendment paths remain outstanding. Preserve pending workflow history after close. |
+| `operations/tasks.go`, `checklist.go`, `checklist_templates_admin.go` | Tasks, administrative checklist, template/item maintenance | Tasks and checklist/template writes now use period-first locking; deny ordinary post-close edits. Other Operations writer families remain outstanding. |
 | `operations/activities.go`, `milestones.go`, `issues.go` | Activities/rundown/needs, milestones/dependencies, issues | Resolve authoritative Proker period, lock it first, revalidate active, then lock parent/child rows. |
 | `operations/committee.go`, `project_roles.go` | Committee and Proker role assignment/history | Same period-first protocol; preserve append-only history. |
 | `operations/documents.go`, `correspondence.go` | Secretariat documents, versions, correspondence registry/events | Lock period before document/correspondence parent and child rows; preserve immutable versions/events. |
@@ -236,10 +236,10 @@ The following source files were inspected for transaction starts, parent-row loc
 
 | Handler file / route family | Transaction and lock observed | Period-lock result |
 |---|---|---|
-| operations/create.go — create Proker | Serializable transaction; inserts Proker and audit/event data. | No period row lock was found in the inspected handler. The target scope is resolved before the transaction; creation must lock and revalidate that period inside it. |
-| operations/update.go — update Proker | Serializable transaction; update predicate includes an EXISTS check for parent period status active. | Status predicate is inside the write statement, but there is no explicit period-row lock. It does not implement the common period-first lock protocol. |
-| operations/workflow.go — Proker workflow | Serializable transaction; locks Proker FOR UPDATE, then writes version/workflow/audit events. | Locks the Proker, not the parent period first. A concurrent close can contend on a different row. |
-| operations/tasks.go — task create/update | Serializable transaction; locks Proker, then task rows; writes task events. | No parent period lock before the Proker lock. |
+| operations/create.go — create Proker | Serializable transaction; locks the target period before inserting Proker and audit/event data. | Period-first locking implemented; archived periods are rejected, while existing non-archived preparation semantics are preserved. |
+| operations/update.go — update Proker | Serializable transaction; resolves and locks the parent period before the conditional draft update and audit. | Period-first locking implemented; existing active-period and optimistic-concurrency predicates remain. |
+| operations/workflow.go — Proker workflow | Serializable transaction; locks the parent period first, then Proker, then writes version/workflow/audit events. | Period-first locking implemented; archived periods are rejected and workflow-state rules remain unchanged. |
+| operations/tasks.go — task create/update | Serializable transaction; resolves and locks the parent period first, then Proker and task rows; writes task events and audit atomically. | Period-first locking implemented; approved-workflow and assignee checks remain unchanged. |
 | operations/activities.go — activities, needs, rundown | Serializable transactions; locks Proker or activity/Proker parent and writes child rows/events. | Parent Proker/activity locks are present, but period row is not locked first in the inspected handlers. |
 | operations/milestones.go — milestones/dependencies | Serializable transactions; locks Proker, and milestone rows for reorder/update; writes event history. | Parent Proker lock is not a substitute for the period lock. |
 | operations/issues.go — issue create/update | Writes issue rows and issue history; update locks issue row. | The compact handler file does not show a period-first lock; inspect its complete transaction body/helper before runtime changes. |
@@ -369,7 +369,7 @@ A further source pass inspected the trigger/function migrations returned by repo
 - `00004_create_audit_log_table.sql`: audit events are append-only and PUBLIC cannot update/delete/truncate them. This does not establish the effective privileges or ownership of the actual production runtime role; production read-only verification remains a deployment gate.
 - `00012_create_member_change_requests.sql`: member change-request events are append-only. The trigger protects event history, not the request's parent-period lifecycle.
 - `00020–00029`: operational triggers primarily protect immutable workflow/version/event history, approved amendment content, committee/member history, milestone dependency history, Proker role history, task/activity/issue/checklist events. The inspected trigger functions do not enforce the owning period's active/closed state.
-- `00030_proker_checklist_templates.sql`: the template-instantiation database function locks the Proker row first, then locks the template, and inserts checklist items plus immutable events atomically. It does not lock/check the parent period. It must be migrated to the common period-first lock order; a helper used only in HTTP handlers would not cover this database function.
+- `00030_proker_checklist_templates.sql` originally locked the Proker row first. Migration `00048_checklist_period_first_lock.sql` replaces the function with period-first locking, with the integration test in `authz/checklist_period_lock_integration_test.go`; direct SQL invocation is therefore covered by the database function, not only HTTP handlers.
 - `00031_secretariat_correspondence_registry.sql`: correspondence events and document versions are immutable, but these triggers do not guard the parent period. Period-first checks must cover correspondence and document record/version writes.
 - The finance and evidence trigger findings from migrations 00032–00040 remain as documented above.
 
