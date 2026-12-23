@@ -189,6 +189,8 @@ CREATE TABLE organization.membership_role_identifiers (
         PRIMARY KEY (membership_id, period_id, role_code),
     CONSTRAINT membership_role_identifiers_code_unique
         UNIQUE (period_id, public_code),
+    CONSTRAINT membership_role_identifiers_membership_code_unique
+        UNIQUE (membership_id, period_id, public_code),
     CONSTRAINT membership_role_identifiers_membership_fk
         FOREIGN KEY (membership_id, period_id)
         REFERENCES organization.memberships(id, period_id)
@@ -239,7 +241,7 @@ AS $$
 DECLARE
     period_status VARCHAR(16);
     period_code VARCHAR(3);
-    role_code VARCHAR(2);
+    resolved_role_code VARCHAR(2);
     person_number BIGINT;
     resolved_code VARCHAR(48);
 BEGIN
@@ -273,7 +275,7 @@ BEGIN
     END IF;
 
     SELECT position.public_role_code, membership.period_person_number
-    INTO role_code, person_number
+    INTO resolved_role_code, person_number
     FROM organization.positions AS position
     JOIN organization.memberships AS membership
       ON membership.id = NEW.membership_id
@@ -286,18 +288,18 @@ BEGIN
             USING ERRCODE = '23503';
     END IF;
 
-    IF period_code IS NULL OR role_code IS NULL THEN
+    IF period_code IS NULL OR resolved_role_code IS NULL THEN
         NEW.public_code := NULL;
         RETURN NEW;
     END IF;
 
-    resolved_code := 'O' || role_code || '.' || period_code || '.' ||
+    resolved_code := 'O' || resolved_role_code || '.' || period_code || '.'
         LPAD(person_number::text, 2, '0');
 
     INSERT INTO organization.membership_role_identifiers(
         membership_id, period_id, role_code, public_code
     )
-    VALUES (NEW.membership_id, NEW.period_id, role_code, resolved_code)
+    VALUES (NEW.membership_id, NEW.period_id, resolved_role_code, resolved_code)
     ON CONFLICT (membership_id, period_id, role_code) DO NOTHING;
 
     SELECT public_code
@@ -305,7 +307,7 @@ BEGIN
     FROM organization.membership_role_identifiers
     WHERE membership_id = NEW.membership_id
       AND period_id = NEW.period_id
-      AND role_code = role_code;
+      AND role_code = resolved_role_code;
 
     RETURN NEW;
 END;
