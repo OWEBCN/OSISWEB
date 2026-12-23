@@ -107,6 +107,19 @@ func TestAssignmentHTTPRejectsMissingSessionAndInvalidJSON(t *testing.T) {
 	if invalidJSONResponse.Code != http.StatusBadRequest {
 		t.Fatalf("invalid JSON status=%d, want %d", invalidJSONResponse.Code, http.StatusBadRequest)
 	}
+
+	duplicateJSON := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v1/admin/role-assignments",
+		strings.NewReader(`{"target_user_id":"00000000-0000-4000-8000-000000000001","role_code":"anggota","ROLE_CODE":"ketua_osis","scope_type":"period","period_id":"00000000-0000-4000-8000-000000000002","reason":"A sufficiently detailed reason for this assignment."}`),
+	)
+	duplicateJSON.Header.Set("Content-Type", "application/json")
+	duplicateJSON.AddCookie(&http.Cookie{Name: session.CookieName, Value: "valid-session-token"})
+	duplicateJSONResponse := httptest.NewRecorder()
+	mux.ServeHTTP(duplicateJSONResponse, duplicateJSON)
+	if duplicateJSONResponse.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate JSON key status=%d body=%s, want %d", duplicateJSONResponse.Code, duplicateJSONResponse.Body.String(), http.StatusBadRequest)
+	}
 }
 
 func TestAssignmentHTTPRequiresPasswordChangeBeforeRoleAdministration(t *testing.T) {
