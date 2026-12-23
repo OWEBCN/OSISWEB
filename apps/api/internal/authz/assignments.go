@@ -26,6 +26,7 @@ var (
 	ErrAssignmentNotActive = errors.New("role assignment is already revoked")
 	ErrSelfAssignment = errors.New("users cannot assign or revoke their own roles")
 	ErrExecutiveAppointmentRequired = errors.New("executive role requires a current organization-wide appointment")
+	ErrAssignmentPeriodUnavailable = errors.New("role assignment period is archived or unavailable")
 )
 
 type AssignmentService struct {
@@ -50,6 +51,22 @@ func NewAssignmentService(db *sql.DB, authorization *Service) (*AssignmentServic
 		return nil, errors.New("role assignment and authorization services must use the same database")
 	}
 	return &AssignmentService{db: db, authorization: authorization}, nil
+}
+
+// lockWritableAssignmentPeriod serializes assignment writes with period closure.
+// Draft and active periods remain writable; archived periods are final.
+func lockWritableAssignmentPeriod(ctx context.Context, tx *sql.Tx, periodID string) error {
+	var status string
+	err := tx.QueryRowContext(ctx,
+		"SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE", periodID,
+	).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && status == "archived") {
+		return ErrAssignmentPeriodUnavailable
+	}
+	if err != nil {
+		return fmt.Errorf("lock role assignment period: %w", err)
+	}
+	return nil
 }
 
 // AssignRole creates a scoped, time-bounded role assignment. The manager
@@ -112,6 +129,10 @@ func (s *AssignmentService) AssignRole(
 		return "", fmt.Errorf("begin role assignment transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	if err := lockWritableAssignmentPeriod(auditCtx, tx, input.Scope.PeriodID); err != nil {
+		return "", err
+	}
 
 	decision, err := s.authorization.evaluate(
 		auditCtx, tx, actorUserID, PermissionRoleAssignmentManage, input.Scope,
@@ -261,32 +282,21 @@ func (s *AssignmentService) RevokeRoleAssignment(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var targetUserID, roleCode, scopeType string
-	var periodID, divisionID sql.NullString
-	var revokedAt sql.NullTime
+	// Resolve immutable scope without locking the child row. The parent
+	// period must always be locked first so revocation serializes with closure.
+	var resolvedPeriodID sql.NullString
+	var targetUserID, roleCode string
 	err = tx.QueryRowContext(auditCtx, `
-		SELECT
-			assignment.user_id::text,
-			role.role_code,
-			assignment.scope_type,
-			assignment.period_id::text,
-			assignment.division_id::text,
-			assignment.revoked_at
+		SELECT assignment.user_id::text, role.role_code, assignment.period_id::text
 		FROM access.user_role_assignments AS assignment
 		INNER JOIN access.roles AS role ON role.id = assignment.role_id
 		WHERE assignment.id = $1::uuid
-		FOR UPDATE OF assignment
-	`, assignmentID).Scan(
-		&targetUserID, &roleCode, &scopeType, &periodID, &divisionID, &revokedAt,
-	)
+	`, assignmentID).Scan(&targetUserID, &roleCode, &resolvedPeriodID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrAssignmentNotFound
 	}
 	if err != nil {
-		return fmt.Errorf("load role assignment for revocation: %w", err)
-	}
-	if revokedAt.Valid {
-		return ErrAssignmentNotActive
+		return fmt.Errorf("resolve role assignment for revocation: %w", err)
 	}
 	if actorUserID == targetUserID {
 		event := auditlog.EventFromContext(auditCtx, "authz.role_assignment.denied", auditlog.OutcomeDenied)
@@ -310,7 +320,39 @@ func (s *AssignmentService) RevokeRoleAssignment(
 		}
 		return ErrProtectedRole
 	}
+	if !resolvedPeriodID.Valid {
+		return ErrAssignmentPeriodUnavailable
+	}
+	if err := lockWritableAssignmentPeriod(auditCtx, tx, resolvedPeriodID.String); err != nil {
+		return err
+	}
 
+	var scopeType string
+	var periodID, divisionID sql.NullString
+	var revokedAt sql.NullTime
+	err = tx.QueryRowContext(auditCtx, `
+		SELECT assignment.user_id::text, role.role_code, assignment.scope_type,
+		       assignment.period_id::text, assignment.division_id::text, assignment.revoked_at
+		FROM access.user_role_assignments AS assignment
+		INNER JOIN access.roles AS role ON role.id = assignment.role_id
+		WHERE assignment.id = $1::uuid
+		  AND assignment.period_id = $2::uuid
+		FOR UPDATE OF assignment
+	`, assignmentID, resolvedPeriodID.String).Scan(
+		&targetUserID, &roleCode, &scopeType, &periodID, &divisionID, &revokedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrAssignmentNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("lock role assignment for revocation: %w", err)
+	}
+	if !periodID.Valid || periodID.String != resolvedPeriodID.String {
+		return ErrAssignmentPeriodUnavailable
+	}
+	if revokedAt.Valid {
+		return ErrAssignmentNotActive
+	}
 	scope := Scope{Type: ScopeType(scopeType)}
 	if periodID.Valid {
 		scope.PeriodID = periodID.String

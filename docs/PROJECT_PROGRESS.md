@@ -499,3 +499,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Integration tests cover archived-period rejection for member and change-request locks and PostgreSQL serialization on the parent period row.
 - PR #214 is not merged until all required CI jobs pass and the exact PR head is reverified.
 - Next after this scope: period-first locking for organization-wide role-assignment create/revoke. Then Finance/cashbook and evidence lifecycle writers. Production infrastructure gates remain unselected/unverified as recorded above.
+## Update — 23 December 2026: organization-wide role assignment period-first locking (PR #215)
+
+- PR #214 merged successfully as `7d2dfacc57b1653307937a3f7368c04e95f4865f`; all three CI jobs passed, including browser E2E.
+- PR #215 implements parent-period `FOR UPDATE` serialization for ordinary role assignment create and revoke in `apps/api/internal/authz/assignments.go`.
+- Creation locks the requested non-archived period before permission evaluation, target scope checks, duplicate detection, insertion, and audit.
+- Revocation resolves the persisted scope without a child lock, locks the parent period first, then locks/revalidates the assignment row in that same period. Archived-period revocation is rejected and historical assignment state is preserved; draft-period behavior remains writable.
+- Integration coverage added for archived create/revoke denial and PostgreSQL lock serialization.
+- Existing permission grants, protected admin/Pembina provisioning, self-operation denials, appointment requirements, audit actor, and historical rows are preserved.
+- PR #215 must not merge until Go API/database checks, Web checks, browser E2E, and exact head SHA verification all pass.
+- Next: period-first locking for Finance/cashbook and evidence lifecycle writers; production infrastructure gates remain unselected/unverified.
