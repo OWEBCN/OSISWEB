@@ -780,3 +780,54 @@ func TestDelegationCannotBeRevokedAfterGrantPeriodIsArchived(t *testing.T) {
 		t.Fatalf("closed-period delegation has %d revocation events, want 0", revokedEvents)
 	}
 }
+
+
+func TestDelegationDefaultDeniesAnonymousGrantorAndOrdinaryActorsAndMalformedScopes(t *testing.T) {
+	f := newFixture(t)
+	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	service := configuredDelegationService(t, f, executive)
+	ctx := context.Background()
+
+	var ordinaryUserID string
+	if err := f.db.QueryRowContext(ctx, "INSERT INTO identity.users (username, password_hash, status) VALUES ($1, 'integration-test-placeholder', 'active') RETURNING id::text",
+		fmt.Sprintf("ordinary_delegation_%d", time.Now().UnixNano())).Scan(&ordinaryUserID); err != nil {
+		t.Fatalf("create ordinary user without role assignments: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.db.ExecContext(context.Background(),
+			"UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", ordinaryUserID)
+	})
+
+	validScope := Scope{Type: ScopePeriod, PeriodID: executive.periodID}
+	divisionID := f.divisionInPeriod(t, executive.periodID)
+	tests := []struct {
+		name           string
+		userID         string
+		scope          Scope
+		wantReasonCode string
+	}{
+		{name: "anonymous subject", userID: "", scope: validScope, wantReasonCode: "subject_missing"},
+		{name: "grantor cannot consume delegate-only grant", userID: executive.grantorID, scope: validScope, wantReasonCode: "no_matching_active_assignment_or_delegation"},
+		{name: "ordinary account without assignments", userID: ordinaryUserID, scope: validScope, wantReasonCode: "no_matching_active_assignment_or_delegation"},
+		{name: "period scope missing period ID", userID: ordinaryUserID, scope: Scope{Type: ScopePeriod}, wantReasonCode: "invalid_scope"},
+		{name: "period scope with extra division ID", userID: ordinaryUserID, scope: Scope{Type: ScopePeriod, PeriodID: executive.periodID, DivisionID: divisionID}, wantReasonCode: "invalid_scope"},
+		{name: "division scope missing division ID", userID: ordinaryUserID, scope: Scope{Type: ScopeDivision, PeriodID: executive.periodID}, wantReasonCode: "invalid_scope"},
+		{name: "global scope with period identifier", userID: ordinaryUserID, scope: Scope{Type: ScopeGlobal, PeriodID: executive.periodID}, wantReasonCode: "invalid_scope"},
+		{name: "unknown scope type", userID: ordinaryUserID, scope: Scope{Type: ScopeType("cross_period"), PeriodID: executive.periodID}, wantReasonCode: "invalid_scope"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			decision, err := service.evaluate(ctx, f.db, test.userID, f.permissionCode, test.scope)
+			if err != nil {
+				t.Fatalf("evaluate authorization: %v", err)
+			}
+			if decision.Allowed {
+				t.Fatalf("authorization unexpectedly allowed: %+v", decision)
+			}
+			if decision.ReasonCode != test.wantReasonCode {
+				t.Fatalf("denial reason=%q, want %q", decision.ReasonCode, test.wantReasonCode)
+			}
+		})
+	}
+}
