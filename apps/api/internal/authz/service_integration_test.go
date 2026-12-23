@@ -340,7 +340,7 @@ func TestProjectWithoutDivisionRequiresPeriodAssignment(t *testing.T) {
 		INSERT INTO operations.prokers (period_id, division_id, code, title, created_by)
 		VALUES ($1::uuid, NULL, $2, $2, $3::uuid)
 		RETURNING id::text
-	`, divisionPeriodID, fmt.Sprintf("project_division_scope_%d", time.Now().UnixNano()), divisionFixture.userID).Scan(&divisionProjectID); err != nil {
+	`, divisionPeriodID, fmt.Sprintf("pds_%d", time.Now().UnixNano()), divisionFixture.userID).Scan(&divisionProjectID); err != nil {
 		t.Fatalf("create unassigned project for division-scope test: %v", err)
 	}
 	divisionFixture.assign(t, ScopeDivision, divisionPeriodID, divisionID)
@@ -365,8 +365,8 @@ func TestProjectScopeRejectsProjectsFromAnotherPeriod(t *testing.T) {
 		}
 		return projectID
 	}
-	matchingProjectID := insertProject(periodID, "project_scope_matching_period")
-	otherPeriodProjectID := insertProject(otherPeriodID, "project_scope_other_period")
+	matchingProjectID := insertProject(periodID, "pm")
+	otherPeriodProjectID := insertProject(otherPeriodID, "po")
 	f.assign(t, ScopeDivision, periodID, divisionID)
 
 	if decision := f.authorize(t, Scope{Type: ScopeProject, ProjectID: matchingProjectID}); !decision.Allowed {
