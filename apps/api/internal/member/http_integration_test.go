@@ -17,6 +17,8 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
 
+func testOriginWrap(next http.Handler) http.Handler { return next }
+
 type memberSessionStub struct {
 	principal session.Principal
 	err       error
@@ -210,7 +212,7 @@ func (f *memberHTTPFixture) request(t *testing.T, userID, path string) *httptest
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID: userID}}, authorization)
+	handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID: userID}}, authorization, testOriginWrap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +282,7 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		if err != nil || !decision.Allowed {
 			t.Fatalf("%s direct authorization failed: decision=%+v err=%v period=%s user=%s", actor.label, decision, err, f.periodID, userID)
 		}
-		handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID:userID}}, authorization)
+		handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID:userID}}, authorization, testOriginWrap)
 		if err != nil { t.Fatal(err) }
 		resolvedScope, scopeErr := handler.activePeriodScope(httptest.NewRequest(http.MethodGet, "/api/v1/organization/members", nil))
 		if scopeErr != nil || resolvedScope.PeriodID != f.periodID {
@@ -369,7 +371,7 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 func TestMemberDirectoryHTTPRequiresSession(t *testing.T) {
 	f := newMemberHTTPFixture(t)
 	authorization := authz.NewService(f.db)
-	handler, err := NewHandler(f.db, memberSessionStub{err: session.ErrUnauthenticated}, authorization)
+	handler, err := NewHandler(f.db, memberSessionStub{err: session.ErrUnauthenticated}, authorization, testOriginWrap)
 	if err != nil {
 		t.Fatal(err)
 	}

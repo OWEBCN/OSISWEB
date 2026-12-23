@@ -100,7 +100,7 @@ func run() error {
 		return fmt.Errorf("configure role assignment HTTP handler: %w", err)
 	}
 
-	memberHandler, err := member.NewHandler(db, sessionService, authorizationService)
+	memberHandler, err := member.NewHandler(db, sessionService, authorizationService, originGuard.Wrap)
 	if err != nil {
 		return fmt.Errorf("configure member directory HTTP handler: %w", err)
 	}

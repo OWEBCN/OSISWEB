@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authn"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
@@ -26,7 +27,7 @@ func mutationRequest(t *testing.T, f *memberHTTPFixture, userID, method, path, b
 		WakilPositionCode: "wakil_ketua_osis",
 	})
 	if err != nil { t.Fatal(err) }
-	handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID:userID}}, authorization)
+	handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID:userID}}, authorization, testOriginWrap)
 	if err != nil { t.Fatal(err) }
 	mux := http.NewServeMux()
 	handler.Register(mux)
@@ -837,4 +838,58 @@ func TestMembershipReviewAndCancellationSerializeWithoutDoubleTransition(t *test
 	} else if requestStatus == "cancelled" {
 		if membershipStatus != "active" { t.Fatalf("cancelled request changed membership status=%q, want active", membershipStatus) }
 	} else { t.Fatalf("unexpected terminal request status=%q membership=%q", requestStatus, membershipStatus) }
+}
+
+
+func TestMemberMutationRoutesRejectUntrustedOrigins(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	authorization, err := authz.NewServiceWithConfig(f.db, authz.Config{
+		KetuaPositionCode: f.ketuaPositionCode,
+		WakilPositionCode: "wakil_ketua_osis",
+	})
+	if err != nil { t.Fatal(err) }
+	guard, err := authn.NewOriginGuard([]string{"https://oweb.example"}, "test")
+	if err != nil { t.Fatal(err) }
+	handler, err := NewHandler(f.db, memberSessionStub{principal: session.Principal{UserID: f.ketuaID}}, authorization, guard.Wrap)
+	if err != nil { t.Fatal(err) }
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	memberID := f.targetID
+	requestID := "11111111-1111-4111-8111-111111111111"
+	routes := []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/organization/members/" + memberID + "/change-requests/division-placement"},
+		{http.MethodPost, "/api/v1/organization/members/" + memberID + "/change-requests/profile"},
+		{http.MethodPost, "/api/v1/organization/members/" + memberID + "/change-requests/number"},
+		{http.MethodPost, "/api/v1/organization/members/" + memberID + "/change-requests/membership"},
+		{http.MethodPut, "/api/v1/organization/member-change-requests/" + requestID + "/changes/membership"},
+		{http.MethodPost, "/api/v1/organization/member-change-requests/" + requestID + "/resubmit/membership"},
+		{http.MethodPost, "/api/v1/organization/member-change-requests/" + requestID + "/decision"},
+		{http.MethodPost, "/api/v1/organization/member-change-requests/" + requestID + "/cancel"},
+		{http.MethodPost, "/api/v1/organization/member-change-requests/" + requestID + "/resubmit/profile"},
+		{http.MethodPost, "/api/v1/organization/member-change-requests/" + requestID + "/resubmit/number"},
+		{http.MethodPut, "/api/v1/organization/member-change-requests/" + requestID + "/changes/profile"},
+		{http.MethodPut, "/api/v1/organization/member-change-requests/" + requestID + "/changes/number"},
+	}
+	for _, route := range routes {
+		request := httptest.NewRequest(route.method, route.path, strings.NewReader("{}"))
+		request.Header.Set("Origin", "https://attacker.example")
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "member-origin-test-session"})
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		if response.Code != http.StatusForbidden {
+			t.Errorf("%s %s status=%d body=%s, want 403 for untrusted origin", route.method, route.path, response.Code, response.Body.String())
+		}
+	}
+
+	trustedRequest := httptest.NewRequest(http.MethodPost,
+		"/api/v1/organization/members/"+memberID+"/change-requests/profile",
+		strings.NewReader(`{"full_name":"Trusted Origin Member","reason":"Verifying trusted origin mutation access"}`))
+	trustedRequest.Header.Set("Origin", "https://oweb.example")
+	trustedRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: "member-origin-test-session"})
+	trustedResponse := httptest.NewRecorder()
+	mux.ServeHTTP(trustedResponse, trustedRequest)
+	if trustedResponse.Code != http.StatusOK {
+		t.Fatalf("trusted origin mutation status=%d body=%s, want 200", trustedResponse.Code, trustedResponse.Body.String())
+	}
 }

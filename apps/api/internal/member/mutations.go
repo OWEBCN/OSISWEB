@@ -101,30 +101,30 @@ func writeMemberPeriodLockError(w http.ResponseWriter, err error) {
 
 func (h *Handler) registerMutationRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/division-placement",
-		authz.RequirePermission(h.sessions, h.authorization, "member.division_placement.execute", h.memberPeriodScope)(http.HandlerFunc(h.executeDivisionPlacementChange)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.division_placement.execute", h.memberPeriodScope)(http.HandlerFunc(h.executeDivisionPlacementChange))))
 	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/profile",
-		authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitProfileChange)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitProfileChange))))
 	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/number",
-		authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitNumberChange)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.memberPeriodScope)(http.HandlerFunc(h.submitNumberChange))))
 	mux.Handle("POST /api/v1/organization/members/{memberID}/change-requests/membership",
-		authz.RequirePermission(h.sessions, h.authorization, "member.change.request", h.memberPeriodScope)(http.HandlerFunc(h.submitMembershipStatusChange)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.change.request", h.memberPeriodScope)(http.HandlerFunc(h.submitMembershipStatusChange))))
 	mux.Handle("PUT /api/v1/organization/member-change-requests/{requestID}/changes/membership",
-		authz.RequirePermission(h.sessions, h.authorization, "member.change.request", h.changeRequestScope)(http.HandlerFunc(h.reviseMembershipStatusChange)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.change.request", h.changeRequestScope)(http.HandlerFunc(h.reviseMembershipStatusChange))))
 	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/resubmit/membership",
-		authz.RequirePermission(h.sessions, h.authorization, "member.change.request", h.changeRequestScope)(http.HandlerFunc(h.resubmitMembershipStatusChange)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.change.request", h.changeRequestScope)(http.HandlerFunc(h.resubmitMembershipStatusChange))))
 	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/decision",
-		authz.RequirePermission(h.sessions, h.authorization, "member.change.approve", h.changeRequestScope)(http.HandlerFunc(h.decideChangeRequest)))
-	mux.HandleFunc("POST /api/v1/organization/member-change-requests/{requestID}/cancel", h.cancelChangeRequest)
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.change.approve", h.changeRequestScope)(http.HandlerFunc(h.decideChangeRequest))))
+	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/cancel",
+		h.originWrap(http.HandlerFunc(h.cancelChangeRequest)))
 	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/resubmit/profile",
-		authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.changeRequestScope)(http.HandlerFunc(h.resubmitProfileChangeRequest)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.changeRequestScope)(http.HandlerFunc(h.resubmitProfileChangeRequest))))
 	mux.Handle("POST /api/v1/organization/member-change-requests/{requestID}/resubmit/number",
-		authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.changeRequestScope)(http.HandlerFunc(h.resubmitNumberChangeRequest)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.changeRequestScope)(http.HandlerFunc(h.resubmitNumberChangeRequest))))
 	mux.Handle("PUT /api/v1/organization/member-change-requests/{requestID}/changes/profile",
-		authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.changeRequestScope)(http.HandlerFunc(h.reviseProfileChange)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.profile.manage", h.changeRequestScope)(http.HandlerFunc(h.reviseProfileChange))))
 	mux.Handle("PUT /api/v1/organization/member-change-requests/{requestID}/changes/number",
-		authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.changeRequestScope)(http.HandlerFunc(h.reviseNumberChange)))
+		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "member.number.manage", h.changeRequestScope)(http.HandlerFunc(h.reviseNumberChange))))
 }
-
 func (h *Handler) changeRequestScope(r *http.Request) (authz.Scope, error) {
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
 	if !validUUID(requestID) { return authz.Scope{}, errors.New("invalid change request id") }
