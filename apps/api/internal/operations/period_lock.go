@@ -8,11 +8,11 @@ import (
 )
 
 var (
-	errWritablePeriodNotFound = errors.New("checklist period not found")
+	errWritablePeriodNotFound = errors.New("period not found")
 	errWritablePeriodArchived = errors.New("checklist period is archived")
 )
 
-// lockWritablePeriod serializes period-bound checklist writes with period
+// lockWritablePeriod serializes period-bound business writes with period
 // archival. Draft periods remain writable to preserve existing preparation
 // workflows; only archived periods are immutable.
 func lockWritablePeriod(ctx context.Context, tx *sql.Tx, periodID string) error {
