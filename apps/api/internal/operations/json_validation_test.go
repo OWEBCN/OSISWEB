@@ -16,6 +16,7 @@ func TestDecodeCommitteeJSONRejectsDuplicateKeys(t *testing.T) {
 		{name: "case-insensitive top-level key", body: `{"title":"safe","TITLE":"unsafe"}`},
 		{name: "duplicate nested key", body: `{"title":"safe","metadata":{"mode":"safe","mode":"unsafe"}}`},
 		{name: "case-insensitive nested key", body: `{"title":"safe","metadata":{"mode":"safe","MODE":"unsafe"}}`},
+		{name: "Unicode simple-fold nested key", body: `{"title":"safe","metadata":{"Key":"safe","key":"unsafe"}}`},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
