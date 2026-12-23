@@ -930,3 +930,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Added an isolated PostgreSQL integration test proving the database rejects self-delegation and the seeded `access.role_assignment.manage` permission remains non-delegable and cannot be attached to a delegation.
 - The test does not add delegation-management APIs, roles, permission grants, or change delegation policy. OWB-070 remains UNVERIFIED until exact-head CI and the full protected-role invariant review are complete.
+
+
+## Concurrent membership-status request regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP concurrency test submitting the same pending membership-status transition simultaneously from Ketua OSIS and Sekretaris BPH.
+- The test requires exactly one accepted request and one conflict, exactly one pending request row, and no change to the active membership before a distinct Pembina decision. The test builds two independent authenticated handlers and uses multiple DB connections to exercise the database lock/unique-index race rather than serializing in the test client.
+- OWB-089/090 remain UNVERIFIED until exact-head CI and the broader period-lock/draft/active/archive matrix are complete.
