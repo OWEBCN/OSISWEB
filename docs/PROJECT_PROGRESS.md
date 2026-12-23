@@ -841,3 +841,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head CI run `51448294693` completed SUCCESS 3/3: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
 - The integration test verifies a clean evidence version can issue a private signed GET URL only after period-scoped read authorization; it checks security response headers, metadata exposure, immutable issuance audit, pending-version denial, and fresh authorization after assignment revocation.
 - The test uses fixture credentials and does not prove production bucket privacy, object existence/reconciliation, R2 provisioning, CORS, or production credential safety. Those remain separate operational gates; no provider-specific deployment configuration was introduced.
+
+
+## Role-assignment concurrent duplicate regression coverage (24 Desember 2026)
+
+- Added a PostgreSQL-backed concurrent integration test that submits the same period-scoped role assignment from two goroutines at once.
+- The test requires exactly one successful creation, exactly one rejected/conflicting attempt, exactly one active assignment row, and exactly one successful immutable creation audit event. This covers the race boundary without weakening serializable transactions or adding uniqueness shortcuts that could alter assignment history.
+- OWB-064 remains UNVERIFIED until the corrected exact-head CI passes; this test does not claim to cover every stale-assignment or revocation race.
