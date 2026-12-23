@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -35,7 +36,10 @@ type budgetDecisionRequest struct { Decision string `json:"decision"`; Reason st
 
 func decodeBudgetJSON(w http.ResponseWriter,r *http.Request,target any) bool {
 	r.Body=http.MaxBytesReader(w,r.Body,24*1024)
-	d:=json.NewDecoder(r.Body); d.DisallowUnknownFields()
+	body,err:=io.ReadAll(r.Body)
+	if err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
+	if err:=rejectDuplicateOperationsJSONKeys(body); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
+	d:=json.NewDecoder(bytes.NewReader(body)); d.DisallowUnknownFields()
 	if err:=d.Decode(target); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
 	var trailing any
 	if err:=d.Decode(&trailing); err!=io.EOF { writeOperationsError(w,http.StatusBadRequest); return false }
