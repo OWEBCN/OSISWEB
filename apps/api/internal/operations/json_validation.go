@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode"
 )
 
 // rejectDuplicateOperationsJSONKeys rejects duplicate object keys at every
@@ -23,6 +24,20 @@ func rejectDuplicateOperationsJSONKeys(body []byte) error {
 		return err
 	}
 	return nil
+}
+
+func canonicalOperationsJSONKey(key string) string {
+	var builder strings.Builder
+	for _, current := range key {
+		canonical := current
+		for folded := unicode.SimpleFold(current); folded != current; folded = unicode.SimpleFold(folded) {
+			if folded < canonical {
+				canonical = folded
+			}
+		}
+		builder.WriteRune(canonical)
+	}
+	return builder.String()
 }
 
 func consumeOperationsJSONValue(decoder *json.Decoder) error {
@@ -46,12 +61,11 @@ func consumeOperationsJSONValue(decoder *json.Decoder) error {
 			if !ok {
 				return errors.New("JSON object key must be a string")
 			}
-			for existing := range seen {
-				if strings.EqualFold(existing, key) {
-					return errors.New("duplicate JSON object key")
-				}
+			foldedKey := canonicalOperationsJSONKey(key)
+			if _, exists := seen[foldedKey]; exists {
+				return errors.New("duplicate JSON object key")
 			}
-			seen[key] = struct{}{}
+			seen[foldedKey] = struct{}{}
 			if err := consumeOperationsJSONValue(decoder); err != nil {
 				return err
 			}
