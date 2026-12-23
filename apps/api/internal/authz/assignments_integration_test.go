@@ -603,7 +603,7 @@ func TestRoleAssignmentPeriodLockSerializesWithClosure(t *testing.T) {
 	var writerPID int
 	if err := writer.QueryRow("SELECT pg_backend_pid()").Scan(&writerPID); err != nil { t.Fatal(err) }
 	result := make(chan error, 1)
-	go func() { result <- lockActiveAssignmentPeriod(context.Background(), writer, periodID) }()
+	go func() { result <- lockWritableAssignmentPeriod(context.Background(), writer, periodID) }()
 
 	deadline := time.Now().Add(3 * time.Second)
 	waiting := false
