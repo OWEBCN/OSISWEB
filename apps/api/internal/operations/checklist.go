@@ -115,9 +115,18 @@ func (h *Handler) createProkerChecklistItem(w http.ResponseWriter,r *http.Reques
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
 	var periodID string
-	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&periodID)
+	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`,scope.ProjectID).Scan(&periodID)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if err = lockChecklistPeriod(r.Context(), tx, periodID); err != nil {
+		writeChecklistPeriodLockError(w, err)
+		return
+	}
+	var lockedPeriodID string
+	err=tx.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&lockedPeriodID)
+	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
+	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	if lockedPeriodID != periodID { writeOperationsError(w,http.StatusConflict); return }
 	if request.OwnerMembershipID!=nil {
 		var active bool
 		err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM organization.memberships WHERE id=$1::uuid AND period_id=$2::uuid AND status='active')`,*request.OwnerMembershipID,periodID).Scan(&active)
@@ -178,13 +187,27 @@ func (h *Handler) updateProkerChecklistItem(w http.ResponseWriter,r *http.Reques
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable})
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+
+	var periodID string
+	err=tx.QueryRowContext(r.Context(), `SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`, scope.ProjectID).Scan(&periodID)
+	if errors.Is(err, sql.ErrNoRows) { writeOperationsError(w, http.StatusNotFound); return }
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	if err = lockChecklistPeriod(r.Context(), tx, periodID); err != nil {
+		writeChecklistPeriodLockError(w, err)
+		return
+	}
+	var lockedPeriodID string
+	err=tx.QueryRowContext(r.Context(), `SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`, scope.ProjectID).Scan(&lockedPeriodID)
+	if errors.Is(err, sql.ErrNoRows) { writeOperationsError(w, http.StatusNotFound); return }
+	if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+	if lockedPeriodID != periodID { writeOperationsError(w, http.StatusConflict); return }
 	var before checklistItem
 	var owner,dueOn sql.NullString
 	err=tx.QueryRowContext(r.Context(),`
 		SELECT id::text,proker_id::text,period_id::text,item_key,title,description,is_required,status,owner_membership_id::text,due_on::text,
 		       to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
-		FROM operations.proker_checklist_items WHERE id=$1::uuid AND proker_id=$2::uuid FOR UPDATE
-	`,itemID,scope.ProjectID).Scan(&before.ID,&before.ProkerID,&before.PeriodID,&before.ItemKey,&before.Title,&before.Description,&before.Required,&before.Status,&owner,&dueOn,&before.UpdatedAt)
+		FROM operations.proker_checklist_items WHERE id=$1::uuid AND proker_id=$2::uuid AND period_id=$3::uuid FOR UPDATE
+	`,itemID,scope.ProjectID,periodID).Scan(&before.ID,&before.ProkerID,&before.PeriodID,&before.ItemKey,&before.Title,&before.Description,&before.Required,&before.Status,&owner,&dueOn,&before.UpdatedAt)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	if owner.Valid { before.OwnerMembershipID=&owner.String }; if dueOn.Valid { before.DueOn=&dueOn.String }
