@@ -129,7 +129,7 @@ func (h *Handler) createProkerChecklistItem(w http.ResponseWriter,r *http.Reques
 	if lockedPeriodID != periodID { writeOperationsError(w,http.StatusConflict); return }
 	if request.OwnerMembershipID!=nil {
 		var active bool
-		err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM organization.memberships WHERE id=$1::uuid AND period_id=$2::uuid AND status='active')`,*request.OwnerMembershipID,periodID).Scan(&active)
+		active,err=hasActivePeriodMembership(r.Context(),tx,*request.OwnerMembershipID,periodID)
 		if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 		if !active { writeOperationsError(w,http.StatusBadRequest); return }
 	}
@@ -217,7 +217,7 @@ func (h *Handler) updateProkerChecklistItem(w http.ResponseWriter,r *http.Reques
 	if request.OwnerMembershipID!=nil {
 		value:=strings.TrimSpace(*request.OwnerMembershipID)
 		var active bool
-		err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM organization.memberships WHERE id=$1::uuid AND period_id=$2::uuid AND status='active')`,value,before.PeriodID).Scan(&active)
+		active,err=hasActivePeriodMembership(r.Context(),tx,value,before.PeriodID)
 		if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 		if !active { writeOperationsError(w,http.StatusBadRequest); return }
 		request.OwnerMembershipID=&value

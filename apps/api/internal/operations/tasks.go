@@ -108,7 +108,7 @@ func (h *Handler) createProkerTask(w http.ResponseWriter,r *http.Request) {
 	if workflowStatus!="approved" { writeOperationsError(w,http.StatusConflict); return }
 	if request.AssigneeMembershipID!=nil {
 		var active bool
-		err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM organization.memberships WHERE id=$1::uuid AND period_id=$2::uuid AND status='active')`,strings.TrimSpace(*request.AssigneeMembershipID),periodID).Scan(&active)
+		active,err=hasActivePeriodMembership(r.Context(),tx,strings.TrimSpace(*request.AssigneeMembershipID),periodID)
 		if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 		if !active { writeOperationsError(w,http.StatusBadRequest); return }
 	}
@@ -177,7 +177,7 @@ func (h *Handler) updateProkerTask(w http.ResponseWriter,r *http.Request) {
 	if lockedPeriodID!=periodID { writeOperationsError(w,http.StatusConflict); return }
 	if request.AssigneeMembershipID!=nil {
 		var active bool
-		err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM organization.memberships WHERE id=$1::uuid AND period_id=$2::uuid AND status='active')`,strings.TrimSpace(*request.AssigneeMembershipID),periodID).Scan(&active)
+		active,err=hasActivePeriodMembership(r.Context(),tx,strings.TrimSpace(*request.AssigneeMembershipID),periodID)
 		if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 		if !active { writeOperationsError(w,http.StatusBadRequest); return }
 	}
