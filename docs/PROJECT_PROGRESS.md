@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0–M1.7, M2.1–M2.3 telah digabung ke `main`; M2.4 Finance Core telah memiliki fondasi aplikasi dan kontrol period-first locking untuk membership, role assignment, Finance, serta evidence lifecycle. PR #214–#220 menyelesaikan penguncian writer utama dan identitas anggota/appointment. PR #222–#229 memperkuat dokumentasi kontrak periode tertutup, audit route dan database trigger, inventaris writer Operations, kontrak historical read, serta batas transisi archive. PR #229 telah merged setelah seluruh 3 job CI lulus, termasuk Browser E2E dengan Go API dan PostgreSQL nyata. **Penutupan periode belum diaktifkan**: implementasi masih menunggu pembuktian otorisasi Pembina yang tepercaya dan terikat periode, desain historical read period-scoped tanpa perluasan akses, serta audit writer/trigger lintas-repo yang lengkap. Tidak ada permission/role organisasi baru, route closure, production deployment, atau asumsi hosting. Scanner ClamAV dan storage produksi tetap belum diaktifkan; gate provider, kredensial, worker, DB privilege, backup/restore, dan retensi tetap terbuka.
+- **Status saat ini (23 Desember 2026):** M0–M1.7, M2.1–M2.3 telah digabung ke `main`; M2.4 Finance Core memiliki fondasi aplikasi, period-first locking, upload session, finalisasi, pemindaian, serta private download, tetapi gate operasional produksi masih terbuka. PR #214–#268 telah memperkuat locking, audit, authorization, private-response cache controls, dan regression coverage. PR #266 menambahkan backlog 600 unit verifikasi dalam 11 lane; PR #267–#268 menambah regression tests untuk authorization errors dan private cashbook reads. **Penutupan periode belum diaktifkan**: masih menunggu pembuktian otorisasi Pembina yang tepercaya dan terikat periode, desain historical read period-scoped, serta audit writer/trigger lintas-repo yang lengkap. Tidak ada permission/role organisasi baru, route closure, production deployment, atau asumsi hosting. Scanner ClamAV dan storage produksi belum diaktifkan; gate provider, kredensial, worker, DB privilege, backup/restore, dan retensi tetap terbuka.
 
 ## 2. Status milestone
 
@@ -576,3 +576,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Backlog `docs/07-implementation/oweb-600-work-item-backlog.md` berisi tepat 600 ID unik (`OWB-001` sampai `OWB-600`) dalam 11 lane. Semua dimulai sebagai UNVERIFIED; status harus ditentukan melalui bukti, bukan asumsi.
 - PR #267 dan #268 memperkuat regression coverage pada error response privat. Tidak ada perubahan permission, kewenangan, kebijakan periode, atau finance workflow.
 - Next delivery remains dependency-aware: finish remaining source/DB writer audit; continue Finance Core/evidence operational gates; resolve trusted Ketua/Pembina provenance through a separate approved design; then proceed with M2.5/M2.6 discovery and later milestones.
+
+
+## Status verifikasi terkini — 23 Desember 2026
+
+- Main SHA: `b3defae9708065d1341038be59a39fdfa28abda6` (PR #268). Push CI run `51338101597`: Web checks, Go API/database, dan Browser E2E dengan Go API/PostgreSQL semuanya lulus.
+- PR #260–#268: seluruh sembilan PR telah merged setelah ketiga job wajib lulus pada head SHA masing-masing. Rincian #266–#268 tercatat di pembaruan delivery wave #3 di bawah.
+- PR #269: pembaruan dokumentasi progress/backlog sedang menunggu seluruh job CI; jangan anggap merged sampai status final diverifikasi.
+- Backlog `oweb-600-work-item-backlog.md`: 600 ID unik (`OWB-001`–`OWB-600`) dalam 11 lane. Status awal tetap UNVERIFIED, kecuali item yang nanti ditandai dengan bukti spesifik.
+- 600 item adalah unit audit/verifikasi, bukan 600 defect atau 600 implementasi yang telah selesai. Setiap status PASS/FIX/BLOCKED/NOT-APPLICABLE wajib disertai bukti.
