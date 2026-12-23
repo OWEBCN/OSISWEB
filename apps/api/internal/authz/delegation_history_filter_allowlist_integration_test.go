@@ -9,6 +9,11 @@ import (
 func TestDelegationHistoryAcceptsNormalizedAllowlistedFilters(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	if _, err := f.db.ExecContext(context.Background(), `
+		UPDATE access.permissions SET is_delegable=TRUE WHERE permission_code=$1
+	`, f.permissionCode); err != nil {
+		t.Fatalf("enable approved test permission: %v", err)
+	}
 	history, err := NewDelegationHistoryService(f.db, executive.config)
 	if err != nil {
 		t.Fatalf("NewDelegationHistoryService: %v", err)
@@ -60,6 +65,11 @@ func TestDelegationHistoryAcceptsNormalizedAllowlistedFilters(t *testing.T) {
 func TestDelegationHistoryRejectsMalformedFilterCombinations(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
+	if _, err := f.db.ExecContext(context.Background(), `
+		UPDATE access.permissions SET is_delegable=TRUE WHERE permission_code=$1
+	`, f.permissionCode); err != nil {
+		t.Fatalf("enable approved test permission: %v", err)
+	}
 	history, err := NewDelegationHistoryService(f.db, executive.config)
 	if err != nil {
 		t.Fatalf("NewDelegationHistoryService: %v", err)
