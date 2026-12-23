@@ -437,3 +437,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Tidak ada production data/credential dalam fixture; tidak ada route registration, UI activation, permission grant, atau asumsi hosting yang ditambahkan.
 - **Gate yang masih terbuka:** verifikasi read-only effective privilege/ownership pada database deployment yang benar-benar dipilih serta trust-boundary/security review operasional sebelum route/UI/fitur export diaktifkan. Target hosting produksi belum ditetapkan; jangan mengasumsikan provider atau konfigurasi deployment. Export HTTP routes/UI tetap tidak terdaftar, delegation management permission tetap tidak diberikan, dan fitur tetap default-deny.
 
+
+
+## Delegation history/export — reconciliation PR #193–#200 (23 Desember 2026)
+
+- PR #193, #195–#200 telah merged dan menambah PostgreSQL-backed regression coverage untuk participant lifecycle/status, archived period, outsider isolation, scheduled/expired/revoked states, date boundaries, and rejection of caller-controlled authorization query dimensions.
+- PR #194 ditutup dan tidak di-merge; cakupan lifecycle test diperbaiki dan digabung melalui PR #195.
+- PR #197 menguji 11 authorization query dimensions untuk kedua peserta pada history dan export (44 rejection cases).
+- PR #200 menambah 12 subcases untuk pending/locked account, alumni/removed member, completed membership, dan cancelled appointment.
+- Perubahan ini memperkuat bukti service/HTTP handler, tetapi tidak mendaftarkan route, mengaktifkan UI, memberikan permission, atau mengubah konfigurasi produksi.
+- Checklist produksi direkonsiliasi untuk menandai hanya cakupan yang sudah memiliki bukti. Pekerjaan tersisa: policy mapping Ketua/Wakil, legacy NULL original grant period, positive filter allowlist, failure/concurrency/cancellation matrix, production DB trust boundary, dan security review.
