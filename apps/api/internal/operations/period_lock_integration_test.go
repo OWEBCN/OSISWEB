@@ -57,19 +57,40 @@ func createPeriodLockFixture(t *testing.T, db *sql.DB, status string) string {
 
 func TestLockWritablePeriodAllowsDraftAndActive(t *testing.T) {
 	db := openPeriodLockIntegrationDB(t)
-	for _, status := range []string{"draft", "active"} {
-		t.Run(status, func(t *testing.T) {
-			periodID := createPeriodLockFixture(t, db, status)
-			tx, err := db.Begin()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = tx.Rollback() }()
-			if err := lockWritablePeriod(context.Background(), tx, periodID); err != nil {
-				t.Fatalf("lockWritablePeriod(%s) error=%v, want nil", status, err)
-			}
-		})
+	draftPeriodID := createPeriodLockFixture(t, db, "draft")
+	t.Run("draft", func(t *testing.T) {
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := lockWritablePeriod(context.Background(), tx, draftPeriodID); err != nil {
+			t.Fatalf("lockWritablePeriod(draft) error=%v, want nil", err)
+		}
+	})
+
+	// The schema intentionally permits only one active period. Reuse the
+	// repository's active fixture rather than creating a competing one.
+	var activePeriodID string
+	err := db.QueryRowContext(context.Background(),
+		"SELECT id::text FROM organization.periods WHERE status='active' ORDER BY starts_on DESC LIMIT 1",
+	).Scan(&activePeriodID)
+	if errors.Is(err, sql.ErrNoRows) {
+		t.Skip("no active period fixture exists in the isolated integration database")
 	}
+	if err != nil {
+		t.Fatalf("resolve existing active period fixture: %v", err)
+	}
+	t.Run("active", func(t *testing.T) {
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := lockWritablePeriod(context.Background(), tx, activePeriodID); err != nil {
+			t.Fatalf("lockWritablePeriod(active) error=%v, want nil", err)
+		}
+	})
 }
 
 func TestLockWritablePeriodRejectsArchived(t *testing.T) {
