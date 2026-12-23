@@ -1,7 +1,7 @@
 # OWEB — Parallel Delivery Wave Plan
 
 > Status: execution plan, not a product-policy approval.  
-> Baseline: `main` at `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9` (24 December 2026; PR #387 merged).  
+> Baseline: `main` at `11c12f056aeb01d1126e6e6eb43c05a4a2d28556` (24 December 2026; PR #396 and progress reconciliation merged).  
 > Purpose: increase parallel throughput without weakening authorization, auditability, period boundaries, or CI gates.
 
 ## 1. Delivery capacity
@@ -132,3 +132,10 @@ The 600-item matrix in `oweb-600-work-item-backlog.md` expands the discovery bac
 - Increase concurrency in measured steps (20 → 30 → 40 → 60). Pause expansion when CI queues saturate, reviewers cannot keep up, conflict/rework rises, or post-merge failures appear.
 - Every merge requires final-head CI, dependency order, exact SHA verification, and a post-merge health check. No stale-green merges.
 - This scale-up changes delivery throughput only. It does not approve new permissions, business rules, period exceptions, retention/payment policies, or provider-specific production infrastructure.
+
+
+## 10. Reconciliation — PR #396 (24 December 2026)
+
+- PR #396 is merged at `7f97fca484e6638f75d4cae98a53d8535d309fe3`; its exact-head CI run `51442572185` passed all three required jobs.
+- The latest main baseline at the time of this plan refresh is `11c12f056aeb01d1126e6e6eb43c05a4a2d28556`, which includes the progress-record commit.
+- The 60-file test inventory is a discovery artifact, not a claim of 60 implementation PRs. Active implementation concurrency remains conditional on CI/reviewer/merge/post-merge capacity.
