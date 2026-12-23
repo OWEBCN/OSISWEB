@@ -1267,3 +1267,29 @@ PR #301 adds PostgreSQL integration coverage for direct insert into a published 
 This migration protects template-item integrity; it does not implement period closure, alter period authorization, or establish production database privilege guarantees. Its rollback restores the pre-00052 item trigger behavior and therefore reintroduces the previously identified direct-insert/ownership gap. Treat rollback as a security-relevant schema rollback requiring explicit approval and compensating controls, not as a routine neutral downgrade.
 
 No API route, permission, UI, production infrastructure, or historical data change is included.
+
+## Update — 23 Desember 2026: rekonsiliasi writer-lock dan cashbook
+
+**Baseline:** `main` after PR #304, commit `9ea971f7c7c95a37dc3b49a42e9a0890c0ee4715`. This update supersedes earlier audit snapshots in this document where they describe writer locks or cashbook posting as outstanding. Historical findings below remain useful as records of the state at the time they were written; they are not current-state claims where this update differs.
+
+### Current period-first writer status
+
+- Operations Proker, workflow, task, activity/rundown/needs, milestone/dependency, issue, committee, and project-role mutation families have period-first locking and PostgreSQL concurrency coverage in the merged implementation waves. The per-handler helper remains `operations.lockWritablePeriod`; route-level and production-privilege audits remain separate.
+- Organization role-assignment create/revoke paths use period-first locking; protected `admin`/`pembina` role provisioning remains outside ordinary assignment APIs.
+- Finance budget and fund-request mutation handlers use the shared period-first lock before child-row locks and writes. This does not mean fund-request disbursement posts a cashbook ledger transaction.
+- Evidence creation, upload-session creation, upload confirmation, and finalization use period-first locking. The only approved post-closure scanner exception is completion of a terminal verdict for an already-started, token-bound finalization lease, with immutable scanner audit identity.
+- Migration `00047_period_archive_is_final.sql` already prevents transitions out of `archived`; migration `00052_checklist_template_items_immutable.sql` protects published/retired checklist template items. Neither migration implements an authenticated period-close lifecycle or trusted Pembina authorization.
+- These source and test findings do not prove production database grants, ownership, trigger-disable privileges, SECURITY DEFINER safety, external processes, or operator scripts. Those remain unverified until the production provider/database is selected.
+
+### Cashbook correction
+
+- Cashbook transaction and event tables remain append-only, and current HTTP routes expose read/history only.
+- The current `disburseFundRequest` handler changes the fund-request lifecycle and writes its domain event/audit; it does **not** insert a cashbook ledger row. There is no identified cashbook posting HTTP route or worker in the inspected repository.
+- Do not state or imply that fund-request disbursement posts cashbook. Keep ledger posting gated until the source-to-ledger contract (including account code, transaction time, source identity, amount, reversal/idempotency semantics), authorization matrix, and operational readiness are approved.
+
+### Closure and historical-read gates remain open
+
+- No dedicated period close route/UI or authoritative `closed_at`/`closed_by` lifecycle has been implemented. Archived finality is a guard, not a closure workflow.
+- Trusted, persisted Pembina authority bound to the exact period has not been established. The public `PB` identity/display code is not authorization provenance. Do not broaden permissions or infer authority from it.
+- Historical reads remain subject to existing authorization and data scope. Current-period read endpoints must not be repurposed as archive readers or widened to expose unrelated archived records.
+- Closure remains unimplemented until the authorized actor proof, writer inventory, lock ordering, immutable audit, and narrowly scoped historical-read behavior are complete. No production deployment assumptions are introduced.
