@@ -745,7 +745,11 @@ func TestDelegationWithoutExplicitExpiryEndsWhenGrantPeriodCloses(t *testing.T) 
 func TestDelegationCannotBeRevokedAfterGrantPeriodIsArchived(t *testing.T) {
 	f := newFixture(t)
 	executive := setupExecutiveDelegation(t, f, ScopePeriod, true)
-	service := configuredDelegationService(t, f, executive)
+	authorization := configuredDelegationService(t, f, executive)
+	service, err := NewDelegationService(f.db, authorization)
+	if err != nil {
+		t.Fatalf("NewDelegationService: %v", err)
+	}
 	ctx := context.Background()
 
 	if _, err := f.db.ExecContext(ctx,
