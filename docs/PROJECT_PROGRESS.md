@@ -930,3 +930,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Added an isolated PostgreSQL integration test proving the database rejects self-delegation and the seeded `access.role_assignment.manage` permission remains non-delegable and cannot be attached to a delegation.
 - The test does not add delegation-management APIs, roles, permission grants, or change delegation policy. OWB-070 remains UNVERIFIED until exact-head CI and the full protected-role invariant review are complete.
+
+
+## Membership requester/decision-maker separation regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP test that gives the requester a test-only combination of submit and approval permissions, then proves the requester still cannot approve their own membership-status request.
+- The test verifies HTTP 409, unchanged active membership, request remains awaiting approval with no decision actor, and no success-approval audit event. The extra permission is confined to the integration fixture and does not change production role grants.
+- OWB-083 remains UNVERIFIED until exact-head CI passes and the full executor/decision separation matrix is reconciled.
+
+
+## CI failure diagnosis — requester self-approval fixture isolation (24 Desember 2026)
+
+- Exact-head run `51452986081` failed an existing test (`TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope`): a non-Pembina review queue unexpectedly returned 200 instead of 403.
+- Root cause: the new self-approval test added `member.change.approve` to the shared seeded `ketua_osis` role and did not remove that test-only grant, leaking authorization state into later integration tests.
+- Corrected the fixture to inspect `RowsAffected` and register cleanup only when this test inserted the permission row. No production role grant or runtime code is changed. Rerun the exact-head suite before merge.
