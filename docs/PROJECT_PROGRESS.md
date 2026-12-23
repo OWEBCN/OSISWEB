@@ -825,3 +825,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Akar masalah: predicate tanggal efektif ditempatkan pada resolver bersama `memberPeriodScope`, sehingga cakupannya melampaui dua endpoint riwayat yang menjadi tujuan hardening.
 - Koreksi lanjutan: kembalikan `memberPeriodScope` ke perilaku semula dan gunakan resolver `memberHistoryPeriodScope` khusus untuk appointment-history serta membership-change-history. Predicate tanggal efektif tetap diterapkan langsung pada kedua query riwayat sebagai defense in depth.
 - Tujuan koreksi ini mempertahankan kontrak 404 untuk detail/penempatan/mutasi sambil tetap menolak akses riwayat membership yang belum efektif atau sudah kedaluwarsa. CI exact-head setelah koreksi ini wajib lulus seluruh tiga job sebelum merge.
+
+
+## Regression coverage added — private evidence download authorization (24 Desember 2026)
+
+- PR #401 menambahkan PostgreSQL-backed HTTP integration test untuk route download bukti keuangan: permission \`finance.fund_request.read\` diberikan hanya pada periode fixture, scope diturunkan dari fund request persisted, versi \`clean\` menghasilkan signed GET URL berdurasi pendek, response memakai \`no-store\`/security headers, dan issuance dicatat sebagai audit actor user.
+- Test juga membuktikan versi yang tidak ditemukan/tidak clean tidak menghasilkan URL dan pencabutan assignment membuat request berikutnya ditolak oleh authorization middleware (fresh authorization), tanpa menambah audit issuance sukses.
+- Test menggunakan presigner dengan credential fixture, bukan koneksi ke bucket produksi. Private bucket policy, R2 provisioning, object-existence/reconciliation di deployment, proxy/log redaction, dan production credentials tetap gate operasional; tidak ada provider atau konfigurasi produksi baru yang diasumsikan.
+- OWB-208 tetap **UNVERIFIED** sampai CI exact-head lulus dan cakupan object reconciliation/production private bucket dibuktikan terpisah.
