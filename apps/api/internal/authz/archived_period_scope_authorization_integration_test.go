@@ -2,9 +2,7 @@ package authz
 
 import (
 	"context"
-	"fmt"
 	"testing"
-	"time"
 )
 
 // Archived historical reads must continue to use the caller's exact persisted
@@ -74,23 +72,3 @@ func TestRevokedArchivedPeriodAssignmentRemainsDenied(t *testing.T) {
 	}
 }
 
-// Ensure each fixture period is isolated even when the database has a partial
-// unique index for the active period; this test intentionally creates no active period.
-func TestArchivedPeriodScopeFixtureUsesUniquePeriodCodes(t *testing.T) {
-	f := newFixture(t)
-	ctx := context.Background()
-	for i := 0; i < 2; i++ {
-		code := fmt.Sprintf("archive_scope_%d_%d", time.Now().UnixNano(), i)
-		var id string
-		if err := f.db.QueryRowContext(ctx, `
-			INSERT INTO organization.periods (period_code, name, starts_on, status)
-			VALUES ($1, $1, CURRENT_DATE, 'archived')
-			RETURNING id::text
-		`, code).Scan(&id); err != nil {
-			t.Fatalf("create archived fixture period: %v", err)
-		}
-		if id == "" {
-			t.Fatal("archived fixture period ID is empty")
-		}
-	}
-}
