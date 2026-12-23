@@ -108,7 +108,19 @@ LANGUAGE plpgsql
 AS $
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NEW.last_number <> 1 OR EXISTS (
+        IF NEW.last_number <> 1 THEN
+            RAISE EXCEPTION 'period membership counter must start at one'
+                USING ERRCODE = '23514';
+        END IF;
+        -- INSERT .. ON CONFLICT uses this path for every allocation after the
+        -- first; an existing counter row is then advanced by the guarded UPDATE.
+        IF EXISTS (
+            SELECT 1 FROM organization.period_membership_counters
+            WHERE period_id = NEW.period_id
+        ) THEN
+            RETURN NEW;
+        END IF;
+        IF EXISTS (
             SELECT 1 FROM organization.memberships
             WHERE period_id = NEW.period_id
         ) THEN
