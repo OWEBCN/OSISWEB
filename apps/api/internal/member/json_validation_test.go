@@ -13,6 +13,7 @@ func TestDecodeMutationBodyRejectsDuplicateKeys(t *testing.T) {
 		`{"full_name":"First Name","FULL_NAME":"Second Name","reason":"Correcting official member details"}`,
 		`{"full_name":"First Name","metadata":{"mode":"safe","mode":"unsafe"},"reason":"Correcting official member details"}`,
 		`{"full_name":"First Name","metadata":{"mode":"safe","MODE":"unsafe"},"reason":"Correcting official member details"}`,
+		`{"full_name":"First Name","metadata":{"Key":"safe","key":"unsafe"},"reason":"Correcting official member details"}`,
 	}
 	for _, body := range bodies {
 		request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
