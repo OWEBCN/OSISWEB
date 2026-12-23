@@ -23,6 +23,8 @@ func hasActivePeriodMembership(ctx context.Context, q operationsQueryRower, memb
 			  AND ms.period_id=$2::uuid
 			  AND ms.status='active'
 			  AND m.status='active'
+			  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+			  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
 		)
 	`, membershipID, periodID).Scan(&active)
 	return active, err
