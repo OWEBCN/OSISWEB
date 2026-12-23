@@ -12,7 +12,7 @@ OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan ber
 - **Arsitektur:** monorepo
 - **Stack:** Next.js + TypeScript, Go, PostgreSQL
 - **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini:** M0–M1.7 dan M2.1–M2.3 telah digabung ke `main`. Fondasi M2.4 finance/evidence telah masuk (PR #92, #99, #100, #102); adapter ClamAV tersedia tetapi belum aktif di produksi dan seluruh gate deployment/storage/DB/retensi tetap terbuka. Penguatan finalitas periode dan close-vs-write telah masuk melalui PR #207–#212: archived period tidak dapat dibuka kembali; Checklist, Proker/task, resource Operational Core, activity/needs/rundown, correspondence, serta document/version writes menggunakan period-first locking pada cakupan masing-masing. Ini belum menjadi bukti perlindungan untuk seluruh repository: membership/appointment/division placement, role assignment, Finance/cashbook/evidence, serta worker tetap harus diaudit dan ditangani terpisah. Tidak ada permission/role baru atau asumsi hosting produksi. ID individu/periode/jabatan telah disetujui sebagai konsep desain pada 23 Desember 2026, tetapi belum diimplementasikan.
+- **Status saat ini:** M0–M1.7 dan M2.1–M2.3 telah digabung ke `main`. M2.4 Finance Core memiliki fondasi budget/fund request, cashbook read/history, upload session, private evidence upload/download, PDF structure validation, dan adapter ClamAV; scanner belum aktif di produksi dan seluruh gate storage/worker/DB/retensi tetap terbuka. Period-first locking untuk membership, organization-wide role assignment, finance budget/fund request, dan evidence lifecycle telah digabung melalui PR #214, #215, #217, dan #218. ID anggota permanen, nomor urut membership per periode, serta kode appointment eksplisit telah diimplementasikan pada PR #219; API dan tampilan detail anggota diperbarui melalui PR #220. PR #213, #214, #215, #217, #218, #219, dan #220 telah diverifikasi merged sesuai statusnya. Periode archived tetap final/permanen. Tidak ada permission/role organisasi baru, route mapping administration, production deployment, atau asumsi hosting.
 
 ## 2. Status milestone
 
@@ -461,7 +461,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #212 — `fix(secretariat): serialize correspondence and document writes with archival` merged pada 23 Desember 2026 pada commit `44942dd7dc2b25ed8f81f3a42567c7432069c253`. Ketiga required CI jobs lulus: Browser E2E + PostgreSQL, Web checks, dan Go API/database checks. Correspondence create, document create, dan document version append dikunci terhadap period archival.
 - Semua PR di atas mempertahankan aturan: draft period tetap writable sesuai policy yang berlaku; archived period final/permanen; tidak ada perubahan role/permission/authority. Setiap PR hanya mengklaim cakupan writer yang disebutkan, bukan perlindungan repository-wide.
 
-### Keputusan desain ID organisasi — disetujui, belum diimplementasikan
+### Keputusan dan implementasi ID organisasi — PR #219 dan #220 merged
 
 - ID individu permanen: format `OID.000001`; tidak berubah ketika orang berganti jabatan/periode dan tidak boleh digunakan ulang. UUID tetap menjadi primary key database.
 - Nomor keanggotaan periode: format konseptual `267.01`; urutan diberikan per individu dalam satu periode. Orang yang sama memakai nomor yang sama untuk seluruh appointment pada periode itu, termasuk jika keluar lalu bergabung kembali. Nomor tidak boleh dipakai ulang untuk individu lain.
@@ -482,8 +482,8 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 ### Pull request terbuka yang perlu ditriase
 
-- PR #182 — artifact visual-review PDF delegasi. Masih open; PR #184 telah lebih dulu memasukkan fixture/artifact generation ke `main` dan visual gate fixture itu tercatat lulus. Perlu ditinjau apakah PR #182 sudah redundant atau memiliki cakupan tersisa sebelum ditutup.
-- PR #56 — draft konsolidasi master roadmap/traceability. Masih open/draft dan belum menjadi baseline `main`; perlu rekonsiliasi terhadap progres PR #207–#212 sebelum dapat dianggap sebagai roadmap terkini.
+- PR #182 — artifact visual-review PDF delegasi. Ditutup tanpa merge pada 23 Desember 2026 karena fixture, workflow upload, dan dokumentasinya sudah ada di `main` melalui PR #184. Artifact CI run #1044 diperiksa dengan Poppler dan Ghostscript; clipping, wrapping, page breaks, font embedding, dan text extraction lulus. Hasil review dicatat di PR #182.
+- PR #56 — draft konsolidasi master roadmap/traceability. Masih open/draft dan belum menjadi baseline `main`; isinya masih mencerminkan snapshot PR #55 dan belum direkonsiliasi dengan pekerjaan M2.4, period-first locking PR #207–#218, serta ID anggota PR #219–#220. Jangan menganggapnya sebagai roadmap terkini atau merge sebelum direvisi menyeluruh.
 
 ### Validasi status
 
@@ -530,3 +530,16 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PostgreSQL integration tests cover archived-period rejection, period-lock serialization against archival, timestamp requirement/immutability, and in-flight terminal scan audit after archival.
 - PR #218 requires Go API/database, Web checks, and Browser E2E to pass on the exact final head before merge.
 - PR #217 merged as `1384247c475ce247f0ffd0b05d12ed8a5b89d10e`.
+
+## Update — 23 Desember 2026: finalisasi ID anggota dan penguatan period-first locking
+
+- PR #214 merged pada commit `7d2dfacc57b1653307937a3f7368c04e95f4865f`: seluruh mutasi member/membership, perubahan status, keputusan Pembina, revisi/cancel/resubmit, dan division placement mengunci parent period lebih dahulu.
+- PR #215 merged pada commit `a47a563d10089c3a7f22f7730677c994cde0a57f`: create/revoke organization-wide role assignment memakai parent-period lock sebelum child row lock atau mutasi.
+- PR #217 merged pada commit `1384247c475ce247f0ffd0b05d12ed8a5b89d10e`: budget dan fund-request mutation memakai period-first locking.
+- PR #218 merged pada commit `afbfaa4a8970fec280d0df7ed57869aec7c14705`: evidence item, upload session, content upload/confirmation, finalization lease, dan terminal scanner result memakai urutan lock yang menjaga close-vs-write; terminal result untuk lease sah yang dimulai sebelum closure tetap dapat menyelesaikan audit scan setelah closure.
+- PR #219 merged pada commit `951082a466ae2919e199a4f1b44dcb622dbf3082`. Migration `00050_member_public_identifiers.sql` menambahkan ID permanen `OID.000001`, nomor individu per periode yang dialokasikan secara concurrency-safe, kode periode dan role eksplisit, serta identifier appointment `O{roleCode}.{periodCode}.{periodPersonNumber}`. Identitas membership/identifier bersifat immutable dan riwayat tidak dihapus. Kode appointment tetap `null` sampai mapping eksplisit tersedia; tidak ada inferensi dari label atau kode bebas.
+- PR #220 merged pada commit `b89719cdb0339d03905075355c6d911ad6ae6bce`. Member list/detail API mengekspos `public_id` dan `period_person_number`, appointment summaries/history mengekspos nullable `public_code`, dan UI detail menampilkan ID publik. UUID internal dan `member_number` lama tetap dipertahankan; ID publik tidak dipakai untuk authorization.
+- CI PR #220 run #1155 lulus 3/3 pada head `40e60eb8dae86e4531bd9c013326d74b0031cbcd`, termasuk Go/database, Web checks, dan Browser E2E dengan Go API + PostgreSQL nyata.
+- PR #182 ditutup tanpa merge karena seluruh perubahan fixture telah lebih dahulu masuk ke `main` melalui PR #184; visual review independen terhadap artifact CI lulus di Poppler dan Ghostscript.
+- Mapping administration untuk `public_period_code` dan `public_role_code` belum memiliki kewenangan organisasi yang disetujui. Jangan membuat route, UI, atau grant untuk mengubah mapping sampai kebijakan aktor dan batas kewenangannya diputuskan. Admin teknis tidak otomatis memperoleh kewenangan organisasi.
+- Production deployment tetap belum dipilih. Jangan mengaktifkan ClamAV worker, R2, production DB grants, CORS, atau provider-specific configuration berdasarkan asumsi.
