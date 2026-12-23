@@ -32,9 +32,9 @@ func TestDivisionPlacementReadsRespectEffectiveMembershipAndAppointmentDates(t *
 		name string
 		dest *string
 	}{
-		{code: "current_"+suffix, name: "Current appointment", dest: &currentPositionID},
-		{code: "future_"+suffix, name: "Future appointment", dest: &futurePositionID},
-		{code: "expired_"+suffix, name: "Expired appointment", dest: &expiredPositionID},
+		{code: "current_"+suffix, name: "Current role", dest: &currentPositionID},
+		{code: "future_"+suffix, name: "Future role", dest: &futurePositionID},
+		{code: "expired_"+suffix, name: "Expired role", dest: &expiredPositionID},
 	} {
 		if err := f.db.QueryRowContext(ctx, `
 			INSERT INTO organization.positions(period_id,position_code,name,status)
@@ -70,8 +70,8 @@ func TestDivisionPlacementReadsRespectEffectiveMembershipAndAppointmentDates(t *
 	if err := json.Unmarshal(options.Body.Bytes(), &result); err != nil {
 		t.Fatalf("decode current member placement options: %v", err)
 	}
-	if len(result.Appointments) != 1 || result.Appointments[0].Position != "Current appointment" {
-		t.Fatalf("appointments at effective-date boundary = %#v, want only the same-day appointment", result.Appointments)
+	if len(result.Appointments) != 1 || result.Appointments[0].Position != "Current role" {
+		t.Fatalf("appointments at effective-date boundary = %#v, want only the same-day role", result.Appointments)
 	}
 
 	futureCode := "FutureBoundary" + suffix
