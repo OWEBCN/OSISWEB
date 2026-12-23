@@ -551,7 +551,7 @@ func TestChangeRequestPeriodLockRejectsArchivedPeriod(t *testing.T) {
 	var archivedPeriodID, memberID, membershipID, requestID string
 	if err := f.db.QueryRow(`
 		INSERT INTO organization.periods (period_code,name,starts_on,status)
-		VALUES ($1,'Archived change request lock test',CURRENT_DATE,'archived')
+		VALUES ($1,'Archived change request lock test',CURRENT_DATE,'draft')
 		RETURNING id::text
 	`, code).Scan(&archivedPeriodID); err != nil {
 		t.Fatalf("create archived period: %v", err)
@@ -563,6 +563,11 @@ func TestChangeRequestPeriodLockRejectsArchivedPeriod(t *testing.T) {
 		RETURNING id::text
 	`, memberID, archivedPeriodID).Scan(&membershipID); err != nil {
 		t.Fatalf("create archived-period membership: %v", err)
+	}
+	if _, err := f.db.Exec(`
+		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
+	`, archivedPeriodID); err != nil {
+		t.Fatalf("archive change-request test period: %v", err)
 	}
 	if err := f.db.QueryRow(`
 		INSERT INTO organization.member_change_requests
