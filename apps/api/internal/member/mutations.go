@@ -1,6 +1,7 @@
 package member
 
 import (
+	"context"
 	"bytes"
 	"database/sql"
 	"encoding/json"
@@ -41,6 +42,61 @@ type membershipStatusChangeInput struct {
 type changeRequestResponse struct {
 	RequestID string `json:"request_id"`
 	Status string `json:"status"`
+}
+
+var (
+	errMemberWritablePeriodNotFound = errors.New("member mutation period not found")
+	errMemberWritablePeriodArchived = errors.New("member mutation period is archived")
+)
+
+// lockWritableMemberPeriod serializes every period-bound member mutation with
+// period archival. It must be called before locking membership, member,
+// appointment, or change-request rows. Draft remains writable; archived does not.
+func lockWritableMemberPeriod(ctx context.Context, tx *sql.Tx, periodID string) error {
+	var status string
+	err := tx.QueryRowContext(ctx, `
+		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
+	`, periodID).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errMemberWritablePeriodNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if status == "archived" {
+		return errMemberWritablePeriodArchived
+	}
+	return nil
+}
+
+// lockChangeRequestWritablePeriod resolves the request's authoritative period,
+// then takes the period lock before the caller locks or mutates the request.
+func lockChangeRequestWritablePeriod(ctx context.Context, tx *sql.Tx, requestID string) (string, error) {
+	var periodID string
+	err := tx.QueryRowContext(ctx, `
+		SELECT period_id::text FROM organization.member_change_requests WHERE id=$1::uuid
+	`, requestID).Scan(&periodID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errMemberWritablePeriodNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := lockWritableMemberPeriod(ctx, tx, periodID); err != nil {
+		return "", err
+	}
+	return periodID, nil
+}
+
+func writeMemberPeriodLockError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errMemberWritablePeriodNotFound):
+		writeError(w, http.StatusNotFound)
+	case errors.Is(err, errMemberWritablePeriodArchived):
+		writeError(w, http.StatusConflict)
+	default:
+		writeError(w, http.StatusServiceUnavailable)
+	}
 }
 
 func (h *Handler) registerMutationRoutes(mux *http.ServeMux) {
@@ -120,6 +176,10 @@ func (h *Handler) executeDivisionPlacementChange(w http.ResponseWriter, r *http.
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer func() { _ = tx.Rollback() }()
+	if err := lockWritableMemberPeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeMemberPeriodLockError(w, err)
+		return
+	}
 
 	var membershipID string
 	err = tx.QueryRowContext(r.Context(), `
@@ -278,6 +338,10 @@ func (h *Handler) submitMembershipStatusChange(w http.ResponseWriter, r *http.Re
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer func() { _ = tx.Rollback() }()
+	if err := lockWritableMemberPeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeMemberPeriodLockError(w, err)
+		return
+	}
 	var membershipID, currentStatus string
 	err = tx.QueryRowContext(r.Context(),
 		"SELECT ms.id::text,ms.status FROM organization.memberships ms JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE m.id=$1::uuid AND ms.period_id=$2::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF ms,m",
@@ -318,6 +382,10 @@ func (h *Handler) createMemberChangeRequest(w http.ResponseWriter, r *http.Reque
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer func() { _ = tx.Rollback() }()
+	if err := lockWritableMemberPeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeMemberPeriodLockError(w, err)
+		return
+	}
 
 	var membershipID, before string
 	err = tx.QueryRowContext(r.Context(),
@@ -373,12 +441,17 @@ func (h *Handler) decideChangeRequest(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer func() { _ = tx.Rollback() }()
+	periodID, lockErr := lockChangeRequestWritablePeriod(r.Context(), tx, requestID)
+	if lockErr != nil {
+		writeMemberPeriodLockError(w, lockErr)
+		return
+	}
 	var submitterID, memberID, currentStatus string
 	var requiresApproval bool
 	var requestedChanges []byte
 	err = tx.QueryRowContext(r.Context(),
-		"SELECT cr.submitted_by::text,ms.member_id::text,cr.status,cr.requires_approval,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms,m",
-		requestID).Scan(&submitterID, &memberID, &currentStatus, &requiresApproval, &requestedChanges)
+		"SELECT cr.submitted_by::text,ms.member_id::text,cr.status,cr.requires_approval,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND cr.period_id=$2::uuid AND m.status='active' AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms,m",
+		requestID, periodID).Scan(&submitterID, &memberID, &currentStatus, &requiresApproval, &requestedChanges)
 	if errors.Is(err, sql.ErrNoRows) { writeError(w, http.StatusNotFound); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	if submitterID == actor.ActorUserID || currentStatus != "awaiting_approval" || !requiresApproval { writeError(w, http.StatusConflict); return }
@@ -472,11 +545,13 @@ func (h *Handler) reviseMemberChangeRequest(w http.ResponseWriter,r *http.Reques
 	tx,err:=h.db.BeginTx(r.Context(),nil)
 	if err!=nil {writeError(w,http.StatusServiceUnavailable);return}
 	defer func(){_ = tx.Rollback()}()
+	periodID, lockErr := lockChangeRequestWritablePeriod(r.Context(), tx, requestID)
+	if lockErr != nil { writeMemberPeriodLockError(w, lockErr); return }
 	var submitterID,currentStatus string
 	var requestedChanges []byte
 	err=tx.QueryRowContext(r.Context(),
-		"SELECT cr.submitted_by::text,cr.status,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms,m",
-		requestID).Scan(&submitterID,&currentStatus,&requestedChanges)
+		"SELECT cr.submitted_by::text,cr.status,cr.requested_changes FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND cr.period_id=$2::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms,m",
+		requestID, periodID).Scan(&submitterID,&currentStatus,&requestedChanges)
 	if errors.Is(err,sql.ErrNoRows) {writeError(w,http.StatusNotFound);return}
 	if err!=nil {writeError(w,http.StatusServiceUnavailable);return}
 	if submitterID!=actor.ActorUserID {writeError(w,http.StatusForbidden);return}
@@ -508,10 +583,15 @@ func (h *Handler) cancelChangeRequest(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer func() { _ = tx.Rollback() }()
+	periodID, lockErr := lockChangeRequestWritablePeriod(r.Context(), tx, requestID)
+	if lockErr != nil {
+		writeMemberPeriodLockError(w, lockErr)
+		return
+	}
 	var submitterID, currentStatus string
 	err = tx.QueryRowContext(r.Context(),
-		"SELECT cr.submitted_by::text,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms",
-		requestID).Scan(&submitterID,&currentStatus)
+		"SELECT cr.submitted_by::text,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND cr.period_id=$2::uuid AND m.status='active' AND p.status='active' AND ms.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms",
+		requestID, periodID).Scan(&submitterID,&currentStatus)
 	if errors.Is(err,sql.ErrNoRows) { writeError(w,http.StatusNotFound); return }
 	if err != nil { writeError(w,http.StatusServiceUnavailable); return }
 	if submitterID != actorID { writeError(w,http.StatusForbidden); return }
@@ -566,10 +646,12 @@ func (h *Handler) resubmitChangeRequest(w http.ResponseWriter, r *http.Request, 
 	tx,err:=h.db.BeginTx(r.Context(),nil)
 	if err!=nil { writeError(w,http.StatusServiceUnavailable);return }
 	defer func(){_ = tx.Rollback()}()
+	periodID, lockErr := lockChangeRequestWritablePeriod(r.Context(), tx, requestID)
+	if lockErr != nil { writeMemberPeriodLockError(w, lockErr); return }
 	var submitterID,currentStatus string
 	err=tx.QueryRowContext(r.Context(),
-		"SELECT cr.submitted_by::text,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms,m",
-		requestID).Scan(&submitterID,&currentStatus)
+		"SELECT cr.submitted_by::text,cr.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id JOIN organization.members m ON m.id=ms.member_id JOIN organization.periods p ON p.id=ms.period_id WHERE cr.id=$1::uuid AND cr.period_id=$2::uuid AND m.status='active' AND ms.status='active' AND p.status='active' AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE) AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE) FOR UPDATE OF cr,ms,m",
+		requestID, periodID).Scan(&submitterID,&currentStatus)
 	if errors.Is(err,sql.ErrNoRows) {writeError(w,http.StatusNotFound);return}
 	if err!=nil {writeError(w,http.StatusServiceUnavailable);return}
 	if submitterID!=actorID {writeError(w,http.StatusForbidden);return}
