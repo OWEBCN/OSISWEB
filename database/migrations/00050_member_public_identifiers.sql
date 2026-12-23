@@ -216,7 +216,7 @@ ALTER TABLE organization.member_appointments
 CREATE FUNCTION organization.refresh_member_appointment_public_codes(target_period_id UUID)
 RETURNS VOID
 LANGUAGE plpgsql
-AS $
+AS $$
 DECLARE
     period_status VARCHAR(16);
 BEGIN
