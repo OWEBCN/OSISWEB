@@ -167,6 +167,10 @@ func (h *Handler) createFundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 
 	var planID string
 	var plannedAmount int64
@@ -255,6 +259,10 @@ func (h *Handler) updateFundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var beforePurpose, beforeCategory, status string
 	var beforeAmount int64
 	err = tx.QueryRowContext(r.Context(), `
@@ -317,6 +325,10 @@ func (h *Handler) submitFundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var status, purpose, category string
 	var amount int64
 	err = tx.QueryRowContext(r.Context(), `
@@ -389,6 +401,10 @@ func (h *Handler) reviewFundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var status, createdBy, submittedBy string
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT status,created_by::text,submitted_by::text FROM finance.fund_requests
@@ -462,6 +478,10 @@ func (h *Handler) decideFundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var status, createdBy, submittedBy string
 	var reviewer sql.NullString
 	err = tx.QueryRowContext(r.Context(), `
@@ -528,6 +548,10 @@ func (h *Handler) verifyFundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var status, createdBy, decidedBy string
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT status,created_by::text,decided_by::text FROM finance.fund_requests
@@ -596,6 +620,10 @@ func (h *Handler) disburseFundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var status, createdBy, decidedBy, verifiedBy string
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT status,created_by::text,decided_by::text,verified_by::text
@@ -722,6 +750,10 @@ func (h *Handler) cancelFundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, periodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
 	var status string
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT status FROM finance.fund_requests
