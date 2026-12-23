@@ -627,6 +627,24 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	periodStatus, err := lockEvidencePeriod(r.Context(), tx, periodID)
+	if err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
+	var persistedToken, sessionState string
+	var finalizationStartedAt sql.NullTime
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT finalization_token::text,state,finalization_started_at
+		FROM finance.fund_request_evidence_upload_sessions
+		WHERE id=$1::uuid AND period_id=$2::uuid
+		FOR UPDATE
+	`, sessionID, periodID).Scan(&persistedToken, &sessionState, &finalizationStartedAt); err != nil ||
+		persistedToken != token || sessionState != "finalizing" ||
+		(periodStatus == "archived" && !finalizationStartedAt.Valid) {
+		writeError(w, http.StatusConflict)
+		return
+	}
 	var requestStatus, requestEvidenceStatus string
 	if err := tx.QueryRowContext(r.Context(), `
 		SELECT status,evidence_status FROM finance.fund_requests
