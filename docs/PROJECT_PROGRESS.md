@@ -543,3 +543,25 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #182 ditutup tanpa merge karena seluruh perubahan fixture telah lebih dahulu masuk ke `main` melalui PR #184; visual review independen terhadap artifact CI lulus di Poppler dan Ghostscript.
 - Mapping administration untuk `public_period_code` dan `public_role_code` belum memiliki kewenangan organisasi yang disetujui. Jangan membuat route, UI, atau grant untuk mengubah mapping sampai kebijakan aktor dan batas kewenangannya diputuskan. Admin teknis tidak otomatis memperoleh kewenangan organisasi.
 - Production deployment tetap belum dipilih. Jangan mengaktifkan ClamAV worker, R2, production DB grants, CORS, atau provider-specific configuration berdasarkan asumsi.
+
+## Pembaruan 23 Desember 2026 — delivery wave #2 dan backlog 600 butir
+
+### Integrasi PR yang telah diverifikasi
+
+- PR #260 — private Secretariat read no-store E2E — merged pada ce7be855a0b363e0408daef93dcf16265df6099a; CI run 51333501524 lulus 3/3: Go API/database, Browser E2E dengan Go API + PostgreSQL, dan Web checks. Head tervalidasi: a8435c4959f7fb201f2bbce4a132fab14b5fe0e2.
+- PR #261 — Operations private response cache headers — merged pada 18ffdf19bec7257fec7fdd9c5c157fbc5338790b; CI run 51333676757 lulus 3/3. Head: 3678f0f9231f43d19b8a2acd36389d833505797e.
+- PR #262 — authorization scope validation matrix — merged pada 187608362853c9e31f1ed3f6bd104600b9b56407; CI run 51333917784 lulus 3/3. Head: bae863df6ad5a95e9970a323488f64cfe44239ba.
+- PR #263 — private member response cache headers — merged pada ff6a41a42bed196d566c292b300804dff42baf94; CI run 51334013266 lulus 3/3. Head: 3a0fcdbc7e059011bf5d5d3717a8738e2429a18e.
+- PR #264 — private evidence response cache headers — merged pada b6d0ed0ceb1fe767223991bca3baa6ac5c9ef276; CI run 51334174956 lulus 3/3. Head: 11eb8ccd76a6dcae1c004cc0f1a034a37ade5d7e.
+- PR #265 — private role-assignment response cache headers — merged pada 26778f8dca6db354b600ba2437f2e45630df5c25; CI run 51334242558 lulus 3/3. Head: 835f17fd52953bc3d030e793b6d2c569f6c96558.
+- Keenam PR telah diverifikasi melalui status PR dan tiga job wajib sebelum merge. Tidak ada PR terbuka tersisa pada saat pembaruan ini.
+
+### Rekonsiliasi dan langkah delivery berikutnya
+
+- Main berada pada 26778f8dca6db354b600ba2437f2e45630df5c25 per 23 Desember 2026.
+- Dokumen ini sebelumnya tertinggal pada PR #220. Pembaruan ini merekonsiliasi enam PR berikutnya (#260–#265); riwayat #234–#259 sudah masuk ke main sebagaimana tercermin dalam commit history dan catatan delivery.
+- Ditambahkan docs/07-implementation/oweb-600-work-item-backlog.md: 600 butir audit/verifikasi dalam 11 lane. Ini backlog pemeriksaan, bukan klaim 600 defect atau 600 implementasi selesai. Status awal seluruh butir UNVERIFIED sampai bukti diperiksa.
+- Target paralel: 40–80 unit audit/verifikasi independen dapat berjalan bersamaan; implementasi dibatasi dependency dan kapasitas CI, dengan kisaran awal 20–30 PR aktif hanya bila queue/review/konflik stabil. Jangan membuat PR placeholder.
+- Prioritas gelombang berikutnya: (1) audit dan tutup writer/trigger/close-vs-write yang belum tercakup; (2) Finance Core dan evidence lifecycle operational gates; (3) authorization provenance Ketua/Pembina dan role mapping yang masih memerlukan desain/kewenangan; (4) historical reads, retention, dan production trust-boundary evidence; (5) M2.5–M5 sesuai baseline A–J.
+- Tetap terblokir: konfigurasi provider/hosting produksi, R2 credentials/bucket/CORS, deploy ClamAV worker, production DB grants/ownership, backup/restore production, serta fitur/permission yang memerlukan keputusan otoritas. Tidak ada asumsi provider atau pemberian kewenangan baru.
+- Baseline rencana A–J dan kebijakan final periode tertutup tetap berlaku; tidak ada reopen, emergency revoke otomatis, penghapusan riwayat, atau pembukaan data privat sebagai jalan pintas.
