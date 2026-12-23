@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -46,7 +47,10 @@ type committeeMember struct {
 
 func decodeCommitteeJSON(w http.ResponseWriter,r *http.Request,dst any) bool {
 	r.Body=http.MaxBytesReader(w,r.Body,64*1024)
-	d:=json.NewDecoder(r.Body); d.DisallowUnknownFields()
+	body,err:=io.ReadAll(r.Body)
+	if err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
+	if err:=rejectDuplicateOperationsJSONKeys(body); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
+	d:=json.NewDecoder(bytes.NewReader(body)); d.DisallowUnknownFields()
 	if err:=d.Decode(dst); err!=nil { writeOperationsError(w,http.StatusBadRequest); return false }
 	if err:=d.Decode(&struct{}{}); !errors.Is(err,io.EOF) { writeOperationsError(w,http.StatusBadRequest); return false }
 	return true
