@@ -106,7 +106,7 @@ func TestClamAVScannerFailsClosedWhenUnavailableOrTimedOut(t *testing.T) {
 				return
 			}
 			defer conn.Close()
-			header := make([]byte, len("zINSTREAM\\x00"))
+			header := make([]byte, len("zINSTREAM\x00"))
 			if _, err := io.ReadFull(conn, header); err != nil {
 				return
 			}
@@ -124,7 +124,7 @@ func TestClamAVScannerFailsClosedWhenUnavailableOrTimedOut(t *testing.T) {
 				}
 			}
 			time.Sleep(200 * time.Millisecond)
-			_, _ = io.WriteString(conn, "stream: OK\\x00")
+			_, _ = io.WriteString(conn, "stream: OK\x00")
 		}()
 
 		scanner := &ClamAVScanner{
