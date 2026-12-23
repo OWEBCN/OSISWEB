@@ -117,8 +117,7 @@ Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Au
 
 - Stack: Next.js + TypeScript, Go, PostgreSQL.
 - Repository: satu monorepo.
-- Pengembangan: dikerjakan bertahap berdasarkan milestone.
-- Authorization: RBAC + ABAC, default deny, dengan scope global/periode/divisi/proyek.
+- Pengembangan: dikerjakan bertahap berdasarkan milestone.- Authorization: RBAC + ABAC, default deny, dengan scope global/periode/divisi/proyek.
 - Wakil Ketua hanya dapat bertindak atas nama Ketua melalui delegasi eksplisit yang dibatasi kewenangan, scope, dan waktu.
 - Persetujuan akhir proposal dan dana tetap berada pada Pembina sesuai kewenangannya; Admin teknis bukan approver organisasi.
 - MFA wajib untuk Admin dan Pembina; TOTP authenticator dan recovery code.
@@ -237,8 +236,7 @@ UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan p
 - Keputusan final mensyaratkan review tercatat dan aktor berbeda dari submitter maupun reviewer.
 - Request changes mengembalikan revision ke status editable; resubmission membersihkan metadata review sebelumnya dan mencatat submitter/timestamp baru.
 - Perubahan workflow ditulis ke budget event dan audit log dalam transaksi yang sama. Budget events append-only.
-- Permission read/manage/review/decide dikatalogkan tanpa production role grants; seluruh akses tetap default-deny.
-- Browser E2E default-deny diperluas untuk endpoint baca finance termasuk riwayat revision (23 endpoint total). CI run `51032819709` sedang berjalan untuk validasi API dan E2E pada implementasi terbaru.
+- Permission read/manage/review/decide dikatalogkan tanpa production role grants; seluruh akses tetap default-deny.- Browser E2E default-deny diperluas untuk endpoint baca finance termasuk riwayat revision (23 endpoint total). CI run `51032819709` sedang berjalan untuk validasi API dan E2E pada implementasi terbaru.
 
 - Koreksi migrasi: rollback migration 00032 kini membersihkan seluruh empat permission katalog finance budget (read/manage/review/decide), tetap hanya jika permission tidak dipakai role/delegation. Validasi CI untuk commit koreksi sedang berjalan pada run `51033656340`.
 
@@ -357,8 +355,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 |---|---|---|
 | A | Baseline dokumentasi dan audit fondasi | Status dokumen konsisten dengan `main`; migrasi evidence/audit dan hak akses runtime ditinjau; temuan dan keputusan terbuka dicatat. |
 | B | Authorization boundary dan upload session evidence | Otorisasi per fund request/periode diuji; sesi upload memiliki lifecycle eksplisit; object key UUID baru per versi; tidak ada role grant baru. |
-| C | Upload finalization dan scanner | Server memverifikasi objek melalui bounded GET, menurunkan MIME/size/SHA-256 dari bytes, memindai bytes yang sama, dan menyimpan terminal verdict bersama audit secara transaksional. |
-| D | Private download dan security tests | Setiap download melakukan otorisasi ulang dan menerbitkan URL singkat; pengujian replay, expiry, cross-period, guessed ID, oversize, MIME spoofing, checksum mismatch, dan outage lulus. |
+| C | Upload finalization dan scanner | Server memverifikasi objek melalui bounded GET, menurunkan MIME/size/SHA-256 dari bytes, memindai bytes yang sama, dan menyimpan terminal verdict bersama audit secara transaksional. || D | Private download dan security tests | Setiap download melakukan otorisasi ulang dan menerbitkan URL singkat; pengujian replay, expiry, cross-period, guessed ID, oversize, MIME spoofing, checksum mismatch, dan outage lulus. |
 | E | Penyelesaian Finance Core | Posting cashbook, integrasi realisasi/pencairan, UI, rekonsiliasi, laporan, penutupan periode, serah-terima, arsip, dan retensi diselesaikan sesuai kebijakan yang disetujui. |
 | F | M2.5 Shared Organization Operations | Operasi lintas divisi/periode dibangun dengan scope, authority, histori, dan audit yang eksplisit. |
 | G | M2.6 Division Extensions | HUMAS, PSDM, MENFOKOM, KESBUD, lalu BUMF setelah core stabil dan kebutuhan tiap divisi tervalidasi. |
@@ -477,8 +474,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 3. **Finance dan cashbook:** audit budget/revision/line, fund request transitions, dan cashbook insertion terhadap close-vs-write; pertahankan append-only correction/reversal.
 4. **Evidence lifecycle:** audit evidence metadata creation, upload-session creation, finalization, serta race antara penulisan object eksternal dan closure. Scanner terminal verdict untuk versi yang sudah ada tetap boleh menyelesaikan pemindaian setelah closure sebagai system security operation dengan actor `finance-evidence-scanner` dan immutable audit; pengecualian ini tidak mengizinkan upload atau edit bisnis baru.
 5. **Evidence retention/destruction dan background workers:** tetap gate sampai policy, dual approval, legal hold, object/database reconciliation, serta target deployment terpilih dan diuji.
-6. **M2.4 production gates:** ClamAV/freshclam isolated worker dan smoke test; R2 private bucket/credentials/jurisdiction/CORS; effective DB privileges/ownership pada target deployment; backup/restore; retention/deletion; ingress/timeouts/concurrency. Provider/hosting belum dipilih sehingga jangan membuat konfigurasi produksi berbasis asumsi.
-7. **M2.5–M2.6 dan milestone berikutnya:** tetap mengikuti baseline roadmap A–J yang disetujui; jangan menganggap milestone selesai hanya karena sebagian fondasi atau writer lock telah masuk.
+6. **M2.4 production gates:** ClamAV/freshclam isolated worker dan smoke test; R2 private bucket/credentials/jurisdiction/CORS; effective DB privileges/ownership pada target deployment; backup/restore; retention/deletion; ingress/timeouts/concurrency. Provider/hosting belum dipilih sehingga jangan membuat konfigurasi produksi berbasis asumsi.7. **M2.5–M2.6 dan milestone berikutnya:** tetap mengikuti baseline roadmap A–J yang disetujui; jangan menganggap milestone selesai hanya karena sebagian fondasi atau writer lock telah masuk.
 
 ### Pull request terbuka yang perlu ditriase
 
@@ -598,7 +594,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Finance disbursement permission tetap default-deny karena tidak ada production role grant yang disetujui. Jangan menambahkan grant sebelum source-to-ledger posting atomik dan role/action matrix diselesaikan.
 - Production provider/hosting belum dipilih. R2, kredensial/CORS, ClamAV worker, production DB grants/ownership, backup/restore, retention/hold, monitoring, dan runbooks tetap gate terbuka.
 
-
 ## Pembaruan delivery wave #5 — 23 Desember 2026
 
 - PR #274 — rekonsiliasi progress setelah PR #269/#271/#273 — merged pada `1ece3f9c0265271664c996bc2a88c5472ac9e4d0`; CI PR run `51342361170` lulus 3/3 dan post-merge run `51343272376` lulus 3/3.
@@ -711,3 +706,27 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - **Koreksi snapshot backlog:** 29/600 PASS (4,83%); 571/600 UNVERIFIED. Angka ini hanya unit verifikasi yang telah memiliki bukti di main.
 - **Temuan otorisasi historis yang perlu dijaga:** middleware `RequirePermission` tidak menolak archived period secara global. Namun `authz.Service.evaluate` secara khusus mensyaratkan authority period berstatus active dan appointment aktif untuk role `ketua_osis`/`wakil_ketua_osis`. Karena itu, route historis yang memakai `member.read` pada periode lama belum boleh dianggap dapat diakses oleh pimpinan tersebut. Perlu keputusan/kontrak otorisasi eksplisit dan integration tests per role sebelum membuka route period-addressed; jangan menghapus predicate active atau menambah grant secara implisit. Pembina tetap belum memiliki trusted period-bound provenance.
 - **Status implementasi historis:** belum ada route archive baru. Current directory, active member detail, dan mutation guards tetap tidak berubah. Appointment dan membership-change history tetap current-period-only sampai exact authorization semantics, data ownership, dan tests selesai.
+
+## Update — 24 Desember 2026: delivery wave #14 — verifikasi repository sampai PR #394
+
+- **Dokumen progres aktif:** docs/PROJECT_PROGRESS.md. docs/README.md menunjuk file ini sebagai referensi status implementasi merged, bukti CI, dan gate yang masih terbuka. Tidak ditemukan file root progress.md; agar tidak membuat dua sumber kebenaran, pembaruan dilakukan pada dokumen kanonis ini.
+- **Baseline main terverifikasi langsung dari GitHub:** 6119881fd70f9976745960372665dc5b0f446df1. Commit terbaru: perf(member): make duplicate JSON key checks linear (#394), 23 Desember 2026 20:41:59 UTC.
+- **PR #394 MERGED** — optimasi deteksi duplicate JSON key Membership menjadi linear, termasuk test Unicode JSON key folding.
+- **PR #393 MERGED** — menolak duplicate JSON keys pada mutation Membership.
+- **PR #391 MERGED** — optimasi deteksi duplicate JSON key Authentication.
+- **PR #390 MERGED** — optimasi deteksi duplicate JSON key Authorization.
+- **PR #389 MERGED** — menolak duplicate JSON keys pada Evidence.
+- **PR #386 MERGED** — trusted-origin enforcement pada Membership mutations.
+- **PR #385 MERGED** — menolak duplicate JSON keys pada authentication requests.
+- **PR #384 MERGED** — test filter effective-date untuk division placement.
+- **PR #383 MERGED** — test batas tanggal membership pada Role Assignment.
+- **PR #382 MERGED** — menolak duplicate JSON keys pada Role Assignment requests.
+- **PR #381 MERGED** — rekonsiliasi dokumentasi period lock Member dan Secretariat.
+- **PR #380 MERGED** — test batas tanggal effective membership.
+- **PR #376–#379 MERGED** — penyesuaian eligibility member picker Operations, real-API E2E untuk picker, penolakan trailing JSON values, dan test in-flight evidence scan yang ditolak setelah period close.
+- **PR #387 masih OPEN** — shared Operations JSON request-body validator untuk duplicate object keys pada seluruh nesting, termasuk case-insensitive dan Unicode simple-fold equivalents; meliputi Operations, Secretariat, dan Finance JSON routes. PR mempunyai 32 commits dan 16 changed files.
+- **CI PR #387:** workflow run 51433590923 pada head 1c95012d705fb21ca68e0c129fe4a5a44f81f281 selesai sukses 3/3: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL nyata. Namun PR masih terbuka dan base SHA-nya 13f96a067f1ec97b5c7ba3c6c950f23486110e21, lebih lama dari main saat ini. Sebelum merge, update/rebase ke main terbaru, jalankan ulang seluruh required checks pada exact final head, lalu verifikasi SHA dan hasil CI sekali lagi. Jangan merge hanya berdasarkan run lama.
+- **PR tertutup tanpa merge yang teridentifikasi pada rangkaian ini:** #388 dan #392. Jangan hitung sebagai implementasi yang masuk ke main; substansi/perbaikannya harus dinilai dari PR pengganti atau perubahan yang benar-benar merged.
+- **Catatan cakupan:** daftar PR di atas adalah rangkaian yang terverifikasi dari snapshot GitHub saat pembaruan ini, bukan klaim bahwa setiap PR #365–#394 telah dirinci satu per satu di sini. Baseline main di atas adalah sumber status merged yang otoritatif.
+- **Gate proyek yang tetap terbuka dan tidak berubah:** lifecycle penutupan periode belum boleh diaktifkan sebelum trusted persisted Pembina provenance yang terikat periode dan kontrak otorisasi final terbukti; periode tertutup final/tidak dapat dibuka kembali; cashbook posting atomik tetap belum tersedia dan disbursement tidak membuat ledger row; Finance disbursement tetap default-deny; M2.5–M2.6 masih discovery/inventory; production storage privat, isolated ClamAV/freshclam worker, effective production DB privilege review, backup/restore, retention/legal-hold/destruction, operational smoke tests, dan pemilihan provider hosting tetap menjadi release gates. Tidak ada provider, R2 credential/bucket/CORS, production worker, atau production DB grant yang boleh diasumsikan.
+- **Disiplin progres ke depan:** setiap perubahan implementasi, PR/commit, status merge, CI/test, keputusan, blocker, atau perubahan milestone wajib direkonsiliasi ke dokumen ini berdasarkan repository dan bukti terbaru. Jangan memperbarui status menjadi selesai tanpa verifikasi exact commit/head dan hasil pemeriksaan yang relevan.
