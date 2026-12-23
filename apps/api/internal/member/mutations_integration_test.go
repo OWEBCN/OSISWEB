@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -712,4 +713,80 @@ func TestMemberAppliedMutationPersistsAuthenticatedActorAudit(t *testing.T) {
 		t.Fatalf("unexpected member audit provenance: actor=%q type=%q action=%q entity=%q/%q reason=%q",
 			auditActorID, actorType, action, entityType, entityID, reasonCode)
 	}
+}
+
+
+func TestMembershipMutationRejectsInactiveActorAndMembership(t *testing.T) {
+	t.Run("inactive actor", func(t *testing.T) {
+		f := newMemberHTTPFixture(t)
+		if _, err := f.db.Exec("UPDATE identity.users SET status='inactive' WHERE id=$1::uuid", f.ketuaID); err != nil { t.Fatal(err) }
+		response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+			"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+			`{"status":"inactive","reason":"Requesting an inactive membership status"}`)
+		if response.Code != http.StatusForbidden && response.Code != http.StatusUnauthorized {
+			t.Fatalf("inactive actor status=%d body=%s, want authorization denial", response.Code, response.Body.String())
+		}
+		var count int
+		if err := f.db.QueryRow("SELECT COUNT(*) FROM organization.member_change_requests WHERE submitted_by=$1::uuid", f.ketuaID).Scan(&count); err != nil { t.Fatal(err) }
+		if count != 0 { t.Fatalf("inactive actor created %d change requests", count) }
+	})
+	t.Run("inactive membership", func(t *testing.T) {
+		f := newMemberHTTPFixture(t)
+		if _, err := f.db.Exec("UPDATE organization.memberships SET status='inactive' WHERE member_id=$1::uuid AND period_id=$2::uuid", f.targetID, f.periodID); err != nil { t.Fatal(err) }
+		response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+			"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+			`{"status":"completed","reason":"Requesting completion of membership"}`)
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("inactive membership submission status=%d body=%s, want 404", response.Code, response.Body.String())
+		}
+	})
+}
+
+func TestMembershipReviewAndCancellationSerializeWithoutDoubleTransition(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+	submit := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/membership",
+		`{"status":"inactive","reason":"Requesting a temporary inactive status"}`)
+	if submit.Code != http.StatusAccepted { t.Fatalf("submit status=%d body=%s", submit.Code, submit.Body.String()) }
+	var request changeRequestResponse
+	if err := json.Unmarshal(submit.Body.Bytes(), &request); err != nil { t.Fatal(err) }
+
+	start := make(chan struct{})
+	type outcome struct { name string; status int; body string }
+	results := make(chan outcome, 2)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		response := mutationRequest(t, f, f.pembinaID, http.MethodPost,
+			"/api/v1/organization/member-change-requests/"+request.RequestID+"/decision",
+			`{"decision":"approve","reason":"Approving the membership status change"}`)
+		results <- outcome{name:"approval", status:response.Code, body:response.Body.String()}
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+			"/api/v1/organization/member-change-requests/"+request.RequestID+"/cancel",
+			`{"reason":"Cancelling the pending membership status change"}`)
+		results <- outcome{name:"cancellation", status:response.Code, body:response.Body.String()}
+	}()
+	close(start)
+	wg.Wait()
+	close(results)
+	successes, conflicts := 0, 0
+	for result := range results {
+		if result.status == http.StatusOK || result.status == http.StatusAccepted { successes++
+		} else if result.status == http.StatusConflict { conflicts++
+		} else { t.Fatalf("%s returned unexpected status=%d body=%s", result.name, result.status, result.body) }
+	}
+	if successes != 1 || conflicts != 1 { t.Fatalf("race outcomes successes=%d conflicts=%d, want exactly one winner and one conflict", successes, conflicts) }
+	var requestStatus, membershipStatus string
+	if err := f.db.QueryRow("SELECT cr.status,ms.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id WHERE cr.id=$1::uuid", request.RequestID).Scan(&requestStatus, &membershipStatus); err != nil { t.Fatal(err) }
+	if requestStatus == "approved" {
+		if membershipStatus != "inactive" { t.Fatalf("approved request left membership status=%q, want inactive", membershipStatus) }
+	} else if requestStatus == "cancelled" {
+		if membershipStatus != "active" { t.Fatalf("cancelled request changed membership status=%q, want active", membershipStatus) }
+	} else { t.Fatalf("unexpected terminal request status=%q membership=%q", requestStatus, membershipStatus) }
 }
