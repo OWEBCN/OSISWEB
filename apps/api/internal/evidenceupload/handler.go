@@ -232,12 +232,12 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var preflightOwner, preflightState string
+	var preflightOwner, preflightState, preflightPeriodID string
 	var preflightExpired bool
 	if err := h.db.QueryRowContext(r.Context(), `
-		SELECT created_by::text,state,expires_at<=clock_timestamp()
+		SELECT created_by::text,state,expires_at<=clock_timestamp(),period_id::text
 		FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid
-	`, sessionID).Scan(&preflightOwner,&preflightState,&preflightExpired); err != nil || preflightOwner != event.ActorUserID {
+	`, sessionID).Scan(&preflightOwner,&preflightState,&preflightExpired,&preflightPeriodID); err != nil || preflightOwner != event.ActorUserID || !validUUID(preflightPeriodID) {
 		writeError(w, http.StatusNotFound)
 		return
 	}
@@ -281,6 +281,10 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), tx, preflightPeriodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
 
 	var evidenceID, requestID, periodID, objectID, ownerID, state, requestStatus, requestEvidenceStatus string
 	var expired bool
@@ -294,7 +298,7 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 		FOR UPDATE OF s,r
 	`, sessionID).Scan(&evidenceID,&requestID,&periodID,&objectID,&ownerID,&state,&expired,&requestStatus,&requestEvidenceStatus)
 	scope, scoped := authz.ScopeFromContext(r.Context())
-	if err != nil || ownerID != event.ActorUserID || !scoped || scope.Type != authz.ScopePeriod ||
+	if err != nil || ownerID != event.ActorUserID || periodID != preflightPeriodID || !scoped || scope.Type != authz.ScopePeriod ||
 		scope.PeriodID != periodID || !validUUID(evidenceID) || !validUUID(requestID) {
 		writeError(w, http.StatusNotFound)
 		return
