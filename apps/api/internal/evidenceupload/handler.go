@@ -90,6 +90,50 @@ func (h *Handler) uploadSessionScope(r *http.Request) (authz.Scope, error) {
 	return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
 }
 
+
+var (
+	errEvidencePeriodNotFound = errors.New("evidence period not found")
+	errEvidencePeriodArchived = errors.New("evidence period is archived")
+)
+
+// lockWritableEvidencePeriod establishes the common lock order for evidence
+// writes: authoritative period first, then request/evidence/session rows.
+func lockEvidencePeriod(ctx context.Context, tx *sql.Tx, periodID string) (string, error) {
+	var status string
+	err := tx.QueryRowContext(ctx, `
+		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
+	`, periodID).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errEvidencePeriodNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return status, nil
+}
+
+func lockWritableEvidencePeriod(ctx context.Context, tx *sql.Tx, periodID string) error {
+	status, err := lockEvidencePeriod(ctx, tx, periodID)
+	if err != nil {
+		return err
+	}
+	if status == "archived" {
+		return errEvidencePeriodArchived
+	}
+	return nil
+}
+
+func writeEvidencePeriodLockError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errEvidencePeriodNotFound):
+		writeError(w, http.StatusNotFound)
+	case errors.Is(err, errEvidencePeriodArchived):
+		writeError(w, http.StatusConflict)
+	default:
+		writeError(w, http.StatusServiceUnavailable)
+	}
+}
+
 type createEvidenceRequest struct { Label string `json:"label"` }
 type createUploadSessionRequest struct { FileName string `json:"file_name"` }
 
@@ -110,6 +154,10 @@ func (h *Handler) createEvidence(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
 	var evidenceID string
 	err = tx.QueryRowContext(r.Context(), `
 		INSERT INTO finance.fund_request_evidence(fund_request_id,period_id,label,created_by)
@@ -140,6 +188,10 @@ func (h *Handler) createUploadSession(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
 	var sessionID, expiresAt string
 	err = tx.QueryRowContext(r.Context(), `
 		INSERT INTO finance.fund_request_evidence_upload_sessions(
@@ -188,12 +240,12 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var preflightOwner, preflightState string
+	var preflightOwner, preflightState, preflightPeriodID string
 	var preflightExpired bool
 	if err := h.db.QueryRowContext(r.Context(), `
-		SELECT created_by::text,state,expires_at<=clock_timestamp()
+		SELECT created_by::text,state,expires_at<=clock_timestamp(),period_id::text
 		FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid
-	`, sessionID).Scan(&preflightOwner,&preflightState,&preflightExpired); err != nil || preflightOwner != event.ActorUserID {
+	`, sessionID).Scan(&preflightOwner,&preflightState,&preflightExpired,&preflightPeriodID); err != nil || preflightOwner != event.ActorUserID || !validUUID(preflightPeriodID) {
 		writeError(w, http.StatusNotFound)
 		return
 	}
@@ -237,6 +289,10 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), tx, preflightPeriodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
 
 	var evidenceID, requestID, periodID, objectID, ownerID, state, requestStatus, requestEvidenceStatus string
 	var expired bool
@@ -250,7 +306,7 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 		FOR UPDATE OF s,r
 	`, sessionID).Scan(&evidenceID,&requestID,&periodID,&objectID,&ownerID,&state,&expired,&requestStatus,&requestEvidenceStatus)
 	scope, scoped := authz.ScopeFromContext(r.Context())
-	if err != nil || ownerID != event.ActorUserID || !scoped || scope.Type != authz.ScopePeriod ||
+	if err != nil || ownerID != event.ActorUserID || periodID != preflightPeriodID || !scoped || scope.Type != authz.ScopePeriod ||
 		scope.PeriodID != periodID || !validUUID(evidenceID) || !validUUID(requestID) {
 		writeError(w, http.StatusNotFound)
 		return
@@ -349,13 +405,13 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound); return
 	}
 
-	var objectID, ownerID, state string
+	var objectID, ownerID, state, periodID string
 	var expired bool
 	err := h.db.QueryRowContext(r.Context(), `
-		SELECT storage_object_id::text,created_by::text,state,expires_at<=clock_timestamp()
+		SELECT storage_object_id::text,created_by::text,state,expires_at<=clock_timestamp(),period_id::text
 		FROM finance.fund_request_evidence_upload_sessions
 		WHERE id=$1::uuid
-	`, sessionID).Scan(&objectID, &ownerID, &state, &expired)
+	`, sessionID).Scan(&objectID, &ownerID, &state, &expired, &periodID)
 	if err != nil || ownerID != event.ActorUserID { writeError(w, http.StatusNotFound); return }
 	if state == "uploaded" {
 		writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"uploaded"})
@@ -399,6 +455,10 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), tx, periodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
 	result, err := tx.ExecContext(r.Context(), `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state='uploaded',uploaded_at=clock_timestamp()
@@ -417,9 +477,18 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 // finishUploadSession records a terminal pre-scan failure. Terminal session
 // rows are immutable by database trigger and retain their opaque object key.
 func (h *Handler) finishUploadSession(ctx context.Context, sessionID, actorID, state, failureCode string, event auditlog.Event) error {
+	var periodID string
+	if err := h.db.QueryRowContext(ctx, `
+		SELECT period_id::text FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid
+	`, sessionID).Scan(&periodID); err != nil {
+		return fmt.Errorf("resolve upload session period: %w", err)
+	}
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return fmt.Errorf("begin upload session terminal transaction: %w", err) }
 	defer tx.Rollback()
+	if err := lockWritableEvidencePeriod(ctx, tx, periodID); err != nil {
+		return fmt.Errorf("lock upload session period: %w", err)
+	}
 	result, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state=$3,uploaded_at=CASE WHEN $3 IN ('expired','rejected') THEN NULL ELSE clock_timestamp() END,failure_code=$4
@@ -470,7 +539,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		if state == "finalizing" {
 			if !finalizationLeaseExpired || !currentToken.Valid { writeError(w, http.StatusConflict); return }
 			expireErr = h.finishFinalization(r.Context(), sessionID, currentToken.String, event, func(tx *sql.Tx) error {
-				result, err := tx.ExecContext(r.Context(), `UPDATE finance.fund_request_evidence_upload_sessions SET state='expired',failure_code='upload_session_expired',finalization_token=NULL,finalization_lease_until=NULL WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid`, sessionID, currentToken.String)
+				result, err := tx.ExecContext(r.Context(), `UPDATE finance.fund_request_evidence_upload_sessions SET state='expired',failure_code='upload_session_expired',finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid`, sessionID, currentToken.String)
 				if err != nil { return err }; affected, err := result.RowsAffected(); if err == nil && affected != 1 { return errors.New("finalization lease was lost") }; return err
 			})
 		} else {
@@ -491,17 +560,37 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 
 	token, err := newUUID()
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
-	result, err := h.db.ExecContext(r.Context(), `
+	leaseTx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
+	defer leaseTx.Rollback()
+	if err := lockWritableEvidencePeriod(r.Context(), leaseTx, periodID); err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
+	var lockedOwner string
+	if err := leaseTx.QueryRowContext(r.Context(), `
+		SELECT created_by::text FROM finance.fund_request_evidence_upload_sessions
+		WHERE id=$1::uuid AND period_id=$2::uuid
+		  AND (state='uploaded' OR (state='finalizing' AND finalization_lease_until<=clock_timestamp()))
+		  AND expires_at>clock_timestamp()
+		FOR UPDATE
+	`, sessionID, periodID).Scan(&lockedOwner); err != nil || lockedOwner != event.ActorUserID {
+		writeError(w, http.StatusConflict)
+		return
+	}
+	result, err := leaseTx.ExecContext(r.Context(), `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state='finalizing',finalization_token=$2::uuid,
-		    finalization_lease_until=clock_timestamp()+INTERVAL '3 minutes'
-		WHERE id=$1::uuid AND (
+		    finalization_lease_until=clock_timestamp()+INTERVAL '3 minutes',
+		    finalization_started_at=clock_timestamp()
+		WHERE id=$1::uuid AND created_by=$3::uuid AND period_id=$4::uuid AND (
 		  state='uploaded' OR (state='finalizing' AND finalization_lease_until<=clock_timestamp())
 		) AND expires_at>clock_timestamp()
-	`, sessionID, token)
+	`, sessionID, token, event.ActorUserID, periodID)
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	affected, err := result.RowsAffected()
 	if err != nil || affected != 1 { writeError(w, http.StatusConflict); return }
+	if err := leaseTx.Commit(); err != nil { writeError(w, http.StatusServiceUnavailable); return }
 
 	scanCtx, cancel := context.WithTimeout(r.Context(), evidenceScanTimeout)
 	verified, scanErr := evidencescan.HeadInspectApprovedEvidenceAndScan(
@@ -514,7 +603,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 			if err := h.finishFinalization(r.Context(), sessionID, token, event, func(tx *sql.Tx) error {
 				result, err := tx.ExecContext(r.Context(), `
 					UPDATE finance.fund_request_evidence_upload_sessions
-					SET state='rejected',failure_code=$3,finalization_token=NULL,finalization_lease_until=NULL
+					SET state='rejected',failure_code=$3,finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
 					WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 				`, sessionID, token, event.ReasonCode)
 				if err != nil { return err }
@@ -538,6 +627,24 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { writeError(w, http.StatusServiceUnavailable); return }
 	defer tx.Rollback()
+	periodStatus, err := lockEvidencePeriod(r.Context(), tx, periodID)
+	if err != nil {
+		writeEvidencePeriodLockError(w, err)
+		return
+	}
+	var persistedToken, sessionState string
+	var finalizationStartedAt sql.NullTime
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT finalization_token::text,state,finalization_started_at
+		FROM finance.fund_request_evidence_upload_sessions
+		WHERE id=$1::uuid AND period_id=$2::uuid
+		FOR UPDATE
+	`, sessionID, periodID).Scan(&persistedToken, &sessionState, &finalizationStartedAt); err != nil ||
+		persistedToken != token || sessionState != "finalizing" ||
+		(periodStatus == "archived" && !finalizationStartedAt.Valid) {
+		writeError(w, http.StatusConflict)
+		return
+	}
 	var requestStatus, requestEvidenceStatus string
 	if err := tx.QueryRowContext(r.Context(), `
 		SELECT status,evidence_status FROM finance.fund_requests
@@ -586,7 +693,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		result, err = tx.ExecContext(r.Context(), `
 			UPDATE finance.fund_request_evidence_upload_sessions
 			SET state='completed',completed_version_id=$3::uuid,
-			    finalization_token=NULL,finalization_lease_until=NULL
+			    finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
 			WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 		`, sessionID,token,versionID)
 		if err == nil {
@@ -600,7 +707,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		result, err = tx.ExecContext(r.Context(), `
 			UPDATE finance.fund_request_evidence_upload_sessions
 			SET state='rejected',failure_code='malware_detected',
-			    finalization_token=NULL,finalization_lease_until=NULL
+			    finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
 			WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 		`, sessionID,token)
 		if err == nil {
@@ -621,12 +728,41 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"completed","version_id":versionID})
 }
 
+func lockFinalizationSession(ctx context.Context, tx *sql.Tx, sessionID, token string) (string, error) {
+	var periodID string
+	if err := queryFinalizationPeriod(ctx, tx, sessionID, &periodID); err != nil {
+		return "", err
+	}
+	if err := lockWritableEvidencePeriod(ctx, tx, periodID); err != nil {
+		return "", err
+	}
+	var persistedToken, state string
+	err := tx.QueryRowContext(ctx, `
+		SELECT finalization_token::text,state
+		FROM finance.fund_request_evidence_upload_sessions
+		WHERE id=$1::uuid AND period_id=$2::uuid
+		FOR UPDATE
+	`, sessionID, periodID).Scan(&persistedToken, &state)
+	if err != nil {
+		return "", err
+	}
+	if state != "finalizing" || persistedToken != token {
+		return "", errors.New("finalization lease is not valid")
+	}
+	return periodID, nil
+}
+
+func queryFinalizationPeriod(ctx context.Context, tx *sql.Tx, sessionID string, periodID *string) error {
+	return tx.QueryRowContext(ctx, `
+		SELECT period_id::text FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid
+	`, sessionID).Scan(periodID)
+}
+
 func (h *Handler) finishFinalization(ctx context.Context, sessionID, token string, event auditlog.Event, mutate func(*sql.Tx) error) error {
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return err }
 	defer tx.Rollback()
-	var lockedID string
-	if err := tx.QueryRowContext(ctx, `SELECT id::text FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid FOR UPDATE`, sessionID, token).Scan(&lockedID); err != nil { return err }
+	if _, err := lockFinalizationSession(ctx, tx, sessionID, token); err != nil { return err }
 	if err := mutate(tx); err != nil { return err }
 	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
 	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil { return err }
@@ -637,9 +773,10 @@ func (h *Handler) releaseFinalizationLease(ctx context.Context, sessionID, token
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return err }
 	defer tx.Rollback()
+	if _, err := lockFinalizationSession(ctx, tx, sessionID, token); err != nil { return err }
 	result, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
-		SET state='uploaded',finalization_token=NULL,finalization_lease_until=NULL
+		SET state='uploaded',finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
 		WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
 	`, sessionID, token)
 	if err != nil { return err }

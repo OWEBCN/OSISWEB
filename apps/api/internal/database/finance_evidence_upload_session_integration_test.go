@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidencescan"
 )
 
 func TestFinanceEvidenceUploadSessionDatabaseLifecycle(t *testing.T) {
@@ -122,13 +124,29 @@ func TestFinanceEvidenceUploadSessionDatabaseLifecycle(t *testing.T) {
 	); err != nil {
 		t.Fatalf("transition created to uploaded: %v", err)
 	}
+	assertRejected("finalizing requires a period-bound start timestamp",
+		`UPDATE finance.fund_request_evidence_upload_sessions
+		 SET state='finalizing',finalization_token='33333333-3333-4333-8333-333333333333'::uuid,
+		     finalization_lease_until=CURRENT_TIMESTAMP+INTERVAL '2 minutes'
+		 WHERE id=$1::uuid`,
+		sessionID)
+
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state='finalizing',finalization_token='33333333-3333-4333-8333-333333333333'::uuid,
-		    finalization_lease_until=CURRENT_TIMESTAMP+INTERVAL '2 minutes'
+		    finalization_lease_until=CURRENT_TIMESTAMP+INTERVAL '2 minutes',
+		    finalization_started_at=CURRENT_TIMESTAMP
 		WHERE id=$1::uuid
 	`, sessionID); err != nil {
-		t.Fatalf("transition uploaded to finalizing with lease: %v", err)
+		t.Fatalf("transition uploaded to finalizing with period-bound lease: %v", err)
+	}
+	assertRejected("finalization start timestamp is immutable for a lease",
+		`UPDATE finance.fund_request_evidence_upload_sessions
+		 SET finalization_started_at=CURRENT_TIMESTAMP+INTERVAL '1 second'
+		 WHERE id=$1::uuid`,
+		sessionID)
+	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+		t.Fatalf("archive period while scanner lease is in flight: %v", err)
 	}
 
 	var versionID string
@@ -141,11 +159,14 @@ func TestFinanceEvidenceUploadSessionDatabaseLifecycle(t *testing.T) {
 	`, evidenceID, requestID, periodID, objectID, userID).Scan(&versionID); err != nil {
 		t.Fatalf("create evidence version for completed session: %v", err)
 	}
+	if err := evidencescan.RecordTerminalResult(ctx, tx, versionID, evidencescan.VerdictClean); err != nil {
+		t.Fatalf("record in-flight terminal scan after archival: %v", err)
+	}
 	if _, err := tx.ExecContext(ctx,
-		"UPDATE finance.fund_request_evidence_upload_sessions SET state='completed',completed_version_id=$2::uuid,finalization_token=NULL,finalization_lease_until=NULL WHERE id=$1::uuid",
+		"UPDATE finance.fund_request_evidence_upload_sessions SET state='completed',completed_version_id=$2::uuid,finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL WHERE id=$1::uuid",
 		sessionID, versionID,
 	); err != nil {
-		t.Fatalf("transition finalizing to completed: %v", err)
+		t.Fatalf("transition finalizing to completed after archival: %v", err)
 	}
 
 	assertRejected("completed session is immutable",
