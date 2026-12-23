@@ -769,3 +769,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - CI run `51441469922` completed **SUCCESS 3/3** on the prior exact head `6157ac1608640d2c1c7f9e5a0cee60310872b3ad` (Go API/database, Web, Browser E2E).
 - PR #396 was then expanded with the 60-file source inventory and progress reconciliation. Those changes created a new head; the prior green run is not transferable. The latest PR head must pass its own full CI before merge. PR remains open until that exact-head validation is complete.
+
+
+## Documentation reconciliation — delivery-plan baseline (24 Desember 2026)
+
+- Baseline header in `docs/07-implementation/parallel-delivery-wave-plan.md` was stale (`e158b01e...`) and is corrected to current main `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9` after PR #387 merge.
+- The 60-file source inventory and conditional 60-active-PR target are documentation/review throughput work only; no claim of 60 implementation PRs opened or merged is made.
+- Any edit to PR #396 changes its head and invalidates prior green checks. Merge only after all three CI jobs pass on the final exact head.
