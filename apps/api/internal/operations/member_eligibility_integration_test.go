@@ -22,7 +22,7 @@ func TestHasActivePeriodMembershipRequiresCurrentEffectiveMembership(t *testing.
 		}
 		if err := db.QueryRowContext(ctx, `
 			INSERT INTO organization.memberships(member_id,period_id,status,starts_on,ends_on)
-			VALUES($1::uuid,$2::uuid,$3,CASE WHEN $4='future' THEN CURRENT_DATE+1 END,CASE WHEN $5='past' THEN CURRENT_DATE-1 END)
+			VALUES($1::uuid,$2::uuid,$3,CASE WHEN $4='future' THEN CURRENT_DATE+1 WHEN $4='today' THEN CURRENT_DATE END,CASE WHEN $5='past' THEN CURRENT_DATE-1 WHEN $5='today' THEN CURRENT_DATE END)
 			RETURNING id::text
 		`, memberID, periodID, membershipStatus, startsOn, endsOn).Scan(&membershipID); err != nil {
 			t.Fatalf("create %s membership: %v", name, err)
@@ -35,6 +35,20 @@ func TestHasActivePeriodMembershipRequiresCurrentEffectiveMembership(t *testing.
 	inactiveMembership := createMembership("Inactive period membership", "active", "inactive", "", "")
 	futureMembership := createMembership("Future operational member", "active", "active", "future", "")
 	expiredMembership := createMembership("Expired operational member", "active", "active", "", "past")
+	todayMembership := createMembership("Current-day operational member", "active", "active", "today", "today")
+
+	otherPeriodID := createPeriodLockFixture(t, db, "draft")
+	var otherMemberID, otherPeriodMembershipID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO organization.members(full_name,status) VALUES($1,'active') RETURNING id::text
+	`, "Other period member").Scan(&otherMemberID); err != nil {
+		t.Fatalf("create other-period member: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO organization.memberships(member_id,period_id,status) VALUES($1::uuid,$2::uuid,'active') RETURNING id::text
+	`, otherMemberID, otherPeriodID).Scan(&otherPeriodMembershipID); err != nil {
+		t.Fatalf("create other-period membership: %v", err)
+	}
 
 	tests := []struct {
 		name         string
@@ -46,6 +60,8 @@ func TestHasActivePeriodMembershipRequiresCurrentEffectiveMembership(t *testing.
 		{name: "period membership inactive", membershipID: inactiveMembership, want: false},
 		{name: "membership starts in future", membershipID: futureMembership, want: false},
 		{name: "membership already ended", membershipID: expiredMembership, want: false},
+		{name: "membership starts and ends today", membershipID: todayMembership, want: true},
+		{name: "membership belongs to another period", membershipID: otherPeriodMembershipID, want: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
