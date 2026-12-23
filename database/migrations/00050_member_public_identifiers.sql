@@ -99,6 +99,50 @@ SELECT period_id, MAX(period_person_number)
 FROM organization.memberships
 GROUP BY period_id;
 
+-- Counter state is append-only: allocator transactions may advance it by one,
+-- but nobody may reset/delete it and make an issued number available again.
+-- +goose StatementBegin
+CREATE FUNCTION organization.guard_period_membership_counter()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.last_number <> 1 OR EXISTS (
+            SELECT 1 FROM organization.memberships
+            WHERE period_id = NEW.period_id
+        ) THEN
+            RAISE EXCEPTION 'period membership counter cannot be initialized over existing history'
+                USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        IF NEW.period_id IS DISTINCT FROM OLD.period_id
+           OR NEW.last_number <> OLD.last_number + 1 THEN
+            RAISE EXCEPTION 'period membership counter may only advance by one'
+                USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    RAISE EXCEPTION 'period membership counters are retained and cannot be deleted or truncated'
+        USING ERRCODE = '23514';
+END;
+$;
+-- +goose StatementEnd
+
+CREATE TRIGGER period_membership_counters_guard_rows
+BEFORE INSERT OR UPDATE OR DELETE ON organization.period_membership_counters
+FOR EACH ROW
+EXECUTE FUNCTION organization.guard_period_membership_counter();
+
+CREATE TRIGGER period_membership_counters_guard_truncate
+BEFORE TRUNCATE ON organization.period_membership_counters
+FOR EACH STATEMENT
+EXECUTE FUNCTION organization.guard_period_membership_counter();
+
 -- +goose StatementBegin
 CREATE FUNCTION organization.allocate_period_person_number()
 RETURNS TRIGGER
@@ -202,6 +246,31 @@ CREATE TABLE organization.membership_role_identifiers (
     CONSTRAINT membership_role_identifiers_format_check
         CHECK (public_code ~ '^O(PB|KO|WO|BB|SB|KP|WP|AP|KM|WM|AM|KH|WH|AH|KK|WK|AK|KB|WB|AB)\.[0-9]{3}\.[0-9]{2,}$')
 );
+
+
+-- A structural role identifier is historical identity, not a mutable label.
+-- Retain it even if all related appointment rows later end or are corrected.
+-- +goose StatementBegin
+CREATE FUNCTION organization.reject_membership_role_identifier_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'membership role identifiers are immutable and retained'
+        USING ERRCODE = '23514';
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER membership_role_identifiers_immutable
+BEFORE UPDATE OR DELETE ON organization.membership_role_identifiers
+FOR EACH ROW
+EXECUTE FUNCTION organization.reject_membership_role_identifier_mutation();
+
+CREATE TRIGGER membership_role_identifiers_no_truncate
+BEFORE TRUNCATE ON organization.membership_role_identifiers
+FOR EACH STATEMENT
+EXECUTE FUNCTION organization.reject_membership_role_identifier_mutation();
 
 ALTER TABLE organization.member_appointments
     ADD COLUMN public_code VARCHAR(48),
@@ -431,6 +500,9 @@ DROP FUNCTION IF EXISTS organization.refresh_member_appointment_public_codes(UUI
 ALTER TABLE organization.member_appointments
     DROP CONSTRAINT IF EXISTS member_appointments_public_code_fk,
     DROP COLUMN IF EXISTS public_code;
+DROP TRIGGER IF EXISTS membership_role_identifiers_no_truncate ON organization.membership_role_identifiers;
+DROP TRIGGER IF EXISTS membership_role_identifiers_immutable ON organization.membership_role_identifiers;
+DROP FUNCTION IF EXISTS organization.reject_membership_role_identifier_mutation();
 DROP TABLE IF EXISTS organization.membership_role_identifiers;
 DROP INDEX IF EXISTS organization.positions_period_public_role_code_unique;
 ALTER TABLE organization.positions
@@ -442,6 +514,9 @@ ALTER TABLE organization.periods
     DROP COLUMN IF EXISTS public_period_code;
 DROP TRIGGER IF EXISTS memberships_allocate_period_person_number ON organization.memberships;
 DROP FUNCTION IF EXISTS organization.allocate_period_person_number();
+DROP TRIGGER IF EXISTS period_membership_counters_guard_truncate ON organization.period_membership_counters;
+DROP TRIGGER IF EXISTS period_membership_counters_guard_rows ON organization.period_membership_counters;
+DROP FUNCTION IF EXISTS organization.guard_period_membership_counter();
 DROP TABLE IF EXISTS organization.period_membership_counters;
 ALTER TABLE organization.memberships
     DROP CONSTRAINT IF EXISTS memberships_period_person_number_unique,
