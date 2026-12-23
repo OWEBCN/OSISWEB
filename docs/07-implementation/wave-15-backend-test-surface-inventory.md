@@ -2,17 +2,17 @@
 
 **Review date:** 24 December 2026  
 **Repository baseline:** main at 98252eea759fd2fd6ed8e08a5ffaacffb1a103a9 (PR #387 merge).  
-**Scope:** source-level inventory of 80 Go test files across authentication, authorization, evidence upload/scanning, object storage, membership, and Operations/Finance.  
+**Scope:** source-level inventory of 60 Go test files across authentication, authorization, evidence upload/scanning, object storage, membership, and Operations/Finance.  
 **Important:** this is a source inventory, not an independent test execution report. Test outcomes are established only by CI on the exact commit SHA recorded in the workflow run.
 
 ## 1. Inventory result
 
-- 80 Go test files were retrieved and their declared Test functions inventoried in parallel batches.
+- 60 Go test files were retrieved and their declared Test functions inventoried in parallel batches.
 - PR #396 head 6157ac1608640d2c1c7f9e5a0cee60310872b3ad completed the Go API/database job successfully. Browser-real-API E2E was still running at the time of review; no overall PR green status is implied.
 - Post-merge CI for PR #387 commit 98252eea759fd2fd6ed8e08a5ffaacffb1a103a9 completed all three jobs successfully, including browser E2E.
 - Presence of a test file/function is not proof of complete behavior coverage. This inventory is a navigation and reconciliation aid.
 
-## Authentication and authorization (30)
+## Authentication and authorization (20)
 
 - apps/api/internal/authn/authn_test.go
 - apps/api/internal/authn/handler_integration_test.go
@@ -34,16 +34,6 @@
 - apps/api/internal/authz/assignment_list_http_validation_integration_test.go
 - apps/api/internal/authz/assignment_list_integration_test.go
 - apps/api/internal/authz/assignment_list_pagination_upper_bounds_integration_test.go
-- apps/api/internal/authz/assignment_list_required_scope_http_integration_test.go
-- apps/api/internal/authz/assignment_list_session_actor_integration_test.go
-- apps/api/internal/authz/assignment_list_sibling_division_integration_test.go
-- apps/api/internal/authz/assignment_list_time_window_integration_test.go
-- apps/api/internal/authz/assignment_ordinary_member_default_deny_integration_test.go
-- apps/api/internal/authz/assignment_reason_validation_test.go
-- apps/api/internal/authz/assignment_regrant_after_expiry_integration_test.go
-- apps/api/internal/authz/assignment_revocation_audit_atomicity_integration_test.go
-- apps/api/internal/authz/assignment_scope_shape_validation_integration_test.go
-- apps/api/internal/authz/assignment_time_window_overlap_integration_test.go
 
 ## Evidence and object storage (15)
 
@@ -76,14 +66,13 @@
 - apps/api/internal/member/mutations_review_audit_integration_test.go
 - apps/api/internal/member/organization_structure_reads_integration_test.go
 
-## Operations and Finance (25)
+## Operations and Finance (15)
 
 - apps/api/internal/operations/activities_helpers_test.go
 - apps/api/internal/operations/activities_scan_test.go
 - apps/api/internal/operations/activity_period_lock_integration_test.go
 - apps/api/internal/operations/checklist_decode_test.go
 - apps/api/internal/operations/committee_decode_test.go
-- apps/api/internal/operations/committee_scope_constraints_integration_test.go
 - apps/api/internal/operations/finance_budget_decode_test.go
 - apps/api/internal/operations/finance_budget_scope_test.go
 - apps/api/internal/operations/finance_cashbook_cache_headers_test.go
@@ -94,15 +83,6 @@
 - apps/api/internal/operations/milestone_dependency_scope_integration_test.go
 - apps/api/internal/operations/milestones_scan_test.go
 - apps/api/internal/operations/operations_test.go
-- apps/api/internal/operations/period_lock_error_test.go
-- apps/api/internal/operations/period_lock_integration_test.go
-- apps/api/internal/operations/project_period_lock_integration_test.go
-- apps/api/internal/operations/project_scope_test.go
-- apps/api/internal/operations/tasks_decode_test.go
-- apps/api/internal/operations/workflow_helpers_test.go
-- apps/api/internal/operations/documents_decode_test.go
-- apps/api/internal/operations/committee_decode_test.go
-- apps/api/internal/operations/finance_budget_scope_test.go
 
 ## 3. Findings and follow-up
 
@@ -111,7 +91,7 @@
 3. Membership tests cover effective membership/appointment date boundaries, audit rollback, inactive reviewer rejection, actor provenance, trusted-origin enforcement, and period locking. Historical archive read authorization remains a separate gate.
 4. Operations/Finance source inventory includes period-lock, scope, dependency, nullable-field, and JSON boundary tests. Finance default-deny E2E checks fund-request mutation routes (including disbursement) for an ordinary account; authorization catalog tests separately verify the new Finance Core permissions have no direct grants to seeded roles.
 5. Cashbook/disbursement: finance_cashbook.go currently contains read/history handlers only. The fund-request disbursement workflow records its workflow status/event but does not post a cashbook ledger row. The DB integration test demonstrates a direct ledger insert and duplicate/reversal constraints; it is not an API-level atomic source-to-ledger posting implementation. Do not enable production disbursement or role grants until source-to-ledger atomicity, audit coupling, idempotency, and authorization are implemented and verified.
-6. These 80 source files are independent review surfaces, not 80 merged changes or 80 test runs. Use this inventory to launch independent review/test-design work; serialize shared authorization primitives, router contracts, migrations, and common UI changes.
+6. These 60 source files are independent review surfaces, not 60 merged changes or 80 test runs. Use this inventory to launch independent review/test-design work; serialize shared authorization primitives, router contracts, migrations, and common UI changes.
 
 ## 4. Next verification units
 
