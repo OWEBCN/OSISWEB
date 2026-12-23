@@ -890,3 +890,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #400 `test(db): verify public identifier period write boundaries` merged as `6fb6ebae97de72680c620057f84662aefccec02d` from exact head `bf33e913963dcb56f40677fab515e07cfa059b51`.
 - Exact-head CI run `51450349560` completed **SUCCESS 3/3**: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
 - OWB-114 is now **PASS**: active-period membership, period-person number allocation, and appointment writes are covered by the new PostgreSQL test; draft and archived boundaries are covered by the existing migration/integration suite. OWB-115 remains UNVERIFIED because actor separation for role-code configuration is a distinct application authorization question.
+
+
+## Role-assignment concurrent duplicate regression coverage (24 Desember 2026)
+
+- Added a PostgreSQL-backed concurrent integration test that submits the same period-scoped role assignment from two goroutines at once.
+- The test requires exactly one successful creation, exactly one rejected/conflicting attempt, exactly one active assignment row, and exactly one successful immutable creation audit event. This covers the race boundary without weakening serializable transactions or adding uniqueness shortcuts that could alter assignment history.
+- OWB-064 remains UNVERIFIED until the corrected exact-head CI passes; this test does not claim to cover every stale-assignment or revocation race.
