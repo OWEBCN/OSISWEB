@@ -37,7 +37,7 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	defer func() { _ = tx.Rollback() }()
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
-	var userID, periodID, planID, revisionID, lineID, requestID, evidenceID, uploadSessionID string
+	var userID, periodID, planID, revisionID, lineID, requestID, evidenceID, uploadSessionID, expiredSessionID string
 	if err := tx.QueryRowContext(ctx, "INSERT INTO identity.users(username,password_hash,status) VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text", "upload_replay_"+suffix).Scan(&userID); err != nil {
 		t.Fatalf("create replay actor: %v", err)
 	}
@@ -73,6 +73,9 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_request_evidence_upload_sessions SET state='uploaded',uploaded_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", uploadSessionID); err != nil {
 		t.Fatalf("mark upload session uploaded: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.fund_request_evidence_upload_sessions(evidence_id,fund_request_id,period_id,storage_object_id,original_file_name,created_by,created_at,expires_at) VALUES($1::uuid,$2::uuid,$3::uuid,gen_random_uuid(),'expired.pdf',$4::uuid,CURRENT_TIMESTAMP-INTERVAL '20 minutes',CURRENT_TIMESTAMP-INTERVAL '10 minutes') RETURNING id::text", evidenceID, requestID, periodID, userID).Scan(&expiredSessionID); err != nil {
+		t.Fatalf("create expired upload session fixture: %v", err)
 	}
 
 	var roleID, permissionID string
@@ -115,9 +118,9 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	mux := http.NewServeMux()
 	handler.Register(mux)
 
-	target := "/api/v1/operations/evidence-upload-sessions/" + uploadSessionID + "/uploaded"
-	call := func() *httptest.ResponseRecorder {
+	call := func(sessionID string) *httptest.ResponseRecorder {
 		t.Helper()
+		target := "/api/v1/operations/evidence-upload-sessions/" + sessionID + "/uploaded"
 		request := httptest.NewRequest(http.MethodPost, target, nil)
 		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "evidence-upload-replay-session"})
 		response := httptest.NewRecorder()
@@ -130,7 +133,7 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 		t.Fatalf("count upload audit before replay: %v", err)
 	}
 	for attempt := 1; attempt <= 2; attempt++ {
-		response := call()
+		response := call(uploadSessionID)
 		if response.Code != http.StatusOK {
 			t.Fatalf("upload confirmation replay %d status=%d body=%s, want 200", attempt, response.Code, response.Body.String())
 		}
@@ -159,5 +162,27 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	}
 	if auditAfter != auditBefore {
 		t.Fatalf("replayed confirmation changed upload audit count from %d to %d", auditBefore, auditAfter)
+	}
+
+	expiredResponse := call(expiredSessionID)
+	if expiredResponse.Code != http.StatusGone {
+		t.Fatalf("expired upload confirmation status=%d body=%s, want 410", expiredResponse.Code, expiredResponse.Body.String())
+	}
+	var expiredState, failureCode string
+	if err := db.QueryRowContext(ctx, "SELECT state,failure_code FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", expiredSessionID).Scan(&expiredState, &failureCode); err != nil {
+		t.Fatalf("read expired upload session: %v", err)
+	}
+	if expiredState != "expired" || failureCode != "upload_session_expired" {
+		t.Fatalf("expired upload session state=%q failure=%q, want expired/upload_session_expired", expiredState, failureCode)
+	}
+	var expiredAudit, incorrectUploadedAudit int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.upload.expired' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid AND reason_code='upload_session_expired'", userID, expiredSessionID).Scan(&expiredAudit); err != nil {
+		t.Fatalf("count expired upload audit: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.uploaded' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, expiredSessionID).Scan(&incorrectUploadedAudit); err != nil {
+		t.Fatalf("count incorrect uploaded audit: %v", err)
+	}
+	if expiredAudit != 1 || incorrectUploadedAudit != 0 {
+		t.Fatalf("expired upload audit counts expired=%d uploaded=%d, want 1 and 0", expiredAudit, incorrectUploadedAudit)
 	}
 }
