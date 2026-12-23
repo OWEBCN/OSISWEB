@@ -676,3 +676,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #318 added fail-closed ClamAV unavailable-socket and timeout tests; merged at `21a0639a87c64dd84ad75a4909eb9cad4ddd7849`. Pre-merge CI run `51377369045` passed 3/3. Post-merge CI run `51378383553` (#318) also completed successfully 3/3.
 - Across PR #315–#316 and this backlog update, eleven work items are explicitly marked PASS with source/test links. This does not complete the full 600-item verification plan.
 - No runtime, schema, permission, role grant, route/UI, or production-provider configuration was changed in PR #313–#316 or this documentation reconciliation. The ClamAV tests do not deploy or provision a production scanner.
+
+
+## Update — 24 Desember 2026: delivery wave #12 dan rekonsiliasi terkini
+
+- **Baseline terverifikasi:** `main` = `bfc2d6197b17de1ce75ff3fe4431d16f93c7d301` setelah PR #358.
+- **Pekerjaan otorisasi yang telah merged dan lulus tiga CI job pada exact head:** PR #349–#353, #355–#356, dan #358. Cakupan mencakup konkurensi create/revoke, default-deny anggota biasa, batas waktu assignment, UTF-8 byte boundary, regrant dengan histori, invalid time-window, dan penolakan bentuk scope yang tidak didukung. Browser E2E memakai Go API dan PostgreSQL nyata.
+- **Pekerjaan gelombang sebelumnya:** PR #331–#344 dan #346–#348 meliputi scope denial, audit atomicity, filter/list/pagination, audit provenance, denial behavior, scope isolation, dan perbaikan division-to-period scope.
+- **PR yang digantikan:** #354 dibawa ke #358; perubahan bukti OWB-058/063 dari #357 dibawa ke PR pengganti. Tidak ada perubahan yang sengaja dibuang.
+- **Backlog:** sebelum pembaruan bukti OWB-058/063, 27/600 PASS (4,5%) dan 573 UNVERIFIED. Angka ini adalah unit verifikasi, bukan jumlah bug atau persentase penyelesaian produk.
+- **Milestone:** M0–M1.7 dan M2.1–M2.3 tercatat selesai dengan binary storage M2.3 masih ditunda. M2.4 memiliki fondasi Finance/evidence tetapi belum production-ready; private object storage, worker ClamAV/freshclam terisolasi, privilege DB produksi, backup/restore, retention/legal hold/destruction, dan smoke test masih terbuka. Cashbook posting belum diimplementasikan; disbursement tidak otomatis membuat ledger row.
+- **Penutupan periode:** endpoint/UI belum tersedia. Trusted persisted Pembina provenance yang terikat periode dan kontrak otorisasi final tetap prasyarat. Periode tertutup final dan tidak dapat dibuka kembali.
+- **M2.5–M2.6:** masih discovery/inventory; shared calendar, activity feed, notifications, global search, cross-period aggregation, atau permission divisi baru belum disetujui. M3–M5 tetap pekerjaan mendatang.
+- **Keamanan dan produksi:** CI sukses dan integration tests bukan sertifikasi keamanan atau bukti siap produksi. Provider hosting belum dipilih; tidak ada asumsi konfigurasi deployment, R2 credentials/bucket/CORS, worker produksi, atau DB grants produksi.
+- **Arah produk:** OWEB tetap platform informasi dan manajemen organisasi OSIS SMK Citra Negara Depok. Help/tutorial dan AI assistant di masa depan harus mengikuti autentikasi dan izin server-side; tindakan berdampak wajib konfirmasi manusia. Dokumen requirements/design/QA/training yang hilang harus dipulihkan atau ditulis dari keputusan yang disetujui, bukan mengarang requirement.
