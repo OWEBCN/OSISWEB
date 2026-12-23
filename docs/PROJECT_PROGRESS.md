@@ -841,3 +841,39 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head CI run `51448294693` completed SUCCESS 3/3: Web checks, Go API/database checks, and Browser E2E with real Go API + PostgreSQL.
 - The integration test verifies a clean evidence version can issue a private signed GET URL only after period-scoped read authorization; it checks security response headers, metadata exposure, immutable issuance audit, pending-version denial, and fresh authorization after assignment revocation.
 - The test uses fixture credentials and does not prove production bucket privacy, object existence/reconciliation, R2 provisioning, CORS, or production credential safety. Those remain separate operational gates; no provider-specific deployment configuration was introduced.
+
+
+## Backlog evidence reconciliation — public identifier period locking (24 Desember 2026)
+
+- OWB-113 diverifikasi **PASS** berdasarkan migration `00050_member_public_identifiers.sql`: trigger `organization.allocate_period_person_number()` mengambil `organization.periods FOR UPDATE` berdasarkan `NEW.period_id` sebelum counter dialokasikan, menolak periode hilang/archived, dan mengunci parent period sebagai serialisasi terhadap archival.
+- Bukti PostgreSQL berada di `apps/api/internal/database/public_organization_identifiers_integration_test.go`: pembuatan membership, alokasi nomor paralel yang menghasilkan nomor unik berurutan, penolakan penghapusan history, dan nomor berikutnya tidak menggunakan ulang nomor yang pernah dialokasikan.
+- OWB-114 tetap **UNVERIFIED** sampai test positif active-period yang baru ditambahkan lulus CI exact-head; fixture migration 00050 yang ada membuktikan draft-period acceptance dan archived-period rejection.
+- OWB-115 tetap **UNVERIFIED** karena bukti database tidak menetapkan pemisahan aktor requester, decision-maker, dan executor pada jalur aplikasi.
+
+## Regression coverage added — active-period public identifiers (24 Desember 2026)
+
+- Menambahkan PostgreSQL integration test yang menggunakan periode aktif yang sudah ada (atau membuat satu hanya jika database test belum memilikinya) untuk membuktikan pembuatan membership, alokasi nomor periode, dan appointment tetap diterima.
+- Test memakai transaksi dan rollback sehingga tidak mengubah periode aktif yang sudah ada. Status backlog OWB-114 tidak dinaikkan sebelum exact-head CI membuktikan test ini lulus.
+
+## Merge dan validasi — PR #397 (24 Desember 2026)
+
+- PR #397 `fix(member): enforce effective membership dates on history reads` merged setelah exact-head `dfd297df0d529cdaafef1463f309d1bfcdde53d5` diverifikasi.
+- CI run `51446184670` pada exact head tersebut **SUCCESS 3/3**: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
+- Merge commit: `4249abfbc54fe5d7db69241aed2f8d519a6b329b`. Perubahan membatasi effective-date checks khusus pada dua endpoint history aktif; resolver bersama untuk detail, division placement, dan mutasi tetap mempertahankan kontrak sebelumnya.
+- Jalur arsip eksplisit per periode tetap pekerjaan terpisah sesuai `period-scoped-historical-read-contract.md`; merge ini tidak mengklaim mengimplementasikan archive reader.
+
+
+## CI correction — PR #400 active-period identifier test (24 Desember 2026)
+
+- Exact-head run `51447300568` gagal pada Go API/database karena karakter backslash literal sebelum delimiter raw SQL Go di test baru (`illegal character U+005C`); Web checks lulus dan Browser E2E masih berjalan saat kegagalan ditemukan.
+- Akar masalah berada pada penulisan test, bukan migration atau runtime code. Delimiter SQL sudah dinormalisasi menjadi raw-string backtick Go yang valid; seluruh predicate/test intent tetap sama.
+- CI harus dijalankan ulang pada exact head yang telah dikoreksi. Jangan merge berdasarkan run gagal atau hasil job lain yang masih berjalan.
+
+
+## Post-merge CI — PR #397 main verification (24 Desember 2026)
+
+- Push workflow run `51447134264` pada merge commit `4249abfbc54fe5d7db69241aed2f8d519a6b329b` selesai **SUCCESS 3/3**: Browser E2E dengan Go API + PostgreSQL, Web checks, dan Go API/database checks.
+- Ini memverifikasi kondisi main setelah merge PR #397; bukti tersebut terpisah dari exact-head PR CI run `51446184670`.
+
+
+- Pemeriksaan schema tambahan: kode periode dan kode posisi test fixture dipendekkan agar selalu berada di bawah batas kolom `VARCHAR(32)`, termasuk jalur fallback ketika database test belum memiliki periode aktif. Ini hanya fixture test dan tidak mengubah format identifier produksi.
