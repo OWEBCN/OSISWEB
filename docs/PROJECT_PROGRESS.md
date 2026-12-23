@@ -937,3 +937,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Added a PostgreSQL-backed HTTP concurrency test that submits two simultaneous cancellation requests for the same pending membership-status request from its authenticated submitter.
 - The test requires one successful cancellation, one conflict, exactly one terminal domain event and one immutable audit event, and no change to the underlying active membership.
 - This is additional race coverage for the membership workflow; exact-head CI is required before the result can be treated as verified.
+
+- Test source import was corrected to include JSON decoding for the initial membership request response; no runtime changes.
