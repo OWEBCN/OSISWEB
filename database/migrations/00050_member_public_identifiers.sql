@@ -33,7 +33,7 @@ FROM organization.members;
 ALTER TABLE organization.members
     ALTER COLUMN public_id SET NOT NULL,
     ADD CONSTRAINT members_public_id_format_check
-        CHECK (public_id ~ '^OID\\.[0-9]{6,}$'),
+        CHECK (public_id ~ '^OID\.[0-9]{6,}$'),
     ADD CONSTRAINT members_public_id_unique UNIQUE (public_id);
 
 CREATE FUNCTION organization.assign_member_public_id()
@@ -196,7 +196,7 @@ CREATE TABLE organization.membership_role_identifiers (
         REFERENCES organization.memberships(id, period_id)
         ON DELETE RESTRICT,
     CONSTRAINT membership_role_identifiers_format_check
-        CHECK (public_code ~ '^O(PB|KO|WO|BB|SB|KP|WP|AP|KM|WM|AM|KH|WH|AH|KK|WK|AK|KB|WB|AB)\\.[0-9]{3}\\.[0-9]{2,}$')
+        CHECK (public_code ~ '^O(PB|KO|WO|BB|SB|KP|WP|AP|KM|WM|AM|KH|WH|AH|KK|WK|AK|KB|WB|AB)\.[0-9]{3}\.[0-9]{2,}$')
 );
 
 ALTER TABLE organization.member_appointments
@@ -293,7 +293,7 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    resolved_code := 'O' || resolved_role_code || '.' || period_code || '.'
+    resolved_code := 'O' || resolved_role_code || '.' || period_code || '.' ||
         LPAD(person_number::text, 2, '0');
 
     INSERT INTO organization.membership_role_identifiers(
