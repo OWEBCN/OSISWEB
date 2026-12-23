@@ -93,7 +93,7 @@ func TestDelegationHistoryCursorPaginationHasNoGapsOrDuplicates(t *testing.T) {
 		GrantPeriodID: executive.periodID,
 		Status: "all",
 		Limit: 2,
-		BeforeCreatedAt: second.Items[0].CreatedAt.Add(-time.Nanosecond).AddDate(100, 0, 0),
+		BeforeCreatedAt: second.Items[0].CreatedAt.Add(-time.Nanosecond),
 		BeforeID: second.Items[0].ID,
 	})
 	if err != nil {
