@@ -79,8 +79,8 @@ func (h *Handler) createProkerMilestone(w http.ResponseWriter,r *http.Request) {
 	starts,err:=parseOptionalDate(req.StartsOn);if err!=nil{writeOperationsError(w,http.StatusBadRequest);return}; due,err:=parseOptionalDate(req.DueOn);if err!=nil||!validMilestoneDateRange(starts,due){writeOperationsError(w,http.StatusBadRequest);return}
 	event:=auditlog.EventFromContext(r.Context(),"operations.milestone.created",auditlog.OutcomeSuccess);if event.ActorType!=auditlog.ActorUser||!validOperationsUUID(event.ActorUserID){writeOperationsError(w,http.StatusUnauthorized);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};defer tx.Rollback()
-	var approved bool;err=tx.QueryRowContext(r.Context(),`SELECT workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&approved)
-	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if !approved{writeOperationsError(w,http.StatusConflict);return}
+	_,approved,lockErr:=lockWritableProject(r.Context(),tx,scope.ProjectID)
+	if errors.Is(lockErr,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if lockErr!=nil{writeWritablePeriodLockError(w,lockErr);return};if !approved{writeOperationsError(w,http.StatusConflict);return}
 	var item milestoneResponse
 	row:=tx.QueryRowContext(r.Context(),`INSERT INTO operations.proker_milestones(proker_id,title,description,starts_on,due_on,created_by) VALUES($1::uuid,$2,$3,$4::date,$5::date,$6::uuid) RETURNING id::text,proker_id::text,title,description,to_char(starts_on,'YYYY-MM-DD'),to_char(due_on,'YYYY-MM-DD'),status,sort_order,NULL,to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,scope.ProjectID,req.Title,req.Description,nullableDate(starts),nullableDate(due),event.ActorUserID)
 	var startValue,dueValue sql.NullString;err=row.Scan(&item.ID,&item.ProkerID,&item.Title,&item.Description,&startValue,&dueValue,&item.Status,&item.SortOrder,&item.CompletedAt,&item.UpdatedAt)
@@ -100,8 +100,8 @@ func (h *Handler) updateProkerMilestone(w http.ResponseWriter,r *http.Request) {
 	starts,err:=parseOptionalDate(req.StartsOn);if err!=nil{writeOperationsError(w,http.StatusBadRequest);return}; due,err:=parseOptionalDate(req.DueOn);if err!=nil||!validMilestoneDateRange(starts,due){writeOperationsError(w,http.StatusBadRequest);return}
 	event:=auditlog.EventFromContext(r.Context(),"operations.milestone.updated",auditlog.OutcomeSuccess);if event.ActorType!=auditlog.ActorUser||!validOperationsUUID(event.ActorUserID){writeOperationsError(w,http.StatusUnauthorized);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};defer tx.Rollback()
-	var approved bool;err=tx.QueryRowContext(r.Context(),`SELECT workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`,scope.ProjectID).Scan(&approved)
-	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if !approved{writeOperationsError(w,http.StatusConflict);return}
+	_,approved,lockErr:=lockWritableProject(r.Context(),tx,scope.ProjectID)
+	if errors.Is(lockErr,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if lockErr!=nil{writeWritablePeriodLockError(w,lockErr);return};if !approved{writeOperationsError(w,http.StatusConflict);return}
 	before,err:=scanMilestone(tx.QueryRowContext(r.Context(),milestoneSelect+` WHERE id=$1::uuid AND proker_id=$2::uuid FOR UPDATE`,id,scope.ProjectID))
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
 	if req.Status=="done" {var pending bool;err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM operations.milestone_dependencies d JOIN operations.proker_milestones dep ON dep.id=d.depends_on_milestone_id WHERE d.milestone_id=$1::uuid AND d.removed_at IS NULL AND dep.status<>'done')`,id).Scan(&pending);if err!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return};if pending{writeOperationsError(w,http.StatusConflict);return}}
@@ -167,20 +167,10 @@ func (h *Handler) reorderProkerMilestones(w http.ResponseWriter, r *http.Request
 	}
 	defer tx.Rollback()
 
-	var approved bool
-	err = tx.QueryRowContext(r.Context(), `SELECT workflow_status='approved' FROM operations.prokers WHERE id=$1::uuid FOR UPDATE`, scope.ProjectID).Scan(&approved)
-	if errors.Is(err, sql.ErrNoRows) {
-		writeOperationsError(w, http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		writeOperationsError(w, http.StatusServiceUnavailable)
-		return
-	}
-	if !approved {
-		writeOperationsError(w, http.StatusConflict)
-		return
-	}
+	_, approved, lockErr := lockWritableProject(r.Context(), tx, scope.ProjectID)
+	if errors.Is(lockErr, sql.ErrNoRows) { writeOperationsError(w, http.StatusNotFound); return }
+	if lockErr != nil { writeWritablePeriodLockError(w, lockErr); return }
+	if !approved { writeOperationsError(w, http.StatusConflict); return }
 
 	rows, err := tx.QueryContext(r.Context(), milestoneSelect+` WHERE proker_id=$1::uuid ORDER BY sort_order,due_on NULLS LAST,id FOR UPDATE`, scope.ProjectID)
 	if err != nil {
