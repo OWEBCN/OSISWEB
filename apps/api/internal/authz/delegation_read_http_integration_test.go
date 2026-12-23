@@ -67,7 +67,7 @@ func TestDelegationReadAndExportHTTPUseAuthenticatedSessionAndSameProjection(t *
 		t.Fatalf("NewDelegationReadHTTPHandler: %v", err)
 	}
 
-	// Authentication denials are persisted as anonymous audit events. The
+	// Invalid-session denials are persisted as anonymous audit events. The
 	// invalid cookie value is deliberately recognizable so the test can prove
 	// that credentials are never copied into audit fields.
 	missingToken := "do-not-log-this-session-token"
@@ -161,6 +161,29 @@ func TestDelegationReadAndExportHTTPUseAuthenticatedSessionAndSameProjection(t *
 				denialOutcome != "denied" || denialReason != "invalid_filter" {
 				t.Fatalf("unexpected authenticated denial audit event: actor=%q type=%q action=%q outcome=%q reason=%q",
 					denialActor, denialType, denialAction, denialOutcome, denialReason)
+			}
+
+			invalidExportRequest := httptest.NewRequest(http.MethodGet, "/export?unknown_filter=1", nil)
+			invalidExportRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: actor.token})
+			invalidExportResponse := httptest.NewRecorder()
+			auditlog.HTTPMiddleware(read.ExportHandler()).ServeHTTP(invalidExportResponse, invalidExportRequest)
+			if invalidExportResponse.Code != http.StatusBadRequest {
+				t.Fatalf("invalid export filter status=%d, want 400", invalidExportResponse.Code)
+			}
+			invalidExportRequestID := invalidExportResponse.Header().Get(auditlog.RequestIDHeader)
+			var exportDenialActor, exportDenialType, exportDenialAction, exportDenialOutcome, exportDenialReason string
+			if err := f.db.QueryRowContext(context.Background(), `
+				SELECT COALESCE(actor_user_id::text, ''), actor_type, action, outcome, reason_code
+				FROM audit.events WHERE request_id=$1
+			`, invalidExportRequestID).Scan(&exportDenialActor, &exportDenialType, &exportDenialAction,
+				&exportDenialOutcome, &exportDenialReason); err != nil {
+				t.Fatalf("read invalid export denial audit event: %v", err)
+			}
+			if invalidExportRequestID == "" || exportDenialActor != actor.id || exportDenialType != "user" ||
+				exportDenialAction != "authz.delegation_export.denied" ||
+				exportDenialOutcome != "denied" || exportDenialReason != "invalid_filter" {
+				t.Fatalf("unexpected export denial audit event: actor=%q type=%q action=%q outcome=%q reason=%q",
+					exportDenialActor, exportDenialType, exportDenialAction, exportDenialOutcome, exportDenialReason)
 			}
 
 			exportRequest := httptest.NewRequest(http.MethodGet,
