@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/objectstorage"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
@@ -167,9 +166,7 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 
 	expiredResponse := call(expiredSessionID)
 	if expiredResponse.Code != http.StatusGone {
-		directEvent := auditlog.Event{ActorUserID: userID, ActorType: auditlog.ActorUser, Action: "finance.evidence.upload.expired", Outcome: auditlog.OutcomeFailure, ReasonCode: "upload_session_expired"}
-		directErr := handler.finishUploadSession(ctx, expiredSessionID, userID, "expired", "upload_session_expired", directEvent)
-		t.Fatalf("expired upload confirmation status=%d body=%s, want 410; direct error=%v", expiredResponse.Code, expiredResponse.Body.String(), directErr)
+		t.Fatalf("expired upload confirmation status=%d body=%s, want 410", expiredResponse.Code, expiredResponse.Body.String())
 	}
 	var expiredState, failureCode string
 	if err := db.QueryRowContext(ctx, "SELECT state,failure_code FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", expiredSessionID).Scan(&expiredState, &failureCode); err != nil {
