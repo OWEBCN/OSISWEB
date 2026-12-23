@@ -1,6 +1,7 @@
 package member
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
