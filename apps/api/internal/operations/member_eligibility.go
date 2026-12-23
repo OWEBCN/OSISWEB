@@ -7,7 +7,8 @@ import (
 
 // hasActivePeriodMembership requires both the period membership and the
 // canonical member record to be active before a member can receive new
-// operational responsibility. The two lifecycle states are independent.
+// operational responsibility. Both lifecycle states and the membership's
+// effective date window must be current; a status flag alone is insufficient.
 type operationsQueryRower interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
