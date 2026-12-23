@@ -22,6 +22,8 @@ func TestRoleAssignmentCreationRejectsUnsupportedAndCrossShapedScopes(t *testing
 		{name: "period scope with division identifier", scope: Scope{Type: ScopePeriod, PeriodID: periodID, DivisionID: divisionID}},
 		{name: "division scope without division identifier", scope: Scope{Type: ScopeDivision, PeriodID: periodID}},
 		{name: "period scope without period identifier", scope: Scope{Type: ScopePeriod}},
+		{name: "malformed period identifier", scope: Scope{Type: ScopePeriod, PeriodID: "not-a-uuid"}},
+		{name: "malformed division identifier", scope: Scope{Type: ScopeDivision, PeriodID: periodID, DivisionID: "not-a-uuid"}},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
