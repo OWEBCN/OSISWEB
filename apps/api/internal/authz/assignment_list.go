@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 )
 
 const (
@@ -82,7 +84,8 @@ func (s *AssignmentService) ListRoleAssignments(
 		return RoleAssignmentListResult{}, fmt.Errorf("authorize role assignment listing: %w", err)
 	}
 	if !decision.Allowed {
-		_, auditErr := s.authorization.deny(ctx, PermissionRoleAssignmentManage, decision.ReasonCode)
+		denialCtx := auditlog.WithActor(ctx, auditlog.Actor{UserID: actorUserID, Type: auditlog.ActorUser})
+		_, auditErr := s.authorization.deny(denialCtx, PermissionRoleAssignmentManage, decision.ReasonCode)
 		if auditErr != nil {
 			return RoleAssignmentListResult{}, auditErr
 		}
