@@ -829,7 +829,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 ## Regression coverage added — private evidence download authorization (24 Desember 2026)
 
-- PR #401 menambahkan PostgreSQL-backed HTTP integration test untuk route download bukti keuangan: permission \`finance.fund_request.read\` diberikan hanya pada periode fixture, scope diturunkan dari fund request persisted, versi \`clean\` menghasilkan signed GET URL berdurasi pendek, response memakai \`no-store\`/security headers, dan issuance dicatat sebagai audit actor user.
+- PR #401 menambahkan PostgreSQL-backed HTTP integration test untuk route download bukti keuangan: permission `finance.fund_request.read` diberikan hanya pada periode fixture, scope diturunkan dari fund request persisted, versi `clean` menghasilkan signed GET URL berdurasi pendek, response memakai `no-store`/security headers, dan issuance dicatat sebagai audit actor user.
 - Test juga membuktikan versi yang tidak ditemukan/tidak clean tidak menghasilkan URL dan pencabutan assignment membuat request berikutnya ditolak oleh authorization middleware (fresh authorization), tanpa menambah audit issuance sukses.
 - Test menggunakan presigner dengan credential fixture, bukan koneksi ke bucket produksi. Private bucket policy, R2 provisioning, object-existence/reconciliation di deployment, proxy/log redaction, dan production credentials tetap gate operasional; tidak ada provider atau konfigurasi produksi baru yang diasumsikan.
 - OWB-208 tetap **UNVERIFIED** sampai CI exact-head lulus dan cakupan object reconciliation/production private bucket dibuktikan terpisah.
