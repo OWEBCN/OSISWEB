@@ -833,4 +833,15 @@ func TestMemberMutationRoutesRejectUntrustedOrigins(t *testing.T) {
 			t.Errorf("%s %s status=%d body=%s, want 403 for untrusted origin", route.method, route.path, response.Code, response.Body.String())
 		}
 	}
+
+	trustedRequest := httptest.NewRequest(http.MethodPost,
+		"/api/v1/organization/members/"+memberID+"/change-requests/profile",
+		strings.NewReader(`{"full_name":"Trusted Origin Member","reason":"Verifying trusted origin mutation access"}`))
+	trustedRequest.Header.Set("Origin", "https://oweb.example")
+	trustedRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: "member-origin-test-session"})
+	trustedResponse := httptest.NewRecorder()
+	mux.ServeHTTP(trustedResponse, trustedRequest)
+	if trustedResponse.Code != http.StatusOK {
+		t.Fatalf("trusted origin mutation status=%d body=%s, want 200", trustedResponse.Code, trustedResponse.Body.String())
+	}
 }
