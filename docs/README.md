@@ -26,6 +26,7 @@ This directory is the source of truth for project specifications and technical d
 
 - `PROJECT_PROGRESS.md` — current merged implementation status, CI evidence, and outstanding gates.
 - `07-implementation/parallel-delivery-wave-plan.md` — dependency-aware parallel delivery and merge discipline.
+- `07-implementation/m2.5-existing-source-read-inventory.md` — existing Operations read routes, permission codes, scope resolvers, and safe M2.5 projection boundaries.
 - `07-implementation/oweb-600-work-item-backlog.md` — 600 uniquely tracked audit and verification work items across 11 lanes; unverified entries are not assumed defects.
 
 ## Document rules
