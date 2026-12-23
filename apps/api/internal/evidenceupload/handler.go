@@ -730,31 +730,29 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 
 func lockFinalizationSession(ctx context.Context, tx *sql.Tx, sessionID, token string) (string, error) {
 	var periodID string
-	if err := hQueryFinalizationPeriod(ctx, tx, sessionID, &periodID); err != nil {
+	if err := queryFinalizationPeriod(ctx, tx, sessionID, &periodID); err != nil {
 		return "", err
 	}
-	periodStatus, err := lockEvidencePeriod(ctx, tx, periodID)
-	if err != nil {
+	if err := lockWritableEvidencePeriod(ctx, tx, periodID); err != nil {
 		return "", err
 	}
 	var persistedToken, state string
-	var startedAt sql.NullTime
-	err = tx.QueryRowContext(ctx, `
-		SELECT finalization_token::text,state,finalization_started_at
+	err := tx.QueryRowContext(ctx, `
+		SELECT finalization_token::text,state
 		FROM finance.fund_request_evidence_upload_sessions
 		WHERE id=$1::uuid AND period_id=$2::uuid
 		FOR UPDATE
-	`, sessionID, periodID).Scan(&persistedToken, &state, &startedAt)
+	`, sessionID, periodID).Scan(&persistedToken, &state)
 	if err != nil {
 		return "", err
 	}
-	if state != "finalizing" || persistedToken != token || (periodStatus == "archived" && !startedAt.Valid) {
-		return "", errors.New("finalization lease is not valid for this period state")
+	if state != "finalizing" || persistedToken != token {
+		return "", errors.New("finalization lease is not valid")
 	}
 	return periodID, nil
 }
 
-func hQueryFinalizationPeriod(ctx context.Context, tx *sql.Tx, sessionID string, periodID *string) error {
+func queryFinalizationPeriod(ctx context.Context, tx *sql.Tx, sessionID string, periodID *string) error {
 	return tx.QueryRowContext(ctx, `
 		SELECT period_id::text FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid
 	`, sessionID).Scan(periodID)
