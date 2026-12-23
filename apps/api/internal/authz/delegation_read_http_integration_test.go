@@ -87,7 +87,7 @@ func TestDelegationReadAndExportHTTPUseAuthenticatedSessionAndSameProjection(t *
 	var anonymousActor, anonymousType, anonymousAction, anonymousOutcome, anonymousReason, anonymousRequestID, anonymousIP, anonymousUA string
 	if err := f.db.QueryRowContext(context.Background(), `
 		SELECT COALESCE(actor_user_id::text, ''), actor_type, action, outcome, reason_code,
-		       request_id, COALESCE(ip_address::text, ''), COALESCE(user_agent, '')
+		       request_id, COALESCE(host(ip_address), ''), COALESCE(user_agent, '')
 		FROM audit.events WHERE request_id=$1
 	`, missingRequestID).Scan(&anonymousActor, &anonymousType, &anonymousAction, &anonymousOutcome,
 		&anonymousReason, &anonymousRequestID, &anonymousIP, &anonymousUA); err != nil {
