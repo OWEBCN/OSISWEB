@@ -671,3 +671,45 @@ func TestMemberPeriodWriteLockAllowsActivePeriod(t *testing.T) {
 		t.Fatalf("lockWritableMemberPeriod(active) error=%v, want nil", err)
 	}
 }
+
+func TestMemberAppliedMutationPersistsAuthenticatedActorAudit(t *testing.T) {
+	f := newMemberHTTPFixture(t)
+
+	response := mutationRequest(t, f, f.ketuaID, http.MethodPost,
+		"/api/v1/organization/members/"+f.targetID+"/change-requests/profile",
+		`{"full_name":"Actor Audit Member","reason":"Verifying authenticated actor provenance in audit history"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("mutation status=%d body=%s, want 200", response.Code, response.Body.String())
+	}
+	var result changeRequestResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+
+	var domainActorID string
+	if err := f.db.QueryRow(`
+		SELECT actor_user_id::text
+		FROM organization.member_change_request_events
+		WHERE request_id=$1::uuid AND event_type='applied'
+	`, result.RequestID).Scan(&domainActorID); err != nil {
+		t.Fatalf("read member domain event actor: %v", err)
+	}
+	if domainActorID != f.ketuaID {
+		t.Fatalf("domain event actor=%q, want authenticated Ketua actor %q", domainActorID, f.ketuaID)
+	}
+
+	var auditActorID, actorType, action, entityType, entityID, reasonCode string
+	if err := f.db.QueryRow(`
+		SELECT actor_user_id::text,actor_type,action,entity_type,entity_id::text,reason_code
+		FROM audit.events
+		WHERE entity_type='member_change_request' AND entity_id=$1::uuid
+	`, result.RequestID).Scan(&auditActorID, &actorType, &action, &entityType, &entityID, &reasonCode); err != nil {
+		t.Fatalf("read immutable member audit event: %v", err)
+	}
+	if auditActorID != f.ketuaID || actorType != "user" ||
+		action != "member.change.applied" || entityType != "member_change_request" ||
+		entityID != result.RequestID || reasonCode != "authorized_direct_mutation" {
+		t.Fatalf("unexpected member audit provenance: actor=%q type=%q action=%q entity=%q/%q reason=%q",
+			auditActorID, actorType, action, entityType, entityID, reasonCode)
+	}
+}
