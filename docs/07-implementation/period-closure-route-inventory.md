@@ -1313,3 +1313,16 @@ This addendum supersedes the older “Delegation lifecycle audit” statements i
 - Migrations `00041`–`00046` provide grant-period binding, immutable lifecycle events, mandatory creation event, canonical revision snapshots, export audit, and bounded export audit counts. They do not prove production runtime principals cannot bypass triggers or directly forge actor identity; that remains a deployment trust-boundary gate.
 
 No runtime behavior, schema, permission grant, route registration, UI, or production infrastructure is changed by this documentation correction.
+
+
+## Current-source reconciliation — role-assignment period locking (23 December 2026)
+
+This addendum supersedes earlier historical snapshots in this inventory that described role-assignment creation/revocation as lacking an authoritative period-first lock or left ordinary post-close revocation unresolved. The following current-main evidence was rechecked against baseline `087a610f7d5ff739bde7b0ba756462596009c22b`:
+
+- `apps/api/internal/authz/assignments.go` (blob `a3d9633532722c3a74f192f2e8a2891f4dc1bbe3`) defines `lockWritableAssignmentPeriod`, which locks the authoritative `organization.periods` row with `FOR UPDATE` and rejects missing/archived periods.
+- `AssignmentService.AssignRole` acquires that parent-period lock inside its serializable transaction before evaluating authorization and inserting the assignment/audit event.
+- `AssignmentService.RevokeRoleAssignment` first resolves the immutable period identity without locking the child row, locks the authoritative period, then locks the assignment row `FOR UPDATE`, revalidates scope/status, evaluates permission, and writes the revocation plus audit event in the same transaction. This is parent-before-child lock order.
+- `apps/api/internal/authz/assignments_integration_test.go` (blob `bf0126608e760af6f97e910808fd09b817a78aae`) covers archived-period create rejection, archived-period revoke rejection without changing `revoked_at`, and writer serialization while a closer holds the period row lock.
+- The approved policy remains: ordinary role-assignment revocation after period closure is prohibited; no automatic emergency exception is implied. This addendum does not authorize any new provisioning workflow or alter protected Admin/Pembina boundaries.
+
+This is a bounded source/test reconciliation, not proof that period closure itself is implemented or that every repository writer, worker, SQL principal, or production database privilege has been audited. The closure endpoint/UI, trusted period-bound Pembina provenance, complete cross-repository writer inventory, and production DB trust-boundary verification remain separate gates.
