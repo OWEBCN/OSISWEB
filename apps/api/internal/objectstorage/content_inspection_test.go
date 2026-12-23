@@ -1,8 +1,13 @@
 package objectstorage
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"strings"
 	"testing"
 )
@@ -147,4 +152,53 @@ func bytesRepeat(value byte, count int) []byte {
 		out[i] = value
 	}
 	return out
+}
+
+
+func TestInspectEvidenceContentAcceptsValidJPEGAndPNG(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{R: 220, G: 30, B: 40, A: 255})
+	img.Set(1, 0, color.RGBA{R: 20, G: 180, B: 60, A: 255})
+	img.Set(0, 1, color.RGBA{R: 30, G: 70, B: 210, A: 255})
+	img.Set(1, 1, color.RGBA{R: 240, G: 200, B: 20, A: 255})
+
+	tests := []struct {
+		name      string
+		mediaType string
+		encode    func(*bytes.Buffer) error
+	}{
+		{
+			name:      "jpeg",
+			mediaType: "image/jpeg",
+			encode: func(out *bytes.Buffer) error {
+				return jpeg.Encode(out, img, &jpeg.Options{Quality: 90})
+			},
+		},
+		{
+			name:      "png",
+			mediaType: "image/png",
+			encode: func(out *bytes.Buffer) error {
+				return png.Encode(out, img)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var body bytes.Buffer
+			if err := tc.encode(&body); err != nil {
+				t.Fatalf("encode valid image: %v", err)
+			}
+			got, err := InspectEvidenceContent(body.Bytes())
+			if err != nil {
+				t.Fatalf("InspectEvidenceContent(valid %s): %v", tc.mediaType, err)
+			}
+			if got.MediaType != tc.mediaType {
+				t.Fatalf("media type = %q, want %q", got.MediaType, tc.mediaType)
+			}
+			if got.Size != int64(body.Len()) || len(got.SHA256) != 64 {
+				t.Fatalf("unexpected inspection metadata: %+v", got)
+			}
+		})
+	}
 }
