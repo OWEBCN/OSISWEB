@@ -118,8 +118,7 @@ func (h *Handler) assignProkerCommitteeMember(w http.ResponseWriter,r *http.Requ
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable}); if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; defer tx.Rollback()
 	periodID,approved,lockErr:=lockWritableProject(r.Context(),tx,scope.ProjectID)
 	if errors.Is(lockErr,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }; if lockErr!=nil { writeWritablePeriodLockError(w,lockErr); return }; if !approved { writeOperationsError(w,http.StatusConflict); return }
-	var active bool
-	err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM organization.memberships ms JOIN organization.members m ON m.id=ms.member_id WHERE ms.id=$1::uuid AND ms.period_id=$2::uuid AND ms.status='active' AND m.status='active')`,req.MembershipID,periodID).Scan(&active)
+	active,err:=hasActivePeriodMembership(r.Context(),tx,req.MembershipID,periodID)
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }; if !active { writeOperationsError(w,http.StatusBadRequest); return }
 	if req.SectionID!=nil {
 		var exists bool; err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM operations.committee_sections WHERE id=$1::uuid AND proker_id=$2::uuid)`,strings.TrimSpace(*req.SectionID),scope.ProjectID).Scan(&exists)
