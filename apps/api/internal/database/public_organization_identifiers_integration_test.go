@@ -115,6 +115,11 @@ func TestPublicOrganizationIdentifiers(t *testing.T) {
 	`, positionID); err != nil {
 		t.Fatalf("configure explicit role code: %v", err)
 	}
+	if _, err := tx.ExecContext(ctx, `
+		SELECT organization.refresh_member_appointment_public_codes($1::uuid)
+	`, periodID); err != nil {
+		t.Fatalf("explicitly backfill appointment codes: %v", err)
+	}
 
 	var firstCode string
 	if err := tx.QueryRowContext(ctx, `
