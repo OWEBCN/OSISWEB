@@ -776,3 +776,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Baseline header in `docs/07-implementation/parallel-delivery-wave-plan.md` was stale (`e158b01e...`) and is corrected to current main `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9` after PR #387 merge.
 - The 60-file source inventory and conditional 60-active-PR target are documentation/review throughput work only; no claim of 60 implementation PRs opened or merged is made.
 - Any edit to PR #396 changes its head and invalidates prior green checks. Merge only after all three CI jobs pass on the final exact head.
+
+
+## Correction — 24 Desember 2026: PR #396 merged dan CI final 3/3
+
+- PR #396 **MERGED** dengan squash pada commit `7f97fca484e6638f75d4cae98a53d8535d309fe3`. Final head yang diverifikasi sebelum merge: `316f56533bf3627c02cd4690a4631db1be684aa3`; base: `98252eea759fd2fd6ed8e08a5ffaacffb1a103a9`.
+- Required CI run `51442572185` pada exact final head selesai **SUCCESS 3/3**: Go API/database, Browser E2E dengan Go API + PostgreSQL nyata, dan Web checks. Merge menggunakan expected head SHA yang sama.
+- PR #396 memperbarui dokumen delivery plan, inventaris source 60 file test Go, dan rekonsiliasi progres. Perubahan ini dokumentasi saja; bukan 60 PR implementasi dan bukan klaim 60 test execution.
+- Baseline main setelah merge PR #396: `7f97fca484e6638f75d4cae98a53d8535d309fe3`. Post-merge CI pada commit ini harus tetap diverifikasi sebelum menyatakan kondisi main sepenuhnya hijau.
+- Gate teknis tetap terbuka: Finance source-to-ledger atomic posting, audit coupling/idempotency dan reconciliation; approved role/action matrix; trusted persisted Pembina provenance sebelum period-close lifecycle diaktifkan; M2.5–M2.6 discovery/inventory; serta production storage/scanner/DB privilege/backup/retention/operational readiness dan provider hosting. Tidak ada grant Finance, production config, atau asumsi provider baru yang dibuat.
+- Skala 60 PR tetap target throughput bersyarat. PR baru hanya dibuat untuk pekerjaan independen yang punya implementasi, hasil yang dapat diverifikasi, dan test yang sesuai; jangan membuat PR artifisial atau menganggap inventory 60 file sebagai 60 PR.
