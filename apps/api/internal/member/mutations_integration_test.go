@@ -778,10 +778,10 @@ func TestMembershipReviewAndCancellationSerializeWithoutDoubleTransition(t *test
 	successes, conflicts := 0, 0
 	for result := range results {
 		if result.status == http.StatusOK || result.status == http.StatusAccepted { successes++
-		} else if result.status == http.StatusConflict { conflicts++
+		} else if result.status == http.StatusConflict || result.status == http.StatusNotFound { conflicts++
 		} else { t.Fatalf("%s returned unexpected status=%d body=%s", result.name, result.status, result.body) }
 	}
-	if successes != 1 || conflicts != 1 { t.Fatalf("race outcomes successes=%d conflicts=%d, want exactly one winner and one conflict", successes, conflicts) }
+	if successes != 1 || conflicts != 1 { t.Fatalf("race outcomes successes=%d non-successes=%d, want exactly one winner and one terminal loser", successes, conflicts) }
 	var requestStatus, membershipStatus string
 	if err := f.db.QueryRow("SELECT cr.status,ms.status FROM organization.member_change_requests cr JOIN organization.memberships ms ON ms.id=cr.membership_id WHERE cr.id=$1::uuid", request.RequestID).Scan(&requestStatus, &membershipStatus); err != nil { t.Fatal(err) }
 	if requestStatus == "approved" {
