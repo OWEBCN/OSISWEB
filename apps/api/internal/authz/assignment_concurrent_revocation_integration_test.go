@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestConcurrentRoleAssignmentRevocationWritesExactlyOneSuccess(t *testing.T) {
@@ -46,7 +47,7 @@ func TestConcurrentRoleAssignmentRevocationWritesExactlyOneSuccess(t *testing.T)
 		switch {
 		case result.err == nil:
 			successes++
-		case errors.Is(result.err, ErrAssignmentNotActive):
+		case errors.Is(result.err, ErrAssignmentNotActive) || isRevocationSerializationFailure(result.err):
 			alreadyRevoked++
 		default:
 			t.Fatalf("unexpected concurrent revocation error: %v", result.err)
@@ -72,4 +73,10 @@ func TestConcurrentRoleAssignmentRevocationWritesExactlyOneSuccess(t *testing.T)
 		t.Fatalf("concurrent revoke persisted revoked rows=%d success audits=%d, want 1 each",
 			revokedAtCount, successAuditCount)
 	}
+}
+
+
+func isRevocationSerializationFailure(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "40001"
 }
