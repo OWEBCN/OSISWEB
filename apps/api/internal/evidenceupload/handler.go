@@ -1,16 +1,16 @@
 package evidenceupload
 
 import (
-	"database/sql"
 	"bytes"
+	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
-	"context"
-	"fmt"
 	"strings"
 	"time"
 	"unicode"
