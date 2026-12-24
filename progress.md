@@ -1,3 +1,17 @@
+## Parallel execution accepted — 24 December 2026
+
+- Project owner approved execution of all eight coordinated workstreams: Finance Core MVP; M2.5 shared organization operations; M2.6 division extensions; M3 recruitment/AspiWa/public portal/member self-service; M4 tutorials/AI/PWA; UI/Figma/design system; cross-cutting security/authorization/audit; and M5 QA/reliability/release.
+- Execution must follow `docs/07-implementation/parallel-delivery-wave-plan.md`: parallelize independent code and discovery, serialize shared migrations/authz/router contracts, continuously integrate, and never treat an opened PR or stale CI as completion.
+- Live main checkpoint for this execution record: `969e0f7e7944a14072a049204ee388832fa75213`. Two PRs were open at reconciliation: #522 (documentation-only, base behind current main) and #523 (Finance disbursement-to-Cashbook atomicity).
+- PR #523 exact head `80fb45e321e7bcf8eb09152a757f37d101661a39` has all three required GitHub Actions checks SUCCESS (Web, Go API/database, and real-API/PostgreSQL Browser E2E). It is **not approved for merge yet**: its own validation contract requires a PostgreSQL-backed API test for successful disbursement and duplicate/retry behavior; the PR currently changes only the handler and progress documents, with no such test file in its diff.
+- PR #522 must be reconciled against the current main base before merge; do not rely on its recorded earlier base SHA.
+- Parallel work begins with code-backed, policy-safe packages. No invented role grants, dues amounts/cadence/deadlines/exemptions/late fees, public personal-data fields, cash/bank account catalog, payment credentials, production storage/scanner, or hosting assumptions.
+- Existing approved boundaries remain binding: closed periods are permanent; no ordinary post-close role-assignment revocation; no self-approval or bypass of Pembina final finance approval; Finance evidence is private and must pass the approved 5 MB/PDF/JPG/JPEG/PNG content-validation and security-scan policy; scanner actor is `finance-evidence-scanner` with immutable audit; Midtrans secrets remain server-side.
+- Figma migration remains after integrated Finance MVP acceptance and before M2.5 implementation. Interim UI work must keep domain/API logic modular and centralize theme tokens.
+- This entry records accepted execution scope and verified repository state; it does not mark any of the eight workstreams complete. Continue updating this file for every material code, PR, CI, decision, blocker, and release change.
+
+---
+
 # OWEB — authoritative project progress
 
 ## Latest verified execution — 24 December 2026 (parallel test expansion)
