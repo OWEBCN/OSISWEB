@@ -1,5 +1,14 @@
 # OWEB — authoritative project progress
 
+## Latest execution update — 24 December 2026
+
+- Verified current main before this work: `10f544f3c44da9d93cf179a3dfc1381a97eb9049`. This supersedes the older baseline references below.
+- PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17` from exact head `334fe41904dc6dbd9318957b28eb99af3092863d`. Exact-head run `51551019862` passed all three required jobs: Web, Go API/database, and real-API Browser E2E (10 passed). Post-merge push run `51551809681` was queued at the last check; verify it reaches 3/3 before marking post-merge validation complete.
+- PR #506 — latest head `031bf671706cb593d3c3606d2cbd51aa012f2ac3`. Corrected the test to verify the correspondence and document records created by the preceding real-API workflow test through rendered UI cells, avoiding response-body rereads. The earlier corrected-but-superseded head `da488dfd8e0baa65c19fbd7066d172e46c841145` ran as `51551027688`; latest exact-head run `51551404332` was IN_PROGRESS at the last check.
+- PR #507 — documentation reconciliation — open on branch `docs/reconcile-current-project-guides`, latest head `4d42d577c43422d0846fe49e3011b184278b60fc` before this progress update. Replaced the obsolete root initialization README; corrected stale Web and database READMEs; clarified the docs index and root progress authority; reframed docs/PROJECT_PROGRESS.md as historical evidence. Existing 146 KB historical progress entries were preserved. Documentation validation CI is running/queued and must be checked on the final PR head.
+- These three PRs are not considered complete until their exact heads and required CI jobs are rechecked. Do not merge #505/#506 unless all three checks pass; after each merge, verify post-merge CI and update this file again.
+- No production authorization, finance, database schema, hosting, object-storage, scanner, or period-closure behavior was changed in this work.
+
 ## Latest verified continuation — 24 December 2026 (15:18 Asia/Jakarta)
 
 - PRs #481 and #483 have since been verified as merged (`ac206b51643e3ebdacf666bd465b4a8649bab39b` and `e03578c00a982d099c3c62373bb3b171eb8ff969`). PR #503 then merged at `1407130c67205c8b0ccad4c847b2d385a1373405`. The progress update itself is now on main at `ddb756dbe2bc358b56a47760c7b1329b945764dc`; PRs #505/#506 were opened against the immediately preceding main and must be checked against the latest base before merge.
@@ -61,3 +70,15 @@ Scope of this wave:
 - Production hosting, R2 bucket/credentials/CORS, ClamAV worker deployment, and production database privileges remain unconfigured until the infrastructure target is explicitly selected.
 - Evidence production readiness still requires proof of private-object existence/reconciliation, exact-byte scanning and terminal verdict behavior, and operational recovery. Test presigner fixtures do not prove production R2 or scanner readiness.
 - M2.5 remains discovery-only unless separately approved; no broad feed, notification, or archive permission is inferred from existing source endpoints.
+
+## Additional documentation reconciliation — 24 December 2026
+
+- A repository-wide documentation search found additional stale statements beyond the root README: the Web README still described the landing page as the only scaffold, and the database README said business tables would be added later even though ordered domain migrations already exist. Both were corrected in PR #507 using verified package, app, migration, and Compose configuration.
+- Root README now gives reproducible local PowerShell setup, actual Node/Go/PostgreSQL versions, API/web startup, validation commands, and explicit boundaries between local development and production readiness.
+- The historical progress ledger was retained in full and explicitly marked historical; root progress.md remains the only live status authority.
+
+## PR #505 merge update — 24 December 2026
+
+- PR #505 merged successfully after exact-head CI passed 3/3. Main advanced to `fd5d72745be728c6321eae73ca18545f3f6dac17`. Post-merge CI run `51551809681` is queued and remains a separate verification gate.
+- PR #506 remains open at head `031bf671706cb593d3c3606d2cbd51aa012f2ac3`; Web and Go API/database passed, Browser E2E was still running at the last check. Do not merge until it passes.
+- PR #507 now needs its base/mergeability rechecked after main advanced. If GitHub's mergeability calculation reports conflicts, reconcile against current main rather than force-moving its branch.
