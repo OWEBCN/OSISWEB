@@ -123,3 +123,9 @@ Scope of this wave:
 - PR #506 merged after exact-head CI run `51552600030` completed SUCCESS 3/3. Browser E2E passed 11 tests, including the authorized Secretariat register scenario; Go API/database and Web checks also passed.
 - Merge commit: `834556c3364798358c7672a4e32bbd8d62e9e893`. Post-merge push CI run `51553445864` was queued at the time of this update and must reach 3/3 before post-merge validation is complete.
 - The PR branch was reconciled with current main after PR #505 to avoid overlapping CI workflow edits; the final PR diff against current main contains only the intended CI registration and Secretariat E2E test.
+
+## Verification baseline ledger update — 24 December 2026
+
+- The backlog now has a dated 24 December baseline update after PR #505/#506 merges at `834556c3364798358c7672a4e32bbd8d62e9e893`. The older 23 December baseline is explicitly labelled historical.
+- The matrix's current evidence count remains 39 PASS and 561 UNVERIFIED out of 600. Five PASS rows were added only where direct test files and exact-head/post-merge CI supported the narrow claim.
+- PR #506 post-merge run `51553445864` was still in progress at the time of this record. Do not mark the post-merge gate complete until all three jobs pass.
