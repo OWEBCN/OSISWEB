@@ -27,7 +27,8 @@ func TestBudgetActualReportUsesLatestApprovedRevisionAndExactCurrencyCategory(t 
 	_,usdRevision,_:=createBudgetReadFixture(t,db,periodID,ownerID,suffix,"actual-usd")
 	for _,revision:=range []struct{id,currency string}{{idrRevision,"IDR"},{usdRevision,"USD"}} {
 		if _,err:=db.ExecContext(ctx,`UPDATE finance.budget_revisions SET currency_code=$2 WHERE id=$1::uuid`,revision.id,revision.currency);err!=nil { t.Fatalf("set %s budget currency: %v",revision.currency,err) }
-		if _,err:=db.ExecContext(ctx,`UPDATE finance.budget_revisions SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP,reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,revision.id,ownerID);err!=nil { t.Fatalf("submit %s budget: %v",revision.currency,err) }
+		if _,err:=db.ExecContext(ctx,`UPDATE finance.budget_revisions SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,revision.id,ownerID);err!=nil { t.Fatalf("submit %s budget: %v",revision.currency,err) }
+		if _,err:=db.ExecContext(ctx,`UPDATE finance.budget_revisions SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,revision.id,ownerID);err!=nil { t.Fatalf("review %s budget: %v",revision.currency,err) }
 		if _,err:=db.ExecContext(ctx,`UPDATE finance.budget_revisions SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,revision.id,ownerID);err!=nil { t.Fatalf("approve %s budget: %v",revision.currency,err) }
 	}
 	for _,entry:=range []struct{amount int64;currency,category,key string}{{100000,"IDR","facility","budget_actual_idr_"+suffix},{10000,"USD","facility","budget_actual_usd_"+suffix},{30000,"IDR","transport","budget_actual_unplanned_"+suffix}} {
