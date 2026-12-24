@@ -845,7 +845,7 @@ test("real API secretariat registers filter and safely export correspondence and
 
   await page.getByLabel("Cari dokumen").fill(marker);
   await expect(page.getByRole("cell", { name: "=2+2 " + marker })).toBeVisible();
-  await page.getByLabel("Kategori").selectOption("e2e-register");
+  await page.locator("#register-document-category").selectOption("e2e-register");
   await page.getByLabel("Urutkan").last().selectOption("title");
   await page.getByRole("button", { name: "Lihat versi" }).last().click();
   await expect(page.getByText(new RegExp(marker + "\\.pdf"))).toBeVisible();
