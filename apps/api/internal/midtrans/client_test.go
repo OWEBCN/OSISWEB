@@ -97,3 +97,50 @@ func TestNewClientRequiresExplicitHTTPSOrigin(t *testing.T) {
 		t.Fatalf("valid explicit sandbox origin rejected: %v", err)
 	}
 }
+
+func TestValidRedirectURLAllowsOnlyMidtransSnapHostsAndPaths(t *testing.T) {
+	accepted := []string{
+		"https://app.sandbox.midtrans.com/snap/v2/vtweb/sandbox-token",
+		"https://app.midtrans.com/snap/v2/vtweb/production-token?language=id",
+		"https://app.sandbox.midtrans.com/snap/v3/redirection/sandbox-token",
+		"https://app.midtrans.com/snap/v3/redirection/production-token?gopayMode=qr",
+	}
+	for _, value := range accepted {
+		if !validRedirectURL(value) {
+			t.Errorf("validRedirectURL(%q)=false, want true", value)
+		}
+	}
+	rejected := []string{
+		"", "http://app.sandbox.midtrans.com/snap/v2/vtweb/token",
+		"https://evil.example/snap/v2/vtweb/token",
+		"https://app.sandbox.midtrans.com.evil.example/snap/v2/vtweb/token",
+		"https://user@app.sandbox.midtrans.com/snap/v2/vtweb/token",
+		"https://app.sandbox.midtrans.com:8443/snap/v2/vtweb/token",
+		"https://app.sandbox.midtrans.com/snap/v2/vtweb/",
+		"https://app.sandbox.midtrans.com/snap/v1/vtweb/token",
+		"https://app.sandbox.midtrans.com/snap/v2/other/token",
+		"https://app.sandbox.midtrans.com/merchant/finish",
+		"https://app.midtrans.com/snap/v3/redirection/token#fragment",
+	}
+	for _, value := range rejected {
+		if validRedirectURL(value) {
+			t.Errorf("validRedirectURL(%q)=true, want false", value)
+		}
+	}
+}
+
+func TestCreateTransactionRejectsUntrustedRedirectURL(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"token":"snap-token","redirect_url":"https://evil.example/snap/v2/vtweb/token"}`))
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, "server-secret", server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.CreateTransaction(context.Background(), SnapRequest{OrderID: "valid-order", GrossAmount: 100})
+	if !errors.Is(err, ErrProviderResponse) {
+		t.Fatalf("CreateTransaction error=%v, want ErrProviderResponse for untrusted redirect URL", err)
+	}
+}

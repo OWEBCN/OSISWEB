@@ -95,6 +95,24 @@ func validOrderID(value string) bool {
 	return true
 }
 
+func validRedirectURL(value string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(value))
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" ||
+		parsed.User != nil || parsed.Fragment != "" || parsed.Port() != "" {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "app.sandbox.midtrans.com" && host != "app.midtrans.com" {
+		return false
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) != 4 || parts[0] != "snap" || parts[3] == "" {
+		return false
+	}
+	return (parts[1] == "v2" && parts[2] == "vtweb") ||
+		(parts[1] == "v3" && parts[2] == "redirection")
+}
+
 func (c *Client) CreateTransaction(ctx context.Context, input SnapRequest) (SnapResponse, error) {
 	if c == nil || c.httpClient == nil || c.serverKey == "" ||
 		!validOrderID(input.OrderID) || input.GrossAmount <= 0 {
@@ -137,7 +155,7 @@ func (c *Client) CreateTransaction(ctx context.Context, input SnapRequest) (Snap
 	}
 	var result SnapResponse
 	if err := json.Unmarshal(responseBody, &result); err != nil ||
-		strings.TrimSpace(result.Token) == "" || strings.TrimSpace(result.RedirectURL) == "" {
+		strings.TrimSpace(result.Token) == "" || !validRedirectURL(result.RedirectURL) {
 		return SnapResponse{}, ErrProviderResponse
 	}
 	return result, nil
