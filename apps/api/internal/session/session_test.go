@@ -199,10 +199,14 @@ func TestIssueRejectsInactiveAccounts(t *testing.T) {
 	db := openSessionTestDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	userID := createSessionTestUser(t, ctx, db, "disabled")
-
-	if _, err := NewService(db).Issue(ctx, userID, ""); !errors.Is(err, ErrInactiveAccount) {
-		t.Fatalf("Issue error = %v, want ErrInactiveAccount", err)
+	service := NewService(db)
+	for _, status := range []string{"pending", "locked", "disabled"} {
+		t.Run(status, func(t *testing.T) {
+			userID := createSessionTestUser(t, ctx, db, status)
+			if _, err := service.Issue(ctx, userID, ""); !errors.Is(err, ErrInactiveAccount) {
+				t.Fatalf("Issue(%s account) error = %v, want ErrInactiveAccount", status, err)
+			}
+		})
 	}
 }
 
@@ -248,15 +252,19 @@ func TestAuthenticateRejectsAccountThatBecomesInactive(t *testing.T) {
 	db := openSessionTestDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	userID := createSessionTestUser(t, ctx, db, "active")
 	service := NewService(db)
-	token, err := service.Issue(ctx, userID, "")
-	if err != nil { t.Fatalf("Issue: %v", err) }
-	if _, err := db.ExecContext(ctx, "UPDATE identity.users SET status = 'locked' WHERE id = $1::uuid", userID); err != nil {
-		t.Fatalf("lock account: %v", err)
-	}
-	if _, err := service.Authenticate(ctx, token); !errors.Is(err, ErrUnauthenticated) {
-		t.Fatalf("Authenticate error = %v, want ErrUnauthenticated", err)
+	for _, status := range []string{"pending", "locked", "disabled"} {
+		t.Run(status, func(t *testing.T) {
+			userID := createSessionTestUser(t, ctx, db, "active")
+			token, err := service.Issue(ctx, userID, "")
+			if err != nil { t.Fatalf("Issue: %v", err) }
+			if _, err := db.ExecContext(ctx, "UPDATE identity.users SET status = $2 WHERE id = $1::uuid", userID, status); err != nil {
+				t.Fatalf("change account status to %s: %v", status, err)
+			}
+			if _, err := service.Authenticate(ctx, token); !errors.Is(err, ErrUnauthenticated) {
+				t.Fatalf("Authenticate after account status %s error = %v, want ErrUnauthenticated", status, err)
+			}
+		})
 	}
 }
 
