@@ -976,3 +976,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #405 merged as `137e09637da8eb792fbb91a10671f02cb4f9722c` after exact-head run `51454721140` passed all three required CI jobs: Web, Go API/database, and Browser E2E with Go API + PostgreSQL.
 - The PostgreSQL-backed HTTP test verifies uploaded-session confirmation replay is idempotent and no-store, expired-session reconciliation returns 410 and persists `expired`/`upload_session_expired`, exactly one failure audit is written, and no false uploaded-success audit is emitted.
 - OWB-204 is now **PASS for the tested confirmation replay/expiry scope only**. Remaining finalization replay, lease-expiry, scanner lease, and external-object reconciliation paths remain separately unverified/blocked as applicable; this does not prove production R2 or scanner readiness.
+
+## PR scale-up audit — 24 Desember 2026
+
+- Repository state diverifikasi pada `main` HEAD `20113de61fc056c324053367b0f7e133a3668f84` (commit #476); progress ini disiapkan pada branch dokumentasi terpisah agar tidak mengubah `main` saat CI PR aktif.
+- Audit GitHub menemukan empat PR terbuka: #475 (task optimistic concurrency), #479 (rundown optimistic concurrency), #480 (activity/issue read scope), dan #481 (activity need/rundown read scope). Tidak ditemukan PR terbuka lain pada hasil pencarian repository saat audit.
+- CI exact-head yang terdeteksi:
+  - #475, head `65c45ffe2a19be76bae438512587f96498fefa10`, run `51510936580`: Web checks **SUCCESS**, Go API/database **SUCCESS**, Browser E2E **IN_PROGRESS**.
+  - #479, head `28cbba26dbb45044bfac28d1a070ee0ff81f90c8`, run `51511205016`: Web checks **SUCCESS**, Go API/database **IN_PROGRESS**, Browser E2E **IN_PROGRESS**.
+  - #480, head `c82adafcd1606d1b816d0a53a87e4fe8a1e58750`, run `51511222976`: Web checks **SUCCESS**, Go API/database **IN_PROGRESS**, Browser E2E **IN_PROGRESS**.
+  - #481, head `7b90bc4aa44fa16a4494b7f9c24dc36278b5f0fc`, run `51511242428`: Web checks **SUCCESS**, Go API/database **IN_PROGRESS**, Browser E2E **IN_PROGRESS**.
+- Ketiga PR #479–#481 memiliki satu commit perubahan masing-masing dan diverged dari main terbaru karena main bergerak satu commit sejak base mereka; #475 memiliki dua commit perubahan dan diverged dua commit. Perbandingan tidak menunjukkan konflik file pada tiga PR test-only; #475 juga mengubah `apps/api/internal/operations/tasks.go` sehingga memerlukan pemeriksaan/rebase lebih teliti sebelum merge.
+- Belum ada review submission atau inline review thread pada keempat PR saat audit. Tidak ada PR yang di-merge karena seluruh required CI exact-head belum selesai.
+- Strategi paralelisasi: jalankan audit dan validasi independen secara bersamaan, tetapi batasi merge pada PR yang exact-head CI-nya hijau, head SHA tetap, basis main terkini, dan tidak mengubah kebijakan/otorisasi tanpa keputusan. Target 60 adalah batas kapasitas kerja paralel, bukan kuota PR buatan; hanya pekerjaan independen, bernilai, dan dapat diuji yang boleh menjadi PR.
+- Status seluruh empat PR dan hasil CI harus diperbarui kembali setelah workflow selesai; tidak ada klaim bahwa implementasi siap produksi hanya berdasarkan test-only PR ini.
