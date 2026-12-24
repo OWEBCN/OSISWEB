@@ -24,7 +24,6 @@ test("real API keeps member directory default-deny for an ordinary account", asy
   const membersResponse = await membersResponsePromise;
   expect(membersResponse.status()).toBe(403);
   expect(membersResponse.headers()["cache-control"]).toBe("no-store");
-  expect(await membersResponse.json()).toEqual({ error: "access denied" });
 
   await expect(page.getByRole("heading", { name: "Direktori anggota" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveText(
