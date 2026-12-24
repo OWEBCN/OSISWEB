@@ -4,7 +4,7 @@
 
 ## Operating rules
 
-- Baseline at backlog creation: `b3defae9708065d1341038be59a39fdfa28abda6` (23 December 2026). Current verification baseline: `21a0639a87c64dd84ad75a4909eb9cad4ddd7849` after PR #313–#318; see the dated baseline updates below.
+- Baseline at backlog creation: `b3defae9708065d1341038be59a39fdfa28abda6` (23 December 2026). The 23 December verification baseline was `21a0639a87c64dd84ad75a4909eb9cad4ddd7849` after PR #313–#318; the newer 24 December verification baseline is recorded in the dated update at the end of this file.
 - 600 individually trackable verification units across 11 lanes; this is a multi-wave backlog, not a single PR batch.
 - Run 40–80 independent audit/verification tasks concurrently where practical. Keep implementation PR concurrency around 20–30 until CI queue, review quality, and merge-conflict rates demonstrate safe headroom.
 - Each task may end as PASS (evidence exists), FIX (gap found and corrected), BLOCKED (policy/provider/authority gate), or NOT-APPLICABLE (with reason). Initial state is UNVERIFIED.
@@ -733,3 +733,12 @@ These items expand the broad module lanes into concrete role workflows found in 
 - Current `main` baseline: `358d4d7ac76600319d34ee4d29675c2b92e092df` after PR #324.
 - OWB-087 is marked PASS based on the new PostgreSQL integration test for authenticated actor identity in both the member domain event and immutable audit event, plus existing audit-failure atomic rollback coverage. This verifies the direct member mutation path tested; it does not imply every member workflow or every audit path is covered.
 - PR #324 pre-merge CI run `51385520318` completed successfully 3/3, including real API/PostgreSQL Browser E2E. Post-merge CI must be checked independently.
+
+
+## Baseline update — 24 December 2026 (member/Secretariat E2E and authentication evidence)
+
+- Verified main after PR #505 and #506 merges: `834556c3364798358c7672a4e32bbd8d62e9e893`. PR #505 exact-head CI `51551019862` and post-merge CI `51551809681` both passed 3/3. PR #506 exact-head CI `51552600030` passed 3/3, including 11 real-API Browser E2E tests; post-merge run `51553445864` was still running at the time of this update and must be checked separately.
+- Evidence-backed PASS rows added: OWB-001, OWB-002, OWB-003, OWB-008 (login/session positive flow, post-logout denial, generic invalid-credential response, audit/no-store/redaction) and OWB-333 (member directory permission-aware rendering and scoped detail/history UI).
+- Current matrix count: 39 PASS, 561 UNVERIFIED, 0 FIX/BLOCKED/NOT-APPLICABLE. UNVERIFIED means verification evidence is incomplete, not that a defect is confirmed.
+- PR #507 documentation reconciliation is still open; its changes do not alter application runtime behavior or production authorization. Re-read root progress.md and GitHub before treating this baseline as current after subsequent merges.
+- Existing production release gates remain unchanged: atomic Finance Fund Request-to-Cashbook posting, trusted persisted authority provenance, period-closure/lock-order/database privilege proof, production private storage/scanner operations, backup/restore, and explicit hosting/provider selection.
