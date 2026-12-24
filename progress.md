@@ -94,3 +94,8 @@ Scope of this wave:
 - Verified that apps/web/next.config.ts uses OWEB_API_INTERNAL_URL for the server-side /api rewrite and defaults to http://127.0.0.1:8080. Browser pages use NEXT_PUBLIC_OWEB_API_URL only for a deliberate split-origin setup.
 - Clarified that browser-facing Next.js variables belong in apps/web/.env.local (ignored by Git), not the root .env.example. Removed WEB_BASE_URL and API_BASE_URL from the root template after repository-wide search found no code references to either variable.
 - Root README now distinguishes the default same-origin rewrite from split-origin CORS configuration; apps/web/README documents both paths and the correct env-file location.
+
+## Secretariat UI assertion hardening — 24 December 2026
+
+- Final code review of PR #506 caught a second ambiguous assertion before merge: the page-wide generic alert role also matches the Next.js route announcer, as demonstrated by the earlier #505 failure. Replaced it with the application-specific .auth-error selector. This preserves the intended no-application-error assertion without depending on framework accessibility markup.
+- PR #506's new head and exact-head CI must be re-read; earlier runs on superseded heads are not merge evidence.
