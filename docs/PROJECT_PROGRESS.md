@@ -987,3 +987,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #444 was closed as duplicate: its only changed file `apps/api/internal/operations/issues_history_http_integration_test.go` has the same blob SHA as the file already merged by #434.
 - PR #441 was superseded because its root progress snapshot used baseline `f9050df88876aee17703814bca92d384243401ac` and listed #434/#440 as pending after they had merged. This PR installs the root `progress.md` snapshot on current main and keeps `docs/PROJECT_PROGRESS.md` as the chronological log.
 - No runtime behavior, migration, permission, role grant, finance posting rule, archive read expansion, period-close behavior, or production infrastructure is changed in this documentation reconciliation.
+
+## Follow-up delivery wave — Operations read boundaries and immutable history (24 December 2026)
+
+- PR #450 (`test(operations): verify task and milestone project read boundaries`) adds focused PostgreSQL-backed HTTP tests for project A/B isolation on task and milestone reads, task-history actor provenance, same-project dependency projection, anonymous denial, and `no-store`. Exact head `eec57c5a45b53939289d69ffb4acfb437a2c1a20`; run `51507025410`: Web and Go API/database passed; Browser E2E was still running at capture.
+- PR #451 (`test(operations): preserve task and milestone history`) adds PostgreSQL coverage for task/milestone event UPDATE/DELETE rejection, retained event snapshots, immutable dependency endpoints/creator, and one-time dependency retirement. Exact head `c90525abd2a888697b7317012cbac5fd60afffb5`; run `51507302023` was queued at capture.
+- Both changes are test-only. They do not enable new permission grants or widen project/archive visibility. Merge only after all three required CI jobs pass on the exact head.
+- Post-merge CI runs `51505967088` (#434) and `51506153826` (#440) have now completed **SUCCESS 3/3**, correcting the earlier in-progress snapshot notes.
