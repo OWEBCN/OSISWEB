@@ -82,3 +82,9 @@ Scope of this wave:
 - PR #505 merged successfully after exact-head CI passed 3/3. Main advanced to `fd5d72745be728c6321eae73ca18545f3f6dac17`. Post-merge CI run `51551809681` is queued and remains a separate verification gate.
 - PR #506 remains open at head `031bf671706cb593d3c3606d2cbd51aa012f2ac3`; Web and Go API/database passed, Browser E2E was still running at the last check. Do not merge until it passes.
 - PR #507 now needs its base/mergeability rechecked after main advanced. If GitHub's mergeability calculation reports conflicts, reconcile against current main rather than force-moving its branch.
+
+## Current-main branch reconciliation — 24 December 2026
+
+- After PR #505 merged, PR #506 initially became non-mergeable because its CI workflow change overlapped the already-merged member-directory workflow additions. The branch was reconciled by merging current main `fd5d72745be728c6321eae73ca18545f3f6dac17` into it and preserving both member and Secretariat E2E registrations. New PR head: `26cf40df6cb4328c2dda3fe1bc2b2aba79e927c7`; GitHub now reports mergeable=true; exact-head CI run `51552109140` is in progress.
+- PR #507 documentation branch was also reconciled with current main via a two-parent merge commit. New head: `8fecfafa7253500ef3f222baf216e996d0258d01`; compare against current main shows zero commits behind and only the six intended documentation/status files changed. Await CI on this final head.
+- PR #505 post-merge CI run `51551809681` remains in progress at the latest check. Its exact-head PR CI already passed 3/3; post-merge validation remains mandatory.
