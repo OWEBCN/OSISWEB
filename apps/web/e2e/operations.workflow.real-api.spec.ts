@@ -783,12 +783,12 @@ test("real API Cashbook ledger filters, summaries, deterministic sorts, reset, a
     return day + "T" + [String(date.getHours()).padStart(2, "0"), String(date.getMinutes()).padStart(2, "0")].join(":");
   };
   const makeIncome = async (amount: string, description: string, category: string) => {
-    await page.getByLabel("Nominal").fill(amount);
-    await page.getByLabel("Mata uang (kode ISO)").fill("IDR");
-    await page.getByLabel("Kode akun").fill("cash");
-    await page.getByLabel("Kode kategori").fill(category);
-    await page.getByLabel("Keterangan").fill(description);
-    await page.getByLabel("Waktu transaksi").fill(localDateTime());
+    await page.locator("#cashbook-amount").fill(amount);
+    await page.locator("#cashbook-currency").fill("IDR");
+    await page.locator("#cashbook-account").fill("cash");
+    await page.locator("#cashbook-category").fill(category);
+    await page.locator("#cashbook-description").fill(description);
+    await page.locator("#cashbook-occurred-at").fill(localDateTime());
     await page.getByRole("button", { name: "Catat pemasukan" }).click();
     await expect(page.getByText("Pemasukan berhasil dicatat ke buku kas.")).toBeVisible();
   };
@@ -864,12 +864,12 @@ test("real API posts and reverses an income through the Cashbook UI", async ({ p
   await page.goto("/operations/cashbook");
   await expect(page.getByRole("heading", { name: "Buku Kas", exact: true })).toBeVisible();
   const description = "E2E-REVERSAL-UI-" + Date.now();
-  await page.getByLabel("Nominal").fill("12345");
-  await page.getByLabel("Mata uang (kode ISO)").fill("IDR");
-  await page.getByLabel("Kode akun").fill("cash");
-  await page.getByLabel("Kode kategori").fill("e2e-reversal");
-  await page.getByLabel("Keterangan").fill(description);
-  await page.getByLabel("Waktu transaksi").fill(new Date().toISOString().slice(0, 16));
+  await page.locator("#cashbook-amount").fill("12345");
+  await page.locator("#cashbook-currency").fill("IDR");
+  await page.locator("#cashbook-account").fill("cash");
+  await page.locator("#cashbook-category").fill("e2e-reversal");
+  await page.locator("#cashbook-description").fill(description);
+  await page.locator("#cashbook-occurred-at").fill(new Date().toISOString().slice(0, 16));
   await page.getByRole("button", { name: "Catat pemasukan" }).click();
   const originalRow = page.getByRole("row").filter({ hasText: description });
   await expect(originalRow).toBeVisible();
