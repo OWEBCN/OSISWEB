@@ -771,7 +771,7 @@ test("real API secretariat registers filter and safely export correspondence and
   await expect(page.getByLabel("Tanggal sampai")).toBeVisible();
   await expect(page.getByLabel("Urutkan").first()).toBeVisible();
   await page.getByLabel("Cari surat").fill(marker);
-  await expect(page.getByText("=1+1 " + marker)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "=1+1 " + marker })).toBeVisible();
   await page.getByLabel("Filter arah").selectOption("outgoing");
   await expect(page.getByText("Tidak ada surat yang cocok dengan pencarian dan filter.")).toBeVisible();
   await page.getByLabel("Filter arah").selectOption("incoming");
@@ -780,7 +780,7 @@ test("real API secretariat registers filter and safely export correspondence and
   await page.getByLabel("Tanggal dari").fill("2026-12-24");
   await page.getByLabel("Tanggal sampai").fill("2026-12-24");
   await page.getByLabel("Urutkan").first().selectOption("subject");
-  await expect(page.getByText("=1+1 " + marker)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "=1+1 " + marker })).toBeVisible();
   const letterDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "Ekspor CSV surat" }).click();
   const letterFile = await letterDownload;
