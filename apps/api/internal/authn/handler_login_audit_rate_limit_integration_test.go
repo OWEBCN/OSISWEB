@@ -179,7 +179,11 @@ func TestLoginHandlerRateLimitsAndAuditsAnonymousAttemptsWithoutCredentials(t *t
 		if event.action == "auth.login.succeeded" {
 			expectedIP = successIP
 		}
-		if !event.ipAddress.Valid || event.ipAddress.String != expectedIP {
+		actualIP := ""
+		if event.ipAddress.Valid {
+			actualIP = strings.SplitN(event.ipAddress.String, "/", 2)[0]
+		}
+		if actualIP != expectedIP {
 			t.Fatalf("audit IP=%#v, want server-derived remote address %q (forwarded IP must be ignored)", event.ipAddress, expectedIP)
 		}
 		switch event.action {
