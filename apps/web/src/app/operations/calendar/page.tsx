@@ -57,6 +57,13 @@ function formatDate(value: string): string {
 
 function isDateOnly(value: string): boolean { return /^\d{4}-\d{2}-\d{2}$/.test(value); }
 
+function localDateKey(value: string): string {
+  if (isDateOnly(value)) return value;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
 function icsDate(value: string): string {
   if (isDateOnly(value)) return "VALUE=DATE:" + value.replace(/-/g, "");
   const date = new Date(value);
@@ -130,6 +137,9 @@ export default function OperationsCalendarPage() {
   const [query, setQuery] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [prokerFilter, setProkerFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState<"date_asc" | "date_desc" | "title" | "proker">("date_asc");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
@@ -220,18 +230,36 @@ export default function OperationsCalendarPage() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  const prokerOptions = useMemo(() => Array.from(new Map(entries.map((entry) => [entry.prokerCode, entry.prokerTitle])).entries()).sort(([a], [b]) => a.localeCompare(b, "id")), [entries]);
+  const statusOptions = useMemo(() => Array.from(new Set(entries.map((entry) => entry.status))).sort((a, b) => a.localeCompare(b, "id")), [entries]);
   const visibleEntries = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("id-ID");
-    return entries.filter((entry) => {
+    const filtered = entries.filter((entry) => {
       if (kind !== "all" && entry.kind !== kind) return false;
+      if (prokerFilter !== "all" && entry.prokerCode !== prokerFilter) return false;
+      if (statusFilter !== "all" && entry.status !== statusFilter) return false;
       const entryDate = parseDate(entry.startsAt);
-      if (fromDate && entryDate < parseDate(fromDate)) return false;
-      if (toDate && entryDate >= parseDate(toDate) + 24 * 60 * 60 * 1000) return false;
+      const entryDay = localDateKey(entry.startsAt);
+      if (!Number.isFinite(entryDate) || !entryDay) return false;
+      if (fromDate && entryDay < fromDate) return false;
+      if (toDate && entryDay > toDate) return false;
       if (!normalized) return true;
       return [entry.title, entry.prokerCode, entry.prokerTitle, entry.status]
         .some((value) => value.toLocaleLowerCase("id-ID").includes(normalized));
     });
-  }, [entries, kind, query, fromDate, toDate]);
+    return filtered.sort((a, b) => {
+      if (sortOrder === "title") return a.title.localeCompare(b.title, "id") || a.id.localeCompare(b.id);
+      if (sortOrder === "proker") return a.prokerCode.localeCompare(b.prokerCode, "id") || parseDate(a.startsAt) - parseDate(b.startsAt) || a.id.localeCompare(b.id);
+      const dateOrder = parseDate(a.startsAt) - parseDate(b.startsAt);
+      return (sortOrder === "date_desc" ? -dateOrder : dateOrder) || a.id.localeCompare(b.id);
+    });
+  }, [entries, kind, query, fromDate, toDate, prokerFilter, statusFilter, sortOrder]);
+  const kindCounts = useMemo(() => ({
+    activity: entries.filter((entry) => entry.kind === "activity").length,
+    milestone: entries.filter((entry) => entry.kind === "milestone").length,
+    task: entries.filter((entry) => entry.kind === "task").length,
+  }), [entries]);
+  const resetFilters = () => { setKind("all"); setQuery(""); setFromDate(""); setToDate(""); setProkerFilter("all"); setStatusFilter("all"); setSortOrder("date_asc"); };
 
   return (
     <main className="auth-page directory-page">
@@ -255,11 +283,18 @@ export default function OperationsCalendarPage() {
               <option value="task">Tugas</option>
             </select>
             <label htmlFor="calendar-search">Cari</label>
-            <input id="calendar-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Judul atau kode Proker" />
+            <input id="calendar-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Judul, kode, status, atau Proker" />
+            <label htmlFor="calendar-proker">Proker</label>
+            <select id="calendar-proker" value={prokerFilter} onChange={(event) => setProkerFilter(event.target.value)}><option value="all">Semua Proker</option>{prokerOptions.map(([code, title]) => <option key={code} value={code}>{code} · {title}</option>)}</select>
+            <label htmlFor="calendar-status">Status</label>
+            <select id="calendar-status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Semua status</option>{statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}</select>
+            <label htmlFor="calendar-sort">Urutkan</label>
+            <select id="calendar-sort" value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)}><option value="date_asc">Tanggal terdekat</option><option value="date_desc">Tanggal terjauh</option><option value="title">Judul A–Z</option><option value="proker">Kode Proker</option></select>
             <label htmlFor="calendar-from">Dari</label>
-            <input id="calendar-from" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+            <input id="calendar-from" type="date" max={toDate || undefined} value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
             <label htmlFor="calendar-to">Sampai</label>
-            <input id="calendar-to" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+            <input id="calendar-to" type="date" min={fromDate || undefined} value={toDate} onChange={(event) => setToDate(event.target.value)} />
+            <button type="button" onClick={resetFilters}>Reset filter</button>
             <button type="button" onClick={() => void refresh()} disabled={loading}>Muat ulang</button>
             <button type="button" disabled={visibleEntries.length === 0} onClick={() => {
               const blob = new Blob([buildICS(visibleEntries)], { type: "text/calendar;charset=utf-8" });
@@ -277,7 +312,7 @@ export default function OperationsCalendarPage() {
 
         {!loading && !error && (
           <section className="member-detail-section" aria-label="Daftar jadwal Proker">
-            <p>{visibleEntries.length} item jadwal</p>
+            <p role="status">{visibleEntries.length} dari {entries.length} item jadwal · {kindCounts.activity} kegiatan · {kindCounts.milestone} milestone · {kindCounts.task} tugas</p>
             {visibleEntries.length === 0 ? (
               <p className="directory-empty">Tidak ada kegiatan atau tenggat yang cocok dengan filter ini.</p>
             ) : (
