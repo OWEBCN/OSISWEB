@@ -6,7 +6,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `7546a5d3b17dbd610aa5ad5a8854e071a01e2da9`
+- **Main terakhir diverifikasi:** `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1` (merge PR #544).
 - **Tanggal:** 25 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
@@ -20,6 +20,7 @@
 - **Cashbook budget currency integrity:** PR #541 merged sebagai `141f882fc3b3dcfdb1c6b2965ca7e29e78ae9ac5`; exact-head run `51640250073` lulus 3/3.
 - **Finance Budget vs Actual:** PR #542 merged sebagai `47946ed41e50dcb32f2480b6a9b3111f7785c310`; exact-head CI run `51643467162` lulus 3/3 (Web, Go API/database, Browser E2E).
 - **Fund Request approved-budget selector:** PR #543 merged sebagai `7546a5d3b17dbd610aa5ad5a8854e071a01e2da9`; exact-head CI run `51645261699` lulus 3/3.
+- **M2.6 Division Event Readiness:** PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head CI run `51646528681` lulus 3/3. Post-merge run `51647201870`: Web dan Go API/database lulus; Browser E2E masih berjalan pada pemeriksaan terakhir.
 
 ## Status milestone
 
@@ -124,7 +125,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 47 | Finance | Preserve budget revision currency at disbursement | PR #541 merged as `141f882fc3b3dcfdb1c6b2965ca7e29e78ae9ac5`; exact-head run `51640250073` passed 3/3 | Preserve the same currency source in any future settlement/refund/reporting workflow. |
 | 48 | Finance | Budget vs Actual reporting | PR #542 merged as `47946ed41e50dcb32f2480b6a9b3111f7785c310`; exact-head run `51643467162` passed 3/3 | Follow up only with separately approved finance policy; keep category-code matching clearly aggregate-only. |
 | 49 | Finance | Fund Request approved-budget selector | PR #543 merged as `7546a5d3b17dbd610aa5ad5a8854e071a01e2da9`; exact-head run `51645261699` passed 3/3 | No draft revision selectable; requested amount remains explicit and manual-ID fallback remains available. |
-| 50 | M2.6 | Division event readiness workspace | PR #544 in progress; read-only division/Proker selector, activity readiness overview, project-scoped needs/rundown details, filters, and CSV export | Exact-head Web and Browser E2E must pass; verify project-scope permission denial remains visible and no mutation/finance routes are introduced. |
+| 50 | M2.6 | Division event readiness workspace | PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head run `51646528681` lulus 3/3 | Post-merge run `51647201870`: Web dan Go API/database lulus; Browser E2E masih berjalan pada pemeriksaan terakhir. Fitur tetap baca-saja dan project-scoped. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
 - PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
@@ -1198,3 +1199,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Detail kebutuhan dan rundown dipanggil melalui endpoint project-scope yang sudah ada. Penolakan 403 tidak dialihkan ke query unscoped.
 - Mendukung filter divisi/Proker, pencarian kegiatan, status, pengurutan, ringkasan kesiapan, detail kebutuhan/rundown, dan ekspor CSV formula-safe.
 - Tidak membuat inventory, procurement, attendance, reservation, permission baru, atau mutasi Finance.
+
+
+## 25 Desember 2026 — M2.6 Division Event Readiness workspace (PR #544)
+
+- PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1` dari exact head `1380616e56029573e9f7c020d9c37613cabee306`.
+- Exact-head CI run `51646528681` lulus 3/3: Web checks, Go API/database, dan Browser E2E dengan Go API + PostgreSQL.
+- Workspace `/operations/divisions/event-readiness` menyediakan pemilihan divisi/Proker, pencarian/filter/urutan kegiatan, ringkasan kesiapan, detail kebutuhan/rundown, dan CSV formula-safe.
+- Semua sumber detail tetap project-scoped; penolakan izin tidak dialihkan ke query unscoped. Tidak ada mutasi, permission baru, inventory/procurement, attendance, reservation, atau Finance posting.
+- Post-merge push CI run `51647201870`: Web dan Go API/database lulus; Browser E2E masih `in_progress` pada pemeriksaan terakhir. Wajib cek hasil terminal sebelum menandai post-merge validation lengkap.
