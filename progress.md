@@ -1234,3 +1234,15 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Browser E2E mencakup seluruh lima divisi dan ketiga sumber, filter, privasi, serta unduhan CSV saat ada data. 30 unit acceptance di matriks adalah cakupan verifikasi (6 × 5 divisi), bukan klaim 30 fitur telah lulus.
 - Exact-head CI untuk branch v2 belum dijalankan pada saat catatan ini ditulis. Wajib lulus Web checks, Go API/database, dan Browser E2E dengan Go API/PostgreSQL sebelum merge.
 - Midtrans tetap deferred dan tidak termasuk scope pekerjaan aktif.
+
+
+## Secretariat Register workspace — 25 December 2026
+
+The existing period-scoped correspondence/document register workspace gains usability and export controls without changing its canonical API or policy boundary:
+
+- Correspondence: search, incoming/outgoing filter, inclusive date range, four deterministic sort modes, visible counts, reset, and filtered CSV export.
+- Documents: search, category filter derived only from visible period-scoped records, three sort modes, visible counts, reset, and filtered CSV export.
+- CSV neutralizes formula-leading cells, quotes embedded delimiters/quotes, and uses UTF-8 BOM + CRLF.
+- Version history displays only metadata returned by the period-scoped version API (filename, media type, byte size, recorded timestamp, checksum, note). It explicitly does not imply physical file upload or download.
+- Real-API E2E creates isolated correspondence/document/version metadata, validates filters and sorting, downloads both CSVs, and verifies formula neutralization.
+- No schema, permissions, role grants, physical storage, private download route, or file lifecycle changes.
