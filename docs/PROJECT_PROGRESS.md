@@ -1035,3 +1035,8 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #490 stale-finalization-lease test is open at exact head `26230a570630094d5813f93ce464ae37ca706c59`; run `51513311057` has Web SUCCESS while Go API/database and Browser E2E are in progress.
 - PR #489 was closed as a duplicate of merged PR #486. The root progress snapshot is already present on main from #486; the current update is being prepared as a fresh documentation PR based on main `9d167f858f626fdbc1c8a12d9fac9beacd6afc20`.
 - Backlog reconciliation: OWB-059/060 and OWB-064 are PASS based on direct scope/concurrency integration tests; OWB-061 remains PARTIAL because historical-read boundaries are not yet established. OWB-203 remains UNVERIFIED as a broader actor/request/period/object identity requirement.
+
+## CI reference correction — documentation PRs
+
+- PR #482 exact-head CI is `51511778404` (Web, Go API/database, Browser E2E all SUCCESS); post-merge CI is `51511809767` (3/3 SUCCESS).
+- PR #486 introduced the root progress snapshot. Its post-merge push CI is `51512797201` (Web, Go API/database, Browser E2E all SUCCESS); exact-head run was not separately captured in this audit.
