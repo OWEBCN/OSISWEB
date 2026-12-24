@@ -1,0 +1,255 @@
+package operations
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidencescan"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
+)
+
+func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	db.SetMaxOpenConns(8)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+
+	createUser := func(prefix string) string {
+		t.Helper()
+		var userID string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO identity.users(username,password_hash,status)
+			VALUES($1,'integration-test-only-placeholder','active')
+			RETURNING id::text
+		`, prefix+"_"+suffix).Scan(&userID); err != nil {
+			t.Fatalf("create %s user: %v", prefix, err)
+		}
+		return userID
+	}
+
+	creatorID := createUser("fund_disbursement_creator")
+	submitterID := createUser("fund_disbursement_submitter")
+	reviewerID := createUser("fund_disbursement_reviewer")
+	pembinaID := createUser("fund_disbursement_pembina")
+	verifierID := createUser("fund_disbursement_verifier")
+	disburserID := createUser("fund_disbursement_treasurer")
+	periodID := createPeriodLockFixture(t, db, "draft")
+	requestID := createFundRequestReadFixture(t, db, periodID, creatorID, suffix, "atomic-disbursement")
+
+	// Prepare a genuinely clean evidence version and complete the required
+	// submit -> review -> Pembina decision -> Treasurer verification workflow.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin fund-request workflow fixture: %v", err)
+	}
+	var evidenceID, evidenceVersionID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_request_evidence(fund_request_id,period_id,label,created_by)
+		VALUES($1::uuid,$2::uuid,'Payment receipt',$3::uuid)
+		RETURNING id::text
+	`, requestID, periodID, creatorID).Scan(&evidenceID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("create evidence metadata: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_request_evidence_versions(
+			evidence_id,fund_request_id,period_id,version_number,storage_object_id,
+			original_file_name,media_type,byte_size,checksum_sha256,uploaded_by
+		) VALUES($1::uuid,$2::uuid,$3::uuid,1,gen_random_uuid(),'receipt.pdf',
+			'application/pdf',1234,repeat('a',64),$4::uuid)
+		RETURNING id::text
+	`, evidenceID, requestID, periodID, creatorID).Scan(&evidenceVersionID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("create evidence version: %v", err)
+	}
+	if err := evidencescan.RecordTerminalResult(ctx, tx, evidenceVersionID, evidencescan.VerdictClean); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("record clean evidence scan: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_requests
+		SET evidence_status='provided',
+		    status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, requestID, submitterID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("submit evidenced request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_requests
+		SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, requestID, reviewerID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("record independent review: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_requests
+		SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, requestID, pembinaID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("record Pembina approval: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_requests
+		SET status='verified',verified_by=$2::uuid,verified_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, requestID, verifierID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("record independent Treasurer verification: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit fund-request workflow fixture: %v", err)
+	}
+
+	var roleID, permissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Fund request disbursement integration role')
+		RETURNING id::text
+	`, "fund_disburse_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create disbursement test role: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text FROM access.permissions
+		WHERE permission_code='finance.fund_request.disburse'
+	`).Scan(&permissionID); err != nil {
+		t.Fatalf("resolve disbursement permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id)
+		VALUES($1::uuid,$2::uuid)
+	`, roleID, permissionID); err != nil {
+		t.Fatalf("grant test-only disbursement permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+	`, disburserID, roleID, periodID); err != nil {
+		t.Fatalf("assign test-only disbursement permission: %v", err)
+	}
+
+	handler, err := NewHandler(
+		db,
+		fundRequestReadIntegrationSession{userID: disburserID},
+		authz.NewService(db),
+		func(next http.Handler) http.Handler { return next },
+	)
+	if err != nil {
+		t.Fatalf("create operations handler: %v", err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	callDisbursement := func() *httptest.ResponseRecorder {
+		t.Helper()
+		path := "/api/v1/operations/periods/" + periodID + "/fund-requests/" + requestID + "/disburse"
+		body := `{"reference":"PAY-TEST-001","account_code":"cash-main"}`
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)).WithContext(ctx)
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(&http.Cookie{
+			Name: session.CookieName, Value: "finance-fund-request-read-integration-session",
+		})
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		return response
+	}
+
+	first := callDisbursement()
+	if first.Code != http.StatusOK {
+		t.Fatalf("first disbursement status=%d body=%s, want 200", first.Code, first.Body.String())
+	}
+
+	var status, reference string
+	if err := db.QueryRowContext(ctx, `
+		SELECT status,disbursement_reference
+		FROM finance.fund_requests WHERE id=$1::uuid AND period_id=$2::uuid
+	`, requestID, periodID).Scan(&status, &reference); err != nil {
+		t.Fatalf("read disbursed fund request: %v", err)
+	}
+	if status != "disbursed" || reference != "PAY-TEST-001" {
+		t.Fatalf("fund request=(%q,%q), want (disbursed,PAY-TEST-001)", status, reference)
+	}
+
+	var ledgerCount, cashbookEventCount, fundRequestEventCount, auditCount int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions
+		WHERE source_fund_request_id=$1::uuid AND period_id=$2::uuid
+		  AND transaction_type='fund_disbursement' AND direction='out'
+		  AND amount=1000 AND currency_code='IDR'
+		  AND account_code='cash-main' AND created_by=$3::uuid
+	`, requestID, periodID, disburserID).Scan(&ledgerCount); err != nil {
+		t.Fatalf("count linked cashbook outflow: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_events e
+		JOIN finance.cashbook_transactions c ON c.id=e.transaction_id
+		WHERE c.source_fund_request_id=$1::uuid AND c.period_id=$2::uuid
+	`, requestID, periodID).Scan(&cashbookEventCount); err != nil {
+		t.Fatalf("count generated cashbook event: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.fund_request_events
+		WHERE fund_request_id=$1::uuid AND period_id=$2::uuid AND event_type='disbursed'
+	`, requestID, periodID).Scan(&fundRequestEventCount); err != nil {
+		t.Fatalf("count disbursement workflow event: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.fund_request.disbursed'
+		  AND entity_type='fund_request' AND entity_id=$2::uuid
+	`, disburserID, requestID).Scan(&auditCount); err != nil {
+		t.Fatalf("count disbursement audit event: %v", err)
+	}
+	if ledgerCount != 1 || cashbookEventCount != 1 || fundRequestEventCount != 1 || auditCount != 1 {
+		t.Fatalf("disbursement side effects ledger/cashbook-event/fund-event/audit=%d/%d/%d/%d; want 1/1/1/1",
+			ledgerCount, cashbookEventCount, fundRequestEventCount, auditCount)
+	}
+
+	// A repeated API request must fail closed and must not duplicate any
+	// immutable financial or audit history.
+	second := callDisbursement()
+	if second.Code != http.StatusConflict {
+		t.Fatalf("duplicate disbursement status=%d body=%s, want 409", second.Code, second.Body.String())
+	}
+	var duplicateLedgerCount, duplicateCashbookEventCount, duplicateFundRequestEventCount, duplicateAuditCount int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions
+		WHERE source_fund_request_id=$1::uuid AND period_id=$2::uuid
+	`, requestID, periodID).Scan(&duplicateLedgerCount); err != nil {
+		t.Fatalf("count ledger after duplicate disbursement: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_events e
+		JOIN finance.cashbook_transactions c ON c.id=e.transaction_id
+		WHERE c.source_fund_request_id=$1::uuid AND c.period_id=$2::uuid
+	`, requestID, periodID).Scan(&duplicateCashbookEventCount); err != nil {
+		t.Fatalf("count cashbook events after duplicate disbursement: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.fund_request_events
+		WHERE fund_request_id=$1::uuid AND period_id=$2::uuid AND event_type='disbursed'
+	`, requestID, periodID).Scan(&duplicateFundRequestEventCount); err != nil {
+		t.Fatalf("count fund-request events after duplicate disbursement: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.fund_request.disbursed'
+		  AND entity_type='fund_request' AND entity_id=$2::uuid
+	`, disburserID, requestID).Scan(&duplicateAuditCount); err != nil {
+		t.Fatalf("count audit after duplicate disbursement: %v", err)
+	}
+	if duplicateLedgerCount != 1 || duplicateCashbookEventCount != 1 ||
+		duplicateFundRequestEventCount != 1 || duplicateAuditCount != 1 {
+		t.Fatalf("duplicate disbursement changed immutable history ledger/cashbook-event/fund-event/audit=%d/%d/%d/%d; want 1/1/1/1",
+			duplicateLedgerCount, duplicateCashbookEventCount, duplicateFundRequestEventCount, duplicateAuditCount)
+	}
+}

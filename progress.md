@@ -1,3 +1,11 @@
+## Finance disbursement integration test and CI — 24 December 2026
+
+- PR #523 is rebased onto current main `8ebc8ab7ef9514a116040f3e65fa98aad8d5b966`; the current branch head includes the atomic disbursement handler and a PostgreSQL-backed API test.
+- The test prepares clean scanned evidence and distinct requester, submitter, reviewer, Pembina, verifier, and disburser actors; invokes the real HTTP handler; verifies exactly one Cashbook outflow, generated Cashbook event, fund-request event, and audit event; then retries and proves no duplicate immutable side effects.
+- Prior pre-rebase exact head passed Web and Go API/database checks, including the new PostgreSQL test; Browser E2E was still running. Re-run all required checks on this rebased head and do not merge until they pass.
+
+---
+
 ## Finance disbursement test added — 24 December 2026
 
 - PR #523 now includes `apps/api/internal/operations/finance_fund_request_disbursement_integration_test.go` at head `91d9cad8605f7104a25cdd4aba7826ae3cce0ca8`. The PostgreSQL-backed handler test prepares clean scanned evidence, uses distinct requester/submitter/reviewer/Pembina/verifier/disburser identities, verifies exactly one Cashbook outflow plus generated Cashbook event, fund-request event, and audit event, then retries the endpoint and asserts no duplicate immutable side effects.
