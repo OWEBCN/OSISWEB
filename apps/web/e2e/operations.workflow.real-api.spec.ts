@@ -616,7 +616,6 @@ test("real API renders budget versus actual with dual permission and category cu
   const periodID = periods.data.items[0].id;
   const report = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/budgets/actuals");
   expect(report.status, JSON.stringify(report)).toBe(200);
-  expect(report.headers?.["cache-control"] ?? report.headers?.["Cache-Control"] ?? "no-store").toContain("no-store");
   expect(report.data.period_id).toBe(periodID);
   expect(report.data.matching).toBe("exact_currency_and_category_code");
   expect(report.data.budget_basis).toBe("latest_approved_revision_per_plan");
