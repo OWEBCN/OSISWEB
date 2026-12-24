@@ -1310,3 +1310,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #557 post-merge push validation run `51661018348` completed SUCCESS 3/3 on merge commit `87b870a5cbf9fbe87b78fa3bca80f97a4dbe0b49`. This confirms the merged Fund Request Workspace batch on main; earlier progress references to post-merge validation pending are superseded.
 
 - PR #560 exact-head run `51661827635` on head `279e6635d94ea2d56569a3fe6a4f5f2f75e3d4e1` is now registered and all three jobs (Web, Go API/database, Browser E2E) are in progress. Earlier runs on prior heads are superseded.
+
+
+## 25 Desember 2026 — Budget Plan Workspace E2E selector correction
+
+- PR #560 exact-head run `51662009036` on the then-current head failed only Browser E2E; Web checks and Go API/database passed. The failure was an ambiguous Playwright label lookup: `getByLabel("Cakupan")` matched both the create-form scope selector and the new list filter `Cakupan anggaran`.
+- Corrected the test to use exact label matching (`getByLabel("Cakupan", { exact: true })`) without changing product behavior, API, authorization, or acceptance criteria. Commit: `b27451192c6be248ed445f93e3a73ff70b187771`.
+- A fresh exact-head Web, Go API/database, and real-API Browser E2E run is required for the updated PR #560 head before merge.
+- PR #559 exact-head run `51661994469` passed all three jobs on head `85097b19cd643d2458f25e1043b7d96e3dfa7b30`; verify current base/head and obtain review before merge. Post-merge CI remains required.
