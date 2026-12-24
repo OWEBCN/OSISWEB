@@ -19,15 +19,12 @@ func (f evidenceObjectRoundTripper) RoundTrip(request *http.Request) (*http.Resp
 func evidenceObjectResponse(status int, body string) *http.Response {
 	return &http.Response{
 		StatusCode: status,
-		Header: http.Header{"Content-Length": []string{stringLength(body)}},
+		Header: make(http.Header),
 		Body: io.NopCloser(strings.NewReader(body)),
 		ContentLength: int64(len(body)),
 	}
 }
 
-func stringLength(value string) string {
-	return strconv.Itoa(len(value))
-}
 
 func evidenceObjectTestPresigner(t *testing.T) *objectstorage.R2Presigner {
 	t.Helper()
