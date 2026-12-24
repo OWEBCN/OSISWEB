@@ -58,6 +58,48 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Bukti historis 
 
 ---
 
+## Gelombang eksekusi paralel — 30 jalur kerja (24 Desember 2026)
+
+Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 30 pencarian kode tambahan dan pemeriksaan compare terhadap 30 branch kandidat. Ini adalah hasil discovery dan antrean kerja, **bukan klaim bahwa 30 fitur sudah selesai**. Status di bawah menjaga pemisahan antara implementasi yang ada, pekerjaan yang belum ada, dan gate kebijakan/infrastruktur.
+
+| # | Area | Jalur kerja | Temuan terverifikasi awal | Eksekusi berikutnya |
+|---:|---|---|---|---|
+| 1 | Finance | Cashbook reversal | PR #531 dibuka; exact-head CI berjalan | Lulus seluruh CI, lalu merge; bukan refund bank. |
+| 2 | Finance | Dues/iuran | Belum ada workflow yang ditemukan | Implementasi setelah aturan nominal, cadence, due date, exemption, dan late fee ditentukan; nilai tetap configurable. |
+| 3 | Finance | Midtrans notification webhook | Adapter + signature verifier sudah ada; webhook end-to-end belum ditemukan | Bangun handler setelah payment/order persistence contract siap; gunakan signature secret terpisah. |
+| 4 | Finance | Payment reconciliation | Belum ada rekonsiliasi end-to-end | Implementasikan idempotent status reconciliation setelah webhook/order lifecycle. |
+| 5 | Finance | Finance reporting/export | Masih menjadi gap backlog | Bangun laporan dari ledger dan workflow kanonis dengan permission + audit. |
+| 6 | Finance | Period closeout/handover | Belum MVP-complete | Lengkapi setelah policy handover/closeout dan audit trail disahkan; periode tetap final. |
+| 7 | Finance | Budget amount/JSON boundaries | Fondasi budget sudah ada; cari regression test dan closeout edges | Audit dan tambah integration tests yang membuktikan batas nominal dan JSON strictness. |
+| 8 | Finance security | Scanner worker operations | Code-level scanner ada; worker produksi/provider belum dipilih | Selesaikan runbook provider-neutral; deployment tetap menunggu pilihan infrastruktur. |
+| 9 | Finance security | Private evidence download | Route dan lifecycle ada | Audit IDOR, fresh authorization, cache/no-store, and audit event regression. |
+| 10 | Finance security | Cashbook history scope | Route history ada | Tambahkan/rekonsiliasi test cross-period transaction-ID substitution. |
+| 11 | M2.5 | Notification center | Belum ada service/kanal yang disetujui | Definisikan ownership, privacy, retention, delivery, dedupe sebelum implementasi. |
+| 12 | M2.5 | Global search | Belum ada endpoint/index yang disetujui | Rancang scoped search dari API kanonis; tidak membuat indeks lintas izin. |
+| 13 | M2.5 | Activity feed | Belum ada API generik | Bangun allowlisted projection dari immutable events setelah visibility policy jelas. |
+| 14 | M2.5 | Meetings/minutes | Belum ditemukan implementasi domain | Implementasikan lifecycle rapat/notulen setelah owner, participant visibility, and retention rules. |
+| 15 | M2.5 | Calendar | Read-only Proker projection sudah merged | Perluas hanya dari sumber kanonis dengan visibility filter; jangan agregasi payload privat. |
+| 16 | M2.6 | HUMAS | Belum ditemukan module runtime | Bangun di atas Proker/activities kanonis; campaign/content model dan approval boundary. |
+| 17 | M2.6 | PSDM | Belum ditemukan module runtime | Bangun member development/attendance view dengan privacy and scope rules. |
+| 18 | M2.6 | MENFOKOM | Belum ditemukan module runtime | Bangun publication/content workflow; publikasi hanya field yang diizinkan. |
+| 19 | M2.6 | KESBUD | Belum ditemukan module runtime | Bangun event planning/readiness dari Proker kanonis; bukan ledger terpisah. |
+| 20 | M2.6 | BUMF | Batas modul ditetapkan; runtime belum ditemukan | Bangun business proposal/inventory/activity, pisahkan pencatatan dari posting Cashbook. |
+| 21 | M3 | Public portal | Privacy boundary doc tersedia; publication approval belum ada | Implementasi allowlist public content only after explicit field approval. |
+| 22 | M3 | Recruitment | Permission catalog ada; handler/page/application table tidak ditemukan pada pencarian awal | Bangun applicant workflow dan status transitions dengan private applicant data. |
+| 23 | M3 | AspiWa | Belum ditemukan table/handler | Definisikan anonymous vs authenticated submission, moderation, retention, and abuse controls. |
+| 24 | M3 | Public membership data | Boundary doc tersedia | Bangun read model publik yang allowlisted; tidak expose personal/member-private fields. |
+| 25 | M4 | Tutorial/onboarding | Belum ditemukan runtime feature | Bangun tutorial progress state dan content management tanpa menambah akses sensitif. |
+| 26 | M4 | AI assistant | Authorization boundary doc tersedia; provider/action belum dipilih | Implementasi hanya authorized API calls, human approval for mutations, no service-role bypass. |
+| 27 | M4 | PWA/offline | Service worker/offline workflow tidak ditemukan | Rancang cache allowlist; jangan cache finance/member private data. |
+| 28 | M5 | Backup/restore | Provider-neutral readiness checklist tersedia | Lengkapi restore drill, integrity checks, RPO/RTO approval without assuming hosting. |
+| 29 | M5 | Health/observability | Belum ditemukan health/readiness coverage yang memadai | Audit probes, metrics, logs, alerts, and privacy-safe retention. |
+| 30 | M5 | Accessibility | Belum ada hasil audit lengkap dari discovery search | Tambah automated accessibility checks dan keyboard/screen-reader E2E. |
+| 31 | Cross-cutting | Stale branch reconciliation | 30 branch diffs diperiksa; mayoritas diverged/behind dan duplicate test variants | Jangan merge branch lama secara massal; port only unique, still-missing evidence after file-level comparison. |
+
+- Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
+- PR #531 adalah implementasi pertama dari gelombang ini: Cashbook income reversal, exact-head CI masih berjalan. PR #530 tetap menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
+- Gate yang membutuhkan keputusan pengguna atau pilihan infrastruktur tidak akan dilewati dengan asumsi buatan. Jalur yang independen tetap dikerjakan paralel.
+
 ## Riwayat lengkap implementasi dan keputusan
 
 ## 24 Desember 2026 — Pemisahan status dan riwayat dokumentasi (PR #529)
