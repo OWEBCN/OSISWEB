@@ -220,7 +220,7 @@ export default function FundRequestWorkspacePage() {
     const fields = ["Keperluan", "Kategori", "Nominal", "Status", "Status bukti", "Dibuat"];
     const cell = (value: string | number) => {
       let text = String(value ?? "");
-      if (/^[\\s\\u0000-\\u001f]*[=+@-]/.test(text)) text = "'" + text;
+      if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text;
       return '"' + text.replace(/"/g, '""') + '"';
     };
     const rows = filteredItems.map((item) => [
@@ -228,7 +228,7 @@ export default function FundRequestWorkspacePage() {
       item.evidence_status === "provided" ? "Tersedia" : "Menunggu bukti",
       new Date(item.created_at).toISOString(),
     ]);
-    const csv = "\\uFEFF" + [fields, ...rows].map((row) => row.map(cell).join(",")).join("\\r\\n") + "\\r\\n";
+    const csv = "\uFEFF" + [fields, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url; anchor.download = "permintaan-dana.csv"; anchor.click();
