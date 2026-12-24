@@ -694,6 +694,49 @@ test("real API budget workspace selects canonical period-scoped division and Pro
   await expect(page.getByRole("button", { name: "Buat anggaran" })).toBeVisible();
 });
 
+test("real API budget plan workspace filters, summaries, sorting, reset, and CSV state", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/budgets");
+  await expect(page.getByRole("heading", { name: "Anggaran dan Revisi", exact: true })).toBeVisible();
+  const search = page.getByLabel("Cari anggaran");
+  const scope = page.getByLabel("Cakupan anggaran");
+  const status = page.getByLabel("Status anggaran");
+  const sort = page.getByLabel("Urutkan");
+  await expect(search).toBeVisible();
+  await expect(scope).toHaveValue("all");
+  await expect(status).toHaveValue("all");
+  await expect(sort).toHaveValue("title_asc");
+  await expect(scope.locator("option")).toHaveCount(4);
+  await expect(status.locator("option")).toHaveCount(6);
+  await expect(sort.locator("option")).toHaveCount(4);
+  await expect(page.getByLabel("Ringkasan daftar anggaran")).toContainText("Total dimuat:");
+  await expect(page.getByLabel("Ringkasan daftar anggaran")).toContainText("Ditampilkan:");
+  const exportButton = page.getByRole("button", { name: /Ekspor CSV/ });
+  await search.fill("E2E-BUDGET-PLAN-NO-MATCH-987654321");
+  await expect(page.getByText("Tidak ada anggaran yang cocok dengan filter.")).toBeVisible();
+  await expect(exportButton).toBeDisabled();
+  await scope.selectOption("division");
+  await status.selectOption("approved");
+  await sort.selectOption("revision_desc");
+  await expect(scope).toHaveValue("division");
+  await expect(status).toHaveValue("approved");
+  await expect(sort).toHaveValue("revision_desc");
+  await page.getByRole("button", { name: "Reset filter" }).click();
+  await expect(search).toHaveValue("");
+  await expect(scope).toHaveValue("all");
+  await expect(status).toHaveValue("all");
+  await expect(sort).toHaveValue("title_asc");
+  if (await exportButton.isEnabled()) {
+    const downloadPromise = page.waitForEvent("download");
+    await exportButton.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("daftar-anggaran.csv");
+    const stream = await download.createReadStream();
+    expect(stream).not.toBeNull();
+  }
+});
+
+
 test("real API renders fund request budget picker with manual ID fallback and no invented amount", async ({ page }) => {
   await signIn(page, approverUsername);
   await page.goto("/operations/fund-requests");
