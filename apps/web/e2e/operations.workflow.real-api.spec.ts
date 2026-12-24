@@ -668,7 +668,7 @@ test("real API budget workspace selects canonical period-scoped division and Pro
   await expect(page.getByRole("heading", { name: "Anggaran dan Revisi", exact: true })).toBeVisible();
   await scopesLoaded;
   await expect(page.getByLabel("Periode")).toHaveValue(periodID);
-  const scope = page.getByLabel("Cakupan");
+  const scope = page.getByLabel("Cakupan", { exact: true });
 
   await scope.selectOption("division");
   if (scopes.data.divisions.length > 0) {
