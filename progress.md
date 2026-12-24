@@ -1294,3 +1294,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Replacement branch `feat/fund-request-workspace-controls-v3` is based on current `main`, carries the 36-unit Fund Request workspace controls, preserves #552's merged E2E/CI work, and fixes the empty-list/active-filter state distinction. Real-API E2E test is added to the API/PostgreSQL job exclusion list for the API-less Web job.
 - Controls: search by purpose/category/status; lifecycle and evidence filters; four deterministic sorts; total/visible counts; visible nominal total; full-list status summary; reset; formula-safe filtered CSV; and stale-response protection on period changes.
 - Exact-head CI 3/3 remains required before merge. No API/schema/permission/role/account-code/dues-policy/payment-provider changes. Midtrans remains deferred.
+
+
+## 25 Desember 2026 — Fund Request Workspace merged; Cashbook Ledger v2 rebased
+
+- PR #557 Fund Request Workspace controls merged as `87b870a5cbf9fbe87b78fa3bca80f97a4dbe0b49` after exact-head run `51660276795` passed 3/3 on head `88d51ee827b537e111f120fe13e38f5870a84787`. This supersedes the earlier progress checkpoint that showed Browser E2E in progress.
+- PR #555 post-merge push run `51660019562` passed 3/3. Evidence dimension guard remains merged with 34 boundary/regression cases.
+- Original Cashbook batch PR #558 was based on the pre-#557 main and is superseded by branch `feat/cashbook-ledger-workspace-controls-v2`, created from current main after #557 merged. Only the Cashbook page, its isolated real-API E2E test, workflow exclusion, 41-unit matrix, and progress record are ported; merged Fund Request work remains on main.
+- Cashbook ledger controls include search, direction/type/currency/account/category filters, inclusive local-date bounds, five deterministic sorts, loaded/visible counts, currency-separated incoming/outgoing summaries, reset, and formula-safe filtered CSV. Browser-unsafe nominal values suppress totals and disable export rather than presenting rounded financial data.
+- Exact-head Web, Go API/database, and Browser E2E 3/3 required before merge. No API/schema/permission/role, account/currency defaults, dues/late-fee policy, bank reconciliation, or payment provider changes; Midtrans remains deferred.
