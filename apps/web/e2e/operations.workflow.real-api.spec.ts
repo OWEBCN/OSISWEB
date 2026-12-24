@@ -864,7 +864,7 @@ test("real API secretariat registers filter and safely export correspondence and
   await expect(page.getByLabel("Filter arah")).toHaveValue("all");
   await expect(page.getByLabel("Tanggal dari")).toHaveValue("");
   await expect(page.getByLabel("Tanggal sampai")).toHaveValue("");
-  await expect(page.getByLabel("Kategori")).toHaveValue("all");
+  await expect(page.locator("#register-document-category")).toHaveValue("all");
   await expect(page.getByLabel("Cari dokumen")).toHaveValue("");
 });
 
