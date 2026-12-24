@@ -294,7 +294,7 @@ func TestRecoveryCodeRotationInvalidatesOldCodesAndAuditsAtomically(t *testing.T
 	if err := service.UseRecoveryCode(ctx, userID, newCodes[0]); !errors.Is(err, ErrInvalidRecovery) {
 		t.Fatalf("new recovery code replay error=%v, want ErrInvalidRecovery", err)
 	}
-	if err := service.RegenerateRecoveryCodes(ctx, userID, rotationCode); !errors.Is(err, ErrInvalidCode) {
+	if _, err := service.RegenerateRecoveryCodes(ctx, userID, rotationCode); !errors.Is(err, ErrInvalidCode) {
 		t.Fatalf("replayed rotation TOTP error=%v, want ErrInvalidCode", err)
 	}
 
