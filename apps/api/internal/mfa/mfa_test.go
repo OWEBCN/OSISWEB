@@ -310,7 +310,7 @@ func TestRecoveryCodeRotationInvalidatesOldCodesAndAuditsAtomically(t *testing.T
 	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM audit.events
 		WHERE action='auth.mfa.recovery_codes.regenerated' AND entity_type='mfa_factor'
-		  AND entity_id=(SELECT id::text FROM identity.mfa_factors WHERE user_id=$1::uuid AND disabled_at IS NULL)
+		  AND entity_id=(SELECT id FROM identity.mfa_factors WHERE user_id=$1::uuid AND disabled_at IS NULL)
 	`, userID).Scan(&auditCount); err != nil { t.Fatal(err) }
 	if auditCount != 1 { t.Fatalf("recovery-code rotation audit count=%d, want 1", auditCount) }
 }
