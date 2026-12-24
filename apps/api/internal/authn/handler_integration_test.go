@@ -194,29 +194,38 @@ func TestLoginDoesNotEnumerateUnknownOrInactiveAccounts(t *testing.T) {
 	db := openAuthTestDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	username, plainPassword := fmt.Sprintf("inactive_auth_%d", time.Now().UnixNano()), "correct horse battery staple"
+	plainPassword := "correct horse battery staple"
 	hash, err := password.Hash(plainPassword)
 	if err != nil { t.Fatal(err) }
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO identity.users (username, password_hash, status)
-		VALUES ($1, $2, 'disabled')
-	`, username, hash); err != nil { t.Fatal(err) }
-	t.Cleanup(func(){ _, _ = db.ExecContext(context.Background(), "DELETE FROM identity.users WHERE username=$1", username) })
 
 	handler, _ := newTestHandler(t, db)
 	mux := http.NewServeMux()
 	handler.Register(mux)
 	wrapped := auditlog.HTTPMiddleware(mux)
 
-	inactive := authRequest(t, wrapped, http.MethodPost, "/api/v1/auth/login",
-		fmt.Sprintf(`{"username":%q,"password":%q}`, username, plainPassword), nil)
 	unknown := authRequest(t, wrapped, http.MethodPost, "/api/v1/auth/login",
 		fmt.Sprintf(`{"username":%q,"password":%q}`, "not_a_real_user", plainPassword), nil)
-	if inactive.Code != http.StatusUnauthorized || unknown.Code != http.StatusUnauthorized {
-		t.Fatalf("inactive status=%d, unknown status=%d", inactive.Code, unknown.Code)
+	if unknown.Code != http.StatusUnauthorized {
+		t.Fatalf("unknown account status=%d, want 401", unknown.Code)
 	}
-	if !bytes.Equal(inactive.Body.Bytes(), unknown.Body.Bytes()) {
-		t.Fatalf("login responses reveal account state: inactive=%q unknown=%q", inactive.Body.String(), unknown.Body.String())
+	for _, status := range []string{"pending", "locked", "disabled"} {
+		t.Run(status, func(t *testing.T) {
+			username := fmt.Sprintf("inactive_auth_%s_%d", status, time.Now().UnixNano())
+			if _, err := db.ExecContext(ctx, `
+				INSERT INTO identity.users (username, password_hash, status)
+				VALUES ($1, $2, $3)
+			`, username, hash, status); err != nil { t.Fatal(err) }
+			t.Cleanup(func(){ _, _ = db.ExecContext(context.Background(), "DELETE FROM identity.users WHERE username=$1", username) })
+
+			inactive := authRequest(t, wrapped, http.MethodPost, "/api/v1/auth/login",
+				fmt.Sprintf(`{"username":%q,"password":%q}`, username, plainPassword), nil)
+			if inactive.Code != http.StatusUnauthorized {
+				t.Fatalf("%s account status=%d, want 401", status, inactive.Code)
+			}
+			if !bytes.Equal(inactive.Body.Bytes(), unknown.Body.Bytes()) {
+				t.Fatalf("%s login response reveals account state: inactive=%q unknown=%q", status, inactive.Body.String(), unknown.Body.String())
+			}
+		})
 	}
 }
 
