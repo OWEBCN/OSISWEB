@@ -1244,3 +1244,18 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PostgreSQL integration test mencakup exact-period result, tidak membocorkan ID periode lain, no-store, 403 lintas periode, dan 401 anonim. Browser E2E memeriksa response katalog dan selector UI.
 - Tidak menambah permission, role grant, schema, workflow Finance, atau asumsi nominal/currency. Exact-head CI belum dijalankan pada saat catatan ini dibuat.
 - Midtrans tetap deferred.
+
+
+## 25 Desember 2026 — Fund Request workspace controls (PR preparation)
+
+- Branch `feat/fund-request-workspace-controls` dibuat dari `main` untuk satu paket UI read-only/filter/export tanpa mengubah API, database, permission, role, nominal, atau kebijakan Finance.
+- Daftar Fund Request kini memiliki pencarian keperluan/kategori/status, filter status request, filter status bukti, empat mode sort deterministik (terbaru/terlama/nominal terbesar/terkecil), ringkasan total vs visible dan nominal visible, reset filter, serta CSV dari baris yang terlihat saja.
+- CSV mengutip seluruh sel, menggandakan quote, menetralkan formula, memakai BOM UTF-8 dan CRLF, serta tidak mengekspor actor ID, object ID, checksum, URL privat, atau data bukti.
+- Browser E2E menambahkan pemeriksaan opsi semua status lifecycle, status bukti, empat sort, ringkasan, hasil kosong, disabled export, penerapan filter, dan reset; cakupan kontrol ini melampaui 30 assertion acceptance.
+- Commit UI `1735917a203c4d869b84dc8a6724c0edb0c3d336`; commit E2E `40ec0013cb47a3c43ac80d4f6c70a3601125da38`. Exact-head CI dan review belum selesai; jangan menganggap fitur merged sampai 3/3 lulus.
+
+## 25 Desember 2026 — PR #552 latest validation checkpoint
+
+- Run `51657335169` pada head PR #552 `397809f2043bb8950ecc7f326f8a379fecd30d1b`: Web checks dan Go API/database SUCCESS; Browser E2E masih berjalan pada pemeriksaan terakhir.
+- Run sebelumnya `51656537673` gagal pada selector reset kategori yang ambigu. Perbaikan selector spesifik `#register-document-category` tercatat di branch PR #552 pada commit `fd19021a620eb0e25199119e7767fd9b84f1aa3a`, dengan progress commit `397809f2043bb8950ecc7f326f8a379fecd30d1b`.
+- PR #552 belum merged; PR #553 masih open dan belum direbase. Tunggu exact-head 3/3 #552 sebelum merge/rebase lanjutan.
