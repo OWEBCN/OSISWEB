@@ -1,0 +1,159 @@
+package operations
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
+)
+
+type budgetReadIntegrationSession struct {
+	userID string
+}
+
+func (s budgetReadIntegrationSession) Authenticate(_ context.Context, token string) (session.Principal, error) {
+	if token != "finance-budget-read-integration-session" || s.userID == "" {
+		return session.Principal{}, session.ErrUnauthenticated
+	}
+	return session.Principal{UserID: s.userID}, nil
+}
+
+func createBudgetReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix, marker string) (string,string,string) {
+	t.Helper()
+	ctx:=context.Background()
+	var planID,revisionID,lineID string
+	if err:=db.QueryRowContext(ctx,`
+		INSERT INTO finance.budget_plans(period_id,scope_type,plan_key,title,description,created_by)
+		VALUES($1::uuid,'organization',$2,$3,'Read-scope fixture',$4::uuid)
+		RETURNING id::text
+	`,periodID,"budget_read_"+marker+"_"+suffix,"Budget read "+marker,actorID).Scan(&planID);err!=nil{
+		t.Fatalf("create %s budget plan: %v",marker,err)
+	}
+	if err:=db.QueryRowContext(ctx,`
+		INSERT INTO finance.budget_revisions(budget_plan_id,period_id,revision_number,currency_code,created_by)
+		VALUES($1::uuid,$2::uuid,1,'IDR',$3::uuid)
+		RETURNING id::text
+	`,planID,periodID,actorID).Scan(&revisionID);err!=nil{
+		t.Fatalf("create %s budget revision: %v",marker,err)
+	}
+	if err:=db.QueryRowContext(ctx,`
+		INSERT INTO finance.budget_lines(budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount,sort_order)
+		VALUES($1::uuid,$2::uuid,$3::uuid,'line-a','facility','Budget read fixture line',250000,1)
+		RETURNING id::text
+	`,revisionID,planID,periodID).Scan(&lineID);err!=nil{
+		t.Fatalf("create %s budget line: %v",marker,err)
+	}
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO finance.budget_events(budget_plan_id,budget_revision_id,period_id,actor_user_id,event_type,after_state,reason)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'created',$5::jsonb,'Read-scope integration fixture')
+	`,planID,revisionID,periodID,actorID,`{"title":"Budget read `+marker+`","status":"draft"}`);err!=nil{
+		t.Fatalf("create %s budget event: %v",marker,err)
+	}
+	return planID,revisionID,lineID
+}
+
+func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
+	db:=openPeriodLockIntegrationDB(t)
+	ctx:=context.Background()
+	suffix:=fmt.Sprintf("%d",time.Now().UnixNano())
+	createUser:=func(prefix string)string{
+		t.Helper()
+		var id string
+		if err:=db.QueryRowContext(ctx,`
+			INSERT INTO identity.users(username,password_hash,status)
+			VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text
+		`,prefix+"_"+suffix).Scan(&id);err!=nil{t.Fatalf("create %s user: %v",prefix,err)}
+		return id
+	}
+	ownerID:=createUser("budget_read_owner")
+	otherPeriodUserID:=createUser("budget_read_other_period")
+	periodID:=createPeriodLockFixture(t,db,"draft")
+	otherPeriodID:=createPeriodLockFixture(t,db,"draft")
+	planID,revisionID,lineID:=createBudgetReadFixture(t,db,periodID,ownerID,suffix,"period-a")
+	otherPlanID,otherRevisionID,_:=createBudgetReadFixture(t,db,otherPeriodID,otherPeriodUserID,suffix,"period-b")
+
+	var roleID,permissionID string
+	if err:=db.QueryRowContext(ctx,`
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Finance budget read integration role') RETURNING id::text
+	`,"budget_read_"+suffix).Scan(&roleID);err!=nil{t.Fatalf("create budget read role: %v",err)}
+	if err:=db.QueryRowContext(ctx,`
+		SELECT id::text FROM access.permissions WHERE permission_code='finance.budget.read'
+	`).Scan(&permissionID);err!=nil{t.Fatalf("resolve finance.budget.read: %v",err)}
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+	`,roleID,permissionID);err!=nil{t.Fatalf("grant test-only budget read: %v",err)}
+	for _,assignment:=range []struct{userID,periodID string}{{ownerID,periodID},{otherPeriodUserID,otherPeriodID}}{
+		if _,err:=db.ExecContext(ctx,`
+			INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+			VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+		`,assignment.userID,roleID,assignment.periodID);err!=nil{t.Fatalf("assign budget read permission: %v",err)}
+	}
+
+	call:=func(userID string,authenticated bool,method,path string)*httptest.ResponseRecorder{
+		t.Helper()
+		handler,err:=NewHandler(db,budgetReadIntegrationSession{userID:userID},authz.NewService(db),func(next http.Handler)http.Handler{return next})
+		if err!=nil{t.Fatalf("create operations handler: %v",err)}
+		mux:=http.NewServeMux();handler.Register(mux)
+		request:=httptest.NewRequest(method,path,strings.NewReader(""))
+		if authenticated{request.AddCookie(&http.Cookie{Name:session.CookieName,Value:"finance-budget-read-integration-session"})}
+		response:=httptest.NewRecorder();mux.ServeHTTP(response,request);return response
+	}
+	basePath:="/api/v1/operations/periods/"+periodID
+	plans:=call(ownerID,true,http.MethodGet,basePath+"/budgets")
+	if plans.Code!=http.StatusOK{t.Fatalf("budget plan list status=%d body=%s",plans.Code,plans.Body.String())}
+	var planPayload struct{Items []struct{ID string `json:"id"`; PeriodID string `json:"period_id"`; Title string `json:"title"`} `json:"items"`}
+	if err:=json.Unmarshal(plans.Body.Bytes(),&planPayload);err!=nil{t.Fatalf("decode budget plans: %v",err)}
+	if len(planPayload.Items)!=1||planPayload.Items[0].ID!=planID||planPayload.Items[0].PeriodID!=periodID{
+		t.Fatalf("budget plan list=%+v, want only period-A plan",planPayload.Items)
+	}
+	if strings.Contains(plans.Body.String(),otherPlanID){t.Fatalf("budget plan list leaked period-B plan: %s",plans.Body.String())}
+
+	revisions:=call(ownerID,true,http.MethodGet,basePath+"/budgets/"+planID+"/revisions")
+	if revisions.Code!=http.StatusOK{t.Fatalf("budget revision list status=%d body=%s",revisions.Code,revisions.Body.String())}
+	var revisionPayload struct{Items []struct{ID string `json:"id"`;Number int `json:"revision_number"`} `json:"items"`}
+	if err:=json.Unmarshal(revisions.Body.Bytes(),&revisionPayload);err!=nil{t.Fatalf("decode budget revisions: %v",err)}
+	if len(revisionPayload.Items)!=1||revisionPayload.Items[0].ID!=revisionID||revisionPayload.Items[0].Number!=1{
+		t.Fatalf("budget revisions=%+v, want period-A revision only",revisionPayload.Items)
+	}
+
+	lines:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/lines")
+	if lines.Code!=http.StatusOK{t.Fatalf("budget line list status=%d body=%s",lines.Code,lines.Body.String())}
+	var linePayload struct{Items []struct{ID string `json:"id"`;Amount int64 `json:"planned_amount"`} `json:"items"`}
+	if err:=json.Unmarshal(lines.Body.Bytes(),&linePayload);err!=nil{t.Fatalf("decode budget lines: %v",err)}
+	if len(linePayload.Items)!=1||linePayload.Items[0].ID!=lineID||linePayload.Items[0].Amount!=250000{
+		t.Fatalf("budget lines=%+v, want period-A line only",linePayload.Items)
+	}
+
+	history:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/history")
+	if history.Code!=http.StatusOK{t.Fatalf("budget revision history status=%d body=%s",history.Code,history.Body.String())}
+	var historyPayload struct{Items []struct{EventType string `json:"event_type"`; ActorID string `json:"actor_user_id"`} `json:"items"`}
+	if err:=json.Unmarshal(history.Body.Bytes(),&historyPayload);err!=nil{t.Fatalf("decode budget history: %v",err)}
+	if len(historyPayload.Items)!=1||historyPayload.Items[0].EventType!="created"||historyPayload.Items[0].ActorID!=ownerID{
+		t.Fatalf("budget history=%+v, want one period-A create event by the fixture actor",historyPayload.Items)
+	}
+
+	crossRevision:=call(ownerID,true,http.MethodGet,basePath+"/budgets/"+otherPlanID+"/revisions")
+	if crossRevision.Code!=http.StatusOK{t.Fatalf("cross-period plan revisions status=%d body=%s",crossRevision.Code,crossRevision.Body.String())}
+	var crossRevisionPayload struct{Items []json.RawMessage `json:"items"`}
+	if err:=json.Unmarshal(crossRevision.Body.Bytes(),&crossRevisionPayload);err!=nil{t.Fatalf("decode cross-period revisions: %v",err)}
+	if len(crossRevisionPayload.Items)!=0{t.Fatalf("cross-period plan ID disclosed %d revisions",len(crossRevisionPayload.Items))}
+	crossHistory:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+otherRevisionID+"/history")
+	if crossHistory.Code!=http.StatusOK{t.Fatalf("cross-period revision history status=%d body=%s",crossHistory.Code,crossHistory.Body.String())}
+	var crossHistoryPayload struct{Items []json.RawMessage `json:"items"`}
+	if err:=json.Unmarshal(crossHistory.Body.Bytes(),&crossHistoryPayload);err!=nil{t.Fatalf("decode cross-period history: %v",err)}
+	if len(crossHistoryPayload.Items)!=0{t.Fatalf("cross-period budget history disclosed %d events",len(crossHistoryPayload.Items))}
+
+	denied:=call(otherPeriodUserID,true,http.MethodGet,basePath+"/budgets")
+	if denied.Code!=http.StatusForbidden{t.Fatalf("other-period budget reader status=%d body=%s, want 403",denied.Code,denied.Body.String())}
+	anonymous:=call("",false,http.MethodGet,basePath+"/budgets")
+	if anonymous.Code!=http.StatusUnauthorized{t.Fatalf("anonymous budget reader status=%d body=%s, want 401",anonymous.Code,anonymous.Body.String())}
+}
