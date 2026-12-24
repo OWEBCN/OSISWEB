@@ -82,6 +82,14 @@ func TestUploadSessionStatusReadIsCreatorBoundAndPeriodScoped(t *testing.T) {
 	`, planID, periodID, creatorID).Scan(&revisionID); err != nil {
 		t.Fatalf("create budget revision: %v", err)
 	}
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.budget_lines(
+			budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount
+		) VALUES($1::uuid,$2::uuid,$3::uuid,'receipt','facility','Upload session ownership test',1000)
+		RETURNING id::text
+	`, revisionID, planID, periodID).Scan(&lineID); err != nil {
+		t.Fatalf("create budget line: %v", err)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE finance.budget_revisions
 		SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP
@@ -102,14 +110,6 @@ func TestUploadSessionStatusReadIsCreatorBoundAndPeriodScoped(t *testing.T) {
 		WHERE id=$1::uuid
 	`, revisionID, creatorID); err != nil {
 		t.Fatalf("approve budget revision: %v", err)
-	}
-	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO finance.budget_lines(
-			budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount
-		) VALUES($1::uuid,$2::uuid,$3::uuid,'receipt','facility','Upload session ownership test',1000)
-		RETURNING id::text
-	`, revisionID, planID, periodID).Scan(&lineID); err != nil {
-		t.Fatalf("create budget line: %v", err)
 	}
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO finance.fund_requests(
