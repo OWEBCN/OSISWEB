@@ -1,3 +1,7 @@
+## Finance disbursement integration test and CI — 24 December 2026
+
+PR #523 is rebased onto current main `8ebc8ab7ef9514a116040f3e65fa98aad8d5b966`. It contains the atomic Treasurer disbursement/Cashbook posting path and a PostgreSQL-backed HTTP integration test with clean scanned evidence, distinct actors for all workflow steps, exactly-once ledger/event/audit assertions, and a duplicate endpoint retry assertion. The previous pre-rebase head passed Web and Go API/database checks (including the integration test); Browser E2E was still running. All checks must be rerun on the rebased head before merge.
+
 ## Finance disbursement integration test added — 24 December 2026
 
 PR #523 was extended with a PostgreSQL-backed API integration test at head `91d9cad8605f7104a25cdd4aba7826ae3cce0ca8`. It prepares clean scanned evidence and distinct actors for requester, submitter, reviewer, Pembina, verifier, and disburser; exercises the actual disbursement handler; checks the single linked Cashbook outflow, generated Cashbook event, workflow event, and audit event; then retries and asserts no duplicate financial/audit history. Exact-head CI run `51576828659` is in progress. The test and feature remain unverified until the full required CI suite passes and review confirms the database trigger behavior. This supersedes the earlier observation that the test file was absent.

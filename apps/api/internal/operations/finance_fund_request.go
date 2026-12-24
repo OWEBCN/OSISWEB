@@ -37,7 +37,8 @@ type fundRequestDecisionInput struct {
 }
 
 type fundRequestDisbursementInput struct {
-	Reference string `json:"reference"`
+	Reference   string `json:"reference"`
+	AccountCode string `json:"account_code"`
 }
 
 func writeFundRequestEvent(ctx context.Context, tx *sql.Tx, requestID, periodID, actorID, eventType string, before, after any, reason string) error {
@@ -605,7 +606,9 @@ func (h *Handler) disburseFundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input.Reference = strings.TrimSpace(input.Reference)
-	if input.Reference == "" || len(input.Reference) > 120 {
+	input.AccountCode = strings.TrimSpace(input.AccountCode)
+	if input.Reference == "" || len(input.Reference) > 120 ||
+		input.AccountCode == "" || len(input.AccountCode) > 48 {
 		writeOperationsError(w, http.StatusBadRequest)
 		return
 	}
@@ -624,11 +627,14 @@ func (h *Handler) disburseFundRequest(w http.ResponseWriter, r *http.Request) {
 		writeWritablePeriodLockError(w, err)
 		return
 	}
-	var status, createdBy, decidedBy, verifiedBy string
+	var status, createdBy, decidedBy, verifiedBy, categoryCode string
+	var amount int64
 	err = tx.QueryRowContext(r.Context(), `
-		SELECT status,created_by::text,decided_by::text,verified_by::text
+		SELECT status,created_by::text,decided_by::text,verified_by::text,
+		       requested_amount,category_code
 		FROM finance.fund_requests WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE`,
-		requestID, periodID).Scan(&status, &createdBy, &decidedBy, &verifiedBy)
+		requestID, periodID).Scan(&status, &createdBy, &decidedBy, &verifiedBy,
+		&amount, &categoryCode)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeOperationsError(w, http.StatusNotFound)
 		return
@@ -646,6 +652,25 @@ func (h *Handler) disburseFundRequest(w http.ResponseWriter, r *http.Request) {
 		UPDATE finance.fund_requests SET status='disbursed',disbursed_by=$2::uuid,
 		  disbursed_at=CURRENT_TIMESTAMP,disbursement_reference=$3
 		WHERE id=$1::uuid`, requestID, actor.ActorUserID, input.Reference)
+	if err != nil {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	// The status transition and ledger posting deliberately share this serializable
+	// transaction. The database trigger requires a disbursed request before it
+	// accepts the linked append-only cashbook row; rollback therefore prevents
+	// a request from becoming disbursed without its matching ledger entry.
+	_, err = tx.ExecContext(r.Context(), `
+		INSERT INTO finance.cashbook_transactions (
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,source_fund_request_id,created_by
+		)
+		VALUES (
+			$1::uuid,'fund_disbursement','out',$2,'IDR',$3,$4,$5,CURRENT_TIMESTAMP,
+			$6,$7::uuid,$8::uuid
+		)`,
+		periodID, amount, input.AccountCode, categoryCode, "Fund request "+requestID,
+		"fund-request:"+requestID+":disbursement", requestID, actor.ActorUserID)
 	if err != nil {
 		writeOperationsError(w, http.StatusConflict)
 		return
