@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -109,7 +110,7 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 	basePath:="/api/v1/operations/periods/"+periodID
 	plans:=call(ownerID,true,http.MethodGet,basePath+"/budgets")
 	if plans.Code!=http.StatusOK{t.Fatalf("budget plan list status=%d body=%s",plans.Code,plans.Body.String())}
-	var planPayload struct{Items []struct{ID,PeriodID,Title string} `json:"items"`}
+	var planPayload struct{Items []struct{ID string `json:"id"`; PeriodID string `json:"period_id"`; Title string `json:"title"`} `json:"items"`}
 	if err:=json.Unmarshal(plans.Body.Bytes(),&planPayload);err!=nil{t.Fatalf("decode budget plans: %v",err)}
 	if len(planPayload.Items)!=1||planPayload.Items[0].ID!=planID||planPayload.Items[0].PeriodID!=periodID{
 		t.Fatalf("budget plan list=%+v, want only period-A plan",planPayload.Items)
@@ -134,7 +135,7 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 
 	history:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/history")
 	if history.Code!=http.StatusOK{t.Fatalf("budget revision history status=%d body=%s",history.Code,history.Body.String())}
-	var historyPayload struct{Items []struct{EventType,ActorID string} `json:"items"`}
+	var historyPayload struct{Items []struct{EventType string `json:"event_type"`; ActorID string `json:"actor_user_id"`} `json:"items"`}
 	if err:=json.Unmarshal(history.Body.Bytes(),&historyPayload);err!=nil{t.Fatalf("decode budget history: %v",err)}
 	if len(historyPayload.Items)!=1||historyPayload.Items[0].EventType!="created"||historyPayload.Items[0].ActorID!=ownerID{
 		t.Fatalf("budget history=%+v, want one period-A create event by the fixture actor",historyPayload.Items)
