@@ -2,11 +2,11 @@
 
 ## Latest verified continuation — 24 December 2026 (15:18 Asia/Jakarta)
 
-- Main base used by the latest active PRs: `1407130c67205c8b0ccad4c847b2d385a1373405` (merge commit for PR #503).
+- PRs #481 and #483 have since been verified as merged (`ac206b51643e3ebdacf666bd465b4a8649bab39b` and `e03578c00a982d099c3c62373bb3b171eb8ff969`). PR #503 then merged at `1407130c67205c8b0ccad4c847b2d385a1373405`. The progress update itself is now on main at `ddb756dbe2bc358b56a47760c7b1329b945764dc`; PRs #505/#506 were opened against the immediately preceding main and must be checked against the latest base before merge.
 - PR #503 — `test(authn): deny anonymous private endpoint access` — merged at `1407130c67205c8b0ccad4c847b2d385a1373405`.
 - PR #504 was closed as superseded; its member-directory default-deny E2E work was reapplied to current main in PR #505.
-- PR #505 — `test(web): cover member directory authorization UI` — open, head `b03f5721a2a3d2667877395adc05e509901ab6a4`, based on the PR #503 merge commit. CI run `51520723532`: Web PASS; Go API/database PASS; real-API Browser E2E FAIL. The failing assertion uses `getByRole("alert")`, which matches two alerts (strict-mode violation); the API denial path was reached. The authorized member-directory scenario was added to cover scoped access, detail, and histories.
-- PR #506 — `test(web): cover authorized Secretariat registers UI` — open, head `de3efee63adc5194afefb825e82e2309475ddc4f`, based on the PR #503 merge commit. CI run `51520744898`: Web PASS; Go API/database PASS; real-API Browser E2E FAIL. The test assumes the correspondence register is empty, but the isolated E2E database already contains seeded correspondence rows. Update the assertions to verify the seeded records/visible populated state rather than an empty-state message.
+- PR #505 — `test(web): cover member directory authorization UI` — open, head `b03f5721a2a3d2667877395adc05e509901ab6a4`, opened against the PR #503 merge commit. CI run `51520723532`: Web PASS; Go API/database PASS; real-API Browser E2E FAIL. The failing assertion uses `getByRole("alert")`, which matches two alerts (strict-mode violation); the API denial path was reached. The authorized member-directory scenario was added to cover scoped access, detail, and histories.
+- PR #506 — `test(web): cover authorized Secretariat registers UI` — open, head `de3efee63adc5194afefb825e82e2309475ddc4f`, opened against the PR #503 merge commit. CI run `51520744898`: Web PASS; Go API/database PASS; real-API Browser E2E FAIL. The test assumes the correspondence register is empty, but the isolated E2E database already contains seeded correspondence rows. Update the assertions to verify the seeded records/visible populated state rather than an empty-state message.
 - Neither PR #505 nor #506 is merge-ready. Fix the exact browser assertions, rerun all three checks on each final head, verify the PR head/base and mergeability, then merge and verify post-merge CI.
 - No production authorization or runtime behavior change is included in PR #505/#506; they are browser-test/CI coverage and disposable E2E fixture changes only.
 
@@ -42,11 +42,8 @@ Scope of this wave:
 
 ## Active work
 
-| PR | Head SHA | Latest CI | State |
-|---|---|---|---|
-| #483 — write-once evidence object reconciliation | `deae231ae57aeedba89030ff029ce5b003f9620d` | `51512159764` | Web + Go API/database PASS; Browser E2E running |
-
-PR #483 extracts and tests the existing write-once R2 PUT + bounded GET reconciliation path. It accepts a retry only when retrieved bytes match exactly, and covers mismatched bytes, verification outage, missing dependencies, empty input, and oversized input. It does not configure or validate production buckets, credentials, CORS, hosting, or scanner deployment.
+- PR #483 — write-once evidence object reconciliation — merged at `e03578c00a982d099c3c62373bb3b171eb8ff969`. It extracts and tests the existing write-once R2 PUT + bounded GET reconciliation path; retries are accepted only when retrieved bytes match exactly. Coverage includes mismatched bytes, verification outage, missing dependencies, empty input, and oversized input. This does not configure or validate production buckets, credentials, CORS, hosting, or scanner deployment.
+- Current open PRs in this continuation: #505 and #506; see the latest verification section above.
 
 ## Delivery and merge discipline
 
