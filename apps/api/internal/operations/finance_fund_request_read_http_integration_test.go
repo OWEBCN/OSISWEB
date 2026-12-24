@@ -1,0 +1,249 @@
+package operations
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
+)
+
+type fundRequestReadIntegrationSession struct {
+	userID string
+}
+
+func (s fundRequestReadIntegrationSession) Authenticate(_ context.Context, token string) (session.Principal, error) {
+	if token != "finance-fund-request-read-integration-session" || s.userID == "" {
+		return session.Principal{}, session.ErrUnauthenticated
+	}
+	return session.Principal{UserID: s.userID}, nil
+}
+
+func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix, marker string) string {
+	t.Helper()
+	ctx := context.Background()
+	var planID, revisionID, lineID, requestID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.budget_plans(period_id,scope_type,plan_key,title,created_by)
+		VALUES($1::uuid,'organization',$2,$3,$4::uuid)
+		RETURNING id::text
+	`, periodID, "fund_request_read_"+marker+"_"+suffix, "Fund request read "+marker, actorID).Scan(&planID); err != nil {
+		t.Fatalf("create %s budget plan: %v", marker, err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.budget_revisions(budget_plan_id,period_id,revision_number,currency_code,created_by)
+		VALUES($1::uuid,$2::uuid,1,'IDR',$3::uuid)
+		RETURNING id::text
+	`, planID, periodID, actorID).Scan(&revisionID); err != nil {
+		t.Fatalf("create %s budget revision: %v", marker, err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.budget_lines(
+			budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount
+		) VALUES($1::uuid,$2::uuid,$3::uuid,'read-fixture','facility','Fund request read fixture',5000)
+		RETURNING id::text
+	`, revisionID, planID, periodID).Scan(&lineID); err != nil {
+		t.Fatalf("create %s budget line: %v", marker, err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE finance.budget_revisions
+		SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, revisionID, actorID); err != nil {
+		t.Fatalf("submit %s budget revision: %v", marker, err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE finance.budget_revisions
+		SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, revisionID, actorID); err != nil {
+		t.Fatalf("review %s budget revision: %v", marker, err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE finance.budget_revisions
+		SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, revisionID, actorID); err != nil {
+		t.Fatalf("approve %s budget revision: %v", marker, err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_requests(
+			period_id,budget_plan_id,budget_revision_id,budget_line_id,
+			purpose,category_code,requested_amount,created_by
+		) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'facility',1000,$6::uuid)
+		RETURNING id::text
+	`, periodID, planID, revisionID, lineID, "Fund request "+marker, actorID).Scan(&requestID); err != nil {
+		t.Fatalf("create %s fund request: %v", marker, err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.fund_request_events(
+			fund_request_id,period_id,actor_user_id,event_type,after_state,reason
+		) VALUES($1::uuid,$2::uuid,$3::uuid,'created',$4::jsonb,'read fixture')
+	`, requestID, periodID, actorID, `{"status":"draft","purpose":"Fund request `+marker+`"}`); err != nil {
+		t.Fatalf("create %s fund request history event: %v", marker, err)
+	}
+	return requestID
+}
+
+func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	ctx := context.Background()
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	createUser := func(prefix string) string {
+		t.Helper()
+		var userID string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO identity.users(username,password_hash,status)
+			VALUES($1,'integration-test-only-placeholder','active')
+			RETURNING id::text
+		`, prefix+"_"+suffix).Scan(&userID); err != nil {
+			t.Fatalf("create %s user: %v", prefix, err)
+		}
+		return userID
+	}
+	ownerID := createUser("fund_request_read_owner")
+	otherPeriodUserID := createUser("fund_request_read_other_period")
+	periodID := createPeriodLockFixture(t, db, "draft")
+	unrelatedPeriodID := createPeriodLockFixture(t, db, "draft")
+	periodRequestID := createFundRequestReadFixture(t, db, periodID, ownerID, suffix, "period-a")
+	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b")
+
+	var roleID, readPermissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Finance fund request read integration role')
+		RETURNING id::text
+	`, "fr_read_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create test role: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text FROM access.permissions WHERE permission_code='finance.fund_request.read'
+	`).Scan(&readPermissionID); err != nil {
+		t.Fatalf("resolve fund-request read permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id)
+		VALUES($1::uuid,$2::uuid)
+	`, roleID, readPermissionID); err != nil {
+		t.Fatalf("grant test-only fund-request read permission: %v", err)
+	}
+	for _, assignment := range []struct{ userID, periodID string }{
+		{ownerID, periodID},
+		{otherPeriodUserID, unrelatedPeriodID},
+	} {
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+			VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+		`, assignment.userID, roleID, assignment.periodID); err != nil {
+			t.Fatalf("assign fund-request read permission: %v", err)
+		}
+	}
+
+	call := func(userID string, authenticated bool, method, path string) *httptest.ResponseRecorder {
+		t.Helper()
+		handler, err := NewHandler(
+			db,
+			fundRequestReadIntegrationSession{userID: userID},
+			authz.NewService(db),
+			func(next http.Handler) http.Handler { return next },
+		)
+		if err != nil {
+			t.Fatalf("create operations handler: %v", err)
+		}
+		mux := http.NewServeMux()
+		handler.Register(mux)
+		request := httptest.NewRequest(method, path, strings.NewReader(""))
+		if authenticated {
+			request.AddCookie(&http.Cookie{
+				Name:  session.CookieName,
+				Value: "finance-fund-request-read-integration-session",
+			})
+		}
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		return response
+	}
+
+	periodPath := "/api/v1/operations/periods/" + periodID
+	listed := call(ownerID, true, http.MethodGet, periodPath+"/fund-requests")
+	if listed.Code != http.StatusOK {
+		t.Fatalf("fund-request list status=%d body=%s, want 200", listed.Code, listed.Body.String())
+	}
+	if got := listed.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("fund-request list Cache-Control=%q, want no-store", got)
+	}
+	if got := listed.Header().Get("Pragma"); got != "no-cache" {
+		t.Fatalf("fund-request list Pragma=%q, want no-cache", got)
+	}
+	var listPayload struct {
+		Items []struct {
+			ID      string `json:"id"`
+			Purpose string `json:"purpose"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(listed.Body.Bytes(), &listPayload); err != nil {
+		t.Fatalf("decode fund-request list: %v", err)
+	}
+	if len(listPayload.Items) != 1 || listPayload.Items[0].ID != periodRequestID ||
+		listPayload.Items[0].Purpose != "Fund request period-a" {
+		t.Fatalf("fund-request list=%+v, want only period-A request", listPayload.Items)
+	}
+	if strings.Contains(listed.Body.String(), unrelatedRequestID) {
+		t.Fatalf("fund-request list leaked unrelated-period ID: %s", listed.Body.String())
+	}
+
+	historyPath := periodPath + "/fund-requests/" + periodRequestID + "/history"
+	history := call(ownerID, true, http.MethodGet, historyPath)
+	if history.Code != http.StatusOK {
+		t.Fatalf("fund-request history status=%d body=%s, want 200", history.Code, history.Body.String())
+	}
+	if got := history.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("fund-request history Cache-Control=%q, want no-store", got)
+	}
+	var historyPayload struct {
+		Items []struct {
+			EventType string         `json:"event_type"`
+			ActorID   string         `json:"actor_user_id"`
+			After     map[string]any `json:"after_state"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(history.Body.Bytes(), &historyPayload); err != nil {
+		t.Fatalf("decode fund-request history: %v", err)
+	}
+	if len(historyPayload.Items) != 1 || historyPayload.Items[0].EventType != "created" ||
+		historyPayload.Items[0].ActorID != ownerID ||
+		historyPayload.Items[0].After["purpose"] != "Fund request period-a" {
+		t.Fatalf("fund-request history=%+v, want one period-A created event", historyPayload.Items)
+	}
+
+	unrelatedHistory := call(ownerID, true, http.MethodGet,
+		periodPath+"/fund-requests/"+unrelatedRequestID+"/history")
+	if unrelatedHistory.Code != http.StatusOK {
+		t.Fatalf("cross-period request history status=%d body=%s, want empty 200", unrelatedHistory.Code, unrelatedHistory.Body.String())
+	}
+	var unrelatedPayload struct {
+		Items []json.RawMessage `json:"items"`
+	}
+	if err := json.Unmarshal(unrelatedHistory.Body.Bytes(), &unrelatedPayload); err != nil {
+		t.Fatalf("decode cross-period history: %v", err)
+	}
+	if len(unrelatedPayload.Items) != 0 {
+		t.Fatalf("cross-period fund-request history leaked %d event(s)", len(unrelatedPayload.Items))
+	}
+
+	denied := call(otherPeriodUserID, true, http.MethodGet, periodPath+"/fund-requests")
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("unrelated-period fund-request list status=%d body=%s, want 403", denied.Code, denied.Body.String())
+	}
+	unauthenticated := call("", false, http.MethodGet, periodPath+"/fund-requests")
+	if unauthenticated.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated fund-request list status=%d body=%s, want 401", unauthenticated.Code, unauthenticated.Body.String())
+	}
+}
