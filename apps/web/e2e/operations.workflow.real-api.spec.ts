@@ -705,6 +705,58 @@ test("real API renders fund request budget picker with manual ID fallback and no
   await expect(page.getByRole("button", { name: "Buat draft" })).toBeVisible();
 });
 
+
+test("real API fund request workspace filters, summaries, sorting, reset, and empty CSV state", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/fund-requests");
+  await expect(page.getByRole("heading", { name: "Permintaan Dana", exact: true })).toBeVisible();
+  const search = page.getByLabel("Cari keperluan/kategori/status");
+  const status = page.getByLabel("Status permintaan");
+  const proof = page.getByLabel("Status bukti");
+  const sort = page.getByLabel("Urutkan");
+  await expect(search).toBeVisible();
+  await expect(status).toHaveValue("all");
+  await expect(proof).toHaveValue("all");
+  await expect(sort).toHaveValue("newest");
+  await expect(status.locator("option")).toHaveCount(9);
+  await expect(status.locator("option").nth(0)).toHaveAttribute("value", "all");
+  await expect(status.locator("option").nth(1)).toHaveAttribute("value", "draft");
+  await expect(status.locator("option").nth(2)).toHaveAttribute("value", "submitted");
+  await expect(status.locator("option").nth(3)).toHaveAttribute("value", "revision_required");
+  await expect(status.locator("option").nth(4)).toHaveAttribute("value", "approved");
+  await expect(status.locator("option").nth(5)).toHaveAttribute("value", "rejected");
+  await expect(status.locator("option").nth(6)).toHaveAttribute("value", "cancelled");
+  await expect(status.locator("option").nth(7)).toHaveAttribute("value", "verified");
+  await expect(status.locator("option").nth(8)).toHaveAttribute("value", "disbursed");
+  await expect(proof.locator("option")).toHaveCount(3);
+  await expect(proof.locator("option").nth(1)).toHaveAttribute("value", "provided");
+  await expect(proof.locator("option").nth(2)).toHaveAttribute("value", "waiting_for_evidence");
+  await expect(sort.locator("option")).toHaveCount(4);
+  await expect(sort.locator("option").nth(0)).toHaveAttribute("value", "newest");
+  await expect(sort.locator("option").nth(1)).toHaveAttribute("value", "oldest");
+  await expect(sort.locator("option").nth(2)).toHaveAttribute("value", "amount_desc");
+  await expect(sort.locator("option").nth(3)).toHaveAttribute("value", "amount_asc");
+  await expect(page.getByLabel("Ringkasan permintaan dana")).toContainText("Total:");
+  await expect(page.getByLabel("Ringkasan permintaan dana")).toContainText("Ditampilkan:");
+  await expect(page.getByLabel("Ringkasan permintaan dana")).toContainText("Nominal terlihat:");
+  const exportButton = page.getByRole("button", { name: /Ekspor CSV/ });
+  await expect(exportButton).toBeDisabled();
+  await search.fill("E2E-NO-MATCH-FUND-REQUEST-987654321");
+  await expect(page.getByText("Tidak ada permintaan yang cocok dengan filter.")).toBeVisible();
+  await expect(exportButton).toBeDisabled();
+  await status.selectOption("submitted");
+  await proof.selectOption("provided");
+  await sort.selectOption("amount_desc");
+  await expect(status).toHaveValue("submitted");
+  await expect(proof).toHaveValue("provided");
+  await expect(sort).toHaveValue("amount_desc");
+  await page.getByRole("button", { name: "Reset filter" }).click();
+  await expect(search).toHaveValue("");
+  await expect(status).toHaveValue("all");
+  await expect(proof).toHaveValue("all");
+  await expect(sort).toHaveValue("newest");
+});
+
 test("real API renders read-only division event readiness workspace", async ({ page }) => {
   await signIn(page, approverUsername);
   await page.goto("/operations/divisions/event-readiness");
