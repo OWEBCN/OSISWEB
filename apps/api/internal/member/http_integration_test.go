@@ -319,6 +319,19 @@ func TestMemberDirectoryHTTPUsesApprovedRolesAndActivePeriodScope(t *testing.T) 
 		if changeHistory.Code != http.StatusOK {
 			t.Fatalf("approved role membership change history status=%d body=%s, want 200", changeHistory.Code, changeHistory.Body.String())
 		}
+		for name, response := range map[string]*httptest.ResponseRecorder{
+			"member directory": list,
+			"member detail": detail,
+			"appointment history": history,
+			"membership change history": changeHistory,
+		} {
+			if got := response.Header().Get("Cache-Control"); got != "no-store" {
+				t.Errorf("%s Cache-Control=%q, want no-store", name, got)
+			}
+			if got := response.Header().Get("Pragma"); got != "no-cache" {
+				t.Errorf("%s Pragma=%q, want no-cache", name, got)
+			}
+		}
 		if !strings.Contains(changeHistory.Body.String(), changeRequestID) ||
 			!strings.Contains(changeHistory.Body.String(), "Masa keanggotaan telah selesai") ||
 			!strings.Contains(changeHistory.Body.String(), `"event_type":"submitted"`) {
