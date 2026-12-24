@@ -6,13 +6,14 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `0e83746b4e3ced147560e5ac3d9e17889018e872`
+- **Main terakhir diverifikasi:** `2237d3f02536116d8d99b6539d87424354d7eed7`
 - **Tanggal:** 24 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
 - **Cashbook UI:** PR #533 merged sebagai `0e83746b4e3ced147560e5ac3d9e17889018e872`; exact-head CI run `51624146258` dan post-merge run `51624799941` lulus 3/3.
+- **Finance Budget/Fund Request:** PR #534 merged sebagai `2237d3f02536116d8d99b6539d87424354d7eed7`; exact-head CI run `51626301530` lulus 3/3 (Web, Go API/database, Browser E2E).
 - **Finance workspaces:** PR #534 menambahkan Budget UI, Fund Request lifecycle, evidence upload/list/private download, dan hardening no-store pada seluruh endpoint bukti; Web + Go API/database lulus pada head `3ce6084a`, Browser E2E berjalan.
 
 ## Status milestone
@@ -109,6 +110,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 38 | Finance | Finance reporting/export | Ledger/fund request/budget sources tersedia; reporting belum lengkap | Bangun laporan per periode dan CSV export dengan filter permission, agregasi mata uang terpisah, dan audit. |
 | 39 | M2.5 | Meeting & minutes workspace | Belum ada lifecycle rapat/notulen runtime yang terverifikasi | Implementasikan agenda, peserta, keputusan, action items, dan visibilitas scoped dari satu sumber. |
 | 40 | M2.5 | Scoped notification inbox | Belum ada service/kanal notifikasi yang disetujui | Implementasikan inbox in-app berbasis event allowlist, dedupe, read state, dan privacy-scoped recipient. |
+| 41 | M2.5 | Calendar filters & iCalendar export | Branch `feat/m25-calendar-filter-ics-export`; adds date range and filtered `.ics` export over existing allowlisted schedule data | Validate timezone/date-only edge cases, exact-head Web/E2E CI, and ensure no extra private fields enter exports. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
 - PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
@@ -1064,3 +1066,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #481 exact-head run `51510357295` passed 3/3. Its post-merge run `51511897810` had Web and Go API/database complete successfully while Browser E2E was still running at the time of this update; recheck the terminal result before marking post-merge validation complete.
 - Current active implementation PR at snapshot time: #483, write-once private evidence object reconciliation. Exact head `deae231ae57aeedba89030ff029ce5b003f9620d`; run `51512159764` has Web and Go API/database PASS while Browser E2E is still running.
 - No role grant, schema change, production bucket/provider configuration, cashbook posting workflow, archive-read expansion, or period-closure policy was introduced by the documentation snapshot.
+
+
+## 24 Desember 2026 — Finance Budget, Fund Request, dan private evidence workspace (PR #534)
+
+- PR #534 merged sebagai `2237d3f02536116d8d99b6539d87424354d7eed7` dari exact head `90e4ca7680511f3366f26f2b092fd076badef554`.
+- Exact-head CI run `51626301530` lulus 3/3: Web checks, Go API/database, dan Browser E2E dengan Go API + PostgreSQL.
+- Menambahkan Budget workspace (plan, revision, line, submit/review/decision, history), Fund Request lifecycle (create/submit/review/decision/verify/disburse), serta private evidence upload/list/download dengan scanning, no-store, metadata minimization, dan otorisasi period/request-scoped.
+- Nilai mata uang, kategori, scope, budget IDs, account code, dan reference tetap eksplisit; tidak ada kebijakan iuran, account catalog, role grant, atau konfigurasi infrastruktur produksi yang diasumsikan.
