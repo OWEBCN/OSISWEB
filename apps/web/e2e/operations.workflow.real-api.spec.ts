@@ -588,6 +588,17 @@ test("real API sends no-store headers on private Secretariat collection reads", 
   await page.goto("/operations/divisions");
   await expect(page.getByRole("heading", { name: "Ruang kerja divisi", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Daftar ruang kerja divisi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Daftar Proker lintas divisi" })).toBeVisible();
+  await expect(page.getByLabel("Cari Proker")).toBeVisible();
+  await expect(page.getByLabel("Filter divisi")).toBeVisible();
+  await expect(page.getByLabel("Status Proker")).toBeVisible();
+  await expect(page.getByLabel("Urutkan")).toBeVisible();
+  await page.getByLabel("Cari Proker").fill("E2E-OPS-DEFAULT-DENY");
+  await expect(page.getByText("E2E-OPS-DEFAULT-DENY")).toBeVisible();
+  await page.getByLabel("Cari Proker").fill("");
+  await page.getByLabel("Status Proker").selectOption("active");
+  await page.getByRole("button", { name: "Reset filter" }).click();
+  await expect(page.getByLabel("Status Proker")).toHaveValue("all");
   await expect(page.getByRole("button", { name: "Muat ulang" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Daftar Proker/ }).first()).toBeVisible();
   if (divisions.data.items.length > 0) {
