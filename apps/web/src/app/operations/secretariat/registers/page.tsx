@@ -116,10 +116,10 @@ export default function SecretariatRegistersPage() {
           ...filteredDocuments.map((item) => [item.title, item.category, item.description, String(item.version_count), String(item.latest_version), item.created_at ?? ""]),
         ];
     const csv = rows.map((row) => row.map((value) => {
-      const safe = /^[\\s]*[=+\\-@\\t\\r]/.test(value) ? "'" + value : value;
+      const safe = /^\s*[=+\-@\t\r]/.test(value) ? "'" + value : value;
       return '"' + safe.replace(/"/g, '""') + '"';
-    }).join(",")).join("\\r\\n");
-    const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    }).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
