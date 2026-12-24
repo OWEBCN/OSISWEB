@@ -1294,3 +1294,20 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Replacement branch `feat/fund-request-workspace-controls-v3` is based on current `main`, carries the 36-unit Fund Request workspace controls, preserves #552's merged E2E/CI work, and fixes the empty-list/active-filter state distinction. Real-API E2E test is added to the API/PostgreSQL job exclusion list for the API-less Web job.
 - Controls: search by purpose/category/status; lifecycle and evidence filters; four deterministic sorts; total/visible counts; visible nominal total; full-list status summary; reset; formula-safe filtered CSV; and stale-response protection on period changes.
 - Exact-head CI 3/3 remains required before merge. No API/schema/permission/role/account-code/dues-policy/payment-provider changes. Midtrans remains deferred.
+
+
+## 25 Desember 2026 — Fund Request Workspace merged; Cashbook Ledger v2 rebased
+
+- PR #557 Fund Request Workspace controls merged as `87b870a5cbf9fbe87b78fa3bca80f97a4dbe0b49` after exact-head run `51660276795` passed 3/3 on head `88d51ee827b537e111f120fe13e38f5870a84787`. This supersedes the earlier progress checkpoint that showed Browser E2E in progress.
+- PR #555 post-merge push run `51660019562` passed 3/3. Evidence dimension guard remains merged with 34 boundary/regression cases.
+- Original Cashbook batch PR #558 was based on the pre-#557 main and is superseded by branch `feat/cashbook-ledger-workspace-controls-v2`, created from current main after #557 merged. Only the Cashbook page, its isolated real-API E2E test, workflow exclusion, 41-unit matrix, and progress record are ported; merged Fund Request work remains on main.
+- Cashbook ledger controls include search, direction/type/currency/account/category filters, inclusive local-date bounds, five deterministic sorts, loaded/visible counts, currency-separated incoming/outgoing summaries, reset, and formula-safe filtered CSV. Browser-unsafe nominal values suppress totals and disable export rather than presenting rounded financial data.
+- Exact-head Web, Go API/database, and Browser E2E 3/3 required before merge. No API/schema/permission/role, account/currency defaults, dues/late-fee policy, bank reconciliation, or payment provider changes; Midtrans remains deferred.
+
+- PR #559 opened from current main at exact base `87b870a5cbf9fbe87b78fa3bca80f97a4dbe0b49`; head at opening `e2200eeb215fc46b87533b5c09c22d93f9b9ebc3`. It contains only the Cashbook batch (5 files, 41 acceptance units). PR #558 is closed as superseded because its base predated merged PR #557.
+- Exact-head CI for PR #559 is required; workflow registration was not yet visible at the time of this progress update. Do not merge until Web, Go API/database, and Browser E2E all pass on the unchanged exact head.
+- Cashbook E2E selector audit found that the form's account/category/description labels overlap the new filter labels. Both the new ledger-control test and the existing income/reversal test now use stable form element IDs, avoiding ambiguous label locators. This creates a fresh exact-head validation requirement for PR #559.
+- PR #557 post-merge push validation run `51661018348` completed SUCCESS 3/3 on merge commit `87b870a5cbf9fbe87b78fa3bca80f97a4dbe0b49`. This confirms the merged Fund Request Workspace batch on main; earlier progress references to post-merge validation pending are superseded.
+- Exact-head CI run `51661156235` on earlier Cashbook head `e2200eeb215fc46b87533b5c09c22d93f9b9ebc3` failed two Browser E2E tests because the new filter select duplicated the existing form label `Kode akun`. The form fields in both the new ledger-controls test and existing income/reversal test now use stable IDs; this addresses the actual strict-locator failure. The corrected branch has fresh CI runs pending, and no product/API behavior changed for this test fix.
+
+- PR #559 exact-head run `51661902620` on head `d9164c06aaf3df4bff52208ae1d83fceb9b4a7dc` is now registered and all three jobs (Web, Go API/database, Browser E2E) are in progress. Earlier runs on prior heads are superseded.
