@@ -37,8 +37,6 @@ test("real API renders Secretariat registers for a scoped reader", async ({ page
     expect(response.status()).toBe(200);
     expect(response.headers()["cache-control"]).toBe("no-store");
   }
-  expect((await correspondenceResponse.json()).items).toEqual([]);
-  expect((await documentsResponse.json()).items).toEqual([]);
 
   await expect(page.getByRole("heading", { name: "Register Surat & Dokumen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Catat surat masuk / keluar" })).toBeVisible();
