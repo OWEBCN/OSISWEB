@@ -225,3 +225,51 @@ func TestDecodeJSONAcceptsOneObjectWithoutDuplicateKeys(t *testing.T) {
 		t.Fatalf("unexpected decoded value: %#v", target)
 	}
 }
+
+
+func TestDecodeJSONRejectsInvalidRequestBoundaries(t *testing.T) {
+	tests := []struct {
+		name        string
+		contentType string
+		body        string
+	}{
+		{name: "wrong content type", contentType: "text/plain", body: `{"username":"operator"}`},
+		{name: "missing content type", body: `{"username":"operator"}`},
+		{name: "malformed JSON", contentType: "application/json", body: `{"username":`},
+		{name: "unknown field", contentType: "application/json", body: `{"username":"operator","unexpected":true}`},
+		{name: "multiple JSON values", contentType: "application/json", body: `{"username":"operator"} {"username":"second"}`},
+		{name: "trailing garbage", contentType: "application/json", body: `{"username":"operator"} trailing`},
+		{name: "oversized body", contentType: "application/json", body: strings.Repeat("x", maxRequestBody+1)},
+		{name: "empty body", contentType: "application/json", body: ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(test.body))
+			if test.contentType != "" {
+				request.Header.Set("Content-Type", test.contentType)
+			}
+			response := httptest.NewRecorder()
+			var target struct {
+				Username string `json:"username"`
+			}
+			if err := decodeJSON(response, request, &target); err == nil {
+				t.Fatal("invalid request must be rejected")
+			}
+		})
+	}
+}
+
+func TestDecodeJSONAcceptsJSONCharsetParameter(t *testing.T) {
+	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"username":"operator"}`))
+	request.Header.Set("Content-Type", "application/json; charset=utf-8")
+	response := httptest.NewRecorder()
+	var target struct {
+		Username string `json:"username"`
+	}
+	if err := decodeJSON(response, request, &target); err != nil {
+		t.Fatalf("decode valid JSON: %v", err)
+	}
+	if target.Username != "operator" {
+		t.Fatalf("username=%q, want operator", target.Username)
+	}
+}
