@@ -1294,3 +1294,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Replacement branch `feat/fund-request-workspace-controls-v3` is based on current `main`, carries the 36-unit Fund Request workspace controls, preserves #552's merged E2E/CI work, and fixes the empty-list/active-filter state distinction. Real-API E2E test is added to the API/PostgreSQL job exclusion list for the API-less Web job.
 - Controls: search by purpose/category/status; lifecycle and evidence filters; four deterministic sorts; total/visible counts; visible nominal total; full-list status summary; reset; formula-safe filtered CSV; and stale-response protection on period changes.
 - Exact-head CI 3/3 remains required before merge. No API/schema/permission/role/account-code/dues-policy/payment-provider changes. Midtrans remains deferred.
+
+
+## 25 Desember 2026 — Cashbook Ledger Workspace controls (40-unit batch)
+
+- Started a provider-independent, read-only ledger workspace batch on branch `feat/cashbook-ledger-workspace-controls`, based on the Fund Request v3 branch so its pending changes remain in the dependency chain.
+- Added search by transaction number/description/account/category/type/direction; filters for direction, transaction type, currency, account, category, and inclusive local-calendar date range; five deterministic sort modes; loaded-vs-visible counts; and incoming/outgoing summaries grouped separately by currency.
+- Added unified reset and formula-safe filtered CSV (quoted cells, escaped quotes, formula neutralization, UTF-8 BOM, CRLF). CSV omits actor IDs, event history, object IDs, and private evidence metadata.
+- Added stale-response protection when changing periods and explicit filtered-empty state. The acceptance matrix documents 40 units; real-API Browser E2E creates two distinct ledger rows and exercises filters, summaries, sort, reset, and CSV.
+- No API/schema/permission/role changes, no default account/currency, no cross-currency arithmetic, no bank reconciliation, no dues policy, and no payment-provider work. Midtrans remains deferred. Exact-head CI required before merge.
