@@ -6,8 +6,9 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1` (merge PR #544).
+- **Main terakhir diverifikasi:** `b344e20832ff0abe57b6476b52ad01afb4a825ad` (progress reconciliation commit setelah PR #544).
 - **Tanggal:** 25 Desember 2026
+- **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
@@ -20,7 +21,7 @@
 - **Cashbook budget currency integrity:** PR #541 merged sebagai `141f882fc3b3dcfdb1c6b2965ca7e29e78ae9ac5`; exact-head run `51640250073` lulus 3/3.
 - **Finance Budget vs Actual:** PR #542 merged sebagai `47946ed41e50dcb32f2480b6a9b3111f7785c310`; exact-head CI run `51643467162` lulus 3/3 (Web, Go API/database, Browser E2E).
 - **Fund Request approved-budget selector:** PR #543 merged sebagai `7546a5d3b17dbd610aa5ad5a8854e071a01e2da9`; exact-head CI run `51645261699` lulus 3/3.
-- **M2.6 Division Event Readiness:** PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head CI run `51646528681` lulus 3/3. Post-merge run `51647201870`: Web dan Go API/database lulus; Browser E2E masih berjalan pada pemeriksaan terakhir.
+- **M2.6 Division Event Readiness:** PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head CI run `51646528681` lulus 3/3. Post-merge run `51647201870` selesai SUCCESS 3/3.
 
 ## Status milestone
 
@@ -51,7 +52,7 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Riwayat histori
 
 ## Blocker dan batas kebijakan
 
-- Finance MVP masih memerlukan workflow iuran/dues dengan aturan yang belum ditentukan, Midtrans webhook dan reconciliation, pelaporan, closeout/handover, serta penyelesaian operational readiness.
+- Finance MVP masih memerlukan workflow iuran/dues dengan aturan yang belum ditentukan, Midtrans webhook dan reconciliation, pelaporan, closeout/handover, serta penyelesaian operational readiness. Midtrans checkout/webhook/reconciliation ditunda atas keputusan pengguna dan bukan blocker aktif untuk gelombang ini.
 - Nominal iuran, cadence, jatuh tempo, pengecualian, denda, dan account catalog tidak boleh diasumsikan.
 - Finance evidence tetap private; batas 5 MB dan PDF/JPG/JPEG/PNG, validasi konten aktual, penolakan file kosong/rusak/mencurigakan, dan security scanning sebelum status safe tetap berlaku.
 - Scanner memakai aktor layanan `finance-evidence-scanner`, bukan akun pengguna palsu; hasil terminal scan harus memiliki audit immutable.
@@ -61,7 +62,7 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Riwayat histori
 
 ## Pekerjaan berikutnya
 
-1. Lanjutkan Finance Core menuju acceptance MVP tanpa mengarang kebijakan dues atau infrastruktur.
+1. Lanjutkan Finance Core menuju acceptance MVP tanpa Midtrans untuk saat ini; selesaikan ledger, laporan, closeout/handover, evidence, dan operational readiness tanpa mengarang kebijakan dues atau infrastruktur.
 2. Kembangkan M2.5 dari sumber kanonis yang sudah ada; kalender saat ini hanya proyeksi baca-saja awal.
 3. Lanjutkan M2.6, M3, M4, dan M5 secara paralel pada area yang independen, dengan kontrak shared migration/authorization/router tetap diserialisasi.
 4. Pertahankan exact-head CI, review terhadap base terkini, dan post-merge CI sebagai syarat setiap merge.
@@ -78,8 +79,8 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 |---:|---|---|---|---|
 | 1 | Finance | Cashbook reversal | PR #531 merged; exact-head dan post-merge CI lulus 3/3 | Selesai untuk reversal income; bukan refund bank. Kebijakan reversal disbursement tetap terpisah. |
 | 2 | Finance | Dues/iuran | Belum ada workflow yang ditemukan | Implementasi setelah aturan nominal, cadence, due date, exemption, dan late fee ditentukan; nilai tetap configurable. |
-| 3 | Finance | Midtrans notification webhook | Adapter + signature verifier sudah ada; webhook end-to-end belum ditemukan | Bangun handler setelah payment/order persistence contract siap; gunakan signature secret terpisah. |
-| 4 | Finance | Payment reconciliation | Belum ada rekonsiliasi end-to-end | Implementasikan idempotent status reconciliation setelah webhook/order lifecycle. |
+| 3 | Finance | Midtrans notification webhook | Ditunda atas keputusan pengguna 25 Desember 2026; adapter/verifier tetap dipertahankan | Tidak dikerjakan sampai pengguna mengaktifkan kembali Midtrans. |
+| 4 | Finance | Payment reconciliation | Ditunda bersama Midtrans atas keputusan pengguna 25 Desember 2026 | Tidak dikerjakan sampai pengguna mengaktifkan kembali Midtrans. |
 | 5 | Finance | Finance reporting/export | Masih menjadi gap backlog | Bangun laporan dari ledger dan workflow kanonis dengan permission + audit. |
 | 6 | Finance | Period closeout/handover | Belum MVP-complete | Lengkapi setelah policy handover/closeout dan audit trail disahkan; periode tetap final. |
 | 7 | Finance | Budget amount/JSON boundaries | PR #532 merged; duplicate JSON keys ditolak pada semua tingkat objek, case-insensitive; exact-head CI 3/3 | Lanjut audit batas nominal, overflow, dan transisi revision/closeout. |
@@ -111,8 +112,8 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 33 | Finance | Budget workspace UI | API workflow budget/revision sudah ada; UI terpadu belum diverifikasi | Bangun daftar budget, status/revision, dan detail per periode dengan permission read/submit/review yang sudah ada. |
 | 34 | Finance | Fund Request workspace UI | API review/verify/disbursement dan Cashbook atomic link tersedia | Bangun lifecycle request, approval/verification, bukti, dan status; jangan membuat role grant baru. |
 | 35 | Finance security | Evidence review & download UX | Upload session/scanner/private download sudah ada di API | Lengkapi antrean review, state scan, retry aman, dan private download UI tanpa public URL/cache. |
-| 36 | Finance | Midtrans order lifecycle | Snap client + verifier tersedia; persistence/webhook belum end-to-end | Bangun order/invoice persistence dan checkout server-side; credential/environment tetap konfigurasi rahasia. |
-| 37 | Finance security | Midtrans webhook inbox | Belum ada webhook idempotent end-to-end | Bangun signature-verified inbox, dedupe, replay protection, dan audit sebelum mem-posting income. |
+| 36 | Finance | Midtrans order lifecycle | Ditunda atas keputusan pengguna 25 Desember 2026 | Tidak dikerjakan sampai pengguna mengaktifkan kembali Midtrans. |
+| 37 | Finance security | Midtrans webhook inbox | Ditunda atas keputusan pengguna 25 Desember 2026 | Tidak dikerjakan sampai pengguna mengaktifkan kembali Midtrans. |
 | 38 | Finance | Finance reporting/export | Ledger/fund request/budget sources tersedia; reporting belum lengkap | Bangun laporan per periode dan CSV export dengan filter permission, agregasi mata uang terpisah, dan audit. |
 | 39 | M2.5 | Meeting & minutes workspace | Belum ada lifecycle rapat/notulen runtime yang terverifikasi | Implementasikan agenda, peserta, keputusan, action items, dan visibilitas scoped dari satu sumber. |
 | 40 | M2.5 | Scoped notification inbox | Belum ada service/kanal notifikasi yang disetujui | Implementasikan inbox in-app berbasis event allowlist, dedupe, read state, dan privacy-scoped recipient. |
@@ -1208,3 +1209,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Workspace `/operations/divisions/event-readiness` menyediakan pemilihan divisi/Proker, pencarian/filter/urutan kegiatan, ringkasan kesiapan, detail kebutuhan/rundown, dan CSV formula-safe.
 - Semua sumber detail tetap project-scoped; penolakan izin tidak dialihkan ke query unscoped. Tidak ada mutasi, permission baru, inventory/procurement, attendance, reservation, atau Finance posting.
 - Post-merge push CI run `51647201870`: Web dan Go API/database lulus; Browser E2E masih `in_progress` pada pemeriksaan terakhir. Wajib cek hasil terminal sebelum menandai post-merge validation lengkap.
+
+
+## 25 Desember 2026 — Keputusan prioritas dan gelombang audit 30 jalur
+
+- Pengguna memutuskan Midtrans belum digunakan. Checkout, order lifecycle, webhook, dan payment reconciliation dipindahkan ke backlog deferred; adapter dan redirect hardening yang sudah merged tidak dihapus.
+- Post-merge CI PR #544 run `51647201870` selesai SUCCESS 3/3. Reconciliation commit dokumentasi `b344e20832ff0abe57b6476b52ad01afb4a825ad` juga memiliki push CI run `51647541253` SUCCESS 3/3.
+- Discovery/audit source 30 jalur dilaksanakan melalui pencarian repository: Finance budget/revision/fund-request/Cashbook/report/evidence; scanner dan upload-session; period closure; division scope/readiness; calendar; member privacy; public portal; recruitment; AspiWa; tutorial; AI authorization; PWA cache; accessibility; notification/activity; dan meetings/minutes.
+- Audit mengonfirmasi beberapa kontrol sudah tersedia dan tidak boleh diduplikasi: evidence no-store dan fail-closed scanner contract; evidence scan actor/audit; cross-division default-deny; division event readiness; kalender Proker dan CSV; member directory privacy checks.
+- Jalur yang tetap BLOCKED oleh kebijakan/sumber kanonis: dues policy, Midtrans (deferred), public publication approval, AspiWa anonymity/moderation/retention, recruitment data model, coaching/attendance, inventory/reservation, notification recipient/retention, global search index/scope, AI provider/action contract, PWA private-data cache policy, dan meeting participant/retention lifecycle.
+- 30 audit discovery bukan 30 fitur selesai. Eksekusi implementasi berikutnya hanya pada gap terkonfirmasi dan read-only projection dari sumber kanonis dengan permission yang sudah tersedia.
+- PR #545 Cashbook income reversal UI: head `02045f19e32d9dc7c1b47382c0c91f33c66fa4ba`; run `51648069546` Web dan Go API/database SUCCESS, Browser E2E masih berjalan pada pemeriksaan terakhir. Jangan merge sampai 3/3.
