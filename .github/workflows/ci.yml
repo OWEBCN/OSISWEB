@@ -34,7 +34,7 @@ jobs:
       - name: Verify preinstalled Playwright browsers
         run: npx playwright install --list
       - name: Browser end-to-end tests
-        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it|real API MFA enrollment, TOTP replay protection, and single-use recovery codes|real API password update rejects invalid current credential and revokes all sessions|real API Admin recovery and distinct Pembina MFA reset approval|real API keeps every Operational Core area default-deny for an ordinary account|real API rejects unauthenticated Operational Core reads and writes|real API completes Proker workflow with separate submitter, reviewer, approver, and immutable history|real API sends no-store headers on private Secretariat collection reads"
+        run: npx playwright test --grep-invert "real Go API login creates a session cookie and logout revokes it|real API MFA enrollment, TOTP replay protection, and single-use recovery codes|real API password update rejects invalid current credential and revokes all sessions|real API Admin recovery and distinct Pembina MFA reset approval|real API keeps every Operational Core area default-deny for an ordinary account|real API rejects unauthenticated Operational Core reads and writes|real API completes Proker workflow with separate submitter, reviewer, approver, and immutable history|real API sends no-store headers on private Secretariat collection reads|real API keeps member directory default-deny for an ordinary account"
 
   api:
     name: Go API and database checks
@@ -157,4 +157,4 @@ jobs:
           cat /tmp/oweb-e2e-api.log
           exit 1
       - name: Run real API browser tests
-        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts apps/web/e2e/auth.password-change.real-api.spec.ts apps/web/e2e/auth.recovery.real-api.spec.ts apps/web/e2e/operations.default-deny.real-api.spec.ts apps/web/e2e/operations.unauthenticated.real-api.spec.ts apps/web/e2e/operations.workflow.real-api.spec.ts
+        run: npx playwright test --workers=1 apps/web/e2e/auth.real-api.spec.ts apps/web/e2e/auth.mfa.real-api.spec.ts apps/web/e2e/auth.password-change.real-api.spec.ts apps/web/e2e/auth.recovery.real-api.spec.ts apps/web/e2e/operations.default-deny.real-api.spec.ts apps/web/e2e/operations.unauthenticated.real-api.spec.ts apps/web/e2e/operations.workflow.real-api.spec.ts apps/web/e2e/members.default-deny.real-api.spec.ts
