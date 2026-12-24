@@ -1,3 +1,7 @@
+## Finance disbursement integration test added — 24 December 2026
+
+PR #523 was extended with a PostgreSQL-backed API integration test at head `91d9cad8605f7104a25cdd4aba7826ae3cce0ca8`. It prepares clean scanned evidence and distinct actors for requester, submitter, reviewer, Pembina, verifier, and disburser; exercises the actual disbursement handler; checks the single linked Cashbook outflow, generated Cashbook event, workflow event, and audit event; then retries and asserts no duplicate financial/audit history. Exact-head CI run `51576828659` is in progress. The test and feature remain unverified until the full required CI suite passes and review confirms the database trigger behavior. This supersedes the earlier observation that the test file was absent.
+
 ## Parallel execution accepted — 24 December 2026
 
 The project owner approved execution of all eight coordinated workstreams: Finance Core MVP; M2.5 shared operations; M2.6 division extensions; M3 recruitment/AspiWa/public portal/member self-service; M4 tutorials/AI/PWA; UI/Figma/design system; security/authorization/audit; and M5 QA/reliability/release.
