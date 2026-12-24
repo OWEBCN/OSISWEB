@@ -50,10 +50,6 @@ function formatAmount(value: number | string, currency: string): string {
   const numeric = typeof value === "string" ? Number(value) : value;
   return new Intl.NumberFormat("id-ID").format(numeric) + " " + currency;
 }
-function formatCurrencyInteger(value: bigint, currency: string): string {
-  return new Intl.NumberFormat("id-ID").format(value) + " " + currency;
-}
-
 function errorMessage(cause: unknown): string {
   if (!(cause instanceof ApiError)) return "Terjadi gangguan jaringan. Coba muat ulang.";
   if (cause.status === 401) return "Sesi login tidak tersedia atau sudah berakhir. Silakan masuk kembali.";
@@ -114,13 +110,20 @@ export default function OperationsCashbookPage() {
   });
   const hasLedgerFilters = ledgerSearch.trim() !== "" || ledgerDirection !== "all" || ledgerType !== "all" ||
     ledgerCurrency !== "all" || ledgerAccount !== "all" || ledgerCategory !== "all" || ledgerFrom !== "" || ledgerTo !== "";
-  const ledgerSummary = filteredEntries.reduce<Record<string, { incoming: bigint; outgoing: bigint; count: number; precisionSafe: boolean }>>((summary, entry) => {
+  const ledgerSummary = filteredEntries.reduce<Record<string, { incoming: number; outgoing: number; count: number; precisionSafe: boolean }>>((summary, entry) => {
     const currency = entry.currency_code;
-    const current = summary[currency] ?? { incoming: 0n, outgoing: 0n, count: 0, precisionSafe: true };
+    const current = summary[currency] ?? { incoming: 0, outgoing: 0, count: 0, precisionSafe: true };
     current.count += 1;
     if (!Number.isSafeInteger(entry.amount) || entry.amount < 0) current.precisionSafe = false;
-    else if (entry.direction === "in") current.incoming += BigInt(entry.amount);
-    else current.outgoing += BigInt(entry.amount);
+    else if (entry.direction === "in") {
+      const total = current.incoming + entry.amount;
+      if (Number.isSafeInteger(total)) current.incoming = total;
+      else current.precisionSafe = false;
+    } else {
+      const total = current.outgoing + entry.amount;
+      if (Number.isSafeInteger(total)) current.outgoing = total;
+      else current.precisionSafe = false;
+    }
     summary[currency] = current;
     return summary;
   }, {});
@@ -294,7 +297,7 @@ export default function OperationsCashbookPage() {
             <div className="directory-summary" aria-label="Ringkasan transaksi terlihat">
               <p>Dimuat: <strong>{entries.length}</strong> · Ditampilkan: <strong>{filteredEntries.length}</strong></p>
               {Object.entries(ledgerSummary).sort(([a], [b]) => a.localeCompare(b)).map(([currency, summary]) => (
-                <p key={currency}>{currency} · {summary.count} transaksi · {summary.precisionSafe ? <>Masuk {formatCurrencyInteger(summary.incoming, currency)} · Keluar {formatCurrencyInteger(summary.outgoing, currency)}</> : "Total tidak ditampilkan karena nominal melampaui presisi integer browser."}</p>
+                <p key={currency}>{currency} · {summary.count} transaksi · {summary.precisionSafe ? <>Masuk {formatAmount(summary.incoming, currency)} · Keluar {formatAmount(summary.outgoing, currency)}</> : "Total tidak ditampilkan karena nominal melampaui presisi integer browser."}</p>
               ))}
             </div>
             <div className="auth-form" aria-label="Filter transaksi buku kas">
