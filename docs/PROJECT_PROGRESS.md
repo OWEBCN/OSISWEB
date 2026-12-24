@@ -1,3 +1,15 @@
+## PR #526 Midtrans Snap adapter merged — 24 December 2026
+
+- PR #526 merged after all three required checks passed on exact head `1716b716a5d06e6cc10ad10a8d47d80d041886bf`: Web, Go API/database, and real-API/PostgreSQL Browser E2E. Merge commit: `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`.
+- This is an adapter foundation only: no credentials, payment/webhook route, invoice/dues schema, reconciliation, or Cashbook income posting. Billing rules remain undecided.
+
+## PR #525 M2.5 read-only Proker calendar — exact-head validation — 24 December 2026
+
+- Rebased on main after PR #526; exact head `f20b7d6c68548d9581feb6d48029824514d54128` is running CI. Web and Go API/database passed; real-API/PostgreSQL Browser E2E remains in progress.
+- Do not merge until all three checks pass on the current exact head.
+
+---
+
 ## Midtrans Snap adapter foundation — rebased after Finance disbursement merge — 24 December 2026
 
 - PR #526 adds an isolated Go Snap client and notification signature verifier. Snap creation is server-side, requires an explicit HTTPS origin and Server Key, and uses Basic authentication; notification verification uses the distinct Signature Secret Key and constant-time SHA-512 comparison.
