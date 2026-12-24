@@ -39,11 +39,24 @@ func (h *Handler) getBudgetActualReport(w http.ResponseWriter, r *http.Request) 
 		),
 		actual AS (
 			SELECT cb.currency_code, cb.category_code,
-			       SUM(cb.amount)::text AS actual_amount,
-			       COUNT(*)::bigint AS transaction_count
+			       SUM(CASE
+			         WHEN cb.direction='out' AND cb.transaction_type<>'reversal' THEN cb.amount
+			         WHEN cb.transaction_type='reversal' AND original.direction='out' THEN -cb.amount
+			         ELSE 0
+			       END)::text AS actual_amount,
+			       COUNT(*) FILTER (WHERE
+			         (cb.direction='out' AND cb.transaction_type<>'reversal')
+			         OR (cb.transaction_type='reversal' AND original.direction='out')
+			       )::bigint AS transaction_count
 			FROM finance.cashbook_transactions cb
-			WHERE cb.period_id=$1::uuid AND cb.direction='out'
+			LEFT JOIN finance.cashbook_transactions original
+			  ON original.id=cb.reverses_transaction_id AND original.period_id=cb.period_id
+			WHERE cb.period_id=$1::uuid
 			GROUP BY cb.currency_code, cb.category_code
+			HAVING COUNT(*) FILTER (WHERE
+			  (cb.direction='out' AND cb.transaction_type<>'reversal')
+			  OR (cb.transaction_type='reversal' AND original.direction='out')
+			)>0
 		)
 		SELECT COALESCE(b.currency_code,a.currency_code),
 		       COALESCE(b.category_code,a.category_code),
