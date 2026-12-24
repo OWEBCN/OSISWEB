@@ -1265,3 +1265,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head run `51655766646` pada head `021a7c579f52f6bc49ccd59f5dfe363f97ae3ec5`: Web checks dan Go API/database SUCCESS; Browser E2E FAILED pada assertion metadata ukuran dokumen, sementara 19 tes lain lulus.
 - Penyebab terisolasi: UI memformat byte memakai locale Indonesia (`1.234 byte`), sedangkan assertion mengharapkan format tanpa pemisah (`1234 byte`). Ini mismatch assertion, bukan kegagalan API atau kehilangan metadata.
 - Assertion diperbaiki agar mengikuti format locale aktual pada commit `a0c9145e31aee3c45cfc2657fcaadf76f07d8d82`. Exact-head CI baru wajib lulus 3/3 sebelum merge. PR #552 belum merged.
+
+
+## 25 Desember 2026 — PR #552 exact-head E2E selector follow-up
+
+- Exact-head run `51656537673` pada head `5f1f9b8fad72ddf7dfe2dcb688779efb576f1f43`: Web checks dan Go API/database SUCCESS; Browser E2E FAILED pada assertion reset filter kategori dokumen. 19 tes lain lulus.
+- Penyebab: label `Kategori` juga dipakai input metadata dan select lain, sehingga locator label ambigu. Assertion reset diarahkan ke elemen filter dokumen yang stabil, `#register-document-category`, pada commit `fd19021a620eb0e25199119e7767fd9b84f1aa3a`. Tidak ada perubahan produk/API.
+- Exact-head CI baru wajib lulus 3/3 sebelum merge. PR #552 tetap open dan belum merged.
