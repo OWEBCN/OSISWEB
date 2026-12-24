@@ -257,3 +257,60 @@ func (s *AssignmentService) SearchAssignmentCandidates(ctx context.Context, acto
 	}
 	return result, nil
 }
+
+
+// ListAuthorizedPeriods returns only periods where the user currently has the
+// requested permission. It evaluates every persisted period with the same
+// authorization engine used by protected resource routes.
+func (s *Service) ListAuthorizedPeriods(ctx context.Context, userID, permissionCode string) ([]OrganizationPeriod, error) {
+	if s == nil || s.db == nil {
+		return nil, ErrUnavailable
+	}
+	userID = strings.TrimSpace(userID)
+	if !isUUIDLike(userID) || !permissionCodePattern.MatchString(permissionCode) {
+		return nil, ErrInvalidAssignment
+	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id::text, period_code, name, starts_on::text, ends_on::text, status
+		FROM organization.periods
+		ORDER BY starts_on DESC, period_code DESC
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("query organization periods: %w", err)
+	}
+	candidates := make([]OrganizationPeriod, 0)
+	for rows.Next() {
+		var item OrganizationPeriod
+		var endsOn sql.NullString
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &item.StartsOn, &endsOn, &item.Status); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan organization period: %w", err)
+		}
+		if endsOn.Valid {
+			value := endsOn.String
+			item.EndsOn = &value
+		}
+		candidates = append(candidates, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("iterate organization periods: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close organization periods: %w", err)
+	}
+
+	authorized := make([]OrganizationPeriod, 0, len(candidates))
+	for _, item := range candidates {
+		decision, err := s.evaluate(ctx, s.db, userID, permissionCode,
+			Scope{Type: ScopePeriod, PeriodID: item.ID})
+		if err != nil {
+			return nil, fmt.Errorf("authorize period catalog entry: %w", err)
+		}
+		if decision.Allowed {
+			authorized = append(authorized, item)
+		}
+	}
+	return authorized, nil
+}
