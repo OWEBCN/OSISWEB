@@ -6,6 +6,8 @@ import type { FormEvent } from "react";
 type Period = { id: string; period_code: string; name: string; status: string };
 type Request = { id: string; budget_plan_id: string; budget_revision_id: string; budget_line_id: string; purpose: string; category_code: string; requested_amount: number; evidence_status: string; status: string; created_by: string; created_at: string; submitted_by?: string; reviewed_by?: string; decided_by?: string; verified_by?: string; disbursed_by?: string; disbursement_reference?: string };
 type Event = { id: string; event_type: string; reason: string; actor_user_id: string; created_at: string; after_state: Record<string, unknown> };
+type EvidenceVersion = { id: string; version_number: number; original_file_name: string; media_type: string; byte_size: number; scan_status: string; uploaded_at: string; scanned_at?: string };
+type EvidenceItem = { id: string; label: string; created_at: string; versions: EvidenceVersion[] };
 type ListResponse<T> = { items: T[] };
 type Draft = { budget_revision_id: string; budget_line_id: string; purpose: string; category_code: string; requested_amount: string };
 class ApiError extends Error { constructor(readonly status: number) { super("HTTP " + status); } }
@@ -38,6 +40,8 @@ export default function FundRequestWorkspacePage() {
   const [accounts, setAccounts] = useState<Record<string, string>>({});
   const [evidenceLabels, setEvidenceLabels] = useState<Record<string, string>>({});
   const [evidenceFiles, setEvidenceFiles] = useState<Record<string, File | undefined>>({});
+  const [evidence, setEvidence] = useState<Record<string, EvidenceItem[]>>({});
+  const [evidenceOpen, setEvidenceOpen] = useState<Record<string, boolean>>({});
   const [history, setHistory] = useState<Record<string, Event[]>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
@@ -59,7 +63,7 @@ export default function FundRequestWorkspacePage() {
     catch (e) { setItems([]); setError(message(e)); }
   }, []);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
-  useEffect(() => { setHistory({}); setHistoryOpen({}); void loadRequests(periodID); }, [periodID, loadRequests]);
+  useEffect(() => { setHistory({}); setHistoryOpen({}); setEvidence({}); setEvidenceOpen({}); void loadRequests(periodID); }, [periodID, loadRequests]);
 
   async function mutate(id: string, action: () => Promise<unknown>, success: string) {
     if (busyID) return; setBusyID(id); setError(""); setNotice("");
@@ -110,6 +114,23 @@ export default function FundRequestWorkspacePage() {
     } catch (e) {
       setError(message(e));
     } finally { setBusyID(""); }
+  }
+
+
+  async function toggleEvidence(item: Request) {
+    const open = !evidenceOpen[item.id]; setEvidenceOpen((x) => ({ ...x, [item.id]: open }));
+    if (!open || evidence[item.id]) return;
+    try {
+      const result = await api<ListResponse<EvidenceItem>>(periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + "/evidence"));
+      setEvidence((x) => ({ ...x, [item.id]: result.items }));
+    } catch (e) { setError(message(e)); setEvidenceOpen((x) => ({ ...x, [item.id]: false })); }
+  }
+  async function downloadEvidence(item: Request, evidenceID: string, versionID: string) {
+    try {
+      const result = await api<{ download_url: string }>(periodPath(periodID,
+        "/fund-requests/" + encodeURIComponent(item.id) + "/evidence/" + encodeURIComponent(evidenceID) + "/versions/" + encodeURIComponent(versionID) + "/download"));
+      window.location.assign(result.download_url);
+    } catch (e) { setError(message(e)); }
   }
 
   async function toggleHistory(item: Request) {
@@ -181,6 +202,17 @@ export default function FundRequestWorkspacePage() {
                   <button type="button" disabled={!!busyID || !(references[item.id] ?? "").trim() || !(accounts[item.id] ?? "").trim()} onClick={() => void run(item, "/disburse", { reference: references[item.id], account_code: accounts[item.id] }, "Pencairan dicatat ke Cashbook.")}>Catat pencairan</button>
                 </>}
                 {item.status === "verified" && item.evidence_status !== "provided" && <p>Bukti wajib tersedia sebelum pencairan.</p>}
+
+                <button type="button" onClick={() => void toggleEvidence(item)}>{evidenceOpen[item.id] ? "Tutup bukti" : "Bukti & versi"}</button>
+                {evidenceOpen[item.id] && (evidence[item.id] ?? []).map((proof) => <section key={proof.id} aria-label={"Bukti " + proof.label}>
+                  <strong>{proof.label}</strong>
+                  {proof.versions.length === 0 && <p>Belum ada versi file.</p>}
+                  {proof.versions.map((version) => <p key={version.id}>
+                    v{version.version_number} · {version.original_file_name} · {Math.ceil(version.byte_size / 1024)} KB · {version.scan_status}
+                    {version.scan_status === "clean" && <button type="button" onClick={() => void downloadEvidence(item, proof.id, version.id)}>Unduh private</button>}
+                  </p>)}
+                </section>)}
+
                 <button type="button" onClick={() => void toggleHistory(item)}>{historyOpen[item.id] ? "Tutup riwayat" : "Riwayat"}</button>
                 {historyOpen[item.id] && (history[item.id] ?? []).map((event) => <p key={event.id}><strong>{event.event_type}</strong> · {new Date(event.created_at).toLocaleString("id-ID")} · {event.reason || "—"}</p>)}
               </td>

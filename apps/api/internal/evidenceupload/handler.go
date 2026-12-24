@@ -50,6 +50,8 @@ func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/evidence",
+		authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.requestScope)(http.HandlerFunc(h.listEvidence)))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/evidence",
 		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.requestScope)(http.HandlerFunc(h.createEvidence))))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/evidence/{evidenceID}/upload-sessions",
