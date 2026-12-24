@@ -25,28 +25,17 @@ test("real API renders member directory for a scoped member reader", async ({ pa
   expect(membersResponse.status()).toBe(200);
   expect(membersResponse.headers()["cache-control"]).toBe("no-store");
 
-  const payload = (await membersResponse.json()) as {
-    items: Array<{
-      member_id: string;
-      member_number: string | null;
-      full_name: string;
-      membership_status: string;
-      member_status: string;
-    }>;
-    total: number;
-  };
-  const member = payload.items.find((item) => item.member_number === "E2E-OPS-MEMBER");
-  expect(member).toBeTruthy();
-  expect(member?.full_name).toBe("E2E Operational Test Member");
-  expect(member?.member_status).toBe("active");
-  expect(member?.membership_status).toBe("active");
-
   await expect(page.getByRole("heading", { name: "Direktori anggota" })).toBeVisible();
   const memberLink = page.getByRole("link", { name: "E2E Operational Test Member" });
   await expect(memberLink).toBeVisible();
   await expect(page.getByText("No. anggota: E2E-OPS-MEMBER")).toBeVisible();
+  await expect(page.getByText("active", { exact: true })).toBeVisible();
+  await expect(page.getByText("Belum memiliki penempatan aktif.")).toBeVisible();
+  const memberHref = await memberLink.getAttribute("href");
+  expect(memberHref).toMatch(/^\\/organization\\/members\\/[0-9a-f-]+$/i);
+  const memberID = memberHref!.split("/").pop()!;
 
-  const detailPath = `/api/v1/organization/members/${member!.member_id}`;
+  const detailPath = `/api/v1/organization/members/${memberID}`;
   const detailResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith(detailPath),
   );
