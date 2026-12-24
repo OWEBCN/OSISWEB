@@ -1,4 +1,14 @@
 
+## Cashbook exact-reversal work — 24 December 2026
+
+- PR #530 adds a period-scoped exact-offset reversal endpoint using the existing `finance.cashbook.adjust` permission catalog entry. It locks the period and original transaction, reverses the original direction/amount/currency/account/category exactly, and links the new immutable row to the original.
+- Only income entries are reversible in this increment, matching the approved rule for auditable income correction. Fund disbursements and other adjustment types remain blocked pending separate correction/refund and adjustment-journal policy. An income transaction can be reversed only once; reversal-of-reversal is rejected.
+- The ledger row, database-generated `reversed` event, and audit event are committed atomically. Archived periods reject reversal; no production role grants, cash movement/refund integration, or ordinary record mutation/deletion is introduced.
+- Exact-head CI remains pending; do not merge before all required checks pass.
+
+---
+
+
 ## Manual cashbook income posting — 24 December 2026
 
 - PR #528 adds a period-scoped, permission-gated manual income endpoint using the existing `finance.cashbook.post` catalog entry. No production role grants or account/category catalog are added.
