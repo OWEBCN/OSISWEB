@@ -1,3 +1,11 @@
+## Parallel execution accepted — 24 December 2026
+
+The project owner approved execution of all eight coordinated workstreams: Finance Core MVP; M2.5 shared operations; M2.6 division extensions; M3 recruitment/AspiWa/public portal/member self-service; M4 tutorials/AI/PWA; UI/Figma/design system; security/authorization/audit; and M5 QA/reliability/release.
+
+Repository reconciliation at main `969e0f7e7944a14072a049204ee388832fa75213` found two open PRs. PR #523 exact head `80fb45e321e7bcf8eb09152a757f37d101661a39` passed all three required CI checks, including real-API/PostgreSQL Browser E2E. It is not merge-ready because the PR's required successful and duplicate-disbursement PostgreSQL API test is absent from its changed files. PR #522 is documentation-only and its base must be reconciled before merge.
+
+Implementation proceeds in parallel only across independent files/contracts; shared migrations, authorization primitives, routers, and common UI foundations remain serialized. Existing period finality, least privilege, finance separation of duties, evidence security, privacy boundaries, and provider-neutral production constraints remain unchanged. This is an execution authorization and status record, not a claim that the roadmap is complete.
+
 # OWEB — Project Progress History
 
 ## Latest verified execution — 24 December 2026
