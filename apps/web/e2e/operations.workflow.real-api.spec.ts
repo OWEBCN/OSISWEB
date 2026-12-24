@@ -844,7 +844,7 @@ test("real API secretariat registers filter and safely export correspondence and
   expect(letterCSV).toContain("'=1+1 " + marker);
 
   await page.getByLabel("Cari dokumen").fill(marker);
-  await expect(page.getByText("=2+2 " + marker)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "=2+2 " + marker })).toBeVisible();
   await page.getByLabel("Kategori").selectOption("e2e-register");
   await page.getByLabel("Urutkan").last().selectOption("title");
   await page.getByRole("button", { name: "Lihat versi" }).last().click();
@@ -874,14 +874,14 @@ test("real API calendar workspace exposes scoped filters, sorting, summaries, an
   await expect(page.getByRole("heading", { name: "Jadwal & tenggat Proker" })).toBeVisible();
   await expect(page.getByLabel("Jenis")).toBeVisible();
   await expect(page.getByLabel("Cari")).toBeVisible();
-  await expect(page.getByLabel("Proker")).toBeVisible();
+  await expect(page.getByLabel("Proker", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Status")).toBeVisible();
   await expect(page.getByLabel("Urutkan")).toBeVisible();
   await expect(page.getByLabel("Dari")).toBeVisible();
   await expect(page.getByLabel("Sampai")).toBeVisible();
 
   const kind = page.getByLabel("Jenis");
-  const proker = page.getByLabel("Proker");
+  const proker = page.getByLabel("Proker", { exact: true });
   const status = page.getByLabel("Status");
   const sort = page.getByLabel("Urutkan");
   await kind.selectOption("activity");
