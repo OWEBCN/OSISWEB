@@ -131,7 +131,7 @@ export default function OperationsCashbookPage() {
     <main className="auth-page directory-page">
       <section className="auth-card directory-card" style={{ maxWidth: "1180px" }}>
         <a className="auth-brand" href="/">OWEB</a>
-        <a className="directory-back-link" href="/operations/finance">← Ruang Kerja Finance</a><nav aria-label="Modul Finance"><a href="/operations/budgets">Anggaran</a> · <a href="/operations/fund-requests">Permintaan dana</a></nav>
+        <a className="directory-back-link" href="/operations/finance">← Ruang Kerja Finance</a><nav aria-label="Modul Finance"><a href="/operations/budgets">Anggaran</a> · <a href="/operations/fund-requests">Permintaan dana</a> · <a href="/operations/finance/reports">Laporan</a></nav>
         <p className="auth-eyebrow">Finance · Buku Kas</p>
         <h1>Buku Kas</h1>
         <p className="auth-description">Ledger per periode dengan saldo terpisah menurut akun dan mata uang. Riwayat transaksi bersifat append-only.</p>

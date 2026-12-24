@@ -43,6 +43,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/operations/periods/{periodID}/fund-requests", authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.budgetPeriodScope)(http.HandlerFunc(h.listFundRequests)))
 	mux.Handle("GET /api/v1/operations/finance/periods", http.HandlerFunc(h.listFinancePeriods))
 	mux.Handle("GET /api/v1/operations/periods/{periodID}/cashbook", authz.RequirePermission(h.sessions, h.authorization, "finance.cashbook.read", h.budgetPeriodScope)(http.HandlerFunc(h.listCashbookTransactions)))
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/cashbook/report", authz.RequirePermission(h.sessions, h.authorization, "finance.cashbook.read", h.budgetPeriodScope)(http.HandlerFunc(h.getCashbookReport)))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/cashbook/income", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.cashbook.post", h.budgetPeriodScope)(http.HandlerFunc(h.postCashbookIncome))))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/cashbook/{transactionID}/reverse", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.cashbook.adjust", h.budgetPeriodScope)(http.HandlerFunc(h.postCashbookReversal))))
 	mux.Handle("GET /api/v1/operations/periods/{periodID}/cashbook/{transactionID}/history", authz.RequirePermission(h.sessions, h.authorization, "finance.cashbook.read", h.budgetPeriodScope)(http.HandlerFunc(h.listCashbookTransactionEvents)))
