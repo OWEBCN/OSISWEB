@@ -1272,3 +1272,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head run `51656537673` pada head `5f1f9b8fad72ddf7dfe2dcb688779efb576f1f43`: Web checks dan Go API/database SUCCESS; Browser E2E FAILED pada assertion reset filter kategori dokumen. 19 tes lain lulus.
 - Penyebab: label `Kategori` juga dipakai input metadata dan select lain, sehingga locator label ambigu. Assertion reset diarahkan ke elemen filter dokumen yang stabil, `#register-document-category`, pada commit `fd19021a620eb0e25199119e7767fd9b84f1aa3a`. Tidak ada perubahan produk/API.
 - Exact-head CI baru wajib lulus 3/3 sebelum merge. PR #552 tetap open dan belum merged.
+
+
+## 25 Desember 2026 — Evidence image dimension overflow guard (rebased PR replacement)
+
+- PR #553 original exact-head `3180877a80a830fa3b28b18b64a6d54d7ab30c59` passed all 3 checks in run `51655485994` (Web, Go API/database, Browser E2E). Its base became stale after PR #552 merged, so this replacement branch ports the same reviewed implementation onto current `main` without dropping PR #552's progress history.
+- Root cause: multiplying attacker-controlled image width and height as signed int64 could overflow and bypass the 40 MP guard. The replacement retains division-based overflow-safe validation before full decode and 34 boundary/regression cases.
+- Ported files: `content_inspection.go`, `content_inspection_test.go`, `m2.4-finance-core.md`, and the 34-case evidence dimension matrix. No upload size, file allowlist, scanner, storage provider, role, permission, or database policy changes.
+- This is a fresh exact-head validation after rebase/port; the previous PR #553 3/3 result is evidence for the identical code before base reconciliation, not a substitute for this branch's CI. PR #553 remains open pending replacement PR validation and supersession.
