@@ -1319,3 +1319,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - The Cashbook ledger workspace adds search, direction/type/currency/account/category filters, inclusive local-calendar date bounds, five deterministic sorts, loaded/visible counts, currency-separated incoming/outgoing summaries, reset, and formula-safe filtered CSV. It does not claim a full-ledger aggregation beyond the canonical endpoint response and disables financial summaries/export when browser integer precision is unsafe.
 - Post-merge push CI run `51666319902` is queued; post-merge validation is not yet complete.
 - PR #560 Budget Plan Workspace controls had an exact-head Browser E2E failure on the prior head because the test's non-exact `Cakupan` locator matched both the create-form selector and the `Cakupan anggaran` filter. The test was corrected to exact label matching and `progress.md` updated on its branch. The updated head requires fresh 3/3 CI and must be rebased/ported onto the new main after PR #559; do not merge the stale-base branch.
+
+
+## 25 Desember 2026 — Budget Plan Workspace rebased after Cashbook merge
+
+- Because PR #559 merged after PR #560 was created, the old #560 branch is behind main and is not eligible for merge. A replacement branch `feat/budget-plan-workspace-controls-v2` was created from the updated main containing Cashbook Ledger merge and its progress record.
+- Ported only the Budget Plan workspace page, its 45-unit delivery matrix, and its dedicated real-API Browser E2E. Preserved the newer Cashbook ledger E2E and workflow changes already on main; added the Budget Plan E2E to the API-less Web-job exclusion list.
+- Corrected the existing canonical budget-scope E2E locator to exact label matching, avoiding collision with the new `Cakupan anggaran` filter. Product behavior remains unchanged.
+- Replacement branch requires fresh exact-head Web, Go API/database, and Browser E2E 3/3. Prior PR #560 run results do not validate this rebased branch.
