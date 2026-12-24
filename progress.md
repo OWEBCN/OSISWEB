@@ -1321,9 +1321,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #560 Budget Plan Workspace controls had an exact-head Browser E2E failure on the prior head because the test's non-exact `Cakupan` locator matched both the create-form selector and the `Cakupan anggaran` filter. The test was corrected to exact label matching and `progress.md` updated on its branch. The updated head requires fresh 3/3 CI and must be rebased/ported onto the new main after PR #559; do not merge the stale-base branch.
 
 
-## 25 Desember 2026 — Budget Plan Workspace rebased after Cashbook merge
-
-- Because PR #559 merged after PR #560 was created, the old #560 branch is behind main and is not eligible for merge. A replacement branch `feat/budget-plan-workspace-controls-v2` was created from the updated main containing Cashbook Ledger merge and its progress record.
-- Ported only the Budget Plan workspace page, its 45-unit delivery matrix, and its dedicated real-API Browser E2E. Preserved the newer Cashbook ledger E2E and workflow changes already on main; added the Budget Plan E2E to the API-less Web-job exclusion list.
-- Corrected the existing canonical budget-scope E2E locator to exact label matching, avoiding collision with the new `Cakupan anggaran` filter. Product behavior remains unchanged.
-- Replacement branch requires fresh exact-head Web, Go API/database, and Browser E2E 3/3. Prior PR #560 run results do not validate this rebased branch.
+- PR #560 was closed as superseded after the Cashbook merge; its implementation was ported onto current main without dropping the Cashbook E2E/workflow changes. Replacement PR #561 is open from `feat/budget-plan-workspace-controls-v2`, base `dce1192010dda51cae3ae80effec60955a98c98c`, head `94d658825faa636826a7ff4062dee025a6265f19`.
+- PR #561 carries the 45-unit Budget Plan controls, exact-label E2E correction, and current-main integration. Exact-head CI run `51666467303` is queued; no merge until all three jobs pass on this exact head.
