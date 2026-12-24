@@ -641,6 +641,59 @@ test("real API renders budget versus actual with dual permission and category cu
   await expect(page.getByRole("button", { name: "Ekspor CSV" })).toBeVisible();
 });
 
+test("real API budget workspace selects canonical period-scoped division and Proker scopes", async ({ page }) => {
+  await signIn(page, approverUsername);
+  const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.budget.read");
+  expect(periods.status, JSON.stringify(periods)).toBe(200);
+  expect(periods.data?.items?.length).toBeGreaterThan(0);
+  const periodID = periods.data.items[0].id;
+  const scopes = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/budget-scopes");
+  expect(scopes.status, JSON.stringify(scopes)).toBe(200);
+  expect(scopes.data?.period_id).toBe(periodID);
+  expect(Array.isArray(scopes.data?.divisions)).toBe(true);
+  expect(Array.isArray(scopes.data?.prokers)).toBe(true);
+  for (const division of scopes.data.divisions) {
+    expect(division.id).toBeTruthy();
+    expect(division.code).toBeTruthy();
+    expect(division.name).toBeTruthy();
+  }
+  for (const proker of scopes.data.prokers) {
+    expect(proker.id).toBeTruthy();
+    expect(proker.code).toBeTruthy();
+    expect(proker.title).toBeTruthy();
+  }
+
+  const scopesLoaded = page.waitForResponse((response) => response.url().includes("/budget-scopes"));
+  await page.goto("/operations/budgets");
+  await expect(page.getByRole("heading", { name: "Anggaran dan Revisi", exact: true })).toBeVisible();
+  await scopesLoaded;
+  await expect(page.getByLabel("Periode")).toHaveValue(periodID);
+  const scope = page.getByLabel("Cakupan");
+
+  await scope.selectOption("division");
+  if (scopes.data.divisions.length > 0) {
+    const division = page.getByLabel("Divisi anggaran");
+    await expect(division).toBeVisible();
+    await expect(division.locator("option")).toHaveCount(scopes.data.divisions.length + 1);
+    await division.selectOption(scopes.data.divisions[0].id);
+    await expect(division).toHaveValue(scopes.data.divisions[0].id);
+  } else {
+    await expect(page.getByLabel("Divisi anggaran")).toHaveAttribute("placeholder", "Masukkan ID divisi");
+  }
+
+  await scope.selectOption("proker");
+  if (scopes.data.prokers.length > 0) {
+    const proker = page.getByLabel("Program kerja");
+    await expect(proker).toBeVisible();
+    await expect(proker.locator("option")).toHaveCount(scopes.data.prokers.length + 1);
+    await proker.selectOption(scopes.data.prokers[0].id);
+    await expect(proker).toHaveValue(scopes.data.prokers[0].id);
+  } else {
+    await expect(page.getByLabel("Program kerja")).toHaveAttribute("placeholder", "Masukkan ID Proker");
+  }
+  await expect(page.getByRole("button", { name: "Buat anggaran" })).toBeVisible();
+});
+
 test("real API renders fund request budget picker with manual ID fallback and no invented amount", async ({ page }) => {
   await signIn(page, approverUsername);
   await page.goto("/operations/fund-requests");

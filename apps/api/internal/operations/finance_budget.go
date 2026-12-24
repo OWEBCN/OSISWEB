@@ -93,6 +93,75 @@ func (h *Handler) listBudgetPlans(w http.ResponseWriter,r *http.Request) {
 	}
 	if rows.Err()!=nil{writeOperationsError(w,503);return};writeOperationsJSON(w,200,map[string]any{"items":items,"limit":300})
 }
+func (h *Handler) listBudgetScopes(w http.ResponseWriter, r *http.Request) {
+	s, ok := authz.ScopeFromContext(r.Context())
+	if !ok || s.Type != authz.ScopePeriod || !validOperationsUUID(s.PeriodID) {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	divisionRows, err := h.db.QueryContext(r.Context(), `
+		SELECT id::text, division_code, name, status
+		FROM organization.divisions
+		WHERE period_id=$1::uuid
+		ORDER BY sort_order, division_code
+	`, s.PeriodID)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	divisions := make([]map[string]any, 0)
+	for divisionRows.Next() {
+		var id, code, name, status string
+		if err := divisionRows.Scan(&id, &code, &name, &status); err != nil {
+			divisionRows.Close()
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		divisions = append(divisions, map[string]any{"id": id, "code": code, "name": name, "status": status})
+	}
+	if err := divisionRows.Err(); err != nil {
+		divisionRows.Close()
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	divisionRows.Close()
+
+	prokerRows, err := h.db.QueryContext(r.Context(), `
+		SELECT id::text, division_id::text, code, title, status
+		FROM operations.prokers
+		WHERE period_id=$1::uuid
+		ORDER BY code, title
+	`, s.PeriodID)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	prokers := make([]map[string]any, 0)
+	for prokerRows.Next() {
+		var id, code, title, status string
+		var divisionID sql.NullString
+		if err := prokerRows.Scan(&id, &divisionID, &code, &title, &status); err != nil {
+			prokerRows.Close()
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		item := map[string]any{"id": id, "code": code, "title": title, "status": status}
+		if divisionID.Valid {
+			item["division_id"] = divisionID.String
+		}
+		prokers = append(prokers, item)
+	}
+	if err := prokerRows.Err(); err != nil {
+		prokerRows.Close()
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	prokerRows.Close()
+	writeOperationsJSON(w, http.StatusOK, map[string]any{
+		"period_id": s.PeriodID, "divisions": divisions, "prokers": prokers,
+	})
+}
+
 func (h *Handler) createBudgetPlan(w http.ResponseWriter,r *http.Request) {
 	s,ok:=authz.ScopeFromContext(r.Context());if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID){writeOperationsError(w,503);return}
 	var q budgetPlanRequest;if !decodeBudgetJSON(w,r,&q){return}

@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
 type Period = { id: string; period_code: string; name: string; status: string };
+type DivisionOption = { id: string; code: string; name: string; status: string };
+type ProkerOption = { id: string; division_id?: string; code: string; title: string; status: string };
+type BudgetScopeOptions = { period_id: string; divisions: DivisionOption[]; prokers: ProkerOption[] };
 type Plan = { id: string; scope_type: string; division_id?: string; proker_id?: string; plan_key: string; title: string; description: string; latest_revision: number; latest_status: string };
 type Revision = { id: string; revision_number: number; currency_code: string; status: string; change_reason?: string; reviewed_by?: string; submitted_by?: string; decided_by?: string };
 type Line = { id: string; line_key: string; category_code: string; description: string; planned_amount: number; sort_order: number };
@@ -34,6 +37,9 @@ function path(period: string, suffix: string) { return "/api/v1/operations/perio
 export default function BudgetWorkspacePage() {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [periodID, setPeriodID] = useState("");
+  const [scopeOptions, setScopeOptions] = useState<BudgetScopeOptions>({ period_id: "", divisions: [], prokers: [] });
+  const [scopeLookupLoading, setScopeLookupLoading] = useState(false);
+  const [scopeLookupError, setScopeLookupError] = useState("");
   const [plans, setPlans] = useState<Plan[]>([]);
   const [planID, setPlanID] = useState("");
   const [revisions, setRevisions] = useState<Revision[]>([]);
@@ -61,6 +67,25 @@ export default function BudgetWorkspacePage() {
     } catch (e) { setPeriods([]); setPeriodID(""); setError(message(e)); }
     finally { setLoading(false); }
   }, []);
+  const loadScopeOptions = useCallback(async (target: string) => {
+    if (!target) {
+      setScopeOptions({ period_id: "", divisions: [], prokers: [] });
+      setScopeLookupError("");
+      return;
+    }
+    setScopeLookupLoading(true);
+    setScopeLookupError("");
+    setScopeOptions({ period_id: target, divisions: [], prokers: [] });
+    try {
+      const result = await api<BudgetScopeOptions>(path(target, "/budget-scopes"));
+      setScopeOptions(result);
+    } catch (e) {
+      setScopeOptions({ period_id: target, divisions: [], prokers: [] });
+      setScopeLookupError(message(e));
+    } finally {
+      setScopeLookupLoading(false);
+    }
+  }, []);
   const loadPlans = useCallback(async (target: string) => {
     if (!target) { setPlans([]); setPlanID(""); return; }
     try {
@@ -86,6 +111,7 @@ export default function BudgetWorkspacePage() {
     } catch (e) { setLines([]); setEvents([]); setError(message(e)); }
   }, []);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
+  useEffect(() => { void loadScopeOptions(periodID); }, [periodID, loadScopeOptions]);
   useEffect(() => { setPlanID(""); setRevisionID(""); setLines([]); setEvents([]); void loadPlans(periodID); }, [periodID, loadPlans]);
   useEffect(() => { setRevisionID(""); void loadRevision(periodID, planID); }, [periodID, planID, loadRevision]);
   useEffect(() => { void loadDetails(periodID, revisionID); }, [periodID, revisionID, loadDetails]);
@@ -130,9 +156,21 @@ export default function BudgetWorkspacePage() {
         {error && <p className="auth-error" role="alert">{error} {error.includes("Sesi login") && <a href="/login">Masuk kembali</a>}</p>}
         {notice && <p className="auth-note" role="status">{notice}</p>}
         {periodID && <section className="member-detail-section"><h2>Buat anggaran</h2><form className="auth-form" onSubmit={createPlan}>
-          <label htmlFor="budget-scope">Cakupan</label><select id="budget-scope" value={planDraft.scope_type} onChange={(e) => setPlanDraft((x) => ({ ...x, scope_type: e.target.value }))}><option value="organization">Organisasi</option><option value="division">Divisi</option><option value="psdm">PSDM</option><option value="proker">Proker</option></select>
-          {planDraft.scope_type === "division" && <><label htmlFor="budget-division">ID Divisi</label><input id="budget-division" required value={planDraft.division_id} onChange={(e) => setPlanDraft((x) => ({ ...x, division_id: e.target.value }))} /></>}
-          {planDraft.scope_type === "proker" && <><label htmlFor="budget-proker">ID Proker</label><input id="budget-proker" required value={planDraft.proker_id} onChange={(e) => setPlanDraft((x) => ({ ...x, proker_id: e.target.value }))} /></>}
+          <label htmlFor="budget-scope">Cakupan</label><select id="budget-scope" value={planDraft.scope_type} onChange={(e) => setPlanDraft((x) => ({ ...x, scope_type: e.target.value, division_id: "", proker_id: "" }))}><option value="organization">Organisasi</option><option value="division">Divisi</option><option value="psdm">PSDM</option><option value="proker">Proker</option></select>
+          {planDraft.scope_type === "division" && <>
+            <label htmlFor="budget-division">Divisi anggaran</label>
+            {scopeOptions.divisions.length > 0 ? <select id="budget-division" required value={planDraft.division_id} onChange={(e) => setPlanDraft((x) => ({ ...x, division_id: e.target.value }))}>
+              <option value="">Pilih divisi…</option>{scopeOptions.divisions.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}{item.status === "inactive" ? " (nonaktif)" : ""}</option>)}
+            </select> : <input id="budget-division" required value={planDraft.division_id} onChange={(e) => setPlanDraft((x) => ({ ...x, division_id: e.target.value }))} placeholder="Masukkan ID divisi" />}
+          </>}
+          {planDraft.scope_type === "proker" && <>
+            <label htmlFor="budget-proker">Program kerja</label>
+            {scopeOptions.prokers.length > 0 ? <select id="budget-proker" required value={planDraft.proker_id} onChange={(e) => setPlanDraft((x) => ({ ...x, proker_id: e.target.value }))}>
+              <option value="">Pilih Proker…</option>{scopeOptions.prokers.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title} ({item.status})</option>)}
+            </select> : <input id="budget-proker" required value={planDraft.proker_id} onChange={(e) => setPlanDraft((x) => ({ ...x, proker_id: e.target.value }))} placeholder="Masukkan ID Proker" />}
+          </>}
+          {scopeLookupLoading && <p role="status">Memuat katalog divisi dan Proker untuk periode ini…</p>}
+          {scopeLookupError && <p className="auth-note" role="status">Katalog tidak tersedia ({scopeLookupError}). ID divisi/Proker tetap dapat dimasukkan secara manual.</p>}
           <label htmlFor="budget-key">Kunci anggaran</label><input id="budget-key" maxLength={64} required value={planDraft.plan_key} onChange={(e) => setPlanDraft((x) => ({ ...x, plan_key: e.target.value }))} />
           <label htmlFor="budget-title">Nama anggaran</label><input id="budget-title" maxLength={180} required value={planDraft.title} onChange={(e) => setPlanDraft((x) => ({ ...x, title: e.target.value }))} />
           <label htmlFor="budget-description">Deskripsi</label><textarea id="budget-description" maxLength={8000} value={planDraft.description} onChange={(e) => setPlanDraft((x) => ({ ...x, description: e.target.value }))} />

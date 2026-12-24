@@ -1234,3 +1234,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Browser E2E mencakup seluruh lima divisi dan ketiga sumber, filter, privasi, serta unduhan CSV saat ada data. 30 unit acceptance di matriks adalah cakupan verifikasi (6 × 5 divisi), bukan klaim 30 fitur telah lulus.
 - Exact-head CI untuk branch v2 belum dijalankan pada saat catatan ini ditulis. Wajib lulus Web checks, Go API/database, dan Browser E2E dengan Go API/PostgreSQL sebelum merge.
 - Midtrans tetap deferred dan tidak termasuk scope pekerjaan aktif.
+
+
+## 25 Desember 2026 — Finance budget scope selector (PR in progress)
+
+- Gap UX terkonfirmasi pada `/operations/budgets`: scope division/Proker sebelumnya mengharuskan pengguna memasukkan UUID secara manual walaupun katalog kanonis tersedia.
+- Branch `feat/finance-budget-scope-selectors` menambahkan endpoint read-only `GET /api/v1/operations/periods/{periodID}/budget-scopes` dengan permission existing `finance.budget.read` dan period scope yang sama dengan budget plan. Response hanya memuat ID/kode/nama/status divisi dan ID/kode/judul/status Proker pada periode yang diminta.
+- UI sekarang memakai dropdown kanonis untuk divisi/Proker, mempertahankan manual ID fallback bila katalog kosong/tidak tersedia, dan mengosongkan opsi lama saat periode berganti.
+- PostgreSQL integration test mencakup exact-period result, tidak membocorkan ID periode lain, no-store, 403 lintas periode, dan 401 anonim. Browser E2E memeriksa response katalog dan selector UI.
+- Tidak menambah permission, role grant, schema, workflow Finance, atau asumsi nominal/currency. Exact-head CI belum dijalankan pada saat catatan ini dibuat.
+- Midtrans tetap deferred.
