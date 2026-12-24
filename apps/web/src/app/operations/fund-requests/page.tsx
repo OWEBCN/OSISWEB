@@ -219,7 +219,7 @@ export default function FundRequestWorkspacePage() {
               {approvedRevisions.length===0 && budgetPlanID && <p className="directory-empty">Rencana ini belum memiliki revisi yang disetujui.</p>}
             </>}
             {budgetLookupUnavailable && <p className="auth-note">Lookup anggaran tidak tersedia untuk akun ini. Gunakan ID manual atau minta akses finance.budget.read.</p>}
-            <details open={budgetLookupUnavailable || budgetPlans.length===0}><summary>Masukkan ID anggaran secara manual</summary>
+            <details open={budgetLookupUnavailable || budgetPlans.length===0 || approvedRevisions.length===0 || budgetLines.length===0}><summary>Masukkan ID anggaran secara manual</summary>
               <label htmlFor="fund-budget-revision">ID revisi anggaran disetujui</label><input id="fund-budget-revision" required value={draft.budget_revision_id} onChange={(e) => { setBudgetRevisionID(""); setBudgetLineID(""); setDraft((x) => ({ ...x, budget_revision_id: e.target.value, budget_line_id: "" })); }} />
               <label htmlFor="fund-budget-line">ID baris anggaran</label><input id="fund-budget-line" required value={draft.budget_line_id} onChange={(e) => { setBudgetLineID(""); setDraft((x) => ({ ...x, budget_line_id: e.target.value })); }} />
             </details>
