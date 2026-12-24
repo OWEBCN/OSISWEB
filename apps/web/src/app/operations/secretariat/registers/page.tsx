@@ -10,7 +10,7 @@ type Correspondence = {
 };
 type DocumentRecord = {
   id: string; title: string; category: string; description: string;
-  correspondence_id?: string; version_count: number; latest_version: number;
+  correspondence_id?: string; version_count: number; latest_version: number; created_at?: string;
 };
 type EventRecord = {
   id: string; event_type: string; actor_user_id: string; created_at: string;
@@ -50,6 +50,11 @@ export default function SecretariatRegistersPage() {
   const [correspondenceQuery, setCorrespondenceQuery] = useState("");
   const [correspondenceFilter, setCorrespondenceFilter] = useState<"all" | "incoming" | "outgoing">("all");
   const [documentQuery, setDocumentQuery] = useState("");
+  const [correspondenceFrom, setCorrespondenceFrom] = useState("");
+  const [correspondenceTo, setCorrespondenceTo] = useState("");
+  const [correspondenceSort, setCorrespondenceSort] = useState<"date_desc" | "date_asc" | "subject" | "reference">("date_desc");
+  const [documentCategoryFilter, setDocumentCategoryFilter] = useState("all");
+  const [documentSort, setDocumentSort] = useState<"newest" | "title" | "category">("newest");
 
   const [direction, setDirection] = useState<"incoming" | "outgoing">("incoming");
   const [reference, setReference] = useState("");
@@ -77,12 +82,63 @@ export default function SecretariatRegistersPage() {
     const matchesDirection = correspondenceFilter === "all" || item.direction === correspondenceFilter;
     const searchable = [item.reference_number ?? "", item.subject, item.counterparty_name, item.status]
       .join(" ").toLocaleLowerCase("id-ID");
-    return matchesDirection && (!normalizedCorrespondenceQuery || searchable.includes(normalizedCorrespondenceQuery));
+    const date = item.correspondence_date ?? "";
+    const matchesFrom = !correspondenceFrom || (date !== "" && date >= correspondenceFrom);
+    const matchesTo = !correspondenceTo || (date !== "" && date <= correspondenceTo);
+    return matchesDirection && matchesFrom && matchesTo && (!normalizedCorrespondenceQuery || searchable.includes(normalizedCorrespondenceQuery));
+  }).sort((a, b) => {
+    if (correspondenceSort === "subject") return a.subject.localeCompare(b.subject, "id");
+    if (correspondenceSort === "reference") return (a.reference_number ?? "").localeCompare(b.reference_number ?? "", "id");
+    const comparison = (a.correspondence_date ?? "").localeCompare(b.correspondence_date ?? "");
+    return correspondenceSort === "date_asc" ? comparison : -comparison;
   });
   const normalizedDocumentQuery = documentQuery.trim().toLocaleLowerCase("id-ID");
   const filteredDocuments = documents.filter((item) =>
+    (documentCategoryFilter === "all" || item.category === documentCategoryFilter) &&
     [item.title, item.category, item.description].join(" ").toLocaleLowerCase("id-ID").includes(normalizedDocumentQuery)
-  );
+  ).sort((a, b) => {
+    if (documentSort === "title") return a.title.localeCompare(b.title, "id");
+    if (documentSort === "category") return a.category.localeCompare(b.category, "id") || a.title.localeCompare(b.title, "id");
+    return (b.created_at ?? "").localeCompare(a.created_at ?? "");
+  });
+  const documentCategories = Array.from(new Set(documents.map((item) => item.category))).sort((a, b) => a.localeCompare(b, "id"));
+  const incomingCount = correspondence.filter((item) => item.direction === "incoming").length;
+  const outgoingCount = correspondence.filter((item) => item.direction === "outgoing").length;
+
+  function exportRegisterCSV(kind: "correspondence" | "documents") {
+    const rows = kind === "correspondence"
+      ? [
+          ["Arah", "Nomor referensi", "Perihal", "Pihak", "Tanggal surat", "Tanggal diterima", "Tanggal dikirim", "Status", "Catatan"],
+          ...filteredCorrespondence.map((item) => [item.direction === "incoming" ? "Masuk" : "Keluar", item.reference_number ?? "", item.subject, item.counterparty_name, item.correspondence_date ?? "", item.received_at ?? "", item.sent_at ?? "", item.status, item.notes]),
+        ]
+      : [
+          ["Judul", "Kategori", "Deskripsi", "Jumlah versi", "Versi terbaru", "Dibuat"],
+          ...filteredDocuments.map((item) => [item.title, item.category, item.description, String(item.version_count), String(item.latest_version), item.created_at ?? ""]),
+        ];
+    const csv = rows.map((row) => row.map((value) => {
+      const safe = /^[\\s]*[=+\\-@\\t\\r]/.test(value) ? "'" + value : value;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    }).join(",")).join("\\r\\n");
+    const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = kind === "correspondence" ? "register-surat.csv" : "register-dokumen.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function resetRegisterFilters() {
+    setCorrespondenceQuery("");
+    setCorrespondenceFilter("all");
+    setCorrespondenceFrom("");
+    setCorrespondenceTo("");
+    setCorrespondenceSort("date_desc");
+    setDocumentQuery("");
+    setDocumentCategoryFilter("all");
+    setDocumentSort("newest");
+  }
+
   const refresh = useCallback(async () => {
     if (!periodID) return;
     const [letters, files] = await Promise.all([
@@ -182,6 +238,10 @@ export default function SecretariatRegistersPage() {
           <p className="auth-eyebrow">Operasional · Administrasi</p>
           <h1>Register Surat & Dokumen</h1>
           <p>Register metadata terbatas pada periode aktif. Nomor surat tidak dibuat otomatis dan berkas fisik belum diunggah.</p>
+          <div className="directory-pagination" aria-label="Ringkasan register">
+            <span>{correspondence.length} surat · {incomingCount} masuk · {outgoingCount} keluar · {documents.length} dokumen</span>
+            <button type="button" onClick={resetRegisterFilters}>Reset semua filter</button>
+          </div>
         </header>
 
         {error && <p role="alert" className="auth-error">{error}</p>}
@@ -209,9 +269,15 @@ export default function SecretariatRegistersPage() {
           <div className="directory-pagination"><h2>Daftar surat ({filteredCorrespondence.length} dari {correspondence.length})</h2><button type="button" onClick={() => void refresh()} disabled={busy}>Muat ulang</button></div>
           <div className="auth-form">
             <label>Cari surat<input value={correspondenceQuery} onChange={(event) => setCorrespondenceQuery(event.target.value)} placeholder="Nomor, perihal, pihak, atau status" /></label>
-            <label>Filter arah<select value={correspondenceFilter} onChange={(event) => setCorrespondenceFilter(event.target.value as "all" | "incoming" | "outgoing")}>
+            <label htmlFor="register-direction-filter">Filter arah<select id="register-direction-filter" value={correspondenceFilter} onChange={(event) => setCorrespondenceFilter(event.target.value as "all" | "incoming" | "outgoing")}>
               <option value="all">Semua surat</option><option value="incoming">Surat masuk</option><option value="outgoing">Surat keluar</option>
             </select></label>
+            <label htmlFor="register-date-from">Tanggal dari<input id="register-date-from" type="date" value={correspondenceFrom} onChange={(event) => setCorrespondenceFrom(event.target.value)} /></label>
+            <label htmlFor="register-date-to">Tanggal sampai<input id="register-date-to" type="date" min={correspondenceFrom || undefined} value={correspondenceTo} onChange={(event) => setCorrespondenceTo(event.target.value)} /></label>
+            <label htmlFor="register-sort">Urutkan<select id="register-sort" value={correspondenceSort} onChange={(event) => setCorrespondenceSort(event.target.value as typeof correspondenceSort)}>
+              <option value="date_desc">Tanggal terbaru</option><option value="date_asc">Tanggal terlama</option><option value="subject">Perihal A–Z</option><option value="reference">Nomor referensi</option>
+            </select></label>
+            <button type="button" onClick={() => exportRegisterCSV("correspondence")} disabled={filteredCorrespondence.length === 0}>Ekspor CSV surat</button>
           </div>
           {correspondence.length === 0 ? <p>Belum ada surat tercatat.</p> : filteredCorrespondence.length === 0 ? <p>Tidak ada surat yang cocok dengan pencarian dan filter.</p> : (
             <div style={{ overflowX: "auto" }}><table><thead><tr><th>Arah</th><th>Nomor</th><th>Perihal</th><th>Pihak</th><th>Tanggal</th><th>Status</th><th>Riwayat</th></tr></thead>
@@ -239,14 +305,28 @@ export default function SecretariatRegistersPage() {
         </section>
 
         <section className="member-detail-section">
-          <h2>Daftar dokumen ({filteredDocuments.length} dari {documents.length})</h2>
-          <label>Cari dokumen<input value={documentQuery} onChange={(event) => setDocumentQuery(event.target.value)} placeholder="Judul, kategori, atau deskripsi" /></label>
+          <div className="directory-pagination"><h2>Daftar dokumen ({filteredDocuments.length} dari {documents.length})</h2><button type="button" onClick={() => exportRegisterCSV("documents")} disabled={filteredDocuments.length === 0}>Ekspor CSV dokumen</button></div>
+          <div className="auth-form">
+            <label htmlFor="register-document-search">Cari dokumen<input id="register-document-search" value={documentQuery} onChange={(event) => setDocumentQuery(event.target.value)} placeholder="Judul, kategori, atau deskripsi" /></label>
+            <label htmlFor="register-document-category">Kategori<select id="register-document-category" value={documentCategoryFilter} onChange={(event) => setDocumentCategoryFilter(event.target.value)}>
+              <option value="all">Semua kategori</option>{documentCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </select></label>
+            <label htmlFor="register-document-sort">Urutkan<select id="register-document-sort" value={documentSort} onChange={(event) => setDocumentSort(event.target.value as typeof documentSort)}>
+              <option value="newest">Terbaru</option><option value="title">Judul A–Z</option><option value="category">Kategori</option>
+            </select></label>
+          </div>
           {documents.length === 0 ? <p>Belum ada dokumen tercatat.</p> : filteredDocuments.length === 0 ? <p>Tidak ada dokumen yang cocok dengan pencarian.</p> : (
             <div style={{ overflowX: "auto" }}><table><thead><tr><th>Judul</th><th>Kategori</th><th>Versi</th><th>Riwayat versi</th></tr></thead>
               <tbody>{filteredDocuments.map((item) => <tr key={item.id}><td>{item.title}</td><td>{item.category}</td>
                 <td>{item.version_count} versi · terbaru {item.latest_version || "—"}</td>
                 <td><button type="button" onClick={() => { setVersionDocumentID(item.id); void loadVersions(item.id); }}>Lihat versi</button>
-                  {versions[item.id]?.map((version) => <p key={version.id}>v{version.version_number} · {version.file_name} · {version.media_type}</p>)}</td>
+                  {versions[item.id]?.map((version) => <p key={version.id}>
+                    v{version.version_number} · {version.file_name} · {version.media_type}
+                    {version.byte_size !== undefined ? " · " + version.byte_size.toLocaleString("id-ID") + " byte" : ""}
+                    {version.recorded_at ? " · " + new Date(version.recorded_at).toLocaleString("id-ID") : ""}
+                    {version.checksum_sha256 ? " · SHA-256 " + version.checksum_sha256 : ""}
+                    {version.metadata_note ? " · " + version.metadata_note : ""}
+                  </p>)}</td>
               </tr>)}</tbody>
             </table></div>
           )}
