@@ -728,7 +728,7 @@ test("real API renders scoped activity, task, and milestone portfolios across au
       await expect(page.getByLabel("Divisi")).toHaveValue("all");
       await expect(page.getByLabel("Status")).toHaveValue("all");
     }
-    const countText = await page.getByText(/^\d+ dari \d+ item ditampilkan$/).innerText();
+    const countText = await page.getByText(/^\d+ dari \d+ item ditampilkan\.$/).innerText();
     if (Number.parseInt(countText, 10) > 0) {
       const downloadPromise = page.waitForEvent("download");
       await page.getByRole("button", { name: "Ekspor CSV" }).click();
