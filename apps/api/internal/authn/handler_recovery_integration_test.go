@@ -168,6 +168,49 @@ func TestUserPasswordChangeRevokesSessionsAndRequiresNewLogin(t *testing.T) {
 	}
 }
 
+func TestUserPasswordChangeRejectsInvalidRequestsWithoutMutatingCredentialsOrSession(t *testing.T) {
+	db := openAuthTestDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	username := fmt.Sprintf("password_change_negative_%d", time.Now().UnixNano())
+	oldPassword := "old password used for test"
+	userID := createAuthTestUser(t, ctx, db, username, oldPassword)
+	cookie, sessions := createRecoveryTargetSession(t, ctx, db, userID)
+	handler := recoveryHTTPHandler(t, db)
+
+	tests := []struct {
+		name string
+		body string
+		want int
+	}{
+		{name: "incorrect current password", body: `{"current_password":"incorrect","new_password":"new password is long enough"}`, want: http.StatusUnauthorized},
+		{name: "same password", body: fmt.Sprintf(`{"current_password":%q,"new_password":%q}`, oldPassword, oldPassword), want: http.StatusBadRequest},
+		{name: "weak new password", body: fmt.Sprintf(`{"current_password":%q,"new_password":"short"}`, oldPassword), want: http.StatusBadRequest},
+		{name: "unknown field", body: fmt.Sprintf(`{"current_password":%q,"new_password":"new password is long enough","unexpected":true}`, oldPassword), want: http.StatusBadRequest},
+		{name: "multiple JSON values", body: fmt.Sprintf(`{"current_password":%q,"new_password":"new password is long enough"} {}`, oldPassword), want: http.StatusBadRequest},
+		{name: "malformed JSON", body: `{"current_password":`, want: http.StatusBadRequest},
+		{name: "oversized body", body: string(bytes.Repeat([]byte("x"), maxRequestBody+1)), want: http.StatusBadRequest},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			response := authRequest(t, handler, http.MethodPost, "/api/v1/auth/password/change", test.body, cookie)
+			if response.Code != test.want {
+				t.Fatalf("status=%d, want %d; body=%s", response.Code, test.want, response.Body.String())
+			}
+			if _, err := sessions.Authenticate(ctx, cookie.Value); err != nil {
+				t.Fatalf("failed request must preserve the existing session: %v", err)
+			}
+			var storedHash string
+			if err := db.QueryRowContext(ctx, "SELECT password_hash FROM identity.users WHERE id=$1::uuid", userID).Scan(&storedHash); err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := password.Verify(storedHash, oldPassword); err != nil || !ok {
+				t.Fatalf("failed request changed the password hash: verify=%v err=%v", ok, err)
+			}
+		})
+	}
+}
+
 func TestAdminPasswordRecoveryRecordsOperatorAndRevokesTargetSessions(t *testing.T) {
 	db := openAuthTestDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
