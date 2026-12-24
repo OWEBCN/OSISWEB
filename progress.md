@@ -1308,3 +1308,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Budget Plan Workspace E2E was hardened to wait for the selected-period budget list response before asserting empty/filter state, verify all canonical scope/status choices, and inspect the CSV header when rows exist.
 - Budget Plan E2E now verifies the exact values of every scope/status option and exercises all four sort selections before reset. This creates a new exact-head CI run; prior queued/older runs do not validate the updated branch head.
 - PR #557 post-merge push validation run `51661018348` completed SUCCESS 3/3 on merge commit `87b870a5cbf9fbe87b78fa3bca80f97a4dbe0b49`. This confirms the merged Fund Request Workspace batch on main; earlier progress references to post-merge validation pending are superseded.
+
+- PR #560 exact-head run `51661827635` on head `279e6635d94ea2d56569a3fe6a4f5f2f75e3d4e1` is now registered and all three jobs (Web, Go API/database, Browser E2E) are in progress. Earlier runs on prior heads are superseded.
