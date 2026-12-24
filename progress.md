@@ -14,7 +14,6 @@
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
 - **Cashbook UI:** PR #533 merged sebagai `0e83746b4e3ced147560e5ac3d9e17889018e872`; exact-head CI run `51624146258` dan post-merge run `51624799941` lulus 3/3.
 - **Finance Budget/Fund Request:** PR #534 merged sebagai `2237d3f02536116d8d99b6539d87424354d7eed7`; exact-head CI run `51626301530` lulus 3/3 (Web, Go API/database, Browser E2E).
-- **Finance workspaces:** PR #534 menambahkan Budget UI, Fund Request lifecycle, evidence upload/list/private download, dan hardening no-store pada seluruh endpoint bukti; Web + Go API/database lulus pada head `3ce6084a`, Browser E2E berjalan.
 
 ## Status milestone
 
