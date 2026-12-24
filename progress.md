@@ -6,7 +6,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `8deb44a8397198fdbea768b859870da1f913c123`
+- **Main terakhir diverifikasi:** `953a4ae11d941b54846a241e37cfc2b4ee490b75`
 - **Tanggal:** 24 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
@@ -14,6 +14,8 @@
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
 - **Cashbook UI:** PR #533 merged sebagai `0e83746b4e3ced147560e5ac3d9e17889018e872`; exact-head CI run `51624146258` dan post-merge run `51624799941` lulus 3/3.
 - **Finance Budget/Fund Request:** PR #534 merged sebagai `2237d3f02536116d8d99b6539d87424354d7eed7`; exact-head CI run `51626301530` lulus 3/3 (Web, Go API/database, Browser E2E).
+- **Calendar filters & iCalendar export:** PR #535 merged sebagai `953a4ae11d941b54846a241e37cfc2b4ee490b75`; exact-head CI run `51629672978` lulus 3/3 (Web, Go API/database, Browser E2E).
+- **M2.6 division matrix:** PR #536 merged sebagai `8deb44a8397198fdbea768b859870da1f913c123`; menetapkan 30 work item lintas lima divisi.
 
 ## Status milestone
 
@@ -111,6 +113,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 40 | M2.5 | Scoped notification inbox | Belum ada service/kanal notifikasi yang disetujui | Implementasikan inbox in-app berbasis event allowlist, dedupe, read state, dan privacy-scoped recipient. |
 | 41 | M2.5 | Calendar filters & iCalendar export | Branch `feat/m25-calendar-filter-ics-export`; adds date range and filtered `.ics` export over existing allowlisted schedule data | Validate timezone/date-only edge cases, exact-head Web/E2E CI, and ensure no extra private fields enter exports. |
 | 42 | M2.6 | Division parallel delivery matrix | 30 work items split across HUMAS, PSDM, MENFOKOM, KESBUD, and BUMF; discovery/read-only/test work only, no new authority implied | Execute source-mapped read-only slices first; gate writes on approved process, data classification, permission, and audit contracts. |
+| 43 | M2.6 | Read-only division workspace hub | New /operations/divisions page reuses authorized divisions and Proker list endpoints; no new permission or private data surface | Validate empty states, 401/403 handling, and exact-head browser E2E; then extend only with source-backed division-specific views. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
 - PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
@@ -1087,4 +1090,20 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Rebased the calendar filter/export slice onto current main after Finance PR #534 and M2.6 matrix PR #536, preserving their progress history and 42-track register.
 - Adds start-date range filters and exports only the visible allowlisted Proker schedule entries as `.ics`; date-only events use exclusive all-day end dates, timestamped entries normalize to UTC, text is escaped, and lines fold at 75 UTF-8 octets.
-- Exact-head validation on the rebased commit is pending; no merge claim is made until Web, Go API/database, and Browser E2E all pass on the final head.
+- Exact-head CI run `51629672978` completed SUCCESS 3/3 (Web, Go API/database, Browser E2E) on head `fe9e2c750838265fb72bdb477df75002eb6b231a`; PR #535 merged as `953a4ae11d941b54846a241e37cfc2b4ee490b75`.
+
+
+## 24 Desember 2026 — M2.6 30-item source-mapping audit
+
+- Completed a repository-backed source finding for all 30 M2.6 work items across HUMAS, PSDM, MENFOKOM, KESBUD, and BUMF.
+- Confirmed reusable canonical read sources: divisions, Proker, activities, milestones, tasks, activity needs/rundown, Proker checklist, member/division-placement reads, and Finance Core routes.
+- Confirmed missing dedicated sources for partner/contact management, public content/publishing, coaching notes, training attendance/outcomes, inventory/stock, equipment reservation, and BUMF-specific reconciliation. These remain explicit gaps, not assumed features.
+- No role grants, new permission, schema, public publishing, sensitive coaching data, inventory valuation, or division-originated Cashbook posting was added. The 30 source audits are complete; implementation tasks are not marked complete.
+
+
+## 24 Desember 2026 — M2.6 read-only division workspace hub
+
+- Added `/operations/divisions`, a read-only division overview that reads only the existing authorized divisions and Proker list endpoints for the active period.
+- The view shows division name/code, count of visible Proker, and aggregate recorded progress; it does not load member/contact/coaching, inventory, finance, or private division data and adds no write action or permission.
+- Added navigation from the Proker workspace and a real-API Browser E2E assertion in the existing authenticated no-store test. The test verifies canonical division/Proker reads, page rendering, navigation, and absence of private member/Finance fields while reusing the same authenticated session. The first exact-head E2E run exposed an ambiguous heading selector (the section heading contains the page heading text); the selector now requires an exact match and is being rerun. The rerun exposed an overbroad privacy assertion that rejected the page's own explanatory sentence; it now checks for private coaching-record labels instead of the generic word 'coaching'. The rerun then exposed that this assertion belongs in the dedicated division-workspace test rather than the existing Secretariat no-store test; it has been moved to the correct test boundary.
+- Exact-head CI is pending on the rebased commit; this is a first shared M2.6 foundation, not completion of all division-specific workflows.
