@@ -32,21 +32,23 @@ Each PR below passed Web, Go API/database, and Browser E2E with real Go API + Po
 | #428 | `d2f91b30bc601f8b6d405ba43849654e63c4a3dd` | `51503556273` | `51504414989` |
 | #429 | `8a5471af063bdefc86321c9ab8726f2408e9c19d` | `51503562869` | `51504426239` |
 | #432 | `f6cd766bc1c1b0c6d621087b74ee6aada28f0d19` | `51504064147` | `51505034132` |
-| #434 | `3c1059b9ba820717812e26502e6a6aa546660f16` | `51505330867` | `51505967088` (in progress at capture) |
+| #434 | `3c1059b9ba820717812e26502e6a6aa546660f16` | `51505330867` | `51505967088` |
 | #438 | `f9050df88876aee17703814bca92d384243401ac` | `51504438024` | `51505326304` |
-| #440 | `a16529390eb0e66bef5d5379f5f1d04e21e8a183` | `51505418217` | `51506153826` (in progress at capture) |
+| #440 | `a16529390eb0e66bef5d5379f5f1d04e21e8a183` | `51505418217` | `51506153826` |
 
-The post-merge push workflow for #438 (`51505326304`) completed **SUCCESS 3/3**. Post-merge runs for #434 (`51505967088`) and #440 (`51506153826`) were still in progress at snapshot capture; both exact-head PR runs passed 3/3. #405, #410–#413 and the earlier delivery waves have completed post-merge evidence in the chronological log.
+Post-merge push runs #434 (`51505967088`), #438 (`51505326304`), and #440 (`51506153826`) have all completed **SUCCESS 3/3**. Their exact-head PR runs also passed all three required checks. #405, #410–#413 and the earlier delivery waves have completed post-merge evidence in the chronological log.
 
 ## Active work — exact current heads
 
-The current main snapshot has no open implementation PRs after duplicate cleanup. The only remaining work in this wave is this documentation/progress reconciliation. Every implementation merge below was made only after exact-head CI passed all three required jobs.
+Only independent, reviewable changes with a concrete security/test outcome are open. Require all three checks on the exact final head and verify the head immediately before merge.
 
 | PR | Head SHA | Latest CI | State |
 |---|---|---|---|
-| Documentation snapshot | this branch | full CI required | Pending documentation-only reconciliation |
+| #450 — Task/milestone project-scope reads | `eec57c5a45b53939289d69ffb4acfb437a2c1a20` | `51507025410` | Web PASS; Go API/database PASS; Browser E2E running |
+| #451 — Task/milestone history immutability | `c90525abd2a888697b7317012cbac5fd60afffb5` | `51507302023` | Queued |
+| #446 — Progress snapshot reconciliation | `[updated head after this commit]` | new run after update | Documentation-only; final validation required |
 
-PR #434 is merged as `3c1059b9ba820717812e26502e6a6aa546660f16`; its exact-head run `51505330867` passed 3/3. PR #440 is merged as `a16529390eb0e66bef5d5379f5f1d04e21e8a183`; its exact-head run `51505418217` passed 3/3. PR #444 was closed as a duplicate because its changed test file has the identical blob already present on main from #434. Stale progress PR #441 is replaced by this branch because its baseline predated #440.
+PR #434, #438 and #440 are merged with their exact-head and post-merge CI runs passed 3/3. PR #444 is closed as duplicate of #434; PR #441 is superseded by this refreshed snapshot because its baseline predated #440.
 
 PR #431 was closed unmerged after a fixture-order failure; its corrected replacement #440 is now merged. PR #439/#441 were progress-only attempts superseded to keep the root snapshot based on current main. Duplicate PRs #435–#437 and #442/#443 were closed after equivalent tests were merged. PR #432, #434, #438, and #440 are merged.
 
