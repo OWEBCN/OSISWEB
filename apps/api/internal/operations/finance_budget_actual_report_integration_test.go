@@ -38,6 +38,17 @@ func TestBudgetActualReportUsesLatestApprovedRevisionAndExactCurrencyCategory(t 
 		`,periodID,entry.amount,entry.currency,entry.category,entry.key,ownerID);err!=nil { t.Fatalf("insert %s/%s actual: %v",entry.currency,entry.category,err) }
 	}
 
+	var reversedID string
+	if err:=db.QueryRowContext(ctx,`
+		INSERT INTO finance.cashbook_transactions(period_id,transaction_type,direction,amount,currency_code,account_code,category_code,description,occurred_at,idempotency_key,created_by)
+		VALUES($1::uuid,'adjustment','out',7000,'IDR','bank','reversed_expense','Original expense later reversed',CURRENT_TIMESTAMP,$2,$3::uuid)
+		RETURNING id::text
+	`,periodID,"budget_actual_reversed_original_"+suffix,ownerID).Scan(&reversedID);err!=nil { t.Fatal(err) }
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO finance.cashbook_transactions(period_id,transaction_type,direction,amount,currency_code,account_code,category_code,description,occurred_at,idempotency_key,reverses_transaction_id,created_by)
+		VALUES($1::uuid,'reversal','in',7000,'IDR','bank','reversed_expense','Reversal of original expense',CURRENT_TIMESTAMP,$2,$3::uuid,$4::uuid)
+	`,periodID,"budget_actual_reversal_"+suffix,reversedID,ownerID);err!=nil { t.Fatal(err) }
+
 	var roleID,budgetPermission,cashbookPermission string
 	if err:=db.QueryRowContext(ctx,`INSERT INTO access.roles(role_code,name) VALUES($1,'Budget actual integration role') RETURNING id::text`,"budget_actual_"+suffix).Scan(&roleID);err!=nil { t.Fatal(err) }
 	for code,target:=range map[string]*string{"finance.budget.read":&budgetPermission,"finance.cashbook.read":&cashbookPermission} {
@@ -62,12 +73,13 @@ func TestBudgetActualReportUsesLatestApprovedRevisionAndExactCurrencyCategory(t 
 	if response.Header().Get("Cache-Control")!="no-store" {t.Fatalf("cache control=%q",response.Header().Get("Cache-Control"))}
 	var payload struct{PeriodID string `json:"period_id"`; Matching string `json:"matching"`; Items []struct{Currency string `json:"currency_code"`; Category string `json:"category_code"`; Planned string `json:"planned_amount"`; Actual string `json:"actual_amount"`; Variance string `json:"variance_amount"`; HasBudget bool `json:"has_budget"`; HasActual bool `json:"has_actual"`} `json:"items"`}
 	if err:=json.Unmarshal(response.Body.Bytes(),&payload);err!=nil{t.Fatal(err)}
-	if payload.PeriodID!=periodID||payload.Matching!="exact_currency_and_category_code"||len(payload.Items)!=3 {t.Fatalf("unexpected report: %+v",payload)}
+	if payload.PeriodID!=periodID||payload.Matching!="exact_currency_and_category_code"||len(payload.Items)!=4 {t.Fatalf("unexpected report: %+v",payload)}
 	got:=map[string]struct{planned,actual,variance string;budget,hasActual bool}{}
 	for _,row:=range payload.Items {got[row.Currency+":"+row.Category]=struct{planned,actual,variance string;budget,hasActual bool}{row.Planned,row.Actual,row.Variance,row.HasBudget,row.HasActual}}
 	if got["IDR:facility"].planned!="250000"||got["IDR:facility"].actual!="100000"||got["IDR:facility"].variance!="150000" {t.Fatalf("IDR facility mismatch: %+v",got["IDR:facility"])}
 	if got["USD:facility"].planned!="250000"||got["USD:facility"].actual!="10000"||got["USD:facility"].variance!="240000" {t.Fatalf("USD facility mixed currency: %+v",got["USD:facility"])}
 	if got["IDR:transport"].planned!="0"||got["IDR:transport"].actual!="30000"||got["IDR:transport"].variance!="-30000"||got["IDR:transport"].budget||!got["IDR:transport"].hasActual {t.Fatalf("unbudgeted actual missing: %+v",got["IDR:transport"])}
+	if got["IDR:reversed_expense"].actual!="0"||!got["IDR:reversed_expense"].hasActual {t.Fatalf("reversed expense was not netted: %+v",got["IDR:reversed_expense"])}
 	if cross:=call(otherID,periodID);cross.Code!=http.StatusForbidden {t.Fatalf("cross-period status=%d want 403",cross.Code)}
 	if leaked:=call(ownerID,otherPeriodID);leaked.Code!=http.StatusForbidden {t.Fatalf("unassigned period status=%d want 403",leaked.Code)}
 }
