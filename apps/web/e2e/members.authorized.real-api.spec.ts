@@ -42,6 +42,36 @@ test("real API renders member directory for a scoped member reader", async ({ pa
   expect(member?.membership_status).toBe("active");
 
   await expect(page.getByRole("heading", { name: "Direktori anggota" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "E2E Operational Test Member" })).toBeVisible();
+  const memberLink = page.getByRole("link", { name: "E2E Operational Test Member" });
+  await expect(memberLink).toBeVisible();
   await expect(page.getByText("No. anggota: E2E-OPS-MEMBER")).toBeVisible();
+
+  const detailPath = `/api/v1/organization/members/${member!.member_id}`;
+  const detailResponsePromise = page.waitForResponse((response) =>
+    response.url().includes(detailPath),
+  );
+  const appointmentHistoryPromise = page.waitForResponse((response) =>
+    response.url().includes(`${detailPath}/appointment-history`),
+  );
+  const membershipHistoryPromise = page.waitForResponse((response) =>
+    response.url().includes(`${detailPath}/membership-change-history`),
+  );
+  await memberLink.click();
+  const [detailResponse, appointmentHistoryResponse, membershipHistoryResponse] = await Promise.all([
+    detailResponsePromise,
+    appointmentHistoryPromise,
+    membershipHistoryPromise,
+  ]);
+  for (const response of [detailResponse, appointmentHistoryResponse, membershipHistoryResponse]) {
+    expect(response.status()).toBe(200);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+  }
+
+  await expect(page.getByRole("heading", { name: "Detail anggota" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "E2E Operational Test Member" })).toBeVisible();
+  await expect(page.getByText("Nomor anggota: E2E-OPS-MEMBER")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Riwayat jabatan dan divisi" })).toBeVisible();
+  await expect(page.getByText("Belum ada riwayat penempatan.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Riwayat perubahan keanggotaan" })).toBeVisible();
+  await expect(page.getByText("Belum ada permintaan perubahan keanggotaan.")).toBeVisible();
 });
