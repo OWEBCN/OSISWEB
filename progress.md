@@ -1,5 +1,16 @@
 # OWEB — authoritative project progress
 
+## Latest execution update — 24 December 2026
+
+- Verified current main: `fd5d72745be728c6321eae73ca18545f3f6dac17`. This supersedes the older baseline references in the historical sections below.
+- PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17` from exact head `334fe41904dc6dbd9318957b28eb99af3092863d`. Exact-head run `51551019862` passed all three required jobs (Web, Go API/database, Browser E2E; 10 browser tests passed). Post-merge push run `51551809681` completed SUCCESS 3/3.
+- PR #506 — merged as `834556c3364798358c7672a4e32bbd8d62e9e893` from exact head `2fa3927b64fc25a7d14bb1f02a840c9c56ee8c6f`. Exact-head CI run `51552600030` passed 3/3; Browser E2E passed 11 tests. Post-merge push run `51553445864` completed SUCCESS 3/3: Web, Go API/database, and real-API Browser E2E.
+- PR #507 — documentation reconciliation is open and based on current main. Scope spans root README, Web README, Database README, docs index, historical progress header, .env.example, verification backlog, and this progress record. Its exact current head and required CI checks must be read from the PR immediately before merge; this file records the scope and merge gate, not a self-referential branch SHA.
+- PRs #505 and #506 are merged and exact-head plus post-merge CI are being tracked separately. PR #507 remains open; verify its final exact-head CI and mergeability before merge, then verify post-merge CI.
+- The 600-row verification matrix currently has 39 PASS and 561 UNVERIFIED rows. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
+- No production authorization, finance posting, database schema, hosting, object-storage, scanner, or period-closure behavior was changed in this work.
+
+
 ## Latest verified continuation — 24 December 2026 (15:18 Asia/Jakarta)
 
 - PRs #481 and #483 have since been verified as merged (`ac206b51643e3ebdacf666bd465b4a8649bab39b` and `e03578c00a982d099c3c62373bb3b171eb8ff969`). PR #503 then merged at `1407130c67205c8b0ccad4c847b2d385a1373405`. The progress update itself is now on main at `ddb756dbe2bc358b56a47760c7b1329b945764dc`; PRs #505/#506 were opened against the immediately preceding main and must be checked against the latest base before merge.
@@ -14,7 +25,7 @@ Last verified: 24 December 2026 (Asia/Jakarta).
 
 ## Repository baseline
 
-- Current `main`: `ac206b51643e3ebdacf666bd465b4a8649bab39b`.
+- Current `main` at the latest reconciliation: `834556c3364798358c7672a4e32bbd8d62e9e893`.
 - This root file is the rolling authoritative status snapshot.
 - Detailed implementation history, decisions, CI evidence, and prior waves: [`docs/PROJECT_PROGRESS.md`](docs/PROJECT_PROGRESS.md).
 - Verification matrix: [`docs/07-implementation/oweb-600-work-item-backlog.md`](docs/07-implementation/oweb-600-work-item-backlog.md). The 600 rows are verification units, not a claim that 600 defects exist. `UNVERIFIED` is not a confirmed defect.
@@ -61,3 +72,71 @@ Scope of this wave:
 - Production hosting, R2 bucket/credentials/CORS, ClamAV worker deployment, and production database privileges remain unconfigured until the infrastructure target is explicitly selected.
 - Evidence production readiness still requires proof of private-object existence/reconciliation, exact-byte scanning and terminal verdict behavior, and operational recovery. Test presigner fixtures do not prove production R2 or scanner readiness.
 - M2.5 remains discovery-only unless separately approved; no broad feed, notification, or archive permission is inferred from existing source endpoints.
+
+## Additional documentation reconciliation — 24 December 2026
+
+- A repository-wide documentation search found additional stale statements beyond the root README: the Web README still described the landing page as the only scaffold, and the database README said business tables would be added later even though ordered domain migrations already exist. Both were corrected in PR #507 using verified package, app, migration, and Compose configuration.
+- Root README now gives reproducible local PowerShell setup, actual Node/Go/PostgreSQL versions, API/web startup, validation commands, and explicit boundaries between local development and production readiness.
+- The historical progress ledger was retained in full and explicitly marked historical; root progress.md remains the only live status authority.
+
+## PR #505 merge update — 24 December 2026
+
+- PR #505 merged successfully after exact-head CI passed 3/3. Main advanced to `fd5d72745be728c6321eae73ca18545f3f6dac17`. Post-merge CI run `51551809681` is queued and remains a separate verification gate.
+- PR #506 remains open at head `031bf671706cb593d3c3606d2cbd51aa012f2ac3`; Web and Go API/database passed, Browser E2E was still running at the last check. Do not merge until it passes.
+- PR #507 now needs its base/mergeability rechecked after main advanced. If GitHub's mergeability calculation reports conflicts, reconcile against current main rather than force-moving its branch.
+
+## Current-main branch reconciliation — 24 December 2026
+
+- After PR #505 merged, PR #506 initially became non-mergeable because its CI workflow change overlapped the already-merged member-directory workflow additions. The branch was reconciled by merging current main `fd5d72745be728c6321eae73ca18545f3f6dac17` into it and preserving both member and Secretariat E2E registrations. New PR head: `26cf40df6cb4328c2dda3fe1bc2b2aba79e927c7`; GitHub now reports mergeable=true; exact-head CI run `51552109140` is in progress.
+- PR #507 documentation branch was also reconciled with current main via a two-parent merge commit. New head: `8fecfafa7253500ef3f222baf216e996d0258d01`; compare against current main shows zero commits behind and only the six intended documentation/status files changed. Await CI on this final head.
+- PR #505 post-merge CI run `51551809681` remains in progress at the latest check. Its exact-head PR CI already passed 3/3; post-merge validation remains mandatory.
+
+## Local environment documentation verification — 24 December 2026
+
+- Verified that apps/web/next.config.ts uses OWEB_API_INTERNAL_URL for the server-side /api rewrite and defaults to http://127.0.0.1:8080. Browser pages use NEXT_PUBLIC_OWEB_API_URL only for a deliberate split-origin setup.
+- Clarified that browser-facing Next.js variables belong in apps/web/.env.local (ignored by Git), not the root .env.example. Removed WEB_BASE_URL and API_BASE_URL from the root template after repository-wide search found no code references to either variable.
+- Root README now distinguishes the default same-origin rewrite from split-origin CORS configuration; apps/web/README documents both paths and the correct env-file location.
+
+## Secretariat UI assertion hardening — 24 December 2026
+
+- Final code review of PR #506 caught a second ambiguous assertion before merge: the page-wide generic alert role also matches the Next.js route announcer, as demonstrated by the earlier #505 failure. Replaced it with the application-specific .auth-error selector. This preserves the intended no-application-error assertion without depending on framework accessibility markup.
+- PR #506's new head and exact-head CI must be re-read; earlier runs on superseded heads are not merge evidence.
+
+## PR #505 post-merge verification — 24 December 2026
+
+- Post-merge push run `51551809681` completed SUCCESS 3/3 on main after merge commit `fd5d72745be728c6321eae73ca18545f3f6dac17`: Browser E2E with Go API/PostgreSQL, Web checks, and Go API/database.
+- PR #505 is fully verified through both exact-head and post-merge CI. This closes the member-directory authorization UI test work package; it does not certify unrelated member authorization paths beyond the tested cases.
+
+## Backlog evidence reconciliation — 24 December 2026
+
+- Marked OWB-333 PASS in the 600-item matrix after PR #505's real-API member-directory authorization E2E passed on exact head and post-merge CI. The evidence is intentionally scoped to ordinary-account 403/no-store denial, absence of member rows/placement actions, scoped-reader member list/detail, and two history views. Other accessibility, responsive, privacy, and authorization cases remain unverified.
+- Current backlog row counts after this evidence update: 35 PASS, 565 UNVERIFIED, 0 FIX/BLOCKED rows. UNVERIFIED remains a verification state, not a defect count.
+
+## Authentication evidence reconciliation — 24 December 2026
+
+- Marked OWB-001, OWB-002, OWB-003, and OWB-008 PASS using the existing PostgreSQL-backed login audit/rate-limit integration test and real-API browser login/session E2E. Evidence covers successful session creation, secure cookie attributes, authenticated /me, logout revocation, post-logout 401, generic invalid-credential responses, no-store headers, audit actor/request metadata, and credential redaction.
+- These are narrow evidence updates, not a blanket authentication security certification. Session expiry/rotation, all MFA/recovery concurrency paths, locked/disabled account combinations, malformed/boundary inputs, and other authn cases remain unverified.
+- Verified backlog row count after this update: 39 PASS, 561 UNVERIFIED out of 600; no row is promoted without linked test evidence and passing exact-head/post-merge CI.
+
+## PR #506 merge update — 24 December 2026
+
+- PR #506 merged after exact-head CI run `51552600030` completed SUCCESS 3/3. Browser E2E passed 11 tests, including the authorized Secretariat register scenario; Go API/database and Web checks also passed.
+- Merge commit: `834556c3364798358c7672a4e32bbd8d62e9e893`. Post-merge push CI run `51553445864` was queued at the time of this update and must reach 3/3 before post-merge validation is complete.
+- The PR branch was reconciled with current main after PR #505 to avoid overlapping CI workflow edits; the final PR diff against current main contains only the intended CI registration and Secretariat E2E test.
+
+## Verification baseline ledger update — 24 December 2026
+
+- The backlog now has a dated 24 December baseline update after PR #505/#506 merges at `834556c3364798358c7672a4e32bbd8d62e9e893`. The older 23 December baseline is explicitly labelled historical.
+- The matrix's current evidence count remains 39 PASS and 561 UNVERIFIED out of 600. Five PASS rows were added only where direct test files and exact-head/post-merge CI supported the narrow claim.
+- PR #506 post-merge run `51553445864` was still in progress at the time of this record. Do not mark the post-merge gate complete until all three jobs pass.
+
+## PR #506 post-merge CI verification — 24 December 2026
+
+- Post-merge push run `51553445864` completed SUCCESS 3/3 on main after merge commit `834556c3364798358c7672a4e32bbd8d62e9e893`: Web checks, Go API/database, and Browser E2E with Go API/PostgreSQL.
+- PR #506 is fully verified through exact-head CI `51552600030` (3/3; 11 browser tests passed) and post-merge CI `51553445864` (3/3). This closes the Secretariat register UI coverage work package within the tested scope.
+
+## Authentication rate-limit deployment boundary — 24 December 2026
+
+- Audited `apps/api/internal/authn/limiter.go`: current login throttling is bounded, mutex-protected, process-local fixed-window state keyed by source IP and normalized username; default capacity is 10,000 keys and the handler configures 10 attempts per 15 minutes per pair. It fails closed at capacity.
+- It is not a shared/distributed limiter. Multiple API replicas have independent counters and process restarts clear the map. Before multi-replica production, either enforce a single-replica deployment constraint or implement a shared atomic limiter with cross-instance tests. No provider is assumed before infrastructure selection.
+- Added this implementation boundary to the authentication security specification. OWB-006 and OWB-038 remain UNVERIFIED for cross-instance/replay/concurrency evidence; no false PASS was added.
