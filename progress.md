@@ -2,7 +2,7 @@
 
 ## Latest verified execution — 24 December 2026 (parallel test expansion)
 
-- Live `main` checkpoint before this progress update: `d90fc4d30d5196f8646671b205e53532141357a`. Verify the live branch for any subsequent commits.
+- Live `main` checkpoint before this progress update: `9f5df38fa1f01ba0e43a9c55e7d4b80b7b5a0c31`. Verify the live branch for any subsequent commits.
 - PR #509 merged at `cbaefb2d19a357088ac0d55c5846bc34536cff35`; exact-head and post-merge CI SUCCESS 3/3. PostgreSQL race test proves archival winning the parent-period lock race rejects the blocked writer.
 - PR #510 merged at `4df9b95f86f0b71b7e3f201d3f910ed19deffde6`; exact-head and post-merge CI SUCCESS 3/3. Operations mutation-handler source sweep recorded; endpoint-level, background-worker, trigger, and production DB privilege gaps remain. Disbursement currently changes request status/events but does **not** create a cashbook ledger row.
 - PR #511 merged at `3f72bbf50554aed06e094e5d84cf4dd5f6244362`; exact-head and post-merge CI SUCCESS 3/3. Login anti-enumeration coverage for pending/locked/disabled accounts; no auth runtime changes.
@@ -15,6 +15,7 @@
 - PR #518 was closed as duplicate after #514 merged the same Operations decoder tests. No unique change was lost.
 - PR #519 merged at `d90fc4d30d5196f8646671b205e53532141357a` from exact head `a204c4c45d4ee02fea513e0e2a67a85e9321352a`. Exact-head CI `51563432651` SUCCESS 3/3, including real-API/PostgreSQL Browser E2E. Adds authn strict JSON decoder boundary coverage; no auth runtime changes. Verify post-merge push CI.
 - Active PRs #517 and #519 are isolated test-only changes. Merge only after exact-head Web + Go API/database + real-API/PostgreSQL Browser E2E pass, current base/mergeability is rechecked, and post-merge CI is verified. No production runtime or authorization changes are part of these PRs.
+- PR #520 (`test/finance-budget-period-close-race`, head `a913ee4104751f056aeb611946416a0d1766dd99`) is open. It adds PostgreSQL endpoint-level coverage for Finance budget-plan creation blocked behind the parent-period lock while archival commits; it asserts failure and zero budget/revision/event/audit side effects. It accepts only conflict or serialization-failure status, never success. Exact-head CI is pending; this is test-only and does not change Finance runtime behavior.
 - Backlog remains 39 PASS / 561 UNVERIFIED / 600 total. UNVERIFIED means evidence is incomplete, not a confirmed defect.
 - Finance source-to-ledger atomic posting remains unimplemented. Do not enable production disbursement grants or assume account codes, posting timestamps, or idempotency policy. Existing role separation and Pembina final approval remain mandatory.
 - Trusted persisted Pembina provenance, production host, R2/private storage, scanner deployment, DB grants/ownership, CORS, and provider-specific configuration remain blocked pending explicit policy/infrastructure decisions.
