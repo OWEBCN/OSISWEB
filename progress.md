@@ -1246,3 +1246,6 @@ The existing period-scoped correspondence/document register workspace gains usab
 - Version history displays only metadata returned by the period-scoped version API (filename, media type, byte size, recorded timestamp, checksum, note). It explicitly does not imply physical file upload or download.
 - Real-API E2E creates isolated correspondence/document/version metadata, validates filters and sorting, downloads both CSVs, and verifies formula neutralization.
 - No schema, permissions, role grants, physical storage, private download route, or file lifecycle changes.
+
+- Delivery matrix: `docs/07-implementation/secretariat-register-delivery-matrix.md` records 45 discrete acceptance units for correspondence filters, date boundaries, sort modes, summaries, reset, safe CSV, document category/search/sort, version metadata, and privacy boundaries. These are implementation/acceptance units, not 45 independent CI jobs.
+- PR #550 is the delivery vehicle; exact-head CI remains the merge gate. Midtrans and physical document storage/download remain out of scope.
