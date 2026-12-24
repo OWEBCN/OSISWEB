@@ -6,7 +6,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `a76054366e24a956a72bedd34bbc47952293e00c`
+- **Main terakhir diverifikasi:** `267cb546585d3e8de81e09173fc9a797dc040497`
 - **Tanggal:** 25 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
@@ -117,7 +117,8 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 43 | M2.6 | Read-only division workspace hub | PR #537 merged as `9382f99d5b05149e9985274e64e070b20f51a8e3`; exact-head run `51634200836` passed 3/3 | Future division-specific slices must reuse canonical sources and explicit policy/permission gates. |
 | 44 | Finance | Midtrans Snap redirect validation | PR #538 merged as `aec21859381e48d4b6e5db0360233ce714f1a842`; exact-head run `51635524696` passed 3/3; official HTTPS Sandbox/Production Snap v2/v3 hosted-checkout allowlist | Keep provider redirects untrusted until server-side validation; payment success still requires signed notification and authoritative status. |
 | 45 | Finance | Cashbook aggregate reports and safe CSV export | PR #539 merged as `a76054366e24a956a72bedd34bbc47952293e00c`; exact-head run `51637555933` passed 3/3 | Follow-up: extend only with separately approved finance reporting policies and preserve exact decimal precision. |
-| 46 | M2.6 | Division Proker workboard | PR #540 open; `/operations/divisions` includes canonical Proker table, search, division/status/date filters, sorting, per-division counts/progress bars, and reset | Exact-head Web, Go API/database, and Browser E2E must pass before merge. |
+| 46 | M2.6 | Division Proker workboard | PR #540 merged as `267cb546585d3e8de81e09173fc9a797dc040497`; exact-head run `51638324383` passed 3/3 | Future work can add per-project detail only under each existing source permission. |
+| 47 | Finance | Preserve budget revision currency at disbursement | PR #541 open; Cashbook fund-disbursement row now takes `currency_code` from the request's linked budget revision, not a hardcoded IDR literal | Exact-head Go API/database, Web, and Browser E2E must pass before merge. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
 - PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
@@ -1133,3 +1134,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Workspace `/operations/finance/reports` menyediakan filter periode, rentang tanggal, arah, mata uang, akun/kategori, reset/refresh, empty/error state, serta ekspor CSV dengan quoting dan mitigasi formula injection.
 - PostgreSQL integration test mencakup validasi rentang, akurasi agregasi, pemisahan mata uang, filter waktu, no-store, dan penolakan lintas periode. Browser E2E memakai grant baca khusus di database disposable, memverifikasi tampilan laporan, unduhan CSV, dan netralisasi formula-like account/category codes.
 - Tidak mengasumsikan kebijakan iuran, katalog akun, budget-vs-actual, atau rekonsiliasi bank. First exact-head run `51636614369` exposed that the account/category and monthly group queries still scanned SUM as int64 and the new real-API Browser E2E needed exclusion from the API-less Web checks job; both are corrected, with the test now run only in the Go API/PostgreSQL-backed E2E job. Exact-head rerun pending.
+
+
+## 25 Desember 2026 — M2.6 division Proker workboard (PR #540)
+
+- PR #540 merged sebagai `267cb546585d3e8de81e09173fc9a797dc040497`; exact-head CI run `51638324383` lulus 3/3.
+- `/operations/divisions` kini memuat tabel Proker canonical dengan pencarian, filter divisi/status/tanggal mulai, sorting tanggal/progres/judul, result count, reset, dan ringkasan/progress bar per divisi.
+- Tidak menambah API, permission, mutation, atau data privat. Browser E2E memverifikasi pencarian, filter, reset, dan batas privasi.
+
+
+## 25 Desember 2026 — Finance disbursement currency integrity (PR #541 in preparation)
+
+- Disbursement sebelumnya menulis literal `IDR` ke Cashbook meskipun request menunjuk budget revision dengan `currency_code` lain.
+- Handler kini mengambil currency dari budget revision yang terhubung ke fund request dan menulisnya ke ledger dalam transaksi serializable yang sama; tidak mengubah nilai request, referensi, account code, actor separation, atau idempotency.
+- Integration fixture diubah untuk memakai budget revision USD dan memverifikasi Cashbook outflow USD; read-only fixtures tetap IDR. PR #541 opened; exact-head CI run `51639591925` is in progress.
