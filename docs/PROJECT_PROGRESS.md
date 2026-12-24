@@ -1,5 +1,15 @@
 # OWEB — Project Progress History
 
+## Latest correction — 24 December 2026 (16:31 Asia/Jakarta)
+
+- Current `main`: `811235fb7d286bd780ca2a09f491c4de2f229bd9`, after PR #507 documentation reconciliation.
+- PR #505 and #506 are merged and fully verified by exact-head and post-merge CI (runs `51551019862`, `51551809681`, `51552600030`, `51553445864`; all SUCCESS 3/3).
+- PR #507 is merged from exact head `018f8d4b21cfcd3da92d2a73b62ba7faef78a139`; exact-head run `51554543772` SUCCESS 3/3. Post-merge run `51556439897` was queued at the time of this update.
+- Root `progress.md` is the live status authority. Historical sections below retain earlier snapshots; their old open-PR and baseline references are not current.
+- The 600-item matrix currently records 39 PASS and 561 UNVERIFIED. No claim of complete security audit or production readiness is made.
+
+---
+
 > Status: chronological implementation history and supporting evidence. This is not the live status authority.
 >
 > Live status authority: the root progress.md. Update it whenever verified implementation, PR/commit status, CI, decisions, blockers, or remaining tasks change.
