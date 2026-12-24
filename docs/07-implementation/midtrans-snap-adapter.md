@@ -8,6 +8,7 @@
 - The request uses Basic authentication with `base64(ServerKey + ":")`.
 - The merchant supplies a unique `order_id` (maximum 50 characters, alphanumeric plus `-`, `_`, `~`, and `.`) and integer `gross_amount`.
 - The server receives a Snap `token` and `redirect_url`; the Server Key is never returned to the browser.
+- The adapter validates the provider redirect URL as HTTPS and restricts it to the official Midtrans Snap hosts and supported hosted-checkout path families (`/snap/v2/vtweb/` and `/snap/v3/redirection/`); arbitrary hosts, ports, credentials, fragments, and unexpected paths fail closed.
 - Notification authenticity uses `SHA512(order_id + status_code + gross_amount + SignatureSecretKey)`. Since 28 October 2026, the Signature Secret Key is separate from Server Keys for newly generated credentials.
 
 Official references:

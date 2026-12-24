@@ -6,7 +6,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `953a4ae11d941b54846a241e37cfc2b4ee490b75`
+- **Main terakhir diverifikasi:** `9382f99d5b05149e9985274e64e070b20f51a8e3`
 - **Tanggal:** 24 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
@@ -113,7 +113,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 40 | M2.5 | Scoped notification inbox | Belum ada service/kanal notifikasi yang disetujui | Implementasikan inbox in-app berbasis event allowlist, dedupe, read state, dan privacy-scoped recipient. |
 | 41 | M2.5 | Calendar filters & iCalendar export | Branch `feat/m25-calendar-filter-ics-export`; adds date range and filtered `.ics` export over existing allowlisted schedule data | Validate timezone/date-only edge cases, exact-head Web/E2E CI, and ensure no extra private fields enter exports. |
 | 42 | M2.6 | Division parallel delivery matrix | 30 work items split across HUMAS, PSDM, MENFOKOM, KESBUD, and BUMF; discovery/read-only/test work only, no new authority implied | Execute source-mapped read-only slices first; gate writes on approved process, data classification, permission, and audit contracts. |
-| 43 | M2.6 | Read-only division workspace hub | New /operations/divisions page reuses authorized divisions and Proker list endpoints; no new permission or private data surface | Validate empty states, 401/403 handling, and exact-head browser E2E; then extend only with source-backed division-specific views. |
+| 43 | M2.6 | Read-only division workspace hub | PR #537 merged as `9382f99d5b05149e9985274e64e070b20f51a8e3`; exact-head run `51634200836` passed 3/3 | Future division-specific slices must reuse canonical sources and explicit policy/permission gates. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
 - PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
@@ -1107,3 +1107,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - The view shows division name/code, count of visible Proker, and aggregate recorded progress; it does not load member/contact/coaching, inventory, finance, or private division data and adds no write action or permission.
 - Added navigation from the Proker workspace and a real-API Browser E2E assertion in the existing authenticated no-store test. The test verifies canonical division/Proker reads, page rendering, navigation, and absence of private member/Finance fields while reusing the same authenticated session. The first exact-head E2E run exposed an ambiguous heading selector (the section heading contains the page heading text); the selector now requires an exact match and is being rerun. The rerun exposed an overbroad privacy assertion that rejected the page's own explanatory sentence; it now checks for private coaching-record labels instead of the generic word 'coaching'. The rerun then exposed that this assertion belongs in the dedicated division-workspace test rather than the existing Secretariat no-store test; it has been moved to the correct test boundary.
 - Exact-head CI is pending on the rebased commit; this is a first shared M2.6 foundation, not completion of all division-specific workflows.
+
+
+## 25 Desember 2026 — M2.6 read-only division workspace hub (PR #537)
+
+- PR #537 merged sebagai `9382f99d5b05149e9985274e64e070b20f51a8e3`; exact-head CI run `51634200836` lulus 3/3.
+- Menambahkan `/operations/divisions` dari endpoint canonical divisi dan Proker, dengan ringkasan baca-saja, pencarian, refresh, dan empty/error state. Tidak menambah izin, mutation, coaching/contact/inventory/finance data.
