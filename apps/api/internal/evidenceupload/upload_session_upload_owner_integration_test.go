@@ -2,6 +2,7 @@ package evidenceupload
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -191,7 +192,7 @@ func TestUploadContentIsCreatorBoundEvenForSamePeriodWriter(t *testing.T) {
 	}
 
 	var state string
-	var uploadedAt *time.Time
+	var uploadedAt sql.NullTime
 	if err := db.QueryRowContext(ctx, `
 		SELECT state,uploaded_at
 		FROM finance.fund_request_evidence_upload_sessions
@@ -199,7 +200,7 @@ func TestUploadContentIsCreatorBoundEvenForSamePeriodWriter(t *testing.T) {
 	`, uploadSessionID).Scan(&state, &uploadedAt); err != nil {
 		t.Fatalf("read upload session after denied upload: %v", err)
 	}
-	if state != "created" || uploadedAt != nil {
+	if state != "created" || uploadedAt.Valid {
 		t.Fatalf("non-creator upload changed session: state=%q uploaded_at=%v", state, uploadedAt)
 	}
 
