@@ -50,3 +50,48 @@ func TestDecodeCommitteeJSONAcceptsUniqueKeys(t *testing.T) {
 		t.Fatalf("unexpected decoded value: %#v", target)
 	}
 }
+
+
+func TestDecodeOperationsJSONRejectsInvalidBodies(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		max  int64
+	}{
+		{name: "malformed JSON", body: `{"title":`, max: 64},
+		{name: "unknown field", body: `{"title":"safe","unexpected":true}`, max: 64},
+		{name: "multiple JSON values", body: `{"title":"safe"} {"title":"second"}`, max: 64},
+		{name: "trailing garbage", body: `{"title":"safe"} trailing`, max: 64},
+		{name: "empty body", body: "", max: 64},
+		{name: "oversized body", body: strings.Repeat("x", 17), max: 16},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(test.body))
+			response := httptest.NewRecorder()
+			var target struct {
+				Title string `json:"title"`
+			}
+			if decodeOperationsJSON(response, request, &target, test.max) {
+				t.Fatal("invalid JSON request must be rejected")
+			}
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("status=%d, want %d", response.Code, http.StatusBadRequest)
+			}
+		})
+	}
+}
+
+func TestDecodeOperationsJSONAcceptsExactlyOneKnownObject(t *testing.T) {
+	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"title":"safe"}`))
+	response := httptest.NewRecorder()
+	var target struct {
+		Title string `json:"title"`
+	}
+	if !decodeOperationsJSON(response, request, &target, 64) {
+		t.Fatalf("valid JSON rejected: %s", response.Body.String())
+	}
+	if target.Title != "safe" {
+		t.Fatalf("title=%q, want safe", target.Title)
+	}
+}
