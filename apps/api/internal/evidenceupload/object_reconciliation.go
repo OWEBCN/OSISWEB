@@ -19,6 +19,12 @@ func putEvidenceObjectWriteOnce(ctx context.Context, presigner *objectstorage.R2
 	if client == nil {
 		return errors.New("evidence object HTTP client is required")
 	}
+	if len(body) == 0 {
+		return objectstorage.ErrEmptyObject
+	}
+	if int64(len(body)) > objectstorage.MaxEvidenceFileBytes {
+		return objectstorage.ErrObjectTooLarge
+	}
 
 	putErr := presigner.PutObject(ctx, client, objectID, time.Minute, body, objectstorage.MaxEvidenceFileBytes)
 	if putErr == nil {
