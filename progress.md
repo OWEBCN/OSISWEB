@@ -7,7 +7,7 @@
 - PR #506 — current head `2fa3927b64fc25a7d14bb1f02a840c9c56ee8c6f`, reconciled with current main and includes the app-specific `.auth-error` assertion. Latest exact-head run `51552600030`: all three jobs IN_PROGRESS at last check. Earlier runs on superseded heads are not merge evidence.
 - PR #507 — current head `3db5fa72716fd20cbe2e27d328e93050f92fbfbf`, reconciled with current main. Documentation and local environment-template reconciliation spans root README, Web README, Database README, docs index, historical progress header, .env.example, and this progress record. Latest exact-head run `51552707806`: all three jobs IN_PROGRESS at last check.
 - PR #505 is fully validated through exact-head and post-merge CI. PRs #506 and #507 remain open; recheck exact heads, all required checks, and mergeability before merging. Verify post-merge CI for each.
-- The 600-row verification matrix currently has 34 PASS and 566 UNVERIFIED rows. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
+- The 600-row verification matrix currently has 35 PASS and 565 UNVERIFIED rows. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
 - No production authorization, finance posting, database schema, hosting, object-storage, scanner, or period-closure behavior was changed in this work.
 
 
@@ -106,3 +106,8 @@ Scope of this wave:
 
 - Post-merge push run `51551809681` completed SUCCESS 3/3 on main after merge commit `fd5d72745be728c6321eae73ca18545f3f6dac17`: Browser E2E with Go API/PostgreSQL, Web checks, and Go API/database.
 - PR #505 is fully verified through both exact-head and post-merge CI. This closes the member-directory authorization UI test work package; it does not certify unrelated member authorization paths beyond the tested cases.
+
+## Backlog evidence reconciliation — 24 December 2026
+
+- Marked OWB-333 PASS in the 600-item matrix after PR #505's real-API member-directory authorization E2E passed on exact head and post-merge CI. The evidence is intentionally scoped to ordinary-account 403/no-store denial, absence of member rows/placement actions, scoped-reader member list/detail, and two history views. Other accessibility, responsive, privacy, and authorization cases remain unverified.
+- Current backlog row counts after this evidence update: 35 PASS, 565 UNVERIFIED, 0 FIX/BLOCKED rows. UNVERIFIED remains a verification state, not a defect count.
