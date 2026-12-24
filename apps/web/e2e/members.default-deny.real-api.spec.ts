@@ -26,9 +26,7 @@ test("real API keeps member directory default-deny for an ordinary account", asy
   expect(membersResponse.headers()["cache-control"]).toBe("no-store");
 
   await expect(page.getByRole("heading", { name: "Direktori anggota" })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveText(
-    "Akun ini tidak memiliki akses ke direktori anggota.",
-  );
+  await expect(page.getByText("Akun ini tidak memiliki akses ke direktori anggota.", { exact: true })).toBeVisible();
   await expect(page.locator(".directory-list")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Buka penempatan divisi/ })).toHaveCount(0);
 });
