@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
 )
 
 func TestProkerChecklistListAndHistoryEnforceExactProjectScope(t *testing.T) {
