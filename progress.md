@@ -1306,3 +1306,4 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Concurrent validation checkpoint: PR #559 exact-head run `51661197249` on head `e4b1ac24c2ccae5fa86e7ec5ac9e4a2ef6bdff04` has Web checks and Go API/database SUCCESS; Browser E2E remains in progress. This run does not yet authorize merge.
 - Budget Plan Workspace E2E was hardened to wait for the selected-period budget list response before asserting empty/filter state, verify all canonical scope/status choices, and inspect the CSV header when rows exist.
+- Budget Plan E2E now verifies the exact values of every scope/status option and exercises all four sort selections before reset. This creates a new exact-head CI run; prior queued/older runs do not validate the updated branch head.
