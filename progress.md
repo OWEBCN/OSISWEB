@@ -6,7 +6,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `076eeb7d12be5e76b4de07f8eb439fa942cdfd65` (progress reconciliation commit setelah PR #544).
+- **Main terakhir diverifikasi:** `5f54d07fa52d53d3270c096837650b3336e457c8` (progress reconciliation after Cashbook Ledger PR #559).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -23,6 +23,9 @@
 - **Fund Request approved-budget selector:** PR #543 merged sebagai `7546a5d3b17dbd610aa5ad5a8854e071a01e2da9`; exact-head CI run `51645261699` lulus 3/3.
 - **M2.6 Division Event Readiness:** PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head CI run `51646528681` lulus 3/3. Post-merge run `51647201870` selesai SUCCESS 3/3.
 - **Cashbook income reversal UI:** PR #545 merged sebagai `076eeb7d12be5e76b4de07f8eb439fa942cdfd65`; exact-head CI run `51648934995` lulus 3/3 (Web, Go API/database, Browser E2E).
+- **Cashbook Ledger Workspace:** PR #559 merged sebagai `084570a23c3fc933e4c3e7d4e9bb89244514a671`; exact-head CI run `51661994469` lulus 3/3. Post-merge run `51666319902` masih berjalan pada pemeriksaan terakhir.
+- **Fund Request Workspace controls:** PR #557 merged sebagai `87b870a5cbf9fbe87b78fa3bca80f97a4dbe0b49`; exact-head and post-merge validation lulus 3/3.
+- **Budget Plan Workspace controls:** PR #560/#561 ditutup sebagai superseded; pengganti PR #562 berbasis latest main, head `63c6350026eff7ca43ad5774e7176862490076ca`; exact-head run `51666606985` berjalan. Jangan merge sampai seluruh 3 job lulus pada head final.
 
 ## Status milestone
 
