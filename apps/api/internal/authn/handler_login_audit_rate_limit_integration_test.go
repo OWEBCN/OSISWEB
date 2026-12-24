@@ -85,7 +85,7 @@ func TestLoginHandlerRateLimitsAndAuditsAnonymousAttemptsWithoutCredentials(t *t
 
 	username := fmt.Sprintf("login_audit_%d", time.Now().UnixNano())
 	plainPassword := "correct-password-for-audit-test"
-	createAuthTestUser(t, ctx, db, username, plainPassword)
+	userID := createAuthTestUser(t, ctx, db, username, plainPassword)
 
 	handler, _ := newTestHandler(t, db)
 	handler.limiter = NewLoginLimiter(2, 15*time.Minute, 100)
@@ -162,11 +162,8 @@ func TestLoginHandlerRateLimitsAndAuditsAnonymousAttemptsWithoutCredentials(t *t
 	reasons := map[string]int{}
 	requestIDs := map[string]bool{}
 	for _, event := range events {
-		if event.actorType != string(auditlog.ActorAnonymous) || event.actorUserID.Valid {
-			t.Fatalf("pre-authentication event actor was not anonymous: type=%q userID=%#v", event.actorType, event.actorUserID)
-		}
 		if event.actorLabel.Valid || event.entityType.Valid || event.entityID.Valid {
-			t.Fatalf("pre-authentication event included an actor label or entity reference: %#v", event)
+			t.Fatalf("login event included a credential-bearing actor label or entity reference: %#v", event)
 		}
 		if !event.requestID.Valid || event.requestID.String == "" || requestIDs[event.requestID.String] {
 			t.Fatalf("audit request ID missing or duplicated: %#v", event.requestID)
@@ -188,11 +185,17 @@ func TestLoginHandlerRateLimitsAndAuditsAnonymousAttemptsWithoutCredentials(t *t
 		}
 		switch event.action {
 		case "auth.login.failed":
+			if event.actorType != string(auditlog.ActorAnonymous) || event.actorUserID.Valid {
+				t.Fatalf("failed pre-authentication event actor was not anonymous: type=%q userID=%#v", event.actorType, event.actorUserID)
+			}
 			if event.outcome != string(auditlog.OutcomeFailure) || !event.reasonCode.Valid {
 				t.Fatalf("invalid login failure audit outcome/reason: %#v", event)
 			}
 			reasons[event.reasonCode.String]++
 		case "auth.login.succeeded":
+			if event.actorType != string(auditlog.ActorUser) || !event.actorUserID.Valid || event.actorUserID.String != userID {
+				t.Fatalf("successful login audit actor does not identify the authenticated user: type=%q userID=%#v want=%q", event.actorType, event.actorUserID, userID)
+			}
 			if event.outcome != string(auditlog.OutcomeSuccess) || !event.reasonCode.Valid || event.reasonCode.String != "credentials_verified" {
 				t.Fatalf("invalid login success audit outcome/reason: %#v", event)
 			}
