@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 type Period = { id: string; period_code: string; name: string; status: string };
@@ -45,6 +45,7 @@ export default function FundRequestWorkspacePage() {
   const [budgetLookupUnavailable, setBudgetLookupUnavailable] = useState(false);
   const [budgetLookupLoading, setBudgetLookupLoading] = useState(false);
   const [items, setItems] = useState<Request[]>([]);
+  const requestLoadSequence = useRef(0);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [references, setReferences] = useState<Record<string, string>>({});
@@ -73,9 +74,14 @@ export default function FundRequestWorkspacePage() {
     finally { setLoading(false); }
   }, []);
   const loadRequests = useCallback(async (target: string) => {
+    const sequence = ++requestLoadSequence.current;
     if (!target) { setItems([]); return; }
-    try { const result = await api<ListResponse<Request>>(periodPath(target, "/fund-requests")); setItems(result.items); }
-    catch (e) { setItems([]); setError(message(e)); }
+    try {
+      const result = await api<ListResponse<Request>>(periodPath(target, "/fund-requests"));
+      if (sequence === requestLoadSequence.current) setItems(result.items);
+    } catch (e) {
+      if (sequence === requestLoadSequence.current) { setItems([]); setError(message(e)); }
+    }
   }, []);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
 
