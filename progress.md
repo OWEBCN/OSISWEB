@@ -1,5 +1,15 @@
 # OWEB — authoritative project progress
 
+## Latest verified continuation — 24 December 2026 (15:18 Asia/Jakarta)
+
+- Main base used by the latest active PRs: `1407130c67205c8b0ccad4c847b2d385a1373405` (merge commit for PR #503).
+- PR #503 — `test(authn): deny anonymous private endpoint access` — merged at `1407130c67205c8b0ccad4c847b2d385a1373405`.
+- PR #504 was closed as superseded; its member-directory default-deny E2E work was reapplied to current main in PR #505.
+- PR #505 — `test(web): cover member directory authorization UI` — open, head `b03f5721a2a3d2667877395adc05e509901ab6a4`, based on the PR #503 merge commit. CI run `51520723532`: Web PASS; Go API/database PASS; real-API Browser E2E FAIL. The failing assertion uses `getByRole("alert")`, which matches two alerts (strict-mode violation); the API denial path was reached. The authorized member-directory scenario was added to cover scoped access, detail, and histories.
+- PR #506 — `test(web): cover authorized Secretariat registers UI` — open, head `de3efee63adc5194afefb825e82e2309475ddc4f`, based on the PR #503 merge commit. CI run `51520744898`: Web PASS; Go API/database PASS; real-API Browser E2E FAIL. The test assumes the correspondence register is empty, but the isolated E2E database already contains seeded correspondence rows. Update the assertions to verify the seeded records/visible populated state rather than an empty-state message.
+- Neither PR #505 nor #506 is merge-ready. Fix the exact browser assertions, rerun all three checks on each final head, verify the PR head/base and mergeability, then merge and verify post-merge CI.
+- No production authorization or runtime behavior change is included in PR #505/#506; they are browser-test/CI coverage and disposable E2E fixture changes only.
+
 Last verified: 24 December 2026 (Asia/Jakarta).
 
 ## Repository baseline
