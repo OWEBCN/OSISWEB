@@ -24,7 +24,7 @@ test("login form follows keyboard focus order and submits with Enter", async ({ 
   await expect(submit).toBeFocused();
   await page.keyboard.press("Enter");
 
-  await expect(page.getByRole("alert")).toContainText("Kredensial tidak valid.");
+  await expect(page.locator("p.auth-error[role=\"alert\"]")).toContainText("Kredensial tidak valid.");
   expect(loginRequests).toBe(1);
 });
 
