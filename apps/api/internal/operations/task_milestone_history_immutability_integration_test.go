@@ -11,7 +11,14 @@ func TestTaskAndMilestoneHistoryRejectMutationAndDependencyRemovalIsOneWay(t *te
 	db := openPeriodLockIntegrationDB(t)
 	ctx := context.Background()
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
-	actorID := createOperationalReadScopeUser(t, db, "operations_history_actor", suffix)
+	var actorID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO identity.users(username,password_hash,status)
+		VALUES($1,'integration-test-only-placeholder','active')
+		RETURNING id::text
+	`, "operations_history_actor_"+suffix).Scan(&actorID); err != nil {
+		t.Fatalf("create history actor: %v", err)
+	}
 	periodID := createPeriodLockFixture(t, db, "draft")
 	projectID := createProjectPeriodLockFixture(t, db, periodID)
 
@@ -57,12 +64,10 @@ func TestTaskAndMilestoneHistoryRejectMutationAndDependencyRemovalIsOneWay(t *te
 		t.Fatalf("create milestone event: %v", err)
 	}
 
-	var dependencyID string
-	if err := db.QueryRowContext(ctx, `
+	if _, err := db.ExecContext(ctx, `
 		INSERT INTO operations.milestone_dependencies(milestone_id,depends_on_milestone_id,proker_id,created_by)
 		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid)
-		RETURNING id::text
-	`, targetMilestoneID, sourceMilestoneID, projectID, actorID).Scan(&dependencyID); err != nil {
+	`, targetMilestoneID, sourceMilestoneID, projectID, actorID); err != nil {
 		t.Fatalf("create milestone dependency: %v", err)
 	}
 
@@ -88,14 +93,15 @@ func TestTaskAndMilestoneHistoryRejectMutationAndDependencyRemovalIsOneWay(t *te
 	}
 	if _, err := db.ExecContext(ctx, `
 		UPDATE operations.milestone_dependencies
-		SET depends_on_milestone_id=$2::uuid
-		WHERE id=$1::uuid
-	`, dependencyID, replacementMilestoneID); err == nil {
+		SET depends_on_milestone_id=$3::uuid
+		WHERE milestone_id=$1::uuid AND depends_on_milestone_id=$2::uuid
+	`, targetMilestoneID, sourceMilestoneID, replacementMilestoneID); err == nil {
 		t.Fatal("milestone dependency endpoint rewrite unexpectedly succeeded")
 	}
 	if _, err := db.ExecContext(ctx, `
-		DELETE FROM operations.milestone_dependencies WHERE id=$1::uuid
-	`, dependencyID); err == nil {
+		DELETE FROM operations.milestone_dependencies
+		WHERE milestone_id=$1::uuid AND depends_on_milestone_id=$2::uuid
+	`, targetMilestoneID, sourceMilestoneID); err == nil {
 		t.Fatal("milestone dependency DELETE unexpectedly succeeded")
 	}
 
@@ -122,24 +128,25 @@ func TestTaskAndMilestoneHistoryRejectMutationAndDependencyRemovalIsOneWay(t *te
 
 	if _, err := db.ExecContext(ctx, `
 		UPDATE operations.milestone_dependencies
-		SET removed_at=clock_timestamp(),removed_by=$2::uuid
-		WHERE id=$1::uuid
-	`, dependencyID, actorID); err != nil {
+		SET removed_at=clock_timestamp(),removed_by=$3::uuid
+		WHERE milestone_id=$1::uuid AND depends_on_milestone_id=$2::uuid
+	`, targetMilestoneID, sourceMilestoneID, actorID); err != nil {
 		t.Fatalf("perform first dependency retirement: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
 		UPDATE operations.milestone_dependencies
-		SET removed_at=clock_timestamp()+INTERVAL '1 second',removed_by=$2::uuid
-		WHERE id=$1::uuid
-	`, dependencyID, actorID); err == nil {
+		SET removed_at=clock_timestamp()+INTERVAL '1 second',removed_by=$3::uuid
+		WHERE milestone_id=$1::uuid AND depends_on_milestone_id=$2::uuid
+	`, targetMilestoneID, sourceMilestoneID, actorID); err == nil {
 		t.Fatal("milestone dependency retirement was repeated")
 	}
 	var persistedTarget, persistedCreator string
 	var removedAtPresent bool
 	if err := db.QueryRowContext(ctx, `
 		SELECT depends_on_milestone_id::text,created_by::text,removed_at IS NOT NULL
-		FROM operations.milestone_dependencies WHERE id=$1::uuid
-	`, dependencyID).Scan(&persistedTarget, &persistedCreator, &removedAtPresent); err != nil {
+		FROM operations.milestone_dependencies
+		WHERE milestone_id=$1::uuid AND depends_on_milestone_id=$2::uuid
+	`, targetMilestoneID, sourceMilestoneID).Scan(&persistedTarget, &persistedCreator, &removedAtPresent); err != nil {
 		t.Fatalf("read retained milestone dependency: %v", err)
 	}
 	if persistedTarget != sourceMilestoneID || persistedCreator != actorID || !removedAtPresent {
