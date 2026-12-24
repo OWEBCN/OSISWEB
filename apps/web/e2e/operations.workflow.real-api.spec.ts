@@ -667,39 +667,46 @@ test("real API renders read-only division event readiness workspace", async ({ p
   expect(text).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran/i);
 });
 
-test("real API renders the scoped division activity portfolio across all authorized division filters", async ({ page }) => {
+test("real API renders scoped activity, task, and milestone portfolios across authorized divisions", async ({ page }) => {
   await signIn(page, approverUsername);
   const divisions = await apiRequest(page, "/api/v1/operations/divisions");
   expect(divisions.status, JSON.stringify(divisions)).toBe(200);
   expect(Array.isArray(divisions.data?.items)).toBe(true);
 
   await page.goto("/operations/divisions/activity-portfolio");
-  await expect(page.getByRole("heading", { name: "Portofolio Aktivitas Divisi", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Portofolio Operasional Divisi", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Tampilkan")).toBeVisible();
   await expect(page.getByLabel("Divisi")).toBeVisible();
-  await expect(page.getByLabel("Cari aktivitas")).toBeVisible();
+  await expect(page.getByLabel("Cari")).toBeVisible();
   await expect(page.getByLabel("Status")).toBeVisible();
-  await expect(page.getByLabel("Mulai dari")).toBeVisible();
-  await expect(page.getByLabel("Mulai sampai")).toBeVisible();
+  await expect(page.getByLabel("Tanggal dari")).toBeVisible();
+  await expect(page.getByLabel("Tanggal sampai")).toBeVisible();
   await expect(page.getByLabel("Urutkan")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reset filter" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Muat ulang" })).toBeVisible();
 
-  for (const division of divisions.data.items) {
-    await page.getByLabel("Divisi").selectOption(division.code);
-    await page.getByLabel("Cari aktivitas").fill("E2E-NO-MATCH-" + division.code);
-    await expect(page.getByText(/0 dari .* aktivitas ditampilkan/)).toBeVisible();
-    await page.getByLabel("Cari aktivitas").fill("");
-    await page.getByLabel("Status").selectOption("planned");
-    await page.getByLabel("Mulai dari").fill("2026-12-31");
-    await page.getByLabel("Mulai sampai").fill("2026-12-31");
-    await page.getByLabel("Urutkan").selectOption("readiness");
-    await page.getByRole("button", { name: "Reset filter" }).click();
-    await expect(page.getByLabel("Divisi")).toHaveValue("all");
-    await expect(page.getByLabel("Status")).toHaveValue("all");
+  const kinds = [
+    { value: "activities", status: "planned" },
+    { value: "tasks", status: "todo" },
+    { value: "milestones", status: "pending" },
+  ];
+  for (const kind of kinds) {
+    await page.getByLabel("Tampilkan").selectOption(kind.value);
+    for (const division of divisions.data.items) {
+      await page.getByLabel("Divisi").selectOption(division.code);
+      await page.getByLabel("Cari").fill("E2E-NO-MATCH-" + kind.value + "-" + division.code);
+      await expect(page.getByText(/0 dari .* item ditampilkan/)).toBeVisible();
+      await page.getByLabel("Cari").fill("");
+      await page.getByLabel("Status").selectOption(kind.status);
+      await page.getByLabel("Tanggal dari").fill("2026-12-31");
+      await page.getByLabel("Tanggal sampai").fill("2026-12-31");
+      await page.getByLabel("Urutkan").selectOption("progress");
+      await page.getByRole("button", { name: "Reset filter" }).click();
+      await expect(page.getByLabel("Divisi")).toHaveValue("all");
+      await expect(page.getByLabel("Status")).toHaveValue("all");
+    }
   }
 
   const text = await page.locator("main").innerText();
-  expect(text).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran|catatan evaluasi pribadi/i);
+  expect(text).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran|catatan evaluasi pribadi|assignee_membership_id/i);
 });
 
 test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
