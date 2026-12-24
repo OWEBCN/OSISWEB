@@ -7,7 +7,7 @@
 - PR #506 — current head `2fa3927b64fc25a7d14bb1f02a840c9c56ee8c6f`, reconciled with current main and includes the app-specific `.auth-error` assertion. Latest exact-head run `51552600030`: all three jobs IN_PROGRESS at last check. Earlier runs on superseded heads are not merge evidence.
 - PR #507 — current head `3db5fa72716fd20cbe2e27d328e93050f92fbfbf`, reconciled with current main. Documentation and local environment-template reconciliation spans root README, Web README, Database README, docs index, historical progress header, .env.example, and this progress record. Latest exact-head run `51552707806`: all three jobs IN_PROGRESS at last check.
 - PR #505 is fully validated through exact-head and post-merge CI. PRs #506 and #507 remain open; recheck exact heads, all required checks, and mergeability before merging. Verify post-merge CI for each.
-- The 600-row verification matrix currently has 35 PASS and 565 UNVERIFIED rows. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
+- The 600-row verification matrix currently has 39 PASS and 561 UNVERIFIED rows. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
 - No production authorization, finance posting, database schema, hosting, object-storage, scanner, or period-closure behavior was changed in this work.
 
 
@@ -111,3 +111,9 @@ Scope of this wave:
 
 - Marked OWB-333 PASS in the 600-item matrix after PR #505's real-API member-directory authorization E2E passed on exact head and post-merge CI. The evidence is intentionally scoped to ordinary-account 403/no-store denial, absence of member rows/placement actions, scoped-reader member list/detail, and two history views. Other accessibility, responsive, privacy, and authorization cases remain unverified.
 - Current backlog row counts after this evidence update: 35 PASS, 565 UNVERIFIED, 0 FIX/BLOCKED rows. UNVERIFIED remains a verification state, not a defect count.
+
+## Authentication evidence reconciliation — 24 December 2026
+
+- Marked OWB-001, OWB-002, OWB-003, and OWB-008 PASS using the existing PostgreSQL-backed login audit/rate-limit integration test and real-API browser login/session E2E. Evidence covers successful session creation, secure cookie attributes, authenticated /me, logout revocation, post-logout 401, generic invalid-credential responses, no-store headers, audit actor/request metadata, and credential redaction.
+- These are narrow evidence updates, not a blanket authentication security certification. Session expiry/rotation, all MFA/recovery concurrency paths, locked/disabled account combinations, malformed/boundary inputs, and other authn cases remain unverified.
+- Verified backlog row count after this update: 39 PASS, 561 UNVERIFIED out of 600; no row is promoted without linked test evidence and passing exact-head/post-merge CI.
