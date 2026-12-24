@@ -1303,3 +1303,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Added period-change filter reset and request-sequence protection so stale list responses cannot replace the current period. Export excludes IDs and actor/event metadata.
 - Added 45-unit acceptance matrix and real-API Browser E2E for controls, empty result, reset, and conditional CSV download. No API/schema/permission/role, default currency/account code, dues policy, or payment-provider change.
 - Exact-head Web, Go API/database, and Browser E2E 3/3 required before merge. Midtrans remains deferred.
+
+- Concurrent validation checkpoint: PR #559 exact-head run `51661197249` on head `e4b1ac24c2ccae5fa86e7ec5ac9e4a2ef6bdff04` has Web checks and Go API/database SUCCESS; Browser E2E remains in progress. This run does not yet authorize merge.
+- Budget Plan Workspace E2E was hardened to wait for the selected-period budget list response before asserting empty/filter state, verify all canonical scope/status choices, and inspect the CSV header when rows exist.
