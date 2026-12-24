@@ -6,10 +6,11 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `218073c39d607dcd5ea71b5c42cf4c5a35d12dc8`
+- **Main terakhir diverifikasi:** `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`
 - **Tanggal:** 24 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
-- **Dokumentasi:** PR #529 telah merged sebagai `218073c39d607dcd5ea71b5c42cf4c5a35d12dc8`; exact-head CI lulus 3/3 (Web, Go API/database, Browser E2E).
+- **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
+- **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head CI lulus 3/3, post-merge CI sedang berjalan.
 
 ## Status milestone
 
@@ -58,9 +59,9 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Bukti historis 
 
 ---
 
-## Gelombang eksekusi paralel — 31 jalur kerja (24 Desember 2026)
+## Gelombang eksekusi paralel — 32 jalur kerja (24 Desember 2026)
 
-Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian kode tambahan dan pemeriksaan compare terhadap 30 branch kandidat. Tabel ini memuat 30 jalur produk/teknis ditambah 1 jalur rekonsiliasi branch. Ini adalah hasil discovery dan antrean kerja, **bukan klaim bahwa 30 fitur sudah selesai**. Status di bawah menjaga pemisahan antara implementasi yang ada, pekerjaan yang belum ada, dan gate kebijakan/infrastruktur.
+Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian kode tambahan dan pemeriksaan compare terhadap 30 branch kandidat. Tabel ini memuat 30 jalur produk/teknis, 1 jalur rekonsiliasi branch, dan 1 jalur end-to-end Cashbook UI. Ini adalah hasil discovery dan antrean kerja, **bukan klaim bahwa 30 fitur sudah selesai**. Status di bawah menjaga pemisahan antara implementasi yang ada, pekerjaan yang belum ada, dan gate kebijakan/infrastruktur.
 
 | # | Area | Jalur kerja | Temuan terverifikasi awal | Eksekusi berikutnya |
 |---:|---|---|---|---|
@@ -70,7 +71,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 4 | Finance | Payment reconciliation | Belum ada rekonsiliasi end-to-end | Implementasikan idempotent status reconciliation setelah webhook/order lifecycle. |
 | 5 | Finance | Finance reporting/export | Masih menjadi gap backlog | Bangun laporan dari ledger dan workflow kanonis dengan permission + audit. |
 | 6 | Finance | Period closeout/handover | Belum MVP-complete | Lengkapi setelah policy handover/closeout dan audit trail disahkan; periode tetap final. |
-| 7 | Finance | Budget amount/JSON boundaries | PR #532 menambahkan penolakan duplicate JSON keys (top-level, case-insensitive, nested); CI berjalan | Lulus exact-head CI; lanjut audit amount boundaries dan closeout edges. |
+| 7 | Finance | Budget amount/JSON boundaries | PR #532 menambahkan penolakan duplicate JSON keys (top-level, case-insensitive, nested); head `1b4b2cbe`, CI berjalan | Lulus exact-head CI; lanjut audit amount boundaries dan closeout edges. |
 | 8 | Finance security | Scanner worker operations | Code-level scanner ada; worker produksi/provider belum dipilih | Selesaikan runbook provider-neutral; deployment tetap menunggu pilihan infrastruktur. |
 | 9 | Finance security | Private evidence download | Route dan lifecycle ada | Audit IDOR, fresh authorization, cache/no-store, and audit event regression. |
 | 10 | Finance security | Cashbook history scope | Route history ada | Tambahkan/rekonsiliasi test cross-period transaction-ID substitution. |
@@ -95,12 +96,26 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 29 | M5 | Health/observability | Belum ditemukan health/readiness coverage yang memadai | Audit probes, metrics, logs, alerts, and privacy-safe retention. |
 | 30 | M5 | Accessibility | Belum ada hasil audit lengkap dari discovery search | Tambah automated accessibility checks dan keyboard/screen-reader E2E. |
 | 31 | Cross-cutting | Stale branch reconciliation | 30 branch diffs diperiksa; mayoritas diverged/behind dan duplicate test variants | Jangan merge branch lama secara massal; port only unique, still-missing evidence after file-level comparison. |
+| 32 | Finance | Cashbook UI & authorized period picker | PR #533 membangun halaman ledger, saldo berjalan, riwayat event, dan manual income; CI sedang berjalan | Rebase setelah PR #532, lulus exact-head CI, lalu integrasi dan tambahkan pembalikan hanya dengan capability `finance.cashbook.adjust`. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
-- PR #531 menambahkan Cashbook income reversal; PR #532 menambahkan strict duplicate-key rejection untuk payload budget. Keduanya menunggu exact-head CI. PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
+- PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
 - Gate yang membutuhkan keputusan pengguna atau pilihan infrastruktur tidak akan dilewati dengan asumsi buatan. Jalur yang independen tetap dikerjakan paralel.
 
 ## Riwayat lengkap implementasi dan keputusan
+
+## 24 Desember 2026 — Konsolidasi seluruh progres ke satu dokumen (PR #530)
+
+- PR #530 merged sebagai `9613eb6198004685f3ad458626e5d9d169f08427`.
+- Seluruh snapshot status dan riwayat implementasi/keputusan digabung ke root `progress.md`; `docs/PROJECT_PROGRESS.md` menjadi pointer agar tidak ada dua sumber progres.
+- Gelombang kerja paralel dicatat sebagai 31 jalur awal; exact-head CI run `51589519164` dan post-merge run `51590597674` lulus 3/3.
+
+## 24 Desember 2026 — Exact Cashbook income reversal (PR #531)
+
+- PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`.
+- Menambahkan reversal offset tepat untuk transaksi income dalam periode yang sama; ledger/event/audit tetap atomik dan append-only.
+- Pengujian PostgreSQL HTTP mencakup duplikasi, reversal-of-reversal, aktor tanpa izin, periode archived, dan substitusi ID lintas periode.
+- Exact-head CI run `51590793488` lulus 3/3; post-merge run `51591459454` sedang berjalan pada saat snapshot ini.
 
 ## 24 Desember 2026 — Pemisahan status dan riwayat dokumentasi (PR #529)
 
