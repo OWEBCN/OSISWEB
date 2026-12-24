@@ -1024,3 +1024,32 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #481 exact-head run `51510357295` passed 3/3. Its post-merge run `51511897810` had Web and Go API/database complete successfully while Browser E2E was still running at the time of this update; recheck the terminal result before marking post-merge validation complete.
 - Current active implementation PR at snapshot time: #483, write-once private evidence object reconciliation. Exact head `deae231ae57aeedba89030ff029ce5b003f9620d`; run `51512159764` has Web and Go API/database PASS while Browser E2E is still running.
 - No role grant, schema change, production bucket/provider configuration, cashbook posting workflow, archive-read expansion, or period-closure policy was introduced by the documentation snapshot.
+
+## Execution update after PRs #483–#488 — 24 Desember 2026
+
+- PR #483 merged as `e03578c00a982d099c3c62373bb3b171eb8ff969`; exact-head run `51512159764` and post-merge run `51512821703` both passed 3/3.
+- PR #485 merged as `e6572cbd24fb1fa3894f2a95347be81a5227526e`; exact-head run `51512343817` passed 3/3. Post-merge run `51513266617` is still in progress (Web passed; Go API/database and Browser E2E running).
+- PR #487 merged as `8b46b3cb4dac1a3f6507908bfb87a2d2d88187d2`; exact-head run `51512531956` passed 3/3. Post-merge run `51513344811` is still in progress.
+- PR #488 merged as `9d167f858f626fdbc1c8a12d9fac9beacd6afc20`; exact-head run `51512637746` passed 3/3. Post-merge run `51513380372` is still in progress.
+- PR #484's first Go check failed to compile because `checklist_read_scope_integration_test.go` lacked an authz import. Fixed on exact head `817b2515985081682e0141c025d0da70b34075e6`; rerun `51513007434` now has Web and Go API/database SUCCESS while Browser E2E remains in progress.
+- PR #490 stale-finalization-lease test is open at exact head `26230a570630094d5813f93ce464ae37ca706c59`; run `51513311057` has Web SUCCESS while Go API/database and Browser E2E are in progress.
+- PR #489 was closed as a duplicate of merged PR #486. The root progress snapshot is already present on main from #486; the current update is being prepared as a fresh documentation PR based on main `9d167f858f626fdbc1c8a12d9fac9beacd6afc20`.
+- Backlog reconciliation: OWB-059/060 and OWB-064 are PASS based on direct scope/concurrency integration tests; OWB-061 remains PARTIAL because historical-read boundaries are not yet established. OWB-203 remains UNVERIFIED as a broader actor/request/period/object identity requirement.
+
+## CI reference correction — documentation PRs
+
+- PR #482 exact-head CI is `51511778404` (Web, Go API/database, Browser E2E all SUCCESS); post-merge CI is `51511809767` (3/3 SUCCESS).
+- PR #486 introduced the root progress snapshot. Its post-merge push CI is `51512797201` (Web, Go API/database, Browser E2E all SUCCESS); exact-head run was not separately captured in this audit.
+
+## Execution update after PR #484 merge — 24 Desember 2026
+
+- PR #484 merged as `dcfbe4853b7b9bb86e039dd656dff6356cec5ea5` from fixed exact head `817b2515985081682e0141c025d0da70b34075e6`. Run `51513007434` passed Web, Go API/database, and Browser E2E (3/3). The initial run `51512313048` had a missing authz import and was not used for merge.
+- Post-merge push run for #484 is `51513685036` and is in progress.
+- PR #490 stale-finalization-lease test remains open at exact head `26230a570630094d5813f93ce464ae37ca706c59`. Run `51513311057`: Web and Go API/database SUCCESS; Browser E2E still in progress.
+- Post-merge runs for #485 (`51513266617`), #487 (`51513344811`), and #488 (`51513380372`) have Web and Go API/database SUCCESS; Browser E2E remains in progress for each.
+- PR #489 was closed as a duplicate of #486; current progress refresh is PR #491, based on the verified current main `dcfbe4853b7b9bb86e039dd656dff6356cec5ea5`.
+
+## Rebase correction — 24 Desember 2026
+
+- PR #490 was closed unmerged because intervening main merges changed its base; its test-only change was reapplied against current main in PR #495. Old exact-head CI `51513311057` passed 3/3 but is not used as merge authorization for the new head.
+- PR #491's documentation branch was based on an older main and will be replaced by PR #496 based on current application code baseline `dcfbe4853b7b9bb86e039dd656dff6356cec5ea5`.
