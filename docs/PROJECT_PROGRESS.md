@@ -976,3 +976,40 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #405 merged as `137e09637da8eb792fbb91a10671f02cb4f9722c` after exact-head run `51454721140` passed all three required CI jobs: Web, Go API/database, and Browser E2E with Go API + PostgreSQL.
 - The PostgreSQL-backed HTTP test verifies uploaded-session confirmation replay is idempotent and no-store, expired-session reconciliation returns 410 and persists `expired`/`upload_session_expired`, exactly one failure audit is written, and no false uploaded-success audit is emitted.
 - OWB-204 is now **PASS for the tested confirmation replay/expiry scope only**. Remaining finalization replay, lease-expiry, scanner lease, and external-object reconciliation paths remain separately unverified/blocked as applicable; this does not prove production R2 or scanner readiness.
+
+## PR scale-up audit — 24 Desember 2026
+
+- Repository state diverifikasi pada `main` HEAD `20113de61fc056c324053367b0f7e133a3668f84` (commit #476); progress ini disiapkan pada branch dokumentasi terpisah agar tidak mengubah `main` saat CI PR aktif.
+- Audit GitHub menemukan empat PR terbuka: #475 (task optimistic concurrency), #479 (rundown optimistic concurrency), #480 (activity/issue read scope), dan #481 (activity need/rundown read scope). Tidak ditemukan PR terbuka lain pada hasil pencarian repository saat audit.
+- CI exact-head yang terdeteksi:
+  - #475, head `65c45ffe2a19be76bae438512587f96498fefa10`, run `51510936580`: Web checks **SUCCESS**, Go API/database **SUCCESS**, Browser E2E **IN_PROGRESS**.
+  - #479, head `28cbba26dbb45044bfac28d1a070ee0ff81f90c8`, run `51511205016`: Web checks **SUCCESS**, Go API/database **IN_PROGRESS**, Browser E2E **IN_PROGRESS**.
+  - #480, head `c82adafcd1606d1b816d0a53a87e4fe8a1e58750`, run `51511222976`: Web checks **SUCCESS**, Go API/database **IN_PROGRESS**, Browser E2E **IN_PROGRESS**.
+  - #481, head `7b90bc4aa44fa16a4494b7f9c24dc36278b5f0fc`, run `51511242428`: Web checks **SUCCESS**, Go API/database **IN_PROGRESS**, Browser E2E **IN_PROGRESS**.
+- Ketiga PR #479–#481 memiliki satu commit perubahan masing-masing dan diverged dari main terbaru karena main bergerak satu commit sejak base mereka; #475 memiliki dua commit perubahan dan diverged dua commit. Perbandingan tidak menunjukkan konflik file pada tiga PR test-only; #475 juga mengubah `apps/api/internal/operations/tasks.go` sehingga memerlukan pemeriksaan/rebase lebih teliti sebelum merge.
+- Belum ada review submission atau inline review thread pada keempat PR saat audit. Tidak ada PR yang di-merge karena seluruh required CI exact-head belum selesai.
+- Strategi paralelisasi: jalankan audit dan validasi independen secara bersamaan, tetapi batasi merge pada PR yang exact-head CI-nya hijau, head SHA tetap, basis main terkini, dan tidak mengubah kebijakan/otorisasi tanpa keputusan. Target 60 adalah batas kapasitas kerja paralel, bukan kuota PR buatan; hanya pekerjaan independen, bernilai, dan dapat diuji yang boleh menjadi PR.
+- Status seluruh empat PR dan hasil CI harus diperbarui kembali setelah workflow selesai; tidak ada klaim bahwa implementasi siap produksi hanya berdasarkan test-only PR ini.
+
+## Workstream expansion audit — 24 Desember 2026
+
+- The repository's 600-item backlog and parallel-delivery plan were re-read before selecting more work. The plan explicitly calls for 50+ independently reviewable work packages, staged implementation concurrency (20 → 30 → 40 → 60 only after stable CI/review/merge waves), and 40–80 parallel discovery/test-design/evidence-reconciliation units where files and assumptions are independent. The 600 rows are not a target of 600 PRs.
+- Priority candidate lanes identified:
+  1. **Operations regression lane:** finish PR #475, #479, #480, and #481; their tests are isolated by file, while the PRs still require exact-head Browser E2E and a current-main integration check.
+  2. **Evidence authorization lane:** reconcile OWB-203/208/211/216 against existing creator-bound upload-session, cross-period download, and fresh-authorization tests. Do not mark the backlog rows PASS until every required actor/request/period/object binding and reconciliation path has direct evidence.
+  3. **Evidence finalization lane:** separately inspect lease replay, expired lease, concurrent finalization, exact-byte verification, and orphan-object reconciliation. Do not widen the scanner's post-close exception.
+  4. **Period closure lane:** OWB-241–247 remain gated by trusted persisted Ketua/Pembina authority, complete writer/trigger lock-order proof, explicit historical-read boundaries, and actual production DB privilege evidence. Do not add a close endpoint, role grant, or inferred Pembina authority before those gates pass.
+  5. **Finance completion lane:** cashbook posting remains blocked until the source-to-ledger contract (account code, transaction timestamp, source identity, amount, reversal/idempotency semantics), authority matrix, and operational readiness are explicitly settled. Disbursement must not be described as ledger posting.
+  6. **Member identifier configuration lane:** OWB-115 and mapping administration remain blocked; no mapping-maintenance route/UI or authority grant is approved. The public PB display code is not trusted Pembina provenance.
+  7. **Release/operations lane:** prepare provider-neutral backup/restore, monitoring, recovery, and reconciliation test plans. R2/ClamAV/hosting/production DB configuration remains blocked until the infrastructure target is explicitly selected.
+- Static source review confirmed that the evidence upload API already resolves permission scope from persisted fund-request/session relationships, binds upload sessions to their creator, and issues private download URLs only after fresh authorization. Existing tests cover several of these boundaries, but the backlog rows remain UNVERIFIED until the remaining object-identity and reconciliation requirements are mapped to precise tests.
+- The repository has no open issues returned by the repository-scoped open-issue search during this audit. Work selection therefore follows the checked-in 600-item backlog and implementation plans, not newly invented issue titles.
+- Do not open additional implementation PRs solely to increase the count. Add the next wave only after each work package has a unique outcome, non-overlapping files/dependencies, direct tests, and a defined policy/operational gate. Keep shared authz, migration ordering, router, and common UI changes serialized.
+
+## PR execution update — 24 Desember 2026
+
+- PR #475 merged at `b087b498f789b3bfb70383297ed46e494bf324a0` from exact head `65c45ffe2a19be76bae438512587f96498fefa10`. Exact-head CI run `51510936580` completed **SUCCESS 3/3**: Web checks, Go API/database, and Browser E2E with real Go API + PostgreSQL.
+- PR #480 merged at `7b34dbe0eb02c954bc4210b28f88f7a2c057e905` from exact head `c82adafcd1606d1b816d0a53a87e4fe8a1e58750`. At the latest check, exact-head CI run `51511222976` had Web and Go API/database **SUCCESS**, while Browser E2E remained **IN_PROGRESS**; post-merge push CI run `51511563048` was also **IN_PROGRESS**. Do not claim this validation complete until both required E2E and post-merge checks finish.
+- PR #479 was closed **without merge** as a duplicate. Its only test file was already present on main after PR #476 at commit `20113de61fc056c324053367b0f7e133a3668f84`; both files had identical blob SHA `989b5ba2ef33947563a8f9c32ccbccecf46e08f6`. No distinct change was discarded.
+- PR #481 remains open at exact head `7b90bc4aa44fa16a4494b7f9c24dc36278b5f0fc`. Exact-head run `51511242428`: Web checks and Go API/database **SUCCESS**; Browser E2E **IN_PROGRESS**. Do not merge until Browser E2E succeeds and the exact head is reverified.
+- The progress audit PR #482 is documentation-only. Its changed file is `docs/PROJECT_PROGRESS.md`; no CI workflow run was produced for its head under the current path filters. The PR is kept separate from application code and must be merged only after its latest head and base are rechecked.
