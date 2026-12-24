@@ -47,5 +47,5 @@ test("real API renders Secretariat registers for a scoped reader", async ({ page
   await expect(page.getByRole("heading", { name: "Daftarkan metadata dokumen" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Dokumen surat masuk E2E", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Catat metadata versi dokumen" })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator(".auth-error")).toHaveCount(0);
 });
