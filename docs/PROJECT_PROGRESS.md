@@ -1040,3 +1040,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - PR #482 exact-head CI is `51511778404` (Web, Go API/database, Browser E2E all SUCCESS); post-merge CI is `51511809767` (3/3 SUCCESS).
 - PR #486 introduced the root progress snapshot. Its post-merge push CI is `51512797201` (Web, Go API/database, Browser E2E all SUCCESS); exact-head run was not separately captured in this audit.
+
+## Execution update after PR #484 merge — 24 Desember 2026
+
+- PR #484 merged as `dcfbe4853b7b9bb86e039dd656dff6356cec5ea5` from fixed exact head `817b2515985081682e0141c025d0da70b34075e6`. Run `51513007434` passed Web, Go API/database, and Browser E2E (3/3). The initial run `51512313048` had a missing authz import and was not used for merge.
+- Post-merge push run for #484 is `51513685036` and is in progress.
+- PR #490 stale-finalization-lease test remains open at exact head `26230a570630094d5813f93ce464ae37ca706c59`. Run `51513311057`: Web and Go API/database SUCCESS; Browser E2E still in progress.
+- Post-merge runs for #485 (`51513266617`), #487 (`51513344811`), and #488 (`51513380372`) have Web and Go API/database SUCCESS; Browser E2E remains in progress for each.
+- PR #489 was closed as a duplicate of #486; current progress refresh is PR #491, based on the verified current main `dcfbe4853b7b9bb86e039dd656dff6356cec5ea5`.
