@@ -749,19 +749,16 @@ test("real API secretariat registers filter and safely export correspondence and
   expect(overview.status, JSON.stringify(overview)).toBe(200);
   const periodID = overview.data.period_id;
   const marker = "E2E-REGISTER-" + Date.now();
-  const letter = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/correspondence", {
-    method: "POST",
-    data: { direction: "incoming", reference_number: marker, subject: "=1+1 " + marker, counterparty_name: "OWEB E2E", correspondence_date: "2026-12-24", received_at: "2026-12-25", notes: "Register export safety fixture" },
+  const letter = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/correspondence", "POST", {
+    direction: "incoming", reference_number: marker, subject: "=1+1 " + marker, counterparty_name: "OWEB E2E", correspondence_date: "2026-12-24", received_at: "2026-12-25", notes: "Register export safety fixture",
   });
   expect(letter.status, JSON.stringify(letter)).toBe(201);
-  const document = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/documents", {
-    method: "POST",
-    data: { correspondence_id: letter.data.id, title: "=2+2 " + marker, category: "e2e-register", description: "Metadata export safety fixture" },
+  const document = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/documents", "POST", {
+    correspondence_id: letter.data.id, title: "=2+2 " + marker, category: "e2e-register", description: "Metadata export safety fixture",
   });
   expect(document.status, JSON.stringify(document)).toBe(201);
-  const version = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/documents/" + document.data.id + "/versions", {
-    method: "POST",
-    data: { file_name: marker + ".pdf", media_type: "application/pdf", byte_size: 1234, checksum_sha256: "a".repeat(64), metadata_note: "Metadata only; no physical file uploaded" },
+  const version = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/documents/" + document.data.id + "/versions", "POST", {
+    file_name: marker + ".pdf", media_type: "application/pdf", byte_size: 1234, checksum_sha256: "a".repeat(64), metadata_note: "Metadata only; no physical file uploaded",
   });
   expect(version.status, JSON.stringify(version)).toBe(201);
 
