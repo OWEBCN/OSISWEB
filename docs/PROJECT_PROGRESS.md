@@ -957,3 +957,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Diagnostic exact-head run `51451887866` exposed the database error: `inconsistent types deduced for parameter $3 (SQLSTATE 42P08)` in `finishUploadSession`.
 - The same SQL parameter was inferred once from `state=$3` and again in `CASE WHEN $3 IN (...)`, producing a PostgreSQL type-inference conflict. This affected the shared terminal helper used for both expiry and pre-scan rejection.
 - Fixed by setting `uploaded_at=NULL` directly in this helper. Its callers only record terminal `expired`/`rejected` outcomes, for which NULL is the required invariant. The integration test retains HTTP-level expiry, audit, and replay assertions; diagnostic-only code was removed. Exact-head CI must rerun before merge.
+
+## Correction — OWB-204 evidence upload confirmation replay/expiry verified (24 Desember 2026)
+
+- PR #405 merged as `137e09637da8eb792fbb91a10671f02cb4f9722c` after exact-head run `51454721140` passed all three required CI jobs: Web, Go API/database, and Browser E2E with Go API + PostgreSQL.
+- The PostgreSQL-backed HTTP test verifies uploaded-session confirmation replay is idempotent and no-store, expired-session reconciliation returns 410 and persists `expired`/`upload_session_expired`, exactly one failure audit is written, and no false uploaded-success audit is emitted.
+- OWB-204 is now **PASS for the tested confirmation replay/expiry scope only**. Remaining finalization replay, lease-expiry, scanner lease, and external-object reconciliation paths remain separately unverified/blocked as applicable; this does not prove production R2 or scanner readiness.
