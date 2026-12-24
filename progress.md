@@ -134,3 +134,9 @@ Scope of this wave:
 
 - Post-merge push run `51553445864` completed SUCCESS 3/3 on main after merge commit `834556c3364798358c7672a4e32bbd8d62e9e893`: Web checks, Go API/database, and Browser E2E with Go API/PostgreSQL.
 - PR #506 is fully verified through exact-head CI `51552600030` (3/3; 11 browser tests passed) and post-merge CI `51553445864` (3/3). This closes the Secretariat register UI coverage work package within the tested scope.
+
+## Authentication rate-limit deployment boundary — 24 December 2026
+
+- Audited `apps/api/internal/authn/limiter.go`: current login throttling is bounded, mutex-protected, process-local fixed-window state keyed by source IP and normalized username; default capacity is 10,000 keys and the handler configures 10 attempts per 15 minutes per pair. It fails closed at capacity.
+- It is not a shared/distributed limiter. Multiple API replicas have independent counters and process restarts clear the map. Before multi-replica production, either enforce a single-replica deployment constraint or implement a shared atomic limiter with cross-instance tests. No provider is assumed before infrastructure selection.
+- Added this implementation boundary to the authentication security specification. OWB-006 and OWB-038 remain UNVERIFIED for cross-instance/replay/concurrency evidence; no false PASS was added.
