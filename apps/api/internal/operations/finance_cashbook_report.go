@@ -134,7 +134,8 @@ func (h *Handler) getCashbookReport(w http.ResponseWriter, r *http.Request) {
 	monthly := make([]map[string]any, 0)
 	for monthlyRows.Next() {
 		var month, currency, direction string
-		var count, amount int64
+		var count int64
+		var amount string
 		if err := monthlyRows.Scan(&month, &currency, &direction, &count, &amount); err != nil {
 			monthlyRows.Close()
 			writeOperationsError(w, http.StatusServiceUnavailable)
