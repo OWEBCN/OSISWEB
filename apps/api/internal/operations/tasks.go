@@ -196,9 +196,9 @@ func (h *Handler) updateProkerTask(w http.ResponseWriter,r *http.Request) {
 	var newAssignee sql.NullString
 	var newDue,newCompleted string
 	err=tx.QueryRowContext(r.Context(),`
-		UPDATE operations.tasks SET title=$3,description=$4,assignee_membership_id=$5::uuid,priority=$6,status=$7,
+		UPDATE operations.tasks SET title=$3,description=$4,assignee_membership_id=$5::uuid,priority=$6,status=$7::varchar,
 		progress_percent=$8,due_at=$9::timestamptz,
-		completed_at=CASE WHEN $7='done' THEN COALESCE(completed_at,CURRENT_TIMESTAMP) ELSE NULL END,
+		completed_at=CASE WHEN $7::varchar='done' THEN COALESCE(completed_at,CURRENT_TIMESTAMP) ELSE NULL END,
 		updated_at=CURRENT_TIMESTAMP
 		WHERE id=$1::uuid AND proker_id=$2::uuid AND updated_at=$10::timestamptz
 		RETURNING id::text,proker_id::text,period_id::text,title,description,assignee_membership_id::text,priority,status,progress_percent,
