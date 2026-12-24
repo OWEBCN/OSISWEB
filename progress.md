@@ -22,6 +22,7 @@
 - **Finance Budget vs Actual:** PR #542 merged sebagai `47946ed41e50dcb32f2480b6a9b3111f7785c310`; exact-head CI run `51643467162` lulus 3/3 (Web, Go API/database, Browser E2E).
 - **Fund Request approved-budget selector:** PR #543 merged sebagai `7546a5d3b17dbd610aa5ad5a8854e071a01e2da9`; exact-head CI run `51645261699` lulus 3/3.
 - **M2.6 Division Event Readiness:** PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head CI run `51646528681` lulus 3/3. Post-merge run `51647201870` selesai SUCCESS 3/3.
+- **Cashbook income reversal UI:** PR #545 merged sebagai `076eeb7d12be5e76b4de07f8eb439fa942cdfd65`; exact-head CI run `51648934995` lulus 3/3 (Web, Go API/database, Browser E2E).
 
 ## Status milestone
 
@@ -1221,3 +1222,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Jalur yang tetap BLOCKED oleh kebijakan/sumber kanonis: dues policy, Midtrans (deferred), public publication approval, AspiWa anonymity/moderation/retention, recruitment data model, coaching/attendance, inventory/reservation, notification recipient/retention, global search index/scope, AI provider/action contract, PWA private-data cache policy, dan meeting participant/retention lifecycle.
 - 30 audit discovery bukan 30 fitur selesai. Eksekusi implementasi berikutnya hanya pada gap terkonfirmasi dan read-only projection dari sumber kanonis dengan permission yang sudah tersedia.
 - PR #545 Cashbook income reversal UI: branch direkonsiliasi ke main terbaru; pre-rebase exact-head run `51648069546` lulus 3/3, exact-head rerun wajib lulus sebelum merge.
+
+
+## 25 Desember 2026 — Finance budget scope selector (PR in progress)
+
+- Gap UX terkonfirmasi pada `/operations/budgets`: scope division/Proker sebelumnya mengharuskan pengguna memasukkan UUID secara manual walaupun katalog kanonis tersedia.
+- Branch `feat/finance-budget-scope-selectors` menambahkan endpoint read-only `GET /api/v1/operations/periods/{periodID}/budget-scopes` dengan permission existing `finance.budget.read` dan period scope yang sama dengan budget plan. Response hanya memuat ID/kode/nama/status divisi dan ID/kode/judul/status Proker pada periode yang diminta.
+- UI sekarang memakai dropdown kanonis untuk divisi/Proker, mempertahankan manual ID fallback bila katalog kosong/tidak tersedia, dan mengosongkan opsi lama saat periode berganti.
+- PostgreSQL integration test mencakup exact-period result, tidak membocorkan ID periode lain, no-store, 403 lintas periode, dan 401 anonim. Browser E2E memeriksa response katalog dan selector UI.
+- Tidak menambah permission, role grant, schema, workflow Finance, atau asumsi nominal/currency. Exact-head CI belum dijalankan pada saat catatan ini dibuat.
+- Midtrans tetap deferred.
