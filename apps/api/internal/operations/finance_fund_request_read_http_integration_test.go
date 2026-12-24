@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -25,10 +26,7 @@ func (s fundRequestReadIntegrationSession) Authenticate(_ context.Context, token
 	return session.Principal{UserID: s.userID}, nil
 }
 
-func createFundRequestReadFixture(t *testing.T, db interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, periodID, actorID, suffix, marker string) string {
+func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix, marker string) string {
 	t.Helper()
 	ctx := context.Background()
 	var planID, revisionID, lineID, requestID string
