@@ -221,7 +221,7 @@ A focused inspection of `apps/api/internal/operations/http.go` and repository-wi
 
 ### Role assignment details
 
-The registered role-assignment routes are in `apps/api/internal/authz/assignment_http.go` (`GET/POST /api/v1/admin/role-assignments` and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke`). The inspected `AssignmentService.RevokeRoleAssignment` starts a serializable transaction, locks the assignment row, resolves its persisted period scope, evaluates the existing `access.role_assignment.manage` permission in that transaction, then updates `revoked_at` and writes an audit event. It does not lock the authoritative period row before the assignment row. Creation likewise checks active authority-period state in its validation query but needs the same explicit period-first lock before insert.
+The registered role-assignment routes are in `apps/api/internal/authz/assignment_http.go` (`GET/POST /api/v1/admin/role-assignments` and `POST /api/v1/admin/role-assignments/{assignmentID}/revoke`). Current implementation in `apps/api/internal/authz/assignments.go` uses `lockWritableAssignmentPeriod` to acquire the authoritative `organization.periods` row with `FOR UPDATE` and reject missing/archived periods. `AssignRole` acquires this lock before authorization evaluation and insert. `RevokeRoleAssignment` first resolves immutable assignment scope without locking the child row, locks the period, then locks/revalidates the assignment row, evaluates the existing `access.role_assignment.manage` permission, and writes the revocation plus audit event in the same serializable transaction. PostgreSQL integration coverage in `assignments_integration_test.go` verifies both create and revoke reject an archived period; the revoke test also verifies `revoked_at` and revocation audit remain unchanged.
 
 Post-close revocation policy remains intentionally unresolved. The audit confirms the existing revocation path is permission-gated and audited; it does not establish that post-close revocation should be allowed or denied. Any security exception must be narrowly scoped, preserve the current permission catalog/grants, and be explicitly approved before implementation.
 
@@ -249,7 +249,7 @@ The following source files were inspected for transaction starts, parent-row loc
 | operations/finance_fund_request.go — fund requests | Serializable transactions; locks fund-request rows for edits/transitions and writes fund-request events. | Locks request rows but no parent period row first in inspected handlers. |
 | operations/correspondence.go — correspondence | Serializable transaction; locks the route-scoped period before inserting correspondence record/event and audit. | Create is serialized against archival; list and immutable history reads remain available under existing period scope. |
 | operations/documents.go — document/version | Serializable transactions; both document creation and version creation lock the route-scoped period before document/version rows and audit. | Create/version writes are serialized against archival; list/version reads remain available under existing period scope. |
-| authz/assignments.go — role assignments | Serializable transactions; creation checks active authority period in validation; revocation locks assignment row and audits update. | Neither inspected path explicitly locks period before assignment row/write. Revocation's post-close policy remains unresolved. |
+| authz/assignments.go — role assignments | Serializable transactions; both creation and revocation acquire `organization.periods FOR UPDATE` before assignment insert/row lock, then perform authorization and audit in the transaction. | Period-first locking is implemented. Archived-period create/revoke denial is covered by PostgreSQL integration tests. This does not by itself prove every role-assignment writer or production DB privilege boundary. |
 
 ### Implications for the shared implementation
 
@@ -1352,3 +1352,16 @@ Rechecked against current `main`:
 - The historical-read compatibility gap remains separate: current member history/scope resolution must not be assumed to expose archived records. Do not broaden member or Secretariat read authorization without an explicit period-scoped contract and PostgreSQL authorization tests.
 - This is a bounded source/test reconciliation. It does not claim a complete repository-wide writer audit, period-close endpoint/UI, trusted period-bound Pembina provenance, production DB least-privilege verification, or deployment readiness.
 - No runtime behavior, schema, permission, role grant, route registration, UI, or production infrastructure is changed by this documentation-only update.
+
+
+## Correction — role-assignment period-first locking (24 December 2026)
+
+The first-pass findings above predate the implementation and are retained for audit history. Current source has since implemented the approved parent-period-first protocol for ordinary role-assignment creation and revocation:
+
+- `AssignmentService.AssignRole` locks the period row with `lockWritableAssignmentPeriod` before authorization evaluation and insertion.
+- `AssignmentService.RevokeRoleAssignment` resolves the assignment's immutable period ID without a child-row lock, locks the period first, then locks and revalidates the assignment row before authorization and mutation.
+- `TestRoleAssignmentCannotBeCreatedAfterPeriodIsArchived` proves archived-period creation is rejected without inserting a role assignment.
+- The archived-period revocation integration test proves revocation returns `ErrAssignmentPeriodUnavailable`, leaves `revoked_at` unset, and writes no successful revocation audit event.
+- Source references: [assignments.go](../../apps/api/internal/authz/assignments.go), [assignments_integration_test.go](../../apps/api/internal/authz/assignments_integration_test.go).
+
+This correction is deliberately narrow. It does not establish the complete period-close writer/trigger inventory, close-vs-writer concurrency coverage for every family, or production least-privilege database configuration. Those remain separate gates.
