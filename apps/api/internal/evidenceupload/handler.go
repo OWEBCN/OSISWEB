@@ -2,6 +2,7 @@ package evidenceupload
 
 import (
 	"database/sql"
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
