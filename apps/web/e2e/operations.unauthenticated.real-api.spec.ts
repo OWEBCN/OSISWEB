@@ -13,6 +13,7 @@ test("real API rejects unauthenticated Operational Core reads and writes", async
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/budgets",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/fund-requests",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/cashbook",
+      "/api/v1/operations/finance/periods",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/correspondence",
       "/api/v1/operations/periods/11111111-1111-4111-8111-111111111111/documents",
       "/api/v1/operations/prokers/77777777-7777-4777-8777-777777777777/history",
@@ -45,7 +46,7 @@ test("real API rejects unauthenticated Operational Core reads and writes", async
     return { reads: readResults, writes: writeResults };
   });
 
-  expect(results.reads).toHaveLength(10);
+  expect(results.reads).toHaveLength(11);
   expect(results.reads, "unauthenticated reads must be rejected before data access").toEqual(
     results.reads.map((result) => ({ ...result, status: 401 })),
   );
