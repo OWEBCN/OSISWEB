@@ -6,7 +6,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `2237d3f02536116d8d99b6539d87424354d7eed7`
+- **Main terakhir diverifikasi:** `8deb44a8397198fdbea768b859870da1f913c123`
 - **Tanggal:** 24 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
@@ -1081,3 +1081,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Added `docs/07-implementation/m2.6-division-parallel-delivery-matrix.md` with 30 independently reviewable work items: six each for HUMAS, PSDM, MENFOKOM, KESBUD, and BUMF.
 - The matrix separates safe source inventory/read-only/test work from policy-gated mutations. It explicitly prohibits inferred permissions, duplicate member/Proker/Finance registries, automatic public publishing, sensitive PSDM coaching fields without classification/retention approval, independent BUMF ledger posting, and invented inventory valuation.
 - These 30 items are registered as work packages, not marked complete. Each must earn completion through an actual deliverable and exact-head CI evidence.
+
+
+## 24 Desember 2026 — Calendar date filters dan iCalendar export (PR #535)
+
+- Rebased the calendar filter/export slice onto current main after Finance PR #534 and M2.6 matrix PR #536, preserving their progress history and 42-track register.
+- Adds start-date range filters and exports only the visible allowlisted Proker schedule entries as `.ics`; date-only events use exclusive all-day end dates, timestamped entries normalize to UTC, text is escaped, and lines fold at 75 UTF-8 octets.
+- Exact-head validation on the rebased commit is pending; no merge claim is made until Web, Go API/database, and Browser E2E all pass on the final head.
