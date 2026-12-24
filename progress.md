@@ -2,7 +2,7 @@
 
 ## Latest verified execution — 24 December 2026 (parallel test expansion)
 
-- Live `main` checkpoint before this progress update: `58814e979fca72c22a2cb6c73de2f2d40adee027`. Verify the live branch for any subsequent commits.
+- Live `main` checkpoint before this progress update: `2c107c9cb839379cb7826ba14f8997570f9a282b`. Verify the live branch for any subsequent commits.
 - PR #509 merged at `cbaefb2d19a357088ac0d55c5846bc34536cff35`; exact-head and post-merge CI SUCCESS 3/3. PostgreSQL race test proves archival winning the parent-period lock race rejects the blocked writer.
 - PR #510 merged at `4df9b95f86f0b71b7e3f201d3f910ed19deffde6`; exact-head and post-merge CI SUCCESS 3/3. Operations mutation-handler source sweep recorded; endpoint-level, background-worker, trigger, and production DB privilege gaps remain. Disbursement currently changes request status/events but does **not** create a cashbook ledger row.
 - PR #511 merged at `3f72bbf50554aed06e094e5d84cf4dd5f6244362`; exact-head and post-merge CI SUCCESS 3/3. Login anti-enumeration coverage for pending/locked/disabled accounts; no auth runtime changes.
@@ -11,7 +11,7 @@
 - PR #514 merged at `95f0d08cda9ed0387d38fc18e71bcc4fa85f7da8` from exact head `da30e7ddc1a4422bd2478ffdcc7c79e37e1f2328`. Exact-head CI `51562873289` SUCCESS 3/3. Adds Operations strict JSON decoder tests for malformed/empty/trailing/multiple/unknown/oversized bodies and one valid object. Post-merge run `51563652306` SUCCESS 3/3.
 - PR #515 was closed without merge; its authn decoder tests were carried forward to PR #519. No test change was discarded.
 - PR #516 merged at `9f173a7888eb108386a71aa1e2e05154df5fdc0d` from exact head `8160d0bcc6ebeec24d0853ed454f3bb51725f138`. Exact-head CI `51563035104` SUCCESS 3/3. Adds PostgreSQL-backed negative password-change tests and proves rejected requests preserve the session and password hash. Post-merge run `51563917785` SUCCESS 3/3.
-- PR #517 merged at `fae04f4da1f56151ebf6d0fadbee74e4f9189166` from exact head `69bb87312e97ac04e22112b664def12c8f05a197`. Exact-head CI `51563890440` SUCCESS 3/3. Adds Playwright coverage for login keyboard focus order, Enter submission, response/error announcement, and native required-field blocking. Test-only; no runtime UI changes. Post-merge run `51564816424` is queued; verify 3/3.
+- PR #517 merged at `fae04f4da1f56151ebf6d0fadbee74e4f9189166` from exact head `69bb87312e97ac04e22112b664def12c8f05a197`. Exact-head CI `51563890440` SUCCESS 3/3. Adds Playwright coverage for login keyboard focus order, Enter submission, response/error announcement, and native required-field blocking. Test-only; no runtime UI changes. Post-merge run `51564816424`: Web SUCCESS; Go API/database and real-API/PostgreSQL Browser E2E still in progress.
 - PR #518 was closed as duplicate after #514 merged the same Operations decoder tests. No unique change was lost.
 - PR #519 merged at `d90fc4d30d5196f8646671b205e53532141357a` from exact head `a204c4c45d4ee02fea513e0e2a67a85e9321352a`. Exact-head CI `51563432651` SUCCESS 3/3, including real-API/PostgreSQL Browser E2E. Adds authn strict JSON decoder boundary coverage; no auth runtime changes. Post-merge run `51564333571` SUCCESS 3/3, including real-API/PostgreSQL Browser E2E.
 - Active PR #520 is a test-only change. Merge only after exact-head Web + Go API/database + real-API/PostgreSQL Browser E2E pass, current base/mergeability is rechecked, and post-merge CI is verified. No production runtime or authorization changes are part of these PRs.
