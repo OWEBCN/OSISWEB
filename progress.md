@@ -1272,3 +1272,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head run `51656537673` pada head `5f1f9b8fad72ddf7dfe2dcb688779efb576f1f43`: Web checks dan Go API/database SUCCESS; Browser E2E FAILED pada assertion reset filter kategori dokumen. 19 tes lain lulus.
 - Penyebab: label `Kategori` juga dipakai input metadata dan select lain, sehingga locator label ambigu. Assertion reset diarahkan ke elemen filter dokumen yang stabil, `#register-document-category`, pada commit `fd19021a620eb0e25199119e7767fd9b84f1aa3a`. Tidak ada perubahan produk/API.
 - Exact-head CI baru wajib lulus 3/3 sebelum merge. PR #552 tetap open dan belum merged.
+
+
+## 25 Desember 2026 — Reconciled merge and active batches
+
+- PR #552 merged after exact-head run `51657335169` completed SUCCESS 3/3 on head `397809f2043bb8950ecc7f326f8a379fecd30d1b`. Merge commit: `579b3874794ee73995788fd870ae9281e84b774a`. Post-merge push run `51657944229` was in progress at the latest check. This supersedes earlier entries above that say PR #552 is not merged or still pending.
+- Original PR #553 passed exact-head run `51655485994` 3/3, then was closed as superseded because its base was stale. Replacement PR #555 ports the same overflow-safe image dimension guard and 34 boundary/regression cases onto current main; exact-head run `51658098822` is active. Do not treat the old run as validation for the replacement branch.
+- Original PR #554 run `51657801439` had Web-only E2E routing failure because the new real-API test was not excluded from the API-less Web job. The workflow exclusion was added, and all PR #554 changes are being ported onto current main in replacement branch `feat/fund-request-workspace-controls-v2` to include PR #552's E2E/CI changes. Replacement exact-head CI required before merge.
+- Fund Request workspace controls comprise 36 documented acceptance units, with search, lifecycle/evidence filters, four sorts, total/visible counts, visible nominal total, reset, formula-safe filtered CSV, and stale-response protection when switching periods. No API/schema/permission/role/policy/provider change.
