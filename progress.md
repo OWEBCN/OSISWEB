@@ -1294,3 +1294,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Replacement branch `feat/fund-request-workspace-controls-v3` is based on current `main`, carries the 36-unit Fund Request workspace controls, preserves #552's merged E2E/CI work, and fixes the empty-list/active-filter state distinction. Real-API E2E test is added to the API/PostgreSQL job exclusion list for the API-less Web job.
 - Controls: search by purpose/category/status; lifecycle and evidence filters; four deterministic sorts; total/visible counts; visible nominal total; full-list status summary; reset; formula-safe filtered CSV; and stale-response protection on period changes.
 - Exact-head CI 3/3 remains required before merge. No API/schema/permission/role/account-code/dues-policy/payment-provider changes. Midtrans remains deferred.
+
+
+## 25 Desember 2026 — Budget Plan Workspace controls (45-unit batch)
+
+- Started a provider-independent read-only controls batch on `/operations/budgets`, using the existing selected-period budget list and existing `finance.budget.read` boundary.
+- Added search by title/plan key/description/scope/status; scope and lifecycle filters; four deterministic sort modes; loaded-vs-visible counts; full-list scope/status summaries; unified reset; and formula-safe filtered CSV with BOM/CRLF.
+- Added period-change filter reset and request-sequence protection so stale list responses cannot replace the current period. Export excludes IDs and actor/event metadata.
+- Added 45-unit acceptance matrix and real-API Browser E2E for controls, empty result, reset, and conditional CSV download. No API/schema/permission/role, default currency/account code, dues policy, or payment-provider change.
+- Exact-head Web, Go API/database, and Browser E2E 3/3 required before merge. Midtrans remains deferred.
