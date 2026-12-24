@@ -112,6 +112,15 @@ func InspectEvidenceContent(body []byte) (InspectedContent, error) {
 	return content, nil
 }
 
+// evidenceImageDimensionsWithinLimit avoids multiplying attacker-controlled
+// dimensions: width*height can overflow int64 before the pixel ceiling check.
+func evidenceImageDimensionsWithinLimit(width, height int64) bool {
+	if width <= 0 || height <= 0 {
+		return false
+	}
+	return width <= MaxEvidenceImagePixels/height
+}
+
 func validateEvidenceImage(body []byte, mediaType string) error {
 	config, format, err := image.DecodeConfig(bytes.NewReader(body))
 	if err != nil {
@@ -120,7 +129,7 @@ func validateEvidenceImage(body []byte, mediaType string) error {
 	if config.Width <= 0 || config.Height <= 0 {
 		return errors.New("invalid image dimensions")
 	}
-	if int64(config.Width)*int64(config.Height) > MaxEvidenceImagePixels {
+	if !evidenceImageDimensionsWithinLimit(int64(config.Width), int64(config.Height)) {
 		return errors.New("image dimensions exceed the safe decode limit")
 	}
 	expected := map[string]string{"image/jpeg": "jpeg", "image/png": "png"}[mediaType]
