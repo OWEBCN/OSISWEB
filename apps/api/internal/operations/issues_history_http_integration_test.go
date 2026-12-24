@@ -100,6 +100,16 @@ func TestProkerIssueHistoryHTTPEnforcesExactProjectScope(t *testing.T) {
 		}
 	}
 
+	authorization := authz.NewService(db)
+	projectDecision, projectAuthErr := authorization.Authorize(ctx, actorA, "proker.read", authz.Scope{Type: authz.ScopeProject, ProjectID: projectA})
+	if projectAuthErr != nil || !projectDecision.Allowed {
+		t.Fatalf("project-scope authorization fixture denied before HTTP: decision=%+v err=%v project=%s period=%s actor=%s", projectDecision, projectAuthErr, projectA, periodA, actorA)
+	}
+	periodDecision, periodAuthErr := authorization.Authorize(ctx, actorA, "proker.read", authz.Scope{Type: authz.ScopePeriod, PeriodID: periodA})
+	if periodAuthErr != nil || !periodDecision.Allowed {
+		t.Fatalf("period-scope authorization fixture denied before HTTP: decision=%+v err=%v period=%s actor=%s", periodDecision, periodAuthErr, periodA, actorA)
+	}
+
 	call := func(userID string, authenticated bool, projectID, issueID string) *httptest.ResponseRecorder {
 		t.Helper()
 		handler, err := NewHandler(
