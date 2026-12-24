@@ -67,7 +67,7 @@ export default function OperationsCashbookPage() {
     setLoadingPeriods(true);
     setError("");
     try {
-      const response = await apiRequest<ListResponse<Period>>("/api/v1/operations/finance/periods");
+      const response = await apiRequest<ListResponse<Period>>("/api/v1/operations/finance/periods?permission=finance.cashbook.read");
       setPeriods(response.items);
       setPeriodID((current) => response.items.some((period) => period.id === current) ? current : response.items[0]?.id ?? "");
     } catch (cause) {

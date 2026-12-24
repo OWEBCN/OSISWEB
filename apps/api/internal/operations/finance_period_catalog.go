@@ -28,7 +28,17 @@ func (h *Handler) listFinancePeriods(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusUnauthorized)
 		return
 	}
-	items, err := h.authorization.ListAuthorizedPeriods(r.Context(), principal.UserID, "finance.cashbook.read")
+	permission := strings.TrimSpace(r.URL.Query().Get("permission"))
+	if permission == "" {
+		permission = "finance.cashbook.read"
+	}
+	switch permission {
+	case "finance.cashbook.read", "finance.budget.read", "finance.fund_request.read":
+	default:
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	items, err := h.authorization.ListAuthorizedPeriods(r.Context(), principal.UserID, permission)
 	if err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
