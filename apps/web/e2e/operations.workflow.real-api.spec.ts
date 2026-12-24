@@ -743,6 +743,82 @@ test("real API renders scoped activity, task, and milestone portfolios across au
   expect(text).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran|catatan evaluasi pribadi|assignee_membership_id/i);
 });
 
+test("real API secretariat registers filter and safely export correspondence and document metadata", async ({ page }) => {
+  await signIn(page, approverUsername);
+  const overview = await apiRequest(page, "/api/v1/operations/secretariat/overview");
+  expect(overview.status, JSON.stringify(overview)).toBe(200);
+  const periodID = overview.data.period_id;
+  const marker = "E2E-REGISTER-" + Date.now();
+  const letter = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/correspondence", {
+    method: "POST",
+    data: { direction: "incoming", reference_number: marker, subject: "=1+1 " + marker, counterparty_name: "OWEB E2E", correspondence_date: "2026-12-24", received_at: "2026-12-25", notes: "Register export safety fixture" },
+  });
+  expect(letter.status, JSON.stringify(letter)).toBe(201);
+  const document = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/documents", {
+    method: "POST",
+    data: { correspondence_id: letter.data.id, title: "=2+2 " + marker, category: "e2e-register", description: "Metadata export safety fixture" },
+  });
+  expect(document.status, JSON.stringify(document)).toBe(201);
+  const version = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/documents/" + document.data.id + "/versions", {
+    method: "POST",
+    data: { file_name: marker + ".pdf", media_type: "application/pdf", byte_size: 1234, checksum_sha256: "a".repeat(64), metadata_note: "Metadata only; no physical file uploaded" },
+  });
+  expect(version.status, JSON.stringify(version)).toBe(201);
+
+  await page.goto("/operations/secretariat/registers");
+  await expect(page.getByRole("heading", { name: "Register Surat & Dokumen" })).toBeVisible();
+  await expect(page.getByText(/surat · .* masuk · .* keluar · .* dokumen/)).toBeVisible();
+  await expect(page.getByLabel("Cari surat")).toBeVisible();
+  await expect(page.getByLabel("Filter arah")).toBeVisible();
+  await expect(page.getByLabel("Tanggal dari")).toBeVisible();
+  await expect(page.getByLabel("Tanggal sampai")).toBeVisible();
+  await expect(page.getByLabel("Urutkan").first()).toBeVisible();
+  await page.getByLabel("Cari surat").fill(marker);
+  await expect(page.getByText("=1+1 " + marker)).toBeVisible();
+  await page.getByLabel("Filter arah").selectOption("outgoing");
+  await expect(page.getByText("Tidak ada surat yang cocok dengan pencarian dan filter.")).toBeVisible();
+  await page.getByLabel("Filter arah").selectOption("incoming");
+  await page.getByLabel("Tanggal dari").fill("2026-12-25");
+  await expect(page.getByText("Tidak ada surat yang cocok dengan pencarian dan filter.")).toBeVisible();
+  await page.getByLabel("Tanggal dari").fill("2026-12-24");
+  await page.getByLabel("Tanggal sampai").fill("2026-12-24");
+  await page.getByLabel("Urutkan").first().selectOption("subject");
+  await expect(page.getByText("=1+1 " + marker)).toBeVisible();
+  const letterDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Ekspor CSV surat" }).click();
+  const letterFile = await letterDownload;
+  expect(letterFile.suggestedFilename()).toBe("register-surat.csv");
+  const letterStream = await letterFile.createReadStream();
+  let letterCSV = "";
+  for await (const chunk of letterStream!) letterCSV += chunk.toString();
+  expect(letterCSV).toContain("'=1+1 " + marker);
+
+  await page.getByLabel("Cari dokumen").fill(marker);
+  await expect(page.getByText("=2+2 " + marker)).toBeVisible();
+  await page.getByLabel("Kategori").selectOption("e2e-register");
+  await page.getByLabel("Urutkan").last().selectOption("title");
+  await expect(page.getByText("Metadata export safety fixture")).toBeVisible();
+  await page.getByRole("button", { name: "Lihat versi" }).last().click();
+  await expect(page.getByText(new RegExp(marker + "\\.pdf"))).toBeVisible();
+  await expect(page.getByText(/1234 byte/)).toBeVisible();
+  await expect(page.getByText(/SHA-256 a{64}/)).toBeVisible();
+  const docDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Ekspor CSV dokumen" }).click();
+  const docFile = await docDownload;
+  expect(docFile.suggestedFilename()).toBe("register-dokumen.csv");
+  const docStream = await docFile.createReadStream();
+  let docCSV = "";
+  for await (const chunk of docStream!) docCSV += chunk.toString();
+  expect(docCSV).toContain("'=2+2 " + marker);
+
+  await page.getByRole("button", { name: "Reset semua filter" }).click();
+  await expect(page.getByLabel("Filter arah")).toHaveValue("all");
+  await expect(page.getByLabel("Tanggal dari")).toHaveValue("");
+  await expect(page.getByLabel("Tanggal sampai")).toHaveValue("");
+  await expect(page.getByLabel("Kategori")).toHaveValue("all");
+  await expect(page.getByLabel("Cari dokumen")).toHaveValue("");
+});
+
 test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
   await signIn(page, approverUsername);
   const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.cashbook.read");
