@@ -1,263 +1,49 @@
-
-## Manual cashbook income posting — 24 December 2026
-
-- PR #528 adds a period-scoped, permission-gated manual income endpoint using the existing `finance.cashbook.post` catalog entry. No production role grants or account/category catalog are added.
-- Requires explicit positive integer amount, currency, account code, category code, description, RFC3339 occurrence time, and idempotency key. Duplicate retries conflict without duplicate ledger/event/audit rows.
-- Ledger insert, database-generated immutable cashbook event, and audit event are atomic under the writable-period lock. PostgreSQL integration tests cover success, idempotency, invalid amount, anonymous and default-deny actors.
-- This does not settle dues policy or add Midtrans webhook/reconciliation. Validation on the rebased PR head remains pending.
-
----
-
-## Current verified delivery checkpoint — 24 December 2026
-
-- Main is at `754b60c3196c4e7708aadd53b900403b73a59fdb`. PR #527 merged the authoritative progress reconciliation as this commit.
-- PR #523 atomic Fund Request disbursement to append-only Cashbook merged as `23a37a168890283f012492e58c7ab81f091d20a8`; exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E passed 3/3.
-- PR #526 Midtrans Snap adapter foundation merged as `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`; exact-head and post-merge main checks passed 3/3. This is only the server-side adapter/signature verifier, not end-to-end payments.
-- PR #525 read-only Proker calendar projection merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`; exact-head and post-merge checks passed 3/3.
-- PR #522 period-closure database-trigger and route-inventory evidence merged as `b47caa37baabb543f6bdce7177b942460f3c7b0e`; exact-head and post-merge main checks both passed 3/3 (post-merge run `51582220699`).
-- PR #527 progress reconciliation merged as `754b60c3196c4e7708aadd53b900403b73a59fdb`; exact-head CI passed 3/3. Post-merge main run `51583759352` remains in progress; recheck before declaring that post-merge gate complete.
-- PR #528 manual Cashbook income posting is open; its amended head is undergoing exact-head CI. Do not merge until all three required checks pass on its final head.
-- These merges do not mean Finance MVP, M2.5, or the wider OWEB roadmap is complete.
-
----
-
-## Historical intermediate checkpoint — superseded by current verified checkpoint above (24 December 2026)
-
-- PR #523 atomic Fund Request disbursement to append-only Cashbook merged to main as `23a37a168890283f012492e58c7ab81f091d20a8`. Its exact rebased head passed Web, Go API/database, and real-API/PostgreSQL Browser E2E before merge.
-- PR #526 Midtrans Snap adapter foundation merged as `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`. Exact-head checks passed 3/3 and post-merge main checks passed 3/3. It is only the server-side adapter/signature-verification foundation; no credentials, payment route, invoice/dues workflow, reconciliation, or Cashbook income posting.
-- PR #525 M2.5 read-only Proker calendar merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`. Exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E checks passed 3/3.
-- At this historical snapshot PR #522 was still described as pending; superseded when it merged as `b47caa37baabb543f6bdce7177b942460f3c7b0e` with exact-head and post-merge CI 3/3.
-
----
-
-## PR #526 Midtrans Snap adapter merged — 24 December 2026 (historical detail)
-
-- PR #526 merged after all three required checks passed on exact head `1716b716a5d06e6cc10ad10a8d47d80d041886bf`: Web, Go API/database, and real-API/PostgreSQL Browser E2E. Merge commit: `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`.
-- This is an adapter foundation only: no credentials, payment/webhook route, invoice/dues schema, reconciliation, or Cashbook income posting. Billing rules remain undecided.
-
-## Historical CI note for PR #525 M2.5 read-only Proker calendar — superseded 24 December 2026
-
-- This was an interim pre-merge snapshot. Superseded: PR #525 merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`; exact-head and post-merge checks passed 3/3.
-- Do not merge until all three checks pass on the current exact head.
-
----
-
-## Midtrans Snap adapter foundation — rebased after Finance disbursement merge — 24 December 2026
-
-- PR #526 adds an isolated Go Snap client and notification signature verifier. Snap creation is server-side, requires an explicit HTTPS origin and Server Key, and uses Basic authentication; notification verification uses the distinct Signature Secret Key and constant-time SHA-512 comparison.
-- Unit tests cover request authentication/payload, invalid inputs, provider errors, URL validation, signature tampering, and key separation.
-- No credentials, merchant/environment selection, payment or webhook route, invoice/dues schema, idempotent reconciliation, or Cashbook income posting is added. Billing inputs remain undecided and are not inferred.
-- Rebased onto main after PR #523. Exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E checks must pass before merge.
-
----
-
-## Finance disbursement integration test and CI — 24 December 2026
-
-PR #523 is rebased onto current main `8ebc8ab7ef9514a116040f3e65fa98aad8d5b966`. It contains the atomic Treasurer disbursement/Cashbook posting path and a PostgreSQL-backed HTTP integration test with clean scanned evidence, distinct actors for all workflow steps, exactly-once ledger/event/audit assertions, and a duplicate endpoint retry assertion. The previous pre-rebase head passed Web and Go API/database checks (including the integration test); Browser E2E was still running. All checks must be rerun on the rebased head before merge.
-
-## Finance disbursement integration test added — 24 December 2026
-
-PR #523 was extended with a PostgreSQL-backed API integration test at head `91d9cad8605f7104a25cdd4aba7826ae3cce0ca8`. It prepares clean scanned evidence and distinct actors for requester, submitter, reviewer, Pembina, verifier, and disburser; exercises the actual disbursement handler; checks the single linked Cashbook outflow, generated Cashbook event, workflow event, and audit event; then retries and asserts no duplicate financial/audit history. Exact-head CI run `51576828659` is in progress. The test and feature remain unverified until the full required CI suite passes and review confirms the database trigger behavior. This supersedes the earlier observation that the test file was absent.
-
-## Parallel execution accepted — 24 December 2026
-
-The project owner approved execution of all eight coordinated workstreams: Finance Core MVP; M2.5 shared operations; M2.6 division extensions; M3 recruitment/AspiWa/public portal/member self-service; M4 tutorials/AI/PWA; UI/Figma/design system; security/authorization/audit; and M5 QA/reliability/release.
-
-Repository reconciliation at main `969e0f7e7944a14072a049204ee388832fa75213` found two open PRs. PR #523 exact head `80fb45e321e7bcf8eb09152a757f37d101661a39` passed all three required CI checks, including real-API/PostgreSQL Browser E2E. It is not merge-ready because the PR's required successful and duplicate-disbursement PostgreSQL API test is absent from its changed files. PR #522 is documentation-only and its base must be reconciled before merge.
-
-Implementation proceeds in parallel only across independent files/contracts; shared migrations, authorization primitives, routers, and common UI foundations remain serialized. Existing period finality, least privilege, finance separation of duties, evidence security, privacy boundaries, and provider-neutral production constraints remain unchanged. This is an execution authorization and status record, not a claim that the roadmap is complete.
-
 # OWEB — Project Progress History
 
-## Latest verified execution — 24 December 2026
+> Dokumen ini hanya mencatat peristiwa implementasi, keputusan, dan bukti validasi secara kronologis.
+> Status terbaru, blocker aktif, dan pekerjaan berikutnya hanya dicatat di `progress.md`.
+> Jangan menyalin snapshot status ke dokumen ini. Catatan lama di bagian arsip dipertahankan sebagai jejak historis.
 
-- Current `main` after PR #511 merge: `3f72bbf50554aed06e094e5d84cf4dd5f6244362`.
-- PR #509 merged at `cbaefb2d19a357088ac0d55c5846bc34536cff35`; exact-head CI `51557960923` SUCCESS 3/3. Its post-merge run `51558783036` has Web and Go API/database SUCCESS; Browser E2E remains in progress.
-- PR #510 merged at `4df9b95f86f0b71b7e3f201d3f910ed19deffde6`; exact-head CI `51558416142` SUCCESS 3/3. The Operations period-lock source sweep is recorded with endpoint/background/trigger/DB privilege gaps preserved. The current fund-request disbursement does not post a cashbook row. Post-merge run `51559242985` has Web SUCCESS; Go API/database and Browser E2E in progress.
-- PR #511 merged at `3f72bbf50554aed06e094e5d84cf4dd5f6244362`; exact-head CI `51558597995` SUCCESS 3/3. Login denial equivalence for pending/locked/disabled accounts is now covered. Post-merge run `51559404100` is in progress.
-- PR #512 exact-head run `51558933995`: Web and Go API/database SUCCESS; Browser E2E in progress. The PR extends session issuance and invalidation coverage for pending/locked/disabled states. Await 3/3 before merge.
-- Backlog remains 39 PASS / 561 UNVERIFIED / 600. Finance source-to-ledger posting, trusted Pembina provenance, and provider-dependent production configuration remain blocked pending explicit decisions.
-- Root `progress.md` remains the live status authority; this document is a historical reconciliation.
+## 24 Desember 2026 — Atomic disbursement ke Cashbook (PR #523)
+
+- PR #523 merged sebagai `23a37a168890283f012492e58c7ab81f091d20a8`.
+- Disbursement Fund Request menghasilkan tepat satu outflow Cashbook dalam transaksi atomik, berikut event Cashbook, event Fund Request, dan audit event.
+- Integration test PostgreSQL memanggil HTTP handler aktual, menggunakan aktor terpisah untuk tiap tahap, lalu mengulang request untuk membuktikan tidak ada side effect duplikat.
+- Exact-head checks lulus 3/3. Tidak ada account catalog atau role grant produksi baru; `account_code` harus eksplisit.
+
+## 24 Desember 2026 — Midtrans Snap adapter foundation (PR #526)
+
+- PR #526 merged sebagai `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`; exact-head dan post-merge checks lulus 3/3.
+- Menambahkan Go Snap client server-side dan notification signature verifier. Server Key untuk API request dipisahkan dari Signature Secret Key untuk verifikasi notifikasi.
+- Tidak menambahkan credential, route pembayaran/webhook, invoice/dues workflow, reconciliation, atau posting pemasukan otomatis. Ini fondasi adapter, bukan integrasi pembayaran end-to-end.
+
+## 24 Desember 2026 — Read-only Proker calendar projection (PR #525)
+
+- PR #525 merged sebagai `4515bdf7ee303f2e98af7ef466f195e341b1899d`; exact-head dan post-merge checks lulus 3/3.
+- Menambahkan tampilan kalender baca-saja dari data Proker, dengan sumber yang tetap permission-gated dan allowlist field yang dibatasi.
+- Tidak menambah API mutasi, permission, role, agregasi lintas periode, notifikasi, atau akses payload privat. Ini irisan awal M2.5, bukan penyelesaian M2.5.
+
+## 24 Desember 2026 — Period closure route/trigger evidence (PR #522)
+
+- PR #522 merged sebagai `b47caa37baabb543f6bdce7177b942460f3c7b0e`.
+- Dokumentasi menginventarisasi route dan trigger yang melindungi penutupan periode serta bukti serialisasi writer.
+- Exact-head dan post-merge checks lulus 3/3 (post-merge run `51582220699`). Kebijakan periode tertutup tetap final/permanen.
+
+## 24 Desember 2026 — Rekonsiliasi status proyek (PR #527)
+
+- PR #527 merged sebagai `754b60c3196c4e7708aadd53b900403b73a59fdb`.
+- Memperbaiki catatan progres yang tertinggal setelah rangkaian merge. Exact-head dan post-merge checks lulus 3/3 (post-merge run `51583759352`).
+
+## 24 Desember 2026 — Manual Cashbook income posting (PR #528)
+
+- PR #528 merged sebagai `e43e3a904d7080bb6a9af19d4292e949a56dd02b`, dari exact head `809ef94def94b82d5f57e66760897a42f409c6db`.
+- Menambahkan endpoint pemasukan period-scoped dengan permission katalog `finance.cashbook.post`, tanpa role grant produksi.
+- Wajib menyertakan amount positif, currency, account code, category code, description, waktu RFC3339, dan idempotency key. Insert ledger, event immutable, dan audit event atomik di bawah writable-period lock.
+- Exact-head CI dan post-merge run `51585128414` lulus 3/3. Tidak termasuk iuran anggota, Midtrans webhook, reconciliation, atau integrasi bank.
 
 ---
 
-## Previous correction — 24 December 2026 (16:31 Asia/Jakarta)
-
-- Latest application merge is PR #507 at `811235fb7d286bd780ca2a09f491c4de2f229bd9`; subsequent commits reconcile progress/history documentation. Consult GitHub `main` for its moving head.
-- PR #505 and #506 are merged and fully verified by exact-head and post-merge CI (runs `51551019862`, `51551809681`, `51552600030`, `51553445864`; all SUCCESS 3/3).
-- PR #507 is merged from exact head `018f8d4b21cfcd3da92d2a73b62ba7faef78a139`; exact-head run `51554543772` SUCCESS 3/3. Post-merge run `51556439897` was queued at the time of this update.
-- Root `progress.md` is the live status authority. Historical sections below retain earlier snapshots; their old open-PR and baseline references are not current.
-- PR #508 was closed without merge because its proposed correction duplicated the existing current-source role-assignment period-lock addendum in `docs/07-implementation/period-closure-route-inventory.md`.
-- The 600-item matrix currently records 39 PASS and 561 UNVERIFIED. No claim of complete security audit or production readiness is made.
-
----
-
-> Status: chronological implementation history and supporting evidence. This is not the live status authority.
->
-> Live status authority: the root progress.md. Update it whenever verified implementation, PR/commit status, CI, decisions, blockers, or remaining tasks change.
->
-> Reconciled: 24 December 2026. Historical entries below are retained for traceability and may describe an earlier repository state. Do not interpret an old date, branch, open PR, CI run, or milestone statement below as current without checking the root progress record and GitHub.
-
-## Current verified pointer — 24 December 2026
-- Repository: OWEBCN/OSISWEB.
-- Current main at the time of this documentation reconciliation: 10f544f3c44da9d93cf179a3dfc1381a97eb9049.
-- The root progress.md is the single live project-status snapshot.
-- PRs #505 and #506 were the two open PRs at the time of the check; their exact heads and current CI status must be re-read from GitHub before merge.
-- Production readiness remains gated by the finance atomic-posting contract, trusted persisted authority provenance, period-closure/DB privilege proof, and explicit selection plus operational validation of production infrastructure.
-- Earlier entries below record historical decisions and implementation evidence. They are not superseded merely because the live snapshot moves forward; correct outdated claims by adding dated corrections rather than silently rewriting history.
-
----
-
-## 1. Ringkasan proyek
-
-OWEB adalah platform web OSIS SMK Citra Negara Depok. Pengembangan dilakukan bertahap berbasis milestone dengan bantuan AI.
-
-- **Repository:** `OWEBCN/OSISWEB`
-- **Arsitektur:** monorepo
-- **Stack:** Next.js + TypeScript, Go, PostgreSQL
-- **Strategi rilis:** internal dan publik direncanakan diluncurkan bersamaan setelah QA dan persetujuan sesuai kewenangan.
-- **Status saat ini (23 Desember 2026):** M0–M1.7 dan M2.1–M2.3 telah digabung ke `main`; M2.4 memiliki fondasi Finance Core, period-first locking, upload session, bounded API gateway, finalisasi, scanner adapter, dan private download. Implementasi tersebut belum berarti siap produksi: provisioning storage privat, worker ClamAV/freshclam terisolasi, verifikasi privilege DB produksi, backup/restore, retention/hold/destruction, serta smoke test operasional masih menjadi gate. Cashbook posting atomik tetap belum tersedia dan disbursement tidak membuat ledger row; permission pencairan tetap default-deny. **Penutupan periode belum diaktifkan** karena trusted persisted Pembina provenance yang terikat periode belum terbukti dan audit/kontrak authorization final masih harus diselesaikan; periode tertutup tetap final dan tidak dapat dibuka kembali. M2.5–M2.6 masih pada tahap discovery/inventory, bukan implementasi shared calendar/feed/search/notifications. PR #311–#318 telah direkonsiliasi; PR #315–#316 menandai sembilan butir backlog PASS; PR #319 menambahkan dua butir berbukti sehingga totalnya menjadi sebelas. `main` terakhir terverifikasi: `21a0639a87c64dd84ad75a4909eb9cad4ddd7849`; post-merge CI untuk PR #313–#317 lulus 3/3 masing-masing, dan post-merge CI untuk PR #313–#318 semuanya lulus 3/3, termasuk Browser E2E real API/PostgreSQL.
-
-## 2. Status milestone
-
-| Milestone | Cakupan | Status |
-|---|---|---|
-| M0 — Project Foundation | Struktur monorepo, scaffold web/API, Docker PostgreSQL, konfigurasi dasar, CI | Selesai |
-| M1.1 — Database Connectivity | Koneksi PostgreSQL, health/readiness endpoint, migration runner | Selesai |
-| M1.2 — Identity & Organization Schema | Tabel akun, sesi, MFA, periode, divisi, jabatan, anggota, keanggotaan, dan penugasan jabatan | Selesai |
-| M1.3 — Authorization Database | Role, permission, penugasan role berbasis scope, dan delegasi terbatas | Selesai |
-| M1.6.1 — Authorization Service | Evaluasi role-permission, pewarisan scope global/periode/divisi, default-deny, audit denial, HTTP middleware | Selesai — PR #18 merged, CI lulus |
-| M1.6.2 — Delegation Enforcement | Verifikasi Ketua/Wakil, permission delegable, batas waktu/scope, audit delegated actor | Selesai — PR #19 merged, CI lulus |
-| M1.6.3 — Role/Permission Catalog | Seed role/permission kanonis; belum membuat grant role-permission | Selesai — PR #20 merged, CI lulus |
-| M1.6.4 — Confirmed Role-Permission Baseline | Grant minimum untuk hak yang sudah diputuskan; tanpa hak Sekretaris/Anggota yang belum dirinci | Selesai — PR #21 merged, CI lulus |
-| M1.6.5 — Role Assignment Lifecycle | Service pemberian/pencabutan role terikat scope, validasi membership/appointment, histori revocation, audit transaksional | Selesai — PR #22 merged, CI lulus |
-| M1.6.6 — Role Assignment HTTP API | Endpoint create/revoke role assignment dengan session, origin guard, validasi JSON, password-change gate, dan audit melalui service | Selesai — PR #24 merged, CI PR lulus |
-| M1.6.7 — Role Assignment Authority & Ketua Grant | Kebijakan kewenangan Ketua vs Admin teknis dan grant scoped `access.role_assignment.manage` hanya kepada Ketua OSIS | Selesai — PR #26 dan #27 merged, CI lulus |
-| M1.4 — Audit Log Database | Spesifikasi dan migration tabel audit append-only | Selesai — CI lulus |
-| M1.4.2 — Audit Log Writer | Writer terpusat, validasi event, unit dan integration tests | Selesai — PR #9 merged, CI lulus |
-| M1.4.3 — Audit Context & HTTP Integration | Request ID, actor context, request metadata, HTTP middleware | Selesai — PR #10 merged, CI lulus |
-| Dokumen Authentication Service Specification | Spesifikasi password, sesi, MFA, CSRF, audit, dan recovery | Selesai — PR #11 merged, CI lulus |
-| M1.5.1 — Password Hashing & Verification | Argon2id hashing, verifikasi constant-time, validasi hash dan batas resource | Selesai — PR #12 merged, CI lulus |
-| M1.5.2 — Session Lifecycle | Token acak, hash token di DB, idle/absolute expiry, revocation, dan Secure HttpOnly cookie | Selesai — PR #13 merged, CI lulus |
-| M1.5.3 — MFA & Challenge | TOTP, secret encryption, replay prevention, recovery codes, short-lived challenges | Selesai — PR #14 merged, CI lulus |
-| M1.5.4 — Authentication HTTP | Login/logout, rate limit, CSRF, explicit CORS, dan audit integration | Selesai — PR #15 merged, CI lulus |
-| M1.5.5 — Account Recovery | Password change, manual password recovery, MFA reset dua pihak, dan revocation sesi/challenge | Selesai — PR #16 merged, CI lulus |
-| M1.6.8 — Role Assignment Read API | Daftar assignment scoped, histori, filter status, pagination, no-store, audit denial | Selesai — PR #35 dan #40 merged, CI lulus |
-| M1.6.9 — Ketua Role Management UI | UI daftar, tambah, cabut, dan histori role assignment | Selesai — PR #36 dan #38–#39 merged, CI lulus |
-| M1.6.10 — Organization & Account Catalog | API katalog periode/divisi dan pencarian kandidat assignment sesuai scope | Selesai — PR #37 merged, CI lulus |
-| M1.6.11 — Role Management Catalog Integration | Integrasi katalog organisasi dan kandidat ke UI Ketua | Selesai — PR #38 merged, CI lulus |
-| M1.6.12 — Role Management QA Hardening | Sinkronisasi state UI dan pengujian batas filter/pagination API | Selesai — PR #39–#40 merged, CI lulus |
-| M1.6.13 — Catalog Search Boundary Tests | Validasi panjang query pencarian kandidat dan batas pagination serta parameter HTTP malformed | Selesai — PR #41 merged, CI lulus |
-| M1.7 — Account Recovery & MFA Administration UI | UI pemulihan akun Admin dan review reset MFA Pembina | Selesai — PR #32–#34 merged |
-| M1.5+ | Smoke test browser autentikasi dasar | Selesai — PR #43 merged; API dimock melalui Playwright |
-| M1.5+ (lanjutan) | QA browser dengan backend/PostgreSQL nyata | Selesai — PR #46 dan #49–#52 merged; seluruh CI lulus; issue #47 ditutup |
-| M2.1 — Member & Organization Operations | Direktori anggota terbatas, mutasi profil, status keanggotaan, penempatan divisi, histori | Selesai di `main` — PR #55 merged; seluruh CI PR dan post-merge lulus |
-| M2.2 — Operational Core | Proker, peran proyek, kepanitiaan, tugas, timeline, aktivitas, kebutuhan, isu | Selesai — PR #57 merged; CI 3/3 lulus |
-| M2.3 — Proposal, dokumen & sekretariat | Checklist administrasi Proker, template checklist, dashboard Sekretariat, register surat, riwayat surat, metadata dan versi dokumen; binary upload/download ditunda menunggu kebijakan | Selesai — PR #58 merged; binary upload/download tetap ditunda menunggu kebijakan storage |
-| M2.4 — Finance Core | Anggaran/revisi, pengajuan dana, persetujuan, pencairan, cashbook, bukti privat, laporan dan arsip | Fondasi budget/fund request, cashbook read/history, upload session, bounded API gateway, finalisasi, scanner adapter, dan private download telah masuk `main`. Cashbook write/posting atomik belum tersedia; disbursement tidak membuat ledger row. Production/security gates masih terbuka dan finance disbursement tetap default-deny |
-| M2.5–M2.6 | Operasi bersama dan ekstensi divisi | Discovery/source inventory tersedia; shared calendar, activity feed, notifications, global search, archive aggregation, dan permission baru belum disetujui untuk implementasi |
-
-## 3. Implementasi yang sudah masuk ke `main`
-
-- **PR #1 — M0 Foundation:** merged. Commit merge `4bf28ca54bbab2f03f88653588b298d1fb820a82`.
-- **PR #2 — M1 Database Connectivity:** merged. Commit merge `835f4effde364f7019be043141131d89e42dd59f`.
-- **PR #3 — M1.2 Identity & Organization Tables:** merged. Commit merge `e48164a2716c2f3b5eeb939b12b4b72e73bdc238`.
-- **Dependency housekeeping:** commit `12db2ae` berhasil di-push ke `main` (lockfiles dan panduan Next.js).
-- **PR #5 — M1.3 Authorization Database:** merged. Commit squash `04853b0a0c8815199038c0b61135457f206284e5`.
-- **PR #6 — M1.4 Audit Log Specification:** merged. Commit squash `968410d76ded4f526c464aee1f571db10cdb0bcc`.
-- **PR #7 — M1.4 Audit Log Database:** merged. Commit squash `77e262a78d1cfcad3992d69755879e3f15ca1c7a`.
-- **PR #9 — M1.4.2 Audit Log Writer:** merged. Commit squash `840dbbb5944759c5a69862046857be52c37fce31`; Go tests, vet, PostgreSQL migration/integration tests, web type check, dan production build lulus di CI.
-- **PR #10 — M1.4.3 Audit Context & HTTP Integration:** merged. Commit squash `19abe7629d1022ce5d5730329bf63221f81c0260`; seluruh job CI lulus.
-- **PR #11 — M1.5.1 Authentication Service Specification:** merged. Commit squash `cc6eebbbd7715e54bccbd2a019627cb1b00bcf86`; seluruh CI lulus.
-- **PR #12 — M1.5.1 Password Hashing & Verification:** merged. Commit squash `88bbbd7f240c389eb01c053f256ce6d4742b231e`; seluruh CI lulus. Argon2id memakai baseline 19 MiB, 2 iterasi, 1 lane; salt acak dan verifikasi constant-time.
-- **PR #13 — M1.5.2 Session Lifecycle:** merged. Commit squash `95fdccc96937aa506dd45d01ab488ee2180c5ecb`; seluruh CI lulus. Mencakup token 256-bit, penyimpanan SHA-256 token hash, idle 24 jam, absolute 30 hari, revocation, cookie `__Host-oweb_session`, dan audit transaksional.
-- **PR #14 — M1.5.3 MFA & Challenge:** merged. Commit squash `bf0ed954d2be9b36f720b9d737218afe586b156b`; seluruh CI lulus. TOTP, enkripsi AES-256-GCM, pencegahan replay, recovery codes sekali pakai, dan challenge lima menit.
-- **PR #15 — M1.5.4 Authentication HTTP:** merged. Commit squash `b9bb080e6341b12d40eedb2ac97754c116d727e3`; seluruh CI lulus. Login/logout, rate limiting, CSRF origin validation, explicit credentialed CORS, MFA enrollment/verification, dan recovery-code rotation.
-- **PR #16 — M1.5.5 Account Recovery:** merged. Commit squash `7ede9528c340dd80a3063a6e8f63292937771675`; seluruh CI PR lulus. Mencakup perubahan password mandiri, reset password manual oleh Admin dengan verifikasi out-of-band yang dicatat, reset MFA dua pihak dengan persetujuan Pembina, penghapusan faktor/recovery code lama, serta audit dan revocation sesi/challenge secara transaksional.
-- **PR #18 — M1.6.1 Authorization Service:** merged. Commit squash `22b58cc7dc57acb6ebeb465697b01d6173261e36`; seluruh CI PR lulus. Mencakup evaluasi active role-permission, scope inheritance global/periode/divisi, default-deny, middleware HTTP, dan audit penolakan.
-- **PR #19 — M1.6.2 Delegation Enforcement:** merged. Commit squash `5280526d5059466da7399de5454e3ed0875e82df`; seluruh CI PR dan CI push `main` lulus. Delegasi Ketua–Wakil memeriksa permission delegable, created-by-grantor, scope/time bounds, posisi aktif pada periode aktif yang sama, dan mempertahankan identitas Wakil serta Ketua yang diwakili di audit context.
-- **PR #20 — M1.6.3 Role/Permission Catalog:** merged. Commit squash `52b3760773473a4b3451a9d7867c58499fb54058`; seluruh CI PR dan CI push `main` lulus. Migration #7 menyemai 8 role sistem dan katalog permission; tidak membuat role-permission grants otomatis. Hanya `proposal.approve.stage` yang ditandai delegable, sementara persetujuan final proposal/dana non-delegable.
-- **PR #22 — M1.6.5 Role Assignment Lifecycle:** merged. Commit squash `dc1597c9721cc956a1ad0a9f3e1c586a1dee1cc4`; seluruh CI PR lulus. Service membuat/mencabut assignment role berbasis scope, memvalidasi membership periode dan appointment divisi, menjaga histori revocation, melarang self-assignment/self-revocation, memisahkan provisioning Admin/Pembina, serta mencatat audit transaksional.
-- **PR #24 — M1.6.6 Role Assignment HTTP API:** merged. Commit squash `0300a7db0425cf3e7500f0b415a41ad8c3867d70`; seluruh CI PR lulus. Endpoint create/revoke memakai session server-side, exact-origin guard, strict JSON parser, mandatory password-change gate, dan service authorization dengan audit transaksional. Belum ada endpoint read/list.
-- **PR #25 — Progress update:** merged. Commit squash `2a10eb99c13b6cbc85bbac16da5061645784911c`.
-- **PR #26 — M1.6.7 Role Assignment Authority Policy:** merged. Commit squash `bd62780a65cdf3efc38ee9bc9e4408b9829a8c81`. Menetapkan kewenangan pengelolaan role organisasi oleh Ketua OSIS, memisahkan provisioning Admin teknis, dan menjaga role eksekutif/Pembina tetap terlindungi.
-- **PR #27 — M1.6.7 Ketua Role Assignment Permission:** merged. Commit squash `4d475cf56711944259f67f5f9325183fcf498d3f`. Migration `00010` memberi `access.role_assignment.manage` hanya kepada `ketua_osis`; integration tests membuktikan akses dalam scope aktif dan penolakan di luar scope serta untuk Admin/Wakil. Seluruh CI lulus.
-
-- **PR #28 — M1.6.7 Progress Update:** merged. Commit `f8f5daf0f87b06be664e8bb7052495daff5467f4`.
-- **PR #29 — Authentication & MFA UI:** merged. Commit `342254df1abc5c0758c18805b6249c2f95b1870f`; halaman login, TOTP challenge/enrollment, recovery-code sign-in, tampilan akun, dan logout.
-- **PR #30 — Password Change UI:** merged. Commit `4f4531b30abcb07cd90027ca24542684670ab4e7`; alur wajib ganti password dan ganti password sukarela.
-- **PR #31 — Recovery Code Rotation UI:** merged. Commit `f7fbbd375a035121d1a1eb74f646f12727c847e2`; rotasi memerlukan kode TOTP dan kode baru hanya ditampilkan dalam sesi halaman.
-- **PR #32 — Pembina MFA Reset Request API:** merged. Commit `d4232dd590a50bf53d9bc4fe53db3f23cf61500c`; daftar read-only permintaan reset aktif untuk Pembina dengan MFA aktif.
-- **PR #33 — Pembina MFA Reset Review UI:** merged. Commit `8d10a2f79c7cf13b28aac6334ce3477ae4d675e4`; UI review dan keputusan approve/reject oleh Pembina.
-- **PR #34 — Admin Account Recovery UI:** merged. Commit `8368c0155a9b414564b900bd9646fd706508a21d`; pencarian akun terbatas, reset password sementara, dan permintaan reset MFA kepada Pembina.
-- **PR #35 — M1.6.8 Role Assignment Read API:** merged. Commit `37cd6049e2a0b8a00c7698cde3993e56e667118f`; endpoint list assignment scoped, histori, filter, pagination, no-store, dan audit denial.
-- **PR #36 — M1.6.9 Ketua Role Management UI:** merged. Commit `68b95b65d853af39830088b391585914c33bae32`; UI daftar, tambah, cabut, dan histori role assignment.
-- **PR #37 — M1.6.10 Organization & Account Catalog API:** merged. Commit `b9bbe4c9050fc2dbecaba80ee3600f1485e79978`; katalog periode/divisi dan kandidat akun yang difilter berdasarkan scope.
-- **PR #38 — M1.6.11 Role Management Catalog Integration:** merged. Commit `e5b4671f651abfc67ec7293536774585f61c8768`; UI menggunakan selector katalog dan pencarian kandidat.
-- **PR #39 — M1.6.12 UI State Hardening:** merged. Commit `625c113536fe63c6063b6a68be91d23ebba805bd`; reset state UI saat periode berubah dan perbaikan indikator loading.
-- **PR #40 — M1.6.12 API Boundary Tests:** merged. Commit `ec18c3456732c6818acc82d0532c404029eb2d48`; integration tests untuk status tidak valid serta limit/offset di luar batas. Seluruh CI PR lulus.
-- **PR #41 — M1.6.13 Catalog Search Boundary Tests:** merged. Commit `0fa808f711c415224f659ed85b3e9dfbff08f02c`; integration tests untuk panjang query pencarian kandidat, batas pagination, dan parameter pagination HTTP yang malformed. CI Web dan Go/database lulus.
-- **PR #42 — Project Progress Update:** merged. Commit `38723004171a03ba92adfafa85e4fd178209db06`; memperbarui dokumentasi progres sampai PR #40.
-- **PR #43 — Playwright Authentication Smoke Coverage:** merged. Commit `6448423d303e269661c068fb8a526a2fe7d66c8b`; menambahkan lima browser smoke tests Chromium untuk navigasi login, kegagalan login, MFA/logout, enrollment MFA/recovery codes, dan validasi konfirmasi password. Seluruh CI lulus.
-- **PR #46 — Real API Browser Auth Smoke Tests:** merged. Commit squash `f79dd4c33703fead7f1cb5216367cd529239bb5a`; menjalankan browser login password terhadap Go API dan PostgreSQL nyata, memverifikasi cookie `__Host-oweb_session` (HttpOnly, Secure, SameSite=Lax, Path=/), `/auth/me`, dan logout/revocation. Seluruh job CI — Web checks, Go API/database, dan Browser E2E real API — lulus.
-- **PR #49 — Real API MFA Browser Tests:** merged. Commit squash `2678fe2e26203114772c7304ec04454ad865749c`; browser E2E terhadap Go API dan PostgreSQL nyata memverifikasi enrollment/konfirmasi TOTP, login dengan TOTP, penolakan replay TOTP, login dengan recovery code, dan penolakan pemakaian ulang recovery code. Akun pengujian MFA dipisahkan dari akun login dasar agar state enrollment tidak saling mengganggu. Seluruh CI — Web checks, Go API/database, dan Browser E2E — lulus.\n- **Issue #47 — Extended Real API Browser QA:** tetap terbuka untuk cakupan tersisa: rotasi recovery code, password change/session behavior, Admin account recovery, Pembina MFA reset review, dan Ketua role management.
-
-Skema authorization M1.3 telah digabung ke `main` melalui PR #5.
-
-## 4. Verifikasi dan pengujian
-
-**CI GitHub Actions PR #46 dan #49–#52 lulus seluruhnya.** PR #46 memverifikasi login/session/logout; PR #49 enrollment TOTP, login TOTP, replay prevention dan recovery code sekali pakai; PR #50 rotasi recovery code; PR #51 perubahan password dan pencabutan sesi; PR #52 pemulihan password Admin dan review reset MFA oleh Pembina. Setiap PR menjalankan Web checks, Go API/database checks, dan Browser E2E real API hingga sukses. PR #43 tetap menjadi UI smoke tests dengan API mock. Issue #47 ditutup setelah semua cakupan QA real API terselesaikan. PR #18–#22, #24, dan rangkaian berikutnya telah melewati pemeriksaan CI yang tercatat:
-
-- Goose migration #6 account recovery berhasil diterapkan dan status migration diverifikasi.
-- `go test ./apps/api/...` lulus, termasuk integration tests PostgreSQL untuk perubahan password, pemulihan password Admin, larangan self-recovery/self-approval, reset MFA dua pihak, penghapusan recovery codes, dan pencabutan sesi.
-- `go vet ./apps/api/...` lulus.
-- Web type check dan production build lulus.
-- M1.6.2 integration tests mencakup delegasi scope/time, verifikasi Ketua/Wakil, non-delegable permission, revocation, dan audit actor label.
-- M1.6.3 PostgreSQL integration test memverifikasi role/permission catalog, flags delegability, serta tidak adanya role-permission grants yang dibuat otomatis.
-
-Riwayat pengujian lokal Windows yang dilaporkan sebelumnya (sebelum rangkaian Authentication M1.5) mencakup Go API, Next.js, PostgreSQL lokal pada port 5433, dan migrations 00001–00004. Verifikasi lokal perlu dijalankan ulang setelah perubahan M1.5; hasil CI tidak berarti file `.env` atau konfigurasi lokal otomatis sudah siap.
-
-## 5. Keputusan teknis yang sudah dikunci
-
-- Stack: Next.js + TypeScript, Go, PostgreSQL.
-- Repository: satu monorepo.
-- Pengembangan: dikerjakan bertahap berdasarkan milestone.- Authorization: RBAC + ABAC, default deny, dengan scope global/periode/divisi/proyek.
-- Wakil Ketua hanya dapat bertindak atas nama Ketua melalui delegasi eksplisit yang dibatasi kewenangan, scope, dan waktu.
-- Persetujuan akhir proposal dan dana tetap berada pada Pembina sesuai kewenangannya; Admin teknis bukan approver organisasi.
-- MFA wajib untuk Admin dan Pembina; TOTP authenticator dan recovery code.
-- Pemulihan akun dilakukan manual oleh Admin berwenang.
-- Sebelum rilis: QA, pengujian use case oleh Admin, dan persetujuan Pembina dalam batas kewenangannya.
-- Audit log wajib mencatat perubahan penting, aktivitas autentikasi/MFA, perubahan otorisasi/delegasi, keputusan proposal/keuangan, kegagalan keamanan/otorisasi, serta akses dan ekspor audit log.
-- Identitas audit mendukung actor user/system/anonymous, actor label opsional, request ID, IP, dan user-agent.
-- Perubahan penting menyimpan before/after hanya dari field allowlist; rahasia autentikasi dan data sensitif yang tidak diperlukan dilarang dicatat.
-- Audit log bersifat append-only untuk aplikasi: tidak dapat diedit/dihapus melalui aplikasi; database menolak UPDATE/DELETE dan role aplikasi tidak diberi hak TRUNCATE.
-- Retensi audit log minimal lima tahun; penghapusan setelah masa tersebut memerlukan prosedur terdokumentasi, persetujuan Pembina, dan backup terverifikasi.
-- Akses audit log dibatasi menurut peran dan scope; aktivitas melihat/mengekspor audit log juga dicatat.
-
-## 6. Pekerjaan aktif dan catatan
-
-1. QA browser real API untuk autentikasi, MFA, recovery, dan administrasi akun selesai melalui PR #46 dan #49–#52. Pertahankan seluruh tes sebagai gerbang regresi; jangan menonaktifkan pemeriksaan keamanan atau artefak sensitif.
-2. Tinjau dan lengkapi hak operasional Sekretaris dan Anggota sebelum menambah mapping role-permission lain. Jangan memberikan kewenangan administratif teknis melalui permission organisasi. Persetujuan akhir proposal/dana harus tetap non-delegable.
-3. Hubungkan middleware authorization ke setiap business endpoint setelah modul proposal, keuangan, anggota, dan divisi dibuat. Scope harus diturunkan dari data resource di database, bukan input scope mentah dari klien.
-4. Berikutnya mulai integrasi modul bisnis (proposal, keuangan, anggota, dan divisi) dengan authorization berdasarkan resource di database serta audit log. BUMF dikerjakan setelah sistem inti stabil.
-5. Sebelum production:
-   - Siapkan shared/distributed rate limiter jika API dijalankan lebih dari satu replica; limiter saat ini hanya in-memory per proses.
-   - Buat `MFA_ENCRYPTION_KEY` unik per environment, simpan di secret manager, dan siapkan backup key yang aman.
-   - Tetapkan `TRUSTED_ORIGINS` yang tepat dan HTTPS; konfigurasi cookie `SameSite` harus sesuai topologi domain web/API.
-   - Gunakan runtime PostgreSQL role least-privilege yang terpisah dari migration owner.
-   - Seed dan verifikasi akun Admin/Pembina awal dengan prosedur provisioning yang disetujui.
-   - Lakukan QA end-to-end oleh Admin serta persetujuan Pembina sesuai kewenangan sebelum rilis.
-6. Repository saat ini berstatus **public**. Jangan menambahkan secret, kredensial, data pribadi, atau dokumen internal sensitif sebelum visibilitas repository ditinjau.
-
-## 7. Aturan pembaruan dokumen
-
-- Perbarui file ini setiap kali ada milestone selesai, keputusan berubah/dikunci, hasil pengujian penting, atau pekerjaan aktif berganti.
-- Catat fakta yang sudah diverifikasi; tandai hal yang masih rencana sebagai belum dimulai/berikutnya.
-- Jangan membuat file progres baru untuk pembaruan rutin.
-- Dokumen spesifikasi teknis tetap disimpan pada folder dokumentasi sesuai topiknya; file ini hanya ringkasan status dan titik masuk proyek.
-
-UI peran Proker dan kepanitiaan kini memakai pemilih anggota aktif berdasarkan periode, dengan data minimum nama dan ID keanggotaan saja. Riwayat issue tersedia sebagai timeline audit baca-saja.
-
+## Arsip riwayat implementasi sebelumnya
 
 ## Pembaruan M2.3 — 22 Desember 2026
 
