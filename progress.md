@@ -2,7 +2,7 @@
 
 ## Latest verified execution — 24 December 2026 (parallel test expansion)
 
-- Live `main` checkpoint before this progress update: `2c107c9cb839379cb7826ba14f8997570f9a282b`. Verify the live branch for any subsequent commits.
+- Live `main` checkpoint before this progress update: `e02fd120fefdd933647713aacbee6ff83f13590e`. Verify the live branch for any subsequent commits.
 - PR #509 merged at `cbaefb2d19a357088ac0d55c5846bc34536cff35`; exact-head and post-merge CI SUCCESS 3/3. PostgreSQL race test proves archival winning the parent-period lock race rejects the blocked writer.
 - PR #510 merged at `4df9b95f86f0b71b7e3f201d3f910ed19deffde6`; exact-head and post-merge CI SUCCESS 3/3. Operations mutation-handler source sweep recorded; endpoint-level, background-worker, trigger, and production DB privilege gaps remain. Disbursement currently changes request status/events but does **not** create a cashbook ledger row.
 - PR #511 merged at `3f72bbf50554aed06e094e5d84cf4dd5f6244362`; exact-head and post-merge CI SUCCESS 3/3. Login anti-enumeration coverage for pending/locked/disabled accounts; no auth runtime changes.
@@ -16,6 +16,7 @@
 - PR #519 merged at `d90fc4d30d5196f8646671b205e53532141357a` from exact head `a204c4c45d4ee02fea513e0e2a67a85e9321352a`. Exact-head CI `51563432651` SUCCESS 3/3, including real-API/PostgreSQL Browser E2E. Adds authn strict JSON decoder boundary coverage; no auth runtime changes. Post-merge run `51564333571` SUCCESS 3/3, including real-API/PostgreSQL Browser E2E.
 - Active PR #520 is a test-only change. Merge only after exact-head Web + Go API/database + real-API/PostgreSQL Browser E2E pass, current base/mergeability is rechecked, and post-merge CI is verified. No production runtime or authorization changes are part of these PRs.
 - PR #520 (`test/finance-budget-period-close-race`, corrected head `2598f9cd11b794638a25871820043994acb8a5a6`) is open. It adds PostgreSQL endpoint-level coverage for Finance budget-plan creation blocked behind the parent-period lock while archival commits; it asserts failure and zero budget/revision/event/audit side effects. A review caught and fixed the audit assertion's parameter mismatch so it now checks the actual actor UUID. Earlier run `51564348295` is superseded; new exact-head run `51565079429` is in progress. This is test-only and does not change Finance runtime behavior.
+- PR #521 (`test/finance-fund-request-period-close-race`, head `dc00ef10d73050b393048d2bf8dbebd1b2a75554`) is open. It adds an independent PostgreSQL endpoint-level close-vs-write race test for Fund Request creation, proving a blocked request fails after archival and creates no new request/event/audit record. Exact-head CI is pending; test-only, no Finance runtime behavior changes.
 - Backlog remains 39 PASS / 561 UNVERIFIED / 600 total. UNVERIFIED means evidence is incomplete, not a confirmed defect.
 - Finance source-to-ledger atomic posting remains unimplemented. Do not enable production disbursement grants or assume account codes, posting timestamps, or idempotency policy. Existing role separation and Pembina final approval remain mandatory.
 - Trusted persisted Pembina provenance, production host, R2/private storage, scanner deployment, DB grants/ownership, CORS, and provider-specific configuration remain blocked pending explicit policy/infrastructure decisions.
