@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test";
+
+test("login form follows keyboard focus order and submits with Enter", async ({ page }) => {
+  let loginRequests = 0;
+  await page.route("**/api/v1/auth/login", async (route) => {
+    loginRequests += 1;
+    await route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Kredensial tidak valid." }),
+    });
+  });
+
+  await page.goto("/login");
+  const username = page.getByRole("textbox", { name: "Username" });
+  const password = page.getByLabel("Password");
+  const submit = page.getByRole("button", { name: "Masuk" });
+
+  await username.focus();
+  await expect(username).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(password).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(submit).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByRole("alert")).toContainText("Kredensial tidak valid.");
+  expect(loginRequests).toBe(1);
+});
+
+test("required login fields prevent empty keyboard submission", async ({ page }) => {
+  let loginRequests = 0;
+  await page.route("**/api/v1/auth/login", async (route) => {
+    loginRequests += 1;
+    await route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
+  });
+
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Masuk" }).click();
+
+  await expect(page.getByRole("textbox", { name: "Username" })).toBeFocused();
+  expect(loginRequests).toBe(0);
+});
