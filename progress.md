@@ -1245,16 +1245,16 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Tidak menambah permission, role grant, schema, workflow Finance, atau asumsi nominal/currency. Midtrans tetap deferred.
 
 
-## 25 Desember 2026 — Secretariat Register workspace (revalidation required)
+## 25 Desember 2026 — Secretariat Register workspace (consolidated PR #551)
 
-- PR #550 memperkenalkan pencarian, filter arah/tanggal, sorting, ringkasan, reset, CSV formula-safe untuk surat dan dokumen, serta tampilan metadata versi; matriks memuat 45 acceptance units.
+- PR #550 ditutup sebagai superseded; seluruh perubahan dibawa ke PR #551 bersama Calendar batch. Fitur register mencakup pencarian, filter arah/tanggal, sorting, ringkasan, reset, CSV formula-safe untuk surat dan dokumen, serta tampilan metadata versi; matriks memuat 45 acceptance units.
 - Exact-head run `51653235505`: Web checks dan Go API/database SUCCESS; Browser E2E FAILED pada satu assertion yang memakai `getByText` ambigu karena nilai yang sama ada pada sel tabel dan option dropdown. 17 tes lain lulus.
-- Selector diperbaiki menjadi `getByRole("cell", { name: ... })`; fitur, API, dan boundary tidak diubah untuk mengakali tes. Pekerjaan dipindahkan ke batch gabungan agar berbasis main terbaru dan tidak kehilangan Finance #549.
-- Wajib menjalankan ulang exact-head CI 3/3 sebelum merge. Tidak ada upload file fisik, download, storage provider, schema, permission, atau role grant baru.
+- Selector diperbaiki menjadi `getByRole("cell", { name: ... })`; fitur, API, dan boundary tidak diubah untuk mengakali tes. PR #551 berbasis main setelah Finance #549. Run awal PR #551 `51654169208` mulai berjalan; perubahan progress ini akan memicu validasi exact-head baru.
+- Tidak ada upload file fisik, download, storage provider, schema, permission, atau role grant baru.
 
-## 25 Desember 2026 — M2.5 Calendar Controls (revalidation required)
+## 25 Desember 2026 — M2.5 Calendar Controls (consolidated PR #551)
 
 - Read-only calendar sekarang memiliki filter Proker/status dari entri authorized, empat mode sort deterministik, visible/total counts, ringkasan per jenis, reset terpadu, invalid-date exclusion, dan date range berbasis tanggal kalender lokal.
 - E2E real-API memeriksa kontrol, empat mode sort, date constraints, dan reset. Workflow mengecualikan tes tersebut dari Web job API-less dan menjalankannya dalam Browser E2E Go API/PostgreSQL.
 - Matriks `docs/07-implementation/m2.5-calendar-controls-delivery-matrix.md` berisi 48 acceptance units. Ini adalah cakupan perilaku, bukan klaim semua tes lulus.
-- Tidak ada shared calendar API, permission, role grant, schema, cross-period aggregation, atau field privat baru. Exact-head CI belum dijalankan; belum siap merge.
+- Tidak ada shared calendar API, permission, role grant, schema, cross-period aggregation, atau field privat baru. PR #551 exact-head CI wajib lulus 3/3 sebelum merge.
