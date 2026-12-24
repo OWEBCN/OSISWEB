@@ -4,7 +4,7 @@ Last verified: 24 December 2026 (Asia/Jakarta).
 
 ## Current main baseline
 
-- `main`: `a16529390eb0e66bef5d5379f5f1d04e21e8a183`
+- `main` at this snapshot: `c6dc4e4d3ff5f412610ead82561f441343c05d3c`
 - This file is the authoritative rolling progress snapshot.
 - Detailed chronological implementation and decision history: `docs/PROJECT_PROGRESS.md`.
 - Verification backlog: `docs/07-implementation/oweb-600-work-item-backlog.md` (600 individually scoped units; UNVERIFIED means evidence is incomplete, not that a defect is confirmed).
@@ -35,8 +35,13 @@ Every PR listed below passed Web, Go API/database, and Browser E2E with real Go 
 | #434 | `3c1059b9ba820717812e26502e6a6aa546660f16` | `51505330867` | `51505967088` |
 | #438 | `f9050df88876aee17703814bca92d384243401ac` | `51504438024` | `51505326304` |
 | #440 | `a16529390eb0e66bef5d5379f5f1d04e21e8a183` | `51505418217` | `51506153826` |
+| #445 | `f193b79b0f44cb837e7081c54770151ac8ced456` | `51506542200` | `51507607993` |
+| #448 | `13764383d44d8e404a01061478231115731a26e6` | `51506836720` | `51507795280` |
+| #449 | `54ba6d2cafc97a6f37a5f27ed42c5dd9a2923a80` | `51506847952` | `51507845701` (running at capture) |
+| #450 | `37da33fec346d30eeb6467698726c30f24de7ea2` | `51507025410` | `51507889679` (running at capture) |
+| #451 | `c6dc4e4d3ff5f412610ead82561f441343c05d3c` | `51507302023` | `51508016629` (running at capture) |
 
-All post-merge runs listed in this table have now completed successfully 3/3, including #434, #438, and #440. The exact-head and post-merge runs are separate validations; neither substitutes for the other.
+Post-merge runs #434, #438, #440, and #445 have completed SUCCESS 3/3. Post-merge runs #448–#451 were still in progress at snapshot capture; do not infer their outcomes before terminal completion. The exact-head and post-merge runs are separate validations.
 
 ## Active PRs — exact current heads
 
@@ -44,16 +49,15 @@ Do not merge until Web, Go API/database, and Browser E2E all pass at the exact c
 
 | PR | Head SHA | Latest CI | Current state |
 |---|---|---|---|
-| #445 — Member change-request private cache headers | `b14dce93610e94b44cb17752fb2e88195b1f1f3d` | `51506542200` | Web PASS; Go API/database PASS; Browser E2E running |
-| #448 — Upload-session status no-store | `8dff6991980849aa2daacc652b76187b1f6de80d` | `51506836720` | Web PASS; Go API/database PASS; Browser E2E running |
-| #449 — Finance budget read no-store | `b7737b1fd894cd2b731ae7dfa37b9f06c74e7ff7` | `51506847952` | Web PASS; Go API/database PASS; Browser E2E running |
-| #447 — Authoritative progress record | Current documentation branch | `51506675163` before its last update | Documentation-only; new exact-head CI required after this snapshot refresh |
+| #452 — Member directory/history no-store | `0395da7ce5d49346bf264733dcc0c104bb29ef6a` | `51507386112` | SUCCESS 3/3; awaiting merge |
+| #455 — Committee/Proker-role project reads | `b37d8d487df9ac1c52d72549d6b7344fd17dd992` | `51508092975` | Web/API/Browser checks running |
+| #447 — Authoritative progress record | refreshed head after this commit | new exact-head run | Documentation-only; all three checks required |
 
 ## Superseded or closed branches
 
 - #431 was closed unmerged after a fixture-order failure; its corrected test was carried to #440, which is now merged.
 - #430 was closed unmerged; #438 carries the separate-period evidence-download substitution test and is now merged.
-- #442 and #443 were closed unmerged after their tests passed CI but their branches were not integrated. Their isolated no-store assertions were carried onto current-main branches #448 and #449; do not count the old PRs as merged.
+- #442 and #443 were closed unmerged; their isolated no-store assertions were carried onto current-main PRs #448 and #449, both now merged. Follow-up PRs #453/#454 were closed because their changed file blobs were already identical to main after those merges.
 - #444 was closed as a duplicate of the merged #434 issue-history test.
 - #435–#437 were closed as duplicates after equivalent immutability/period-boundary tests were merged as #427–#429.
 - Earlier progress attempts #439, #441, and #446 are superseded by this current-main progress PR. Keep a single canonical root `progress.md`.
