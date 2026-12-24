@@ -1,3 +1,11 @@
+## Finance disbursement test added — 24 December 2026
+
+- PR #523 now includes `apps/api/internal/operations/finance_fund_request_disbursement_integration_test.go` at head `91d9cad8605f7104a25cdd4aba7826ae3cce0ca8`. The PostgreSQL-backed handler test prepares clean scanned evidence, uses distinct requester/submitter/reviewer/Pembina/verifier/disburser identities, verifies exactly one Cashbook outflow plus generated Cashbook event, fund-request event, and audit event, then retries the endpoint and asserts no duplicate immutable side effects.
+- CI for that exact head is running as workflow run `51576828659`. Do not merge until all three required checks pass on this exact head, the test is reviewed against schema/trigger behavior, and post-merge checks pass.
+- This supersedes the earlier note that the dedicated test was absent; it was absent at the initial reconciliation and has now been added. The result is pending, not yet verified.
+
+---
+
 ## Parallel execution accepted — 24 December 2026
 
 - Project owner approved execution of all eight coordinated workstreams: Finance Core MVP; M2.5 shared organization operations; M2.6 division extensions; M3 recruitment/AspiWa/public portal/member self-service; M4 tutorials/AI/PWA; UI/Figma/design system; cross-cutting security/authorization/audit; and M5 QA/reliability/release.
