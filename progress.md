@@ -1323,3 +1323,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - PR #560 was closed as superseded after the Cashbook merge; its implementation was ported onto current main without dropping the Cashbook E2E/workflow changes. Replacement PR #561 is open from `feat/budget-plan-workspace-controls-v2`, base `dce1192010dda51cae3ae80effec60955a98c98c`, head `94d658825faa636826a7ff4062dee025a6265f19`.
 - PR #561 carries the 45-unit Budget Plan controls, exact-label E2E correction, and current-main integration. Exact-head CI run `51666467303` is queued; no merge until all three jobs pass on this exact head.
+
+
+## 25 Desember 2026 — Budget Plan Workspace v3 based on latest main
+
+- PR #561's branch was found behind the latest progress-only main commit after reconciliation. To keep the main history and progress record intact, replacement branch `feat/budget-plan-workspace-controls-v3` was created directly from latest main commit `5f54d07fa52d53d3270c096837650b3336e457c8`.
+- Ported the Budget Plan workspace page, 45-unit matrix, exact-label E2E correction, and dedicated real-API E2E while preserving the Cashbook Ledger UI/E2E/workflow changes already merged in PR #559.
+- PR #561 is superseded by replacement PR #562; run all three exact-head CI jobs on #562 before merge.
