@@ -1,3 +1,12 @@
+## Midtrans Snap adapter foundation — rebased after Finance disbursement merge — 24 December 2026
+
+- PR #526 adds an isolated Go Snap client and notification signature verifier. Snap creation is server-side, requires an explicit HTTPS origin and Server Key, and uses Basic authentication; notification verification uses the distinct Signature Secret Key and constant-time SHA-512 comparison.
+- Unit tests cover request authentication/payload, invalid inputs, provider errors, URL validation, signature tampering, and key separation.
+- No credentials, merchant/environment selection, payment or webhook route, invoice/dues schema, idempotent reconciliation, or Cashbook income posting is added. Billing inputs remain undecided and are not inferred.
+- Rebased onto main after PR #523. Exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E checks must pass before merge.
+
+---
+
 ## Finance disbursement integration test and CI — 24 December 2026
 
 - PR #523 is rebased onto current main `8ebc8ab7ef9514a116040f3e65fa98aad8d5b966`; the current branch head includes the atomic disbursement handler and a PostgreSQL-backed API test.
