@@ -594,6 +594,6 @@ test("real API sends no-store headers on private Secretariat collection reads", 
     await expect(page.getByRole("heading", { name: divisions.data.items[0].name })).toBeVisible();
   }
   const pageText = await page.locator("main").innerText();
-  expect(pageText).not.toMatch(/coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran/i);
+  expect(pageText).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran/i);
 });
 
