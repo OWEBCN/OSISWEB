@@ -792,9 +792,9 @@ test("real API Cashbook ledger filters, summaries, deterministic sorts, reset, a
   const search = page.getByLabel("Cari nomor/keterangan/akun/kategori");
   const direction = page.getByLabel("Arah transaksi");
   const type = page.getByLabel("Jenis transaksi");
-  const currency = page.getByLabel("Mata uang");
-  const account = page.getByLabel("Kode akun");
-  const category = page.getByLabel("Kode kategori");
+  const currency = page.locator("#cashbook-currency-filter");
+  const account = page.locator("#cashbook-account-filter");
+  const category = page.locator("#cashbook-category-filter");
   const from = page.getByLabel("Dari tanggal");
   const to = page.getByLabel("Sampai tanggal");
   const sort = page.getByLabel("Urutkan");
@@ -817,7 +817,8 @@ test("real API Cashbook ledger filters, summaries, deterministic sorts, reset, a
   await currency.selectOption("IDR");
   await account.selectOption("cash");
   await category.selectOption("e2e-ledger-a");
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
   await from.fill(today);
   await to.fill(today);
   await sort.selectOption("amount_asc");
