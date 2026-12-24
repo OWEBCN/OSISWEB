@@ -4,7 +4,7 @@
 - PR #528 adds a period-scoped, permission-gated manual income endpoint using the existing `finance.cashbook.post` catalog entry. No production role grants or account/category catalog are added.
 - Requires explicit positive integer amount, currency, account code, category code, description, RFC3339 occurrence time, and idempotency key. Duplicate retries conflict without duplicate ledger/event/audit rows.
 - Ledger insert, database-generated immutable cashbook event, and audit event are atomic under the writable-period lock. PostgreSQL integration tests cover success, idempotency, invalid amount, anonymous and default-deny actors.
-- This does not settle dues policy or add Midtrans webhook/reconciliation. PR #528 exact-head CI passed 3/3 on `809ef94def94b82d5f57e66760897a42f409c6db`; merged as `e43e3a904d7080bb6a9af19d4292e949a56dd02b`. Post-merge run `51585128414` is queued.
+- This does not settle dues policy or add Midtrans webhook/reconciliation. PR #528 exact-head CI passed 3/3 on `809ef94def94b82d5f57e66760897a42f409c6db`; post-merge main run `51585128414` also passed 3/3 after merge as `e43e3a904d7080bb6a9af19d4292e949a56dd02b`.
 
 ---
 
@@ -16,7 +16,7 @@
 - PR #525 read-only Proker calendar projection merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`; exact-head and post-merge checks passed 3/3.
 - PR #522 period-closure database-trigger and route-inventory evidence merged as `b47caa37baabb543f6bdce7177b942460f3c7b0e`; exact-head and post-merge main checks passed 3/3 (post-merge run `51582220699`).
 - PR #527 progress reconciliation merged as `754b60c3196c4e7708aadd53b900403b73a59fdb`; exact-head and post-merge main checks passed 3/3 (post-merge run `51583759352`).
-- PR #528 manual Cashbook income posting merged as `e43e3a904d7080bb6a9af19d4292e949a56dd02b`; exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E passed 3/3 on head `809ef94def94b82d5f57e66760897a42f409c6db`. Post-merge main run `51585128414` is queued; recheck before declaring post-merge validation complete.
+- PR #528 manual Cashbook income posting merged as `e43e3a904d7080bb6a9af19d4292e949a56dd02b`; exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E passed 3/3 on head `809ef94def94b82d5f57e66760897a42f409c6db`. Post-merge main run `51585128414` completed SUCCESS 3/3.
 - These merges do not mean Finance MVP, M2.5, or the wider OWEB roadmap is complete.
 
 ---
