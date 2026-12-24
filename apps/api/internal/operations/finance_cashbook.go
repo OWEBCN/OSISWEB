@@ -2,10 +2,13 @@ package operations
 
 import (
 	"database/sql"
+	"errors"
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
 )
 
@@ -151,4 +154,99 @@ func (h *Handler) listCashbookTransactionEvents(w http.ResponseWriter, r *http.R
 	writeOperationsJSON(w, http.StatusOK, map[string]any{
 		"transaction_id": transactionID, "period_id": scope.PeriodID, "items": items, "limit": 100,
 	})
+}
+
+
+// cashbookIncomeInput records manually received income. Account and category
+// codes are explicit caller inputs; this does not invent a chart of accounts,
+// dues policy, or payment-provider reconciliation.
+type cashbookIncomeInput struct {
+	Amount int64 `json:"amount"`
+	CurrencyCode string `json:"currency_code"`
+	AccountCode string `json:"account_code"`
+	CategoryCode string `json:"category_code"`
+	Description string `json:"description"`
+	OccurredAt string `json:"occurred_at"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+func (h *Handler) postCashbookIncome(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	var input cashbookIncomeInput
+	if !decodeBudgetJSON(w, r, &input) { return }
+	input.CurrencyCode = strings.ToUpper(strings.TrimSpace(input.CurrencyCode))
+	input.AccountCode = strings.TrimSpace(input.AccountCode)
+	input.CategoryCode = strings.TrimSpace(input.CategoryCode)
+	input.Description = strings.TrimSpace(input.Description)
+	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
+	occurredAt, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(input.OccurredAt))
+	if input.Amount <= 0 || len(input.CurrencyCode) != 3 || !isUpperAlpha(input.CurrencyCode) ||
+		input.AccountCode == "" || len(input.AccountCode) > 48 ||
+		input.CategoryCode == "" || len(input.CategoryCode) > 48 ||
+		input.Description == "" || len(input.Description) > 2000 ||
+		input.IdempotencyKey == "" || len(input.IdempotencyKey) > 120 || parseErr != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	actor, ok := budgetActor(r, "finance.cashbook.income_posted")
+	if !ok {
+		writeOperationsError(w, http.StatusUnauthorized)
+		return
+	}
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
+	var transactionID string
+	var transactionNumber int64
+	err = tx.QueryRowContext(r.Context(), `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'income','in',$2,$3,$4,$5,$6,$7,$8,$9::uuid)
+		ON CONFLICT (period_id,idempotency_key) DO NOTHING
+		RETURNING id::text,transaction_number
+	`, scope.PeriodID, input.Amount, input.CurrencyCode, input.AccountCode,
+		input.CategoryCode, input.Description, occurredAt, input.IdempotencyKey,
+		actor.ActorUserID).Scan(&transactionID, &transactionNumber)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	actor.EntityType = "cashbook_transaction"
+	actor.EntityID = transactionID
+	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeOperationsJSON(w, http.StatusCreated, map[string]any{
+		"id": transactionID, "transaction_number": transactionNumber,
+		"transaction_type": "income", "direction": "in",
+	})
+}
+
+func isUpperAlpha(value string) bool {
+	for _, r := range value {
+		if r < 'A' || r > 'Z' { return false }
+	}
+	return true
 }

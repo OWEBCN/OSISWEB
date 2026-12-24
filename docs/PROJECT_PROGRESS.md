@@ -1,20 +1,32 @@
-## Final merge checkpoint — 24 December 2026
 
-- PR #523 atomic Fund Request disbursement to append-only Cashbook merged as `23a37a168890283f012492e58c7ab81f091d20a8`; exact-head required checks passed 3/3.
-- PR #526 Midtrans Snap adapter foundation merged as `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`; exact-head checks and post-merge main checks passed 3/3.
-- PR #525 read-only Proker calendar merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`; exact-head checks and post-merge main checks passed 3/3.
-- PR #522 period-closure database-trigger and route-inventory evidence merged as `b47caa37baabb543f6bdce7177b942460f3c7b0e`; exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E checks passed 3/3.
-- Post-merge validation for PR #522 is running on this main commit. This checkpoint supersedes earlier notes that described PR #522 as pending.
-- Current merged delivery in this wave: atomic Fund Request/Cashbook disbursement, Midtrans Snap adapter foundation, read-only Proker calendar projection, and period-closure race evidence documentation. It does not mean Finance MVP, M2.5, or the wider OWEB roadmap is complete.
+## Manual cashbook income posting — 24 December 2026
+
+- PR #528 adds a period-scoped, permission-gated manual income endpoint using the existing `finance.cashbook.post` catalog entry. No production role grants or account/category catalog are added.
+- Requires explicit positive integer amount, currency, account code, category code, description, RFC3339 occurrence time, and idempotency key. Duplicate retries conflict without duplicate ledger/event/audit rows.
+- Ledger insert, database-generated immutable cashbook event, and audit event are atomic under the writable-period lock. PostgreSQL integration tests cover success, idempotency, invalid amount, anonymous and default-deny actors.
+- This does not settle dues policy or add Midtrans webhook/reconciliation. Validation on the rebased PR head remains pending.
 
 ---
 
-## Verified merge checkpoint — 24 December 2026
+## Current verified delivery checkpoint — 24 December 2026
+
+- Main is at `754b60c3196c4e7708aadd53b900403b73a59fdb`. PR #527 merged the authoritative progress reconciliation as this commit.
+- PR #523 atomic Fund Request disbursement to append-only Cashbook merged as `23a37a168890283f012492e58c7ab81f091d20a8`; exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E passed 3/3.
+- PR #526 Midtrans Snap adapter foundation merged as `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`; exact-head and post-merge main checks passed 3/3. This is only the server-side adapter/signature verifier, not end-to-end payments.
+- PR #525 read-only Proker calendar projection merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`; exact-head and post-merge checks passed 3/3.
+- PR #522 period-closure database-trigger and route-inventory evidence merged as `b47caa37baabb543f6bdce7177b942460f3c7b0e`; exact-head and post-merge main checks both passed 3/3 (post-merge run `51582220699`).
+- PR #527 progress reconciliation merged as `754b60c3196c4e7708aadd53b900403b73a59fdb`; exact-head CI passed 3/3. Post-merge main run `51583759352` remains in progress; recheck before declaring that post-merge gate complete.
+- PR #528 manual Cashbook income posting is open; its amended head is undergoing exact-head CI. Do not merge until all three required checks pass on its final head.
+- These merges do not mean Finance MVP, M2.5, or the wider OWEB roadmap is complete.
+
+---
+
+## Historical intermediate checkpoint — superseded by current verified checkpoint above (24 December 2026)
 
 - PR #523 atomic Fund Request disbursement to append-only Cashbook merged to main as `23a37a168890283f012492e58c7ab81f091d20a8`. Its exact rebased head passed Web, Go API/database, and real-API/PostgreSQL Browser E2E before merge.
 - PR #526 Midtrans Snap adapter foundation merged as `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`. Exact-head checks passed 3/3 and post-merge main checks passed 3/3. It is only the server-side adapter/signature-verification foundation; no credentials, payment route, invoice/dues workflow, reconciliation, or Cashbook income posting.
 - PR #525 M2.5 read-only Proker calendar merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`. Exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E checks passed 3/3.
-- PR #522 period-closure database-trigger and route-inventory evidence is rebased onto this main commit. Its current head is pending final exact-head CI; do not merge until all three required checks succeed.
+- At this historical snapshot PR #522 was still described as pending; superseded when it merged as `b47caa37baabb543f6bdce7177b942460f3c7b0e` with exact-head and post-merge CI 3/3.
 
 ---
 
