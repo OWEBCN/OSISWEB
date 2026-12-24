@@ -976,3 +976,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #405 merged as `137e09637da8eb792fbb91a10671f02cb4f9722c` after exact-head run `51454721140` passed all three required CI jobs: Web, Go API/database, and Browser E2E with Go API + PostgreSQL.
 - The PostgreSQL-backed HTTP test verifies uploaded-session confirmation replay is idempotent and no-store, expired-session reconciliation returns 410 and persists `expired`/`upload_session_expired`, exactly one failure audit is written, and no false uploaded-success audit is emitted.
 - OWB-204 is now **PASS for the tested confirmation replay/expiry scope only**. Remaining finalization replay, lease-expiry, scanner lease, and external-object reconciliation paths remain separately unverified/blocked as applicable; this does not prove production R2 or scanner readiness.
+
+## Reconciliation after PR #440 — 24 December 2026
+
+- Snapshot baseline is `main=a16529390eb0e66bef5d5379f5f1d04e21e8a183`, which contains PR #434, #438, and #440.
+- PR #434 merged as `3c1059b9ba820717812e26502e6a6aa546660f16`; exact-head CI run `51505330867` passed Web, Go API/database, and Browser E2E 3/3. The test covers exact persisted project/period scope, cross-project issue-ID substitution, unrelated-period actor denial, anonymous denial, no-store response, and actor-bound history.
+- PR #438 merged as `f9050df88876aee17703814bca92d384243401ac`; exact-head run `51504438024` and post-merge run `51505326304` passed 3/3. The test proves private evidence download rejects cross-period request/evidence/version substitution without issuing a URL or success audit.
+- PR #440 merged as `a16529390eb0e66bef5d5379f5f1d04e21e8a183`; exact-head run `51505418217` passed 3/3. The PostgreSQL-backed HTTP test proves upload-session creation persists the authenticated creator, evidence, fund request, authoritative period, and server-generated storage object UUID; mismatched evidence/request identifiers are rejected without a second session or audit.
+- Post-merge push run `51505326304` for #438 is **SUCCESS 3/3**. Post-merge runs `51505967088` (#434) and `51506153826` (#440) were in progress at capture; do not infer their terminal status from the PR checks.
+- PR #444 was closed as duplicate: its only changed file `apps/api/internal/operations/issues_history_http_integration_test.go` has the same blob SHA as the file already merged by #434.
+- PR #441 was superseded because its root progress snapshot used baseline `f9050df88876aee17703814bca92d384243401ac` and listed #434/#440 as pending after they had merged. This PR installs the root `progress.md` snapshot on current main and keeps `docs/PROJECT_PROGRESS.md` as the chronological log.
+- No runtime behavior, migration, permission, role grant, finance posting rule, archive read expansion, period-close behavior, or production infrastructure is changed in this documentation reconciliation.
