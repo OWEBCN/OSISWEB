@@ -38,11 +38,22 @@ test("real API renders Secretariat registers for a scoped reader", async ({ page
     expect(response.headers()["cache-control"]).toBe("no-store");
   }
 
+  const correspondenceBody = await correspondenceResponse.json() as {
+    items: Array<{ subject: string }>;
+  };
+  const documentsBody = await documentsResponse.json() as {
+    items: Array<{ title: string; version_count: number }>;
+  };
+  expect(correspondenceBody.items.some((item) => item.subject === "Surat masuk E2E")).toBe(true);
+  expect(documentsBody.items.some((item) =>
+    item.title === "Dokumen surat masuk E2E" && item.version_count === 2
+  )).toBe(true);
+
   await expect(page.getByRole("heading", { name: "Register Surat & Dokumen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Catat surat masuk / keluar" })).toBeVisible();
-  await expect(page.getByText("Belum ada surat tercatat.")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Surat masuk E2E", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Daftarkan metadata dokumen" })).toBeVisible();
-  await expect(page.getByText("Belum ada dokumen tercatat.")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Dokumen surat masuk E2E", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Catat metadata versi dokumen" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
