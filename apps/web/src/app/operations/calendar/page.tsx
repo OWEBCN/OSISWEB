@@ -57,6 +57,13 @@ function formatDate(value: string): string {
 
 function isDateOnly(value: string): boolean { return /^\d{4}-\d{2}-\d{2}$/.test(value); }
 
+function localDateKey(value: string): string {
+  if (isDateOnly(value)) return value;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
 function icsDate(value: string): string {
   if (isDateOnly(value)) return "VALUE=DATE:" + value.replace(/-/g, "");
   const date = new Date(value);
@@ -232,9 +239,10 @@ export default function OperationsCalendarPage() {
       if (prokerFilter !== "all" && entry.prokerCode !== prokerFilter) return false;
       if (statusFilter !== "all" && entry.status !== statusFilter) return false;
       const entryDate = parseDate(entry.startsAt);
-      if (!Number.isFinite(entryDate)) return false;
-      if (fromDate && entryDate < parseDate(fromDate)) return false;
-      if (toDate && entryDate >= parseDate(toDate) + 24 * 60 * 60 * 1000) return false;
+      const entryDay = localDateKey(entry.startsAt);
+      if (!Number.isFinite(entryDate) || !entryDay) return false;
+      if (fromDate && entryDay < fromDate) return false;
+      if (toDate && entryDay > toDate) return false;
       if (!normalized) return true;
       return [entry.title, entry.prokerCode, entry.prokerTitle, entry.status]
         .some((value) => value.toLocaleLowerCase("id-ID").includes(normalized));
