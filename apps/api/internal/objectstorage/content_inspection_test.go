@@ -215,6 +215,66 @@ func TestInspectEvidenceContentRejectsOversizedImageDimensions(t *testing.T) {
 	}
 }
 
+func TestEvidenceImageDimensionsWithinLimitBoundaries(t *testing.T) {
+	maxUint32 := int64(^uint32(0))
+	maxInt64 := int64(^uint64(0) >> 1)
+	cases := []struct {
+		name string
+		width, height int64
+		want bool
+	}{
+		{"single pixel", 1, 1, true},
+		{"exact limit square root", 6_000, 6_000, true},
+		{"exact limit wide", 40_000_000, 1, true},
+		{"exact limit tall", 1, 40_000_000, true},
+		{"one over wide", 40_000_001, 1, false},
+		{"one over tall", 1, 40_000_001, false},
+		{"20k by 2k", 20_000, 2_000, true},
+		{"20k plus one by 2k", 20_001, 2_000, false},
+		{"10k by 4k", 10_000, 4_000, true},
+		{"10k plus one by 4k", 10_001, 4_000, false},
+		{"5k by 8k", 5_000, 8_000, true},
+		{"5k plus one by 8k", 5_001, 8_000, false},
+		{"4k by 10k", 4_000, 10_000, true},
+		{"4k plus one by 10k", 4_001, 10_000, false},
+		{"2k by 20k", 2_000, 20_000, true},
+		{"2k plus one by 20k", 2_001, 20_000, false},
+		{"1k by 40k", 1_000, 40_000, true},
+		{"1k plus one by 40k", 1_001, 40_000, false},
+		{"100 by 400k", 100, 400_000, true},
+		{"101 by 400k", 101, 400_000, false},
+		{"10 by 4m", 10, 4_000_000, true},
+		{"11 by 4m", 11, 4_000_000, false},
+		{"2 by 20m", 2, 20_000_000, true},
+		{"3 by 20m", 3, 20_000_000, false},
+		{"zero width", 0, 1, false},
+		{"zero height", 1, 0, false},
+		{"both zero", 0, 0, false},
+		{"negative width", -1, 1, false},
+		{"negative height", 1, -1, false},
+		{"uint32 product overflow", maxUint32, maxUint32, false},
+		{"uint32 wide overflow", maxUint32, 2, false},
+		{"uint32 tall overflow", 2, maxUint32, false},
+		{"int64 product overflow", maxInt64, 2, false},
+		{"int64 reverse product overflow", 2, maxInt64, false},
+	}
+	if len(cases) < 30 { t.Fatalf("dimension boundary matrix has %d cases, want at least 30", len(cases)) }
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := evidenceImageDimensionsWithinLimit(tc.width, tc.height); got != tc.want {
+				t.Fatalf("evidenceImageDimensionsWithinLimit(%d,%d) = %v, want %v", tc.width, tc.height, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateEvidenceImageRejectsOverflowSizedPNGBeforeDecode(t *testing.T) {
+	body := pngHeaderWithDimensions(^uint32(0), ^uint32(0))
+	if err := validateEvidenceImage(body, "image/png"); err == nil {
+		t.Fatal("expected image dimension overflow to be rejected before full decode")
+	}
+}
+
 func pngHeaderWithDimensions(width, height uint32) []byte {
 	const pngSignature = "\x89PNG\r\n\x1a\n"
 	chunk := make([]byte, 4+4+13+4)
