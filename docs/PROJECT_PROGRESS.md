@@ -1024,3 +1024,49 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #481 exact-head run `51510357295` passed 3/3. Its post-merge run `51511897810` had Web and Go API/database complete successfully while Browser E2E was still running at the time of this update; recheck the terminal result before marking post-merge validation complete.
 - Current active implementation PR at snapshot time: #483, write-once private evidence object reconciliation. Exact head `deae231ae57aeedba89030ff029ce5b003f9620d`; run `51512159764` has Web and Go API/database PASS while Browser E2E is still running.
 - No role grant, schema change, production bucket/provider configuration, cashbook posting workflow, archive-read expansion, or period-closure policy was introduced by the documentation snapshot.
+
+## Execution update after PRs #483–#488 — 24 Desember 2026
+
+- PR #483 merged as `e03578c00a982d099c3c62373bb3b171eb8ff969`; exact-head run `51512159764` and post-merge run `51512821703` both passed 3/3.
+- PR #485 merged as `e6572cbd24fb1fa3894f2a95347be81a5227526e`; exact-head run `51512343817` passed 3/3. Post-merge run `51513266617` is still in progress (Web passed; Go API/database and Browser E2E running).
+- PR #487 merged as `8b46b3cb4dac1a3f6507908bfb87a2d2d88187d2`; exact-head run `51512531956` passed 3/3. Post-merge run `51513344811` is still in progress.
+- PR #488 merged as `9d167f858f626fdbc1c8a12d9fac9beacd6afc20`; exact-head run `51512637746` passed 3/3. Post-merge run `51513380372` is still in progress.
+- PR #484's first Go check failed to compile because `checklist_read_scope_integration_test.go` lacked an authz import. Fixed on exact head `817b2515985081682e0141c025d0da70b34075e6`; rerun `51513007434` now has Web and Go API/database SUCCESS while Browser E2E remains in progress.
+- PR #490 stale-finalization-lease test is open at exact head `26230a570630094d5813f93ce464ae37ca706c59`; run `51513311057` has Web SUCCESS while Go API/database and Browser E2E are in progress.
+- PR #489 was closed as a duplicate of merged PR #486. The root progress snapshot is already present on main from #486; the current update is being prepared as a fresh documentation PR based on main `9d167f858f626fdbc1c8a12d9fac9beacd6afc20`.
+- Backlog reconciliation: OWB-059/060 and OWB-064 are PASS based on direct scope/concurrency integration tests; OWB-061 remains PARTIAL because historical-read boundaries are not yet established. OWB-203 remains UNVERIFIED as a broader actor/request/period/object identity requirement.
+
+## CI reference correction — documentation PRs
+
+- PR #482 exact-head CI is `51511778404` (Web, Go API/database, Browser E2E all SUCCESS); post-merge CI is `51511809767` (3/3 SUCCESS).
+- PR #486 introduced the root progress snapshot. Its post-merge push CI is `51512797201` (Web, Go API/database, Browser E2E all SUCCESS); exact-head run was not separately captured in this audit.
+
+## Execution update after PR #484 merge — 24 Desember 2026
+
+- PR #484 merged as `dcfbe4853b7b9bb86e039dd656dff6356cec5ea5` from fixed exact head `817b2515985081682e0141c025d0da70b34075e6`. Run `51513007434` passed Web, Go API/database, and Browser E2E (3/3). The initial run `51512313048` had a missing authz import and was not used for merge.
+- Post-merge push run for #484 is `51513685036` and is in progress.
+- PR #490 stale-finalization-lease test remains open at exact head `26230a570630094d5813f93ce464ae37ca706c59`. Run `51513311057`: Web and Go API/database SUCCESS; Browser E2E still in progress.
+- Post-merge runs for #485 (`51513266617`), #487 (`51513344811`), and #488 (`51513380372`) have Web and Go API/database SUCCESS; Browser E2E remains in progress for each.
+- PR #489 was closed as a duplicate of #486; current progress refresh is PR #491, based on the verified current main `dcfbe4853b7b9bb86e039dd656dff6356cec5ea5`.
+
+## Current-main reconciliation after PR #493 — 24 December 2026
+
+- Current main baseline: `2e00e1ba929ccf557042b13ec598b3fd46313640`.
+- PR #484's corrected exact-head run `51513007434` and post-merge run `51513685036` both passed 3/3. Initial run `51512313048` failed due to a missing authz import and was not used for merge.
+- PR #485 exact-head run `51512343817` and post-merge run `51513266617` both passed 3/3.
+- PR #487 exact-head run `51512531956` and post-merge run `51513344811` both passed 3/3.
+- PR #488 exact-head run `51512637746` and post-merge run `51513380372` both passed 3/3.
+- PR #493 merged as `2e00e1ba929ccf557042b13ec598b3fd46313640`; exact-head run `51513730838` passed 3/3. Post-merge run `51514577135` had Web and Go API/database succeed; Browser E2E was still running at snapshot capture.
+- PR #492 was closed as duplicate of #493 because the checklist test file has identical blob SHA `0d010df9f68253fee98dc59e1a8e42c2074fe2da` on both PR heads.
+- PR #490 was superseded by #494 and then #497 after main advanced; stale branch checks are not merge evidence.
+- PR #497 exact head `0d4edf25f002ea705cead09459626c48debbcc91`; validation run `51514671838` was running at capture.
+- A finalization lease test file was accidentally committed directly to main during a file-creation call without an explicit branch. It was immediately removed in commit `4678f50d21a30aec37f3a83cd44a3c2486d8c283`; fetch confirmed that path no longer exists on main. The same test is isolated in #497. No production schema, permission, or runtime change remained.
+- This snapshot supersedes stale progress PR #491 (base `9d167f858f626fdbc1c8a12d9fac9beacd6afc20`); this refresh is based on current main after #493.
+
+## PR #497 merged — finalization lease token fencing (24 December 2026)
+
+- PR #497 merged as `b2a92b70c8a89e96731d88a3caf4b2a4d238585b` from exact head `0d4edf25f002ea705cead09459626c48debbcc91`.
+- Exact-head run `51514671838` passed Web, Go API/database, and Browser E2E 3/3. Post-merge push run `51515473982` was in progress across all jobs at capture; recheck its terminal result before recording post-merge success.
+- The PostgreSQL-backed test proves stale finalization lease tokens cannot finish or release a replacement worker's lease; the current token can release once, clears the lease fields, and records one failure audit.
+- The temporary direct-main test artifact was removed in commit `4678f50d21a30aec37f3a83cd44a3c2486d8c283`; no file remains on main. PR #497 contains the reviewed test on an isolated branch and was merged only after exact-head CI passed.
+- PR #498 is the only remaining open PR at snapshot time and changes documentation/backlog only.
