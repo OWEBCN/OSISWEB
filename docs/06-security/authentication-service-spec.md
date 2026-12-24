@@ -35,6 +35,16 @@ Authentication establishes which account is acting. Authorization remains a sepa
 
 1. Normalize the submitted username to lowercase and validate input size.
 2. Apply rate limiting before expensive password verification. Rate-limit by a combination of source network and normalized username, with bounded memory/storage and a documented expiry.
+
+### Current implementation boundary — 24 December 2026
+
+- The current Go LoginLimiter is an in-memory, mutex-protected, process-local fixed-window limiter keyed by source IP and normalized username. It prunes expired entries, caps the map at 10,000 keys by default, and fails closed when capacity is reached. The current handler configures 10 attempts per 15 minutes for each pair.
+- This implementation bounds one API process. It is not a shared/distributed limiter: multiple API replicas would each maintain independent counters, and a process restart clears its in-memory counters.
+- Before enabling multiple API replicas in production, either enforce a single API replica as an explicit deployment constraint or implement a shared atomic limiter and test cross-instance concurrency, expiry, capacity, and fail-closed behavior. Do not claim the per-process threshold is a global account/IP limit.
+- Keep the shared-limiter implementation provider-neutral until the production infrastructure is selected. Backlog items OWB-006 and OWB-038 remain UNVERIFIED for cross-instance/replay/concurrency coverage.
+
+Evidence: [limiter.go](../../apps/api/internal/authn/limiter.go), [authn_test.go](../../apps/api/internal/authn/authn_test.go), and [handler.go](../../apps/api/internal/authn/handler.go).
+
 3. Look up the account by normalized username. For unknown usernames, perform a dummy password-hash verification to reduce account-enumeration timing differences.
 4. Verify the password and require account status `active`.
 5. Record successful or failed authentication as an audit event. Failure events must not include raw username/password values; a stable safe reason code may be used.
