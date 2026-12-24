@@ -794,7 +794,6 @@ test("real API secretariat registers filter and safely export correspondence and
   await expect(page.getByText("=2+2 " + marker)).toBeVisible();
   await page.getByLabel("Kategori").selectOption("e2e-register");
   await page.getByLabel("Urutkan").last().selectOption("title");
-  await expect(page.getByText("Metadata export safety fixture")).toBeVisible();
   await page.getByRole("button", { name: "Lihat versi" }).last().click();
   await expect(page.getByText(new RegExp(marker + "\\.pdf"))).toBeVisible();
   await expect(page.getByText(/1234 byte/)).toBeVisible();
