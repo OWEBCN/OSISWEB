@@ -1013,3 +1013,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #479 was closed **without merge** as a duplicate. Its only test file was already present on main after PR #476 at commit `20113de61fc056c324053367b0f7e133a3668f84`; both files had identical blob SHA `989b5ba2ef33947563a8f9c32ccbccecf46e08f6`. No distinct change was discarded.
 - PR #481 remains open at exact head `7b90bc4aa44fa16a4494b7f9c24dc36278b5f0fc`. Exact-head run `51511242428`: Web checks and Go API/database **SUCCESS**; Browser E2E **IN_PROGRESS**. Do not merge until Browser E2E succeeds and the exact head is reverified.
 - The progress audit PR #482 is documentation-only. Its changed file is `docs/PROJECT_PROGRESS.md`; no CI workflow run was produced for its head under the current path filters. The PR is kept separate from application code and must be merged only after its latest head and base are rechecked.
+
+## Correction — PR execution status through #482 (24 December 2026)
+
+The prior PR execution note above is retained as historical context; the following entries supersede its stated in-progress/open statuses:
+
+- PR #474 merged as `daf463958a339b6b2258399c413c81020be24e10`; exact-head CI `51510267027` and post-merge CI `51511108415` both passed 3/3.
+- PR #475 merged as `b087b498f789b3bfb70383297ed46e494bf324a0`; exact-head CI `51510936580` and post-merge CI `51511557207` both passed 3/3. The test exposed PostgreSQL parameter type inference conflict in task update SQL; the handler now casts the status parameter consistently as `varchar`, preserving the optimistic timestamp predicate and atomic event/audit.
+- PR #476 merged as `20113de61fc056c324053367b0f7e133a3668f84`; exact-head CI `51510302549` and post-merge CI `51511233691` both passed 3/3.
+- PR #480 merged as `7b34dbe0eb02c954bc4210b28f88f7a2c057e905`; exact-head CI `51511222976` and post-merge CI `51511563048` both passed 3/3.
+- PR #481 merged as `ac206b51643e3ebdacf666bd465b4a8649bab39b`; exact-head CI `51511242428` and post-merge CI `51511897810` both passed 3/3.
+- PR #482 merged as `0694cad476099bf435b462a285c2af4740f08253`; final documentation head CI `51511809767` passed 3/3, including Browser E2E.
+- PR #479 was closed unmerged as duplicate of #476. Older #477/#478 branches were closed during rebase cleanup; their independent read-boundary work was carried on current-main PRs #480/#481, both now merged.
+- Current open PRs at this snapshot are #483, #484, and #485. Their Web jobs passed; remaining Go API/database and/or Browser E2E jobs were still running at capture. They are not ready to merge until all exact-head required checks pass.
+- Root `progress.md` is added by the companion progress-snapshot PR; until that PR is merged, the checked-in `docs/PROJECT_PROGRESS.md` remains the only progress record on main.
