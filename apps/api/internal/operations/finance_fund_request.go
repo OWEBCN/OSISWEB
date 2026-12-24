@@ -627,14 +627,17 @@ func (h *Handler) disburseFundRequest(w http.ResponseWriter, r *http.Request) {
 		writeWritablePeriodLockError(w, err)
 		return
 	}
-	var status, createdBy, decidedBy, verifiedBy, categoryCode string
+	var status, createdBy, decidedBy, verifiedBy, categoryCode, currencyCode string
 	var amount int64
 	err = tx.QueryRowContext(r.Context(), `
-		SELECT status,created_by::text,decided_by::text,verified_by::text,
-		       requested_amount,category_code
-		FROM finance.fund_requests WHERE id=$1::uuid AND period_id=$2::uuid FOR UPDATE`,
+		SELECT fr.status,fr.created_by::text,fr.decided_by::text,fr.verified_by::text,
+		       fr.requested_amount,fr.category_code,br.currency_code
+		FROM finance.fund_requests fr
+		INNER JOIN finance.budget_revisions br
+		  ON br.id=fr.budget_revision_id AND br.period_id=fr.period_id
+		WHERE fr.id=$1::uuid AND fr.period_id=$2::uuid FOR UPDATE OF fr`,
 		requestID, periodID).Scan(&status, &createdBy, &decidedBy, &verifiedBy,
-		&amount, &categoryCode)
+		&amount, &categoryCode, &currencyCode)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeOperationsError(w, http.StatusNotFound)
 		return
@@ -666,10 +669,10 @@ func (h *Handler) disburseFundRequest(w http.ResponseWriter, r *http.Request) {
 			category_code,description,occurred_at,idempotency_key,source_fund_request_id,created_by
 		)
 		VALUES (
-			$1::uuid,'fund_disbursement','out',$2,'IDR',$3,$4,$5,CURRENT_TIMESTAMP,
-			$6,$7::uuid,$8::uuid
+			$1::uuid,'fund_disbursement','out',$2,$3,$4,$5,$6,CURRENT_TIMESTAMP,
+			$7,$8::uuid,$9::uuid
 		)`,
-		periodID, amount, input.AccountCode, categoryCode, "Fund request "+requestID,
+		periodID, amount, currencyCode, input.AccountCode, categoryCode, "Fund request "+requestID,
 		"fund-request:"+requestID+":disbursement", requestID, actor.ActorUserID)
 	if err != nil {
 		writeOperationsError(w, http.StatusConflict)
