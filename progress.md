@@ -22,12 +22,12 @@ Keep this file current whenever implementation, PR/commit state, tests/CI, decis
 | #476 | `20113de61fc056c324053367b0f7e133a3668f84` | `51510302549` | `51511233691` | SUCCESS 3/3 |
 | #480 | `7b34dbe0eb02c954bc4210b28f88f7a2c057e905` | `51511222976` | `51511563048` | SUCCESS 3/3 — activity/issue read scope |
 | #481 | `ac206b51643e3ebdacf666bd465b4a8649bab39b` | `51511242428` | `51511897810` | SUCCESS 3/3 — activity need/rundown resource scope |
-| #482 | `0694cad476099bf435b462a285c2af4740f08253` | `51511809767` | `51511809767` | SUCCESS 3/3 — progress/CI audit documentation |
+| #482 | `0694cad476099bf435b462a285c2af4740f08253` | `51511778404` | `51511809767` | SUCCESS 3/3 — progress/CI audit documentation |
 | #483 | `e03578c00a982d099c3c62373bb3b171eb8ff969` | `51512159764` | `51512821703` | SUCCESS 3/3 — write-once evidence object exact-byte reconciliation |
 | #485 | `e6572cbd24fb1fa3894f2a95347be81a5227526e` | `51512343817` | `51513266617` | Exact-head SUCCESS 3/3; post-merge validation still running |
 | #487 | `8b46b3cb4dac1a3f6507908bfb87a2d2d88187d2` | `51512531956` | `51513344811` | Exact-head SUCCESS 3/3; post-merge validation still running |
 | #488 | `9d167f858f626fdbc1c8a12d9fac9beacd6afc20` | `51512637746` | `51513380372` | Exact-head SUCCESS 3/3; post-merge validation still running |
-| #486 | `130347dabbaf758cb52c2fb8f24369700aee46e5` | documentation-only | documentation-only | SUCCESS — root progress snapshot established |
+| #486 | `130347dabbaf758cb52c2fb8f24369700aee46e5` | exact-head run not captured | `51512797201` | SUCCESS 3/3 — root progress snapshot established |
 
 PR #479 was closed unmerged as a duplicate of #476; its test file already existed on main with the same blob. PR #489 was closed unmerged as a duplicate of #486; no unique implementation change was discarded.
 
