@@ -127,14 +127,14 @@ export default function OperationsCashbookPage() {
     const fields = ["No. transaksi", "Waktu", "Arah", "Jenis", "Nominal", "Mata uang", "Kode akun", "Kode kategori", "Keterangan"];
     const cell = (value: string | number) => {
       let text = String(value ?? "");
-      if (/^[\\s\\u0000-\\u001f]*[=+@-]/.test(text)) text = "'" + text;
+      if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text;
       return '"' + text.replace(/"/g, '""') + '"';
     };
     const rows = filteredEntries.map((entry) => [
-      entry.transaction_number, new Date(entry.occurred_at).toISOString(), entry.direction === "in" ? "Masuk" : "Keluar",
+      entry.transaction_number, Number.isFinite(new Date(entry.occurred_at).getTime()) ? new Date(entry.occurred_at).toISOString() : entry.occurred_at, entry.direction === "in" ? "Masuk" : "Keluar",
       entry.transaction_type, entry.amount, entry.currency_code, entry.account_code, entry.category_code, entry.description,
     ]);
-    const csv = "\\uFEFF" + [fields, ...rows].map((row) => row.map(cell).join(",")).join("\\r\\n") + "\\r\\n";
+    const csv = "\uFEFF" + [fields, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = "buku-kas-transaksi.csv";
     document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
