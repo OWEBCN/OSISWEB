@@ -696,8 +696,11 @@ test("real API budget workspace selects canonical period-scoped division and Pro
 
 test("real API budget plan workspace filters, summaries, sorting, reset, and CSV state", async ({ page }) => {
   await signIn(page, approverUsername);
+  const plansLoaded = page.waitForResponse((response) => response.url().includes("/budgets") && response.request().method() === "GET");
   await page.goto("/operations/budgets");
   await expect(page.getByRole("heading", { name: "Anggaran dan Revisi", exact: true })).toBeVisible();
+  await plansLoaded;
+  await expect(page.getByText("Memuat daftar anggaran…")).toBeHidden();
   const search = page.getByLabel("Cari anggaran");
   const scope = page.getByLabel("Cakupan anggaran");
   const status = page.getByLabel("Status anggaran");
@@ -707,7 +710,15 @@ test("real API budget plan workspace filters, summaries, sorting, reset, and CSV
   await expect(status).toHaveValue("all");
   await expect(sort).toHaveValue("title_asc");
   await expect(scope.locator("option")).toHaveCount(4);
+  await expect(scope.locator("option").nth(1)).toHaveAttribute("value", "organization");
+  await expect(scope.locator("option").nth(2)).toHaveAttribute("value", "division");
+  await expect(scope.locator("option").nth(3)).toHaveAttribute("value", "proker");
   await expect(status.locator("option")).toHaveCount(6);
+  await expect(status.locator("option").nth(1)).toHaveAttribute("value", "draft");
+  await expect(status.locator("option").nth(2)).toHaveAttribute("value", "submitted");
+  await expect(status.locator("option").nth(3)).toHaveAttribute("value", "approved");
+  await expect(status.locator("option").nth(4)).toHaveAttribute("value", "rejected");
+  await expect(status.locator("option").nth(5)).toHaveAttribute("value", "revision_required");
   await expect(sort.locator("option")).toHaveCount(4);
   await expect(page.getByLabel("Ringkasan daftar anggaran")).toContainText("Total dimuat:");
   await expect(page.getByLabel("Ringkasan daftar anggaran")).toContainText("Ditampilkan:");
@@ -733,6 +744,9 @@ test("real API budget plan workspace filters, summaries, sorting, reset, and CSV
     expect(download.suggestedFilename()).toBe("daftar-anggaran.csv");
     const stream = await download.createReadStream();
     expect(stream).not.toBeNull();
+    let csv = "";
+    for await (const chunk of stream!) csv += chunk.toString();
+    expect(csv).toContain("Kunci anggaran");
   }
 });
 
