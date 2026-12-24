@@ -6,7 +6,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `b344e20832ff0abe57b6476b52ad01afb4a825ad` (progress reconciliation commit setelah PR #544).
+- **Main terakhir diverifikasi:** `7e297b4e1e9de31e99c38b371eb9d69e091233a5` (progress reconciliation commit setelah PR #544).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -126,7 +126,8 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 47 | Finance | Preserve budget revision currency at disbursement | PR #541 merged as `141f882fc3b3dcfdb1c6b2965ca7e29e78ae9ac5`; exact-head run `51640250073` passed 3/3 | Preserve the same currency source in any future settlement/refund/reporting workflow. |
 | 48 | Finance | Budget vs Actual reporting | PR #542 merged as `47946ed41e50dcb32f2480b6a9b3111f7785c310`; exact-head run `51643467162` passed 3/3 | Follow up only with separately approved finance policy; keep category-code matching clearly aggregate-only. |
 | 49 | Finance | Fund Request approved-budget selector | PR #543 merged as `7546a5d3b17dbd610aa5ad5a8854e071a01e2da9`; exact-head run `51645261699` passed 3/3 | No draft revision selectable; requested amount remains explicit and manual-ID fallback remains available. |
-| 50 | M2.6 | Division event readiness workspace | PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head run `51646528681` lulus 3/3 | Post-merge run `51647201870`: Web dan Go API/database lulus; Browser E2E masih berjalan pada pemeriksaan terakhir. Fitur tetap baca-saja dan project-scoped. |
+| 50 | M2.6 | Division event readiness workspace | PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head run `51646528681` dan post-merge run `51647201870` lulus 3/3 | Read-only, project-scope, no new mutation or permission. |
+| 51 | Finance | Cashbook income reversal UI | PR #545 open; income rows expose reason/time/confirmation form and call existing append-only reversal API with idempotency | Pre-rebase exact-head run `51648069546` passed 3/3; new exact-head rerun after progress reconciliation required before merge. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
 - PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
@@ -1219,4 +1220,4 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Audit mengonfirmasi beberapa kontrol sudah tersedia dan tidak boleh diduplikasi: evidence no-store dan fail-closed scanner contract; evidence scan actor/audit; cross-division default-deny; division event readiness; kalender Proker dan CSV; member directory privacy checks.
 - Jalur yang tetap BLOCKED oleh kebijakan/sumber kanonis: dues policy, Midtrans (deferred), public publication approval, AspiWa anonymity/moderation/retention, recruitment data model, coaching/attendance, inventory/reservation, notification recipient/retention, global search index/scope, AI provider/action contract, PWA private-data cache policy, dan meeting participant/retention lifecycle.
 - 30 audit discovery bukan 30 fitur selesai. Eksekusi implementasi berikutnya hanya pada gap terkonfirmasi dan read-only projection dari sumber kanonis dengan permission yang sudah tersedia.
-- PR #545 Cashbook income reversal UI: head `02045f19e32d9dc7c1b47382c0c91f33c66fa4ba`; run `51648069546` Web dan Go API/database SUCCESS, Browser E2E masih berjalan pada pemeriksaan terakhir. Jangan merge sampai 3/3.
+- PR #545 Cashbook income reversal UI: branch direkonsiliasi ke main terbaru; pre-rebase exact-head run `51648069546` lulus 3/3, exact-head rerun wajib lulus sebelum merge.

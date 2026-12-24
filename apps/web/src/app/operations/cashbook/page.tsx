@@ -13,6 +13,7 @@ type CashbookEntry = {
 type CashbookEvent = { id: string; event_type: string; after_state: Record<string, unknown>; actor_user_id: string; created_at: string };
 type ListResponse<T> = { items: T[] };
 type IncomeDraft = { amount: string; currency_code: string; account_code: string; category_code: string; description: string; occurred_at: string };
+type ReversalDraft = { reason: string; occurred_at: string; confirmed: boolean };
 
 class ApiError extends Error {
   constructor(readonly status: number) { super("Permintaan gagal (HTTP " + status + ")."); }
@@ -56,6 +57,9 @@ export default function OperationsCashbookPage() {
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [history, setHistory] = useState<Record<string, CashbookEvent[]>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
+  const [reversalOpen, setReversalOpen] = useState<Record<string, boolean>>({});
+  const [reversalDrafts, setReversalDrafts] = useState<Record<string, ReversalDraft>>({});
+  const [reversalKeys, setReversalKeys] = useState<Record<string, string>>({});
   const [loadingPeriods, setLoadingPeriods] = useState(true);
   const [loadingEntries, setLoadingEntries] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -127,6 +131,30 @@ export default function OperationsCashbookPage() {
     }
   }
 
+  async function reverseIncome(entry: CashbookEntry, event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const draft = reversalDrafts[entry.id] ?? { reason: "", occurred_at: "", confirmed: false };
+    const occurredAt = new Date(draft.occurred_at);
+    if (!periodID || !draft.reason.trim() || !Number.isFinite(occurredAt.getTime()) || !draft.confirmed || saving) {
+      setError("Isi alasan, waktu reversal, dan konfirmasi sebelum melanjutkan."); return;
+    }
+    const key = reversalKeys[entry.id] ?? "cashbook-reversal-" + crypto.randomUUID();
+    setReversalKeys((current) => ({ ...current, [entry.id]: key }));
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const result = await apiRequest<{ id: string; transaction_number: number; transaction_type: string }>(
+        "/api/v1/operations/periods/" + encodeURIComponent(periodID) + "/cashbook/" + encodeURIComponent(entry.id) + "/reverse",
+        { method: "POST", body: JSON.stringify({ reason: draft.reason.trim(), occurred_at: occurredAt.toISOString(), idempotency_key: key }) },
+      );
+      setNotice("Pemasukan #" + entry.transaction_number + " dibalik melalui transaksi reversal #" + result.transaction_number + ". Riwayat asli tetap dipertahankan.");
+      setReversalOpen((current) => ({ ...current, [entry.id]: false }));
+      setReversalDrafts((current) => { const next = { ...current }; delete next[entry.id]; return next; });
+      setReversalKeys((current) => { const next = { ...current }; delete next[entry.id]; return next; });
+      await loadEntries(periodID);
+    } catch (cause) { setError(errorMessage(cause)); }
+    finally { setSaving(false); }
+  }
+
   return (
     <main className="auth-page directory-page">
       <section className="auth-card directory-card" style={{ maxWidth: "1180px" }}>
@@ -140,7 +168,7 @@ export default function OperationsCashbookPage() {
           <section className="member-detail-section" aria-label="Pilih periode buku kas">
             <label htmlFor="cashbook-period">Periode</label>
             <select id="cashbook-period" value={periodID} onChange={(event) => {
-              setPeriodID(event.target.value); setHistory({}); setHistoryOpen({}); setNotice("");
+              setPeriodID(event.target.value); setHistory({}); setHistoryOpen({}); setReversalOpen({}); setReversalDrafts({}); setReversalKeys({}); setNotice("");
             }}>
               <option value="">Pilih periode…</option>
               {periods.map((period) => <option key={period.id} value={period.id}>{period.period_code} · {period.name} ({period.status})</option>)}
@@ -185,7 +213,7 @@ export default function OperationsCashbookPage() {
             ) : (
               <div style={{ overflowX: "auto" }}>
                 <table>
-                  <thead><tr><th>No.</th><th>Waktu</th><th>Arah</th><th>Nominal</th><th>Saldo berjalan</th><th>Akun / Kategori</th><th>Keterangan</th><th>Riwayat</th></tr></thead>
+                  <thead><tr><th>No.</th><th>Waktu</th><th>Arah</th><th>Nominal</th><th>Saldo berjalan</th><th>Akun / Kategori</th><th>Keterangan</th><th>Aksi</th></tr></thead>
                   <tbody>
                     {entries.map((entry) => (
                       <tr key={entry.id}>
@@ -193,7 +221,9 @@ export default function OperationsCashbookPage() {
                         <td>{entry.direction === "in" ? "Masuk" : "Keluar"} · {entry.transaction_type}</td>
                         <td>{formatAmount(entry.amount, entry.currency_code)}</td><td>{formatAmount(entry.running_balance, entry.currency_code)}</td>
                         <td>{entry.account_code}<br />{entry.category_code}</td><td>{entry.description}</td>
-                        <td><button type="button" onClick={() => void toggleHistory(entry.id)}>{historyOpen[entry.id] ? "Tutup" : "Lihat"}</button></td>
+                        <td><button type="button" onClick={() => void toggleHistory(entry.id)}>{historyOpen[entry.id] ? "Tutup riwayat" : "Riwayat"}</button>
+                          {entry.transaction_type === "income" && !entries.some((candidate) => candidate.reverses_transaction_id === entry.id) && <button type="button" onClick={() => setReversalOpen((current) => ({ ...current, [entry.id]: !current[entry.id] }))}>{reversalOpen[entry.id] ? "Tutup reversal" : "Buat reversal"}</button>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -204,6 +234,21 @@ export default function OperationsCashbookPage() {
                     {(history[entry.id] ?? []).map((item) => <p key={item.id}><strong>{item.event_type}</strong> · {formatDate(item.created_at)} · {item.actor_user_id}</p>)}
                   </section>
                 ))}
+                {entries.filter((entry) => reversalOpen[entry.id] && entry.transaction_type === "income").map((entry) => {
+                  const draft = reversalDrafts[entry.id] ?? { reason: "", occurred_at: "", confirmed: false };
+                  return <section key={entry.id} className="member-detail-section" aria-label={"Form reversal transaksi " + entry.transaction_number}>
+                    <h3>Reversal pemasukan #{entry.transaction_number}</h3>
+                    <p>Reversal membuat transaksi baru dengan arah berlawanan. Transaksi asli tidak dihapus atau diubah. Reversal hanya dapat dibuat satu kali.</p>
+                    <form className="auth-form" onSubmit={(event) => void reverseIncome(entry, event)}>
+                      <label htmlFor={"cashbook-reversal-reason-" + entry.id}>Alasan reversal</label>
+                      <textarea id={"cashbook-reversal-reason-" + entry.id} maxLength={1900} required value={draft.reason} onChange={(event) => setReversalDrafts((current) => ({ ...current, [entry.id]: { ...draft, reason: event.target.value } }))} />
+                      <label htmlFor={"cashbook-reversal-time-" + entry.id}>Waktu reversal</label>
+                      <input id={"cashbook-reversal-time-" + entry.id} type="datetime-local" required value={draft.occurred_at} onChange={(event) => setReversalDrafts((current) => ({ ...current, [entry.id]: { ...draft, occurred_at: event.target.value } }))} />
+                      <label><input type="checkbox" checked={draft.confirmed} onChange={(event) => setReversalDrafts((current) => ({ ...current, [entry.id]: { ...draft, confirmed: event.target.checked } }))} /> Saya memahami reversal menambah transaksi baru dan tidak mengubah transaksi asli.</label>
+                      <button type="submit" disabled={saving || !draft.reason.trim() || !draft.occurred_at || !draft.confirmed}>{saving ? "Memproses…" : "Konfirmasi reversal"}</button>
+                    </form>
+                  </section>;
+                })}
               </div>
             )}
           </section>

@@ -667,6 +667,31 @@ test("real API renders read-only division event readiness workspace", async ({ p
   expect(text).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran/i);
 });
 
+test("real API posts and reverses an income through the Cashbook UI", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/cashbook");
+  await expect(page.getByRole("heading", { name: "Buku Kas", exact: true })).toBeVisible();
+  const description = "E2E-REVERSAL-UI-" + Date.now();
+  await page.getByLabel("Nominal").fill("12345");
+  await page.getByLabel("Mata uang (kode ISO)").fill("IDR");
+  await page.getByLabel("Kode akun").fill("cash");
+  await page.getByLabel("Kode kategori").fill("e2e-reversal");
+  await page.getByLabel("Keterangan").fill(description);
+  await page.getByLabel("Waktu transaksi").fill(new Date().toISOString().slice(0, 16));
+  await page.getByRole("button", { name: "Catat pemasukan" }).click();
+  const originalRow = page.getByRole("row").filter({ hasText: description });
+  await expect(originalRow).toBeVisible();
+  await originalRow.getByRole("button", { name: "Buat reversal" }).click();
+  await page.getByLabel("Alasan reversal").fill("Pembatalan pemasukan uji E2E");
+  await page.getByLabel("Waktu reversal").fill(new Date().toISOString().slice(0, 16));
+  await page.getByLabel("Saya memahami reversal menambah transaksi baru dan tidak mengubah transaksi asli.").check();
+  await page.getByRole("button", { name: "Konfirmasi reversal" }).click();
+  await expect(page.getByText(/dibalik melalui transaksi reversal/)).toBeVisible();
+  await expect(page.getByText(description)).toBeVisible();
+  await expect(page.getByText(/Reversal of .*Pembatalan pemasukan uji E2E/)).toBeVisible();
+  await expect(originalRow.getByRole("button", { name: "Buat reversal" })).toHaveCount(0);
+});
+
 test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
   await signIn(page, approverUsername);
   const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.cashbook.read");
