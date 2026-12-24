@@ -1,15 +1,14 @@
 # OWEB — Project Progress History
 
-## Latest verified execution — 24 December 2026 (16:38 Asia/Jakarta)
+## Latest verified execution — 24 December 2026
 
-- Current `main`: `6776a9b442af8f32c48198ee2ee5ba27ac876466`.
-- PR #505, #506, and #507 merged; PR #508 closed as duplicate. No open PRs.
-- PR #507 post-merge run `51556439897` confirmed SUCCESS 3/3, including real-API/PostgreSQL Browser E2E.
-- Current-main push run `51557055767`: Web and Go API/database SUCCESS; Browser E2E still in progress. Not green until the third job completes.
-- Recount of all 600 backlog rows: 39 PASS, 561 UNVERIFIED, zero FIX/BLOCKED/NOT-APPLICABLE. UNVERIFIED is not a confirmed defect.
-- Next priorities: period-close route-family and concurrency audit; Finance Fund Request-to-Cashbook atomic posting contract; persisted Ketua/Pembina authority provenance; evidence scanner/storage readiness with provider-specific setup blocked pending infrastructure selection.
-- Production host, R2, scanner deployment, production DB grants, CORS, and provider-specific configuration remain unapproved until the target infrastructure is explicitly selected.
-- Root `progress.md` remains the sole live status authority; entries below are historical.
+- Current `main` after PR #511 merge: `3f72bbf50554aed06e094e5d84cf4dd5f6244362`.
+- PR #509 merged at `cbaefb2d19a357088ac0d55c5846bc34536cff35`; exact-head CI `51557960923` SUCCESS 3/3. Its post-merge run `51558783036` has Web and Go API/database SUCCESS; Browser E2E remains in progress.
+- PR #510 merged at `4df9b95f86f0b71b7e3f201d3f910ed19deffde6`; exact-head CI `51558416142` SUCCESS 3/3. The Operations period-lock source sweep is recorded with endpoint/background/trigger/DB privilege gaps preserved. The current fund-request disbursement does not post a cashbook row. Post-merge run `51559242985` has Web SUCCESS; Go API/database and Browser E2E in progress.
+- PR #511 merged at `3f72bbf50554aed06e094e5d84cf4dd5f6244362`; exact-head CI `51558597995` SUCCESS 3/3. Login denial equivalence for pending/locked/disabled accounts is now covered. Post-merge run `51559404100` is in progress.
+- PR #512 exact-head run `51558933995`: Web and Go API/database SUCCESS; Browser E2E in progress. The PR extends session issuance and invalidation coverage for pending/locked/disabled states. Await 3/3 before merge.
+- Backlog remains 39 PASS / 561 UNVERIFIED / 600. Finance source-to-ledger posting, trusted Pembina provenance, and provider-dependent production configuration remain blocked pending explicit decisions.
+- Root `progress.md` remains the live status authority; this document is a historical reconciliation.
 
 ---
 
