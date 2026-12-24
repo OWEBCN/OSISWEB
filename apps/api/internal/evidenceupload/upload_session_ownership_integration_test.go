@@ -195,6 +195,9 @@ func TestUploadSessionStatusReadIsCreatorBoundAndPeriodScoped(t *testing.T) {
 	if creatorResponse.Code != http.StatusOK {
 		t.Fatalf("creator session read status=%d body=%s, want 200", creatorResponse.Code, creatorResponse.Body.String())
 	}
+	if got := creatorResponse.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("creator session status Cache-Control=%q, want no-store", got)
+	}
 	var payload map[string]any
 	if err := json.Unmarshal(creatorResponse.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("decode creator session response: %v", err)
