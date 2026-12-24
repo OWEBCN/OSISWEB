@@ -1259,3 +1259,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Run `51657335169` pada head PR #552 `397809f2043bb8950ecc7f326f8a379fecd30d1b`: Web checks dan Go API/database SUCCESS; Browser E2E masih berjalan pada pemeriksaan terakhir.
 - Run sebelumnya `51656537673` gagal pada selector reset kategori yang ambigu. Perbaikan selector spesifik `#register-document-category` tercatat di branch PR #552 pada commit `fd19021a620eb0e25199119e7767fd9b84f1aa3a`, dengan progress commit `397809f2043bb8950ecc7f326f8a379fecd30d1b`.
 - PR #552 belum merged; PR #553 masih open dan belum direbase. Tunggu exact-head 3/3 #552 sebelum merge/rebase lanjutan.
+
+- PR #554 dibuka: https://github.com/OWEBCN/OSISWEB/pull/554. Matriks `docs/07-implementation/fund-request-workspace-controls-matrix.md` memecah scope menjadi 36 acceptance units; commit matriks `f364ea01fa9ef5271864556aac560305139eee73`. CI exact-head masih menunggu workflow terdaftar.
