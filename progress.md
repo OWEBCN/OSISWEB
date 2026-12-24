@@ -58,9 +58,9 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Bukti historis 
 
 ---
 
-## Gelombang eksekusi paralel — 30 jalur kerja (24 Desember 2026)
+## Gelombang eksekusi paralel — 31 jalur kerja (24 Desember 2026)
 
-Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 30 pencarian kode tambahan dan pemeriksaan compare terhadap 30 branch kandidat. Ini adalah hasil discovery dan antrean kerja, **bukan klaim bahwa 30 fitur sudah selesai**. Status di bawah menjaga pemisahan antara implementasi yang ada, pekerjaan yang belum ada, dan gate kebijakan/infrastruktur.
+Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian kode tambahan dan pemeriksaan compare terhadap 30 branch kandidat. Tabel ini memuat 30 jalur produk/teknis ditambah 1 jalur rekonsiliasi branch. Ini adalah hasil discovery dan antrean kerja, **bukan klaim bahwa 30 fitur sudah selesai**. Status di bawah menjaga pemisahan antara implementasi yang ada, pekerjaan yang belum ada, dan gate kebijakan/infrastruktur.
 
 | # | Area | Jalur kerja | Temuan terverifikasi awal | Eksekusi berikutnya |
 |---:|---|---|---|---|
