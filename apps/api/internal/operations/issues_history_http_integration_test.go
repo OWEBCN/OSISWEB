@@ -42,11 +42,12 @@ func TestProkerIssueHistoryHTTPEnforcesExactProjectScope(t *testing.T) {
 	}
 	actorA := createUser("issue_history_project_a")
 	actorB := createUser("issue_history_project_b")
-	periodID := createPeriodLockFixture(t, db, "draft")
-	projectA := createProjectPeriodLockFixture(t, db, periodID)
-	projectB := createProjectPeriodLockFixture(t, db, periodID)
+	periodA := createPeriodLockFixture(t, db, "draft")
+	periodB := createPeriodLockFixture(t, db, "draft")
+	projectA := createProjectPeriodLockFixture(t, db, periodA)
+	projectB := createProjectPeriodLockFixture(t, db, periodB)
 
-	createIssue := func(projectID, title string) (string, string) {
+	createIssue := func(projectID, periodID, title string) (string, string) {
 		t.Helper()
 		var issueID, eventID string
 		if err := db.QueryRowContext(ctx, `
@@ -65,8 +66,8 @@ func TestProkerIssueHistoryHTTPEnforcesExactProjectScope(t *testing.T) {
 		}
 		return issueID, eventID
 	}
-	issueA, _ := createIssue(projectA, "Project A confidential issue")
-	issueB, _ := createIssue(projectB, "Project B unrelated confidential issue")
+	issueA, _ := createIssue(projectA, periodA, "Project A confidential issue")
+	issueB, _ := createIssue(projectB, periodB, "Project B unrelated confidential issue")
 
 	var roleID, permissionID string
 	if err := db.QueryRowContext(ctx, `
@@ -87,15 +88,15 @@ func TestProkerIssueHistoryHTTPEnforcesExactProjectScope(t *testing.T) {
 	`, roleID, permissionID); err != nil {
 		t.Fatalf("grant test Proker read permission: %v", err)
 	}
-	for _, assignment := range []struct{ userID, projectID string }{
-		{actorA, projectA},
-		{actorB, projectB},
+	for _, assignment := range []struct{ userID, periodID string }{
+		{actorA, periodA},
+		{actorB, periodB},
 	} {
 		if _, err := db.ExecContext(ctx, `
-			INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,project_id)
-			VALUES($1::uuid,$2::uuid,'project',$3::uuid)
-		`, assignment.userID, roleID, assignment.projectID); err != nil {
-			t.Fatalf("assign project-scoped Proker read permission: %v", err)
+			INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+			VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+		`, assignment.userID, roleID, assignment.periodID); err != nil {
+			t.Fatalf("assign period-scoped Proker read permission: %v", err)
 		}
 	}
 
