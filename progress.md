@@ -1,6 +1,18 @@
 # OWEB — authoritative project progress
 
-## Latest execution update — 24 December 2026 (16:31 Asia/Jakarta)
+## Latest verified execution — 24 December 2026 (16:38 Asia/Jakarta)
+
+- Verified current `main`: `6776a9b442af8f32c48198ee2ee5ba27ac876466`.
+- PR #505, #506, and #507 are merged. PR #508 was closed as duplicate work; there are currently no open PRs.
+- PR #507 post-merge push run `51556439897` is now confirmed SUCCESS 3/3: Web checks, Go API/database checks, and real-API/PostgreSQL Browser E2E.
+- Latest current-main push run `51557055767` (head `6776a9b442af8f32c48198ee2ee5ba27ac876466`) currently has Web SUCCESS and Go API/database SUCCESS; Browser E2E is still running at the real API browser test step. No failure has been reported so far; do not call this run green until Browser E2E completes successfully.
+- Backlog recount from the 600 actual `OWB-###` rows: 39 PASS, 561 UNVERIFIED, 0 FIX, 0 BLOCKED, 0 NOT APPLICABLE. UNVERIFIED is missing evidence, not a confirmed defect.
+- Current code/docs audit reaffirmed: ordinary role-assignment create/revoke uses parent-period-first locking; the operations route inventory still describes several route families as requiring a complete handler-by-handler lock audit. Finance Core policy requires Pembina final approval and separation of requester/reviewer/verification/disbursement; no provider or automatic transfer integration is approved. Evidence policy remains 5 MB PDF/JPG/JPEG/PNG, content-sniffed and scanned before safe status.
+- Explicitly blocked until infrastructure selection: production host, R2/private object storage configuration, scanner deployment, production database grants/ownership, and provider-specific manifests/CORS. Do not invent those settings.
+- Next implementation priorities: finish the current-main Browser E2E run; then select independent, source-backed verification tasks from the 561 unverified backlog. Prioritize (1) period-close route-family audit and missing PostgreSQL close-vs-write concurrency coverage, (2) Finance Fund Request-to-Cashbook atomic posting contract and tests without changing approved separation-of-duties policy, (3) persisted Ketua/Pembina authority provenance, and (4) evidence scanner/storage operational readiness as an infrastructure-gated track.
+- Parallel execution policy: run independent source audits and isolated test/documentation branches concurrently, but merge only when each PR has exact-head Web + Go API/database + real-API/PostgreSQL Browser E2E success and then verify post-merge CI. Do not manufacture PR count or mark unverified rows PASS without evidence.
+
+## Previous execution update — 24 December 2026 (16:31 Asia/Jakarta)
 
 - Latest application merge: PR #507 at `811235fb7d286bd780ca2a09f491c4de2f229bd9`. Subsequent commits reconcile the progress/history documents; consult GitHub `main` for the moving branch head.
 - PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17`; exact-head CI `51551019862` SUCCESS 3/3 and post-merge CI `51551809681` SUCCESS 3/3.
