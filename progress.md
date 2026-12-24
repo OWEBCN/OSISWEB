@@ -25,7 +25,7 @@
 - **Cashbook income reversal UI:** PR #545 merged sebagai `076eeb7d12be5e76b4de07f8eb439fa942cdfd65`; exact-head CI run `51648934995` lulus 3/3 (Web, Go API/database, Browser E2E).
 - **Cashbook Ledger Workspace:** PR #559 merged sebagai `084570a23c3fc933e4c3e7d4e9bb89244514a671`; exact-head CI run `51661994469` lulus 3/3. Post-merge run `51666319902` masih berjalan pada pemeriksaan terakhir.
 - **Fund Request Workspace controls:** PR #557 merged sebagai `87b870a5cbf9fbe87b78fa3bca80f97a4dbe0b49`; exact-head and post-merge validation lulus 3/3.
-- **Budget Plan Workspace controls:** PR #560/#561 ditutup sebagai superseded; pengganti PR #562 berbasis latest main, head `63c6350026eff7ca43ad5774e7176862490076ca`; exact-head run `51666606985` berjalan. Jangan merge sampai seluruh 3 job lulus pada head final.
+- **Budget Plan Workspace controls:** PR #560/#561 ditutup sebagai superseded; pengganti PR #562 berbasis latest main. Kode produk/test/workflow berada pada head `63c6350026eff7ca43ad5774e7176862490076ca`; exact-head run `51666606985` berjalan. Commit `8855914cef802a6ee9de13c004b687a4cba5a50d` hanya menyegarkan snapshot dokumentasi progres (compare mengonfirmasi satu file `progress.md`, tanpa perubahan kode). Jangan merge sampai seluruh 3 job lulus pada head final.
 
 ## Status milestone
 
