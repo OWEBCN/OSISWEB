@@ -796,6 +796,49 @@ test("real API renders scoped activity, task, and milestone portfolios across au
   expect(text).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran|catatan evaluasi pribadi|assignee_membership_id/i);
 });
 
+
+test("real API calendar workspace exposes scoped filters, sorting, summaries, and reset", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/calendar");
+  await expect(page.getByRole("heading", { name: "Jadwal & tenggat Proker" })).toBeVisible();
+  await expect(page.getByLabel("Jenis")).toBeVisible();
+  await expect(page.getByLabel("Cari")).toBeVisible();
+  await expect(page.getByLabel("Proker")).toBeVisible();
+  await expect(page.getByLabel("Status")).toBeVisible();
+  await expect(page.getByLabel("Urutkan")).toBeVisible();
+  await expect(page.getByLabel("Dari")).toBeVisible();
+  await expect(page.getByLabel("Sampai")).toBeVisible();
+
+  const kind = page.getByLabel("Jenis");
+  const proker = page.getByLabel("Proker");
+  const status = page.getByLabel("Status");
+  const sort = page.getByLabel("Urutkan");
+  await kind.selectOption("activity");
+  await proker.selectOption("all");
+  await status.selectOption("all");
+  await sort.selectOption("date_desc");
+  await expect(page.getByRole("status").last()).toContainText("item jadwal");
+  await sort.selectOption("title");
+  await sort.selectOption("proker");
+  await sort.selectOption("date_asc");
+
+  const from = page.getByLabel("Dari");
+  const to = page.getByLabel("Sampai");
+  await from.fill("2026-12-01");
+  await expect(to).toHaveAttribute("min", "2026-12-01");
+  await to.fill("2026-12-31");
+  await expect(from).toHaveAttribute("max", "2026-12-31");
+  await page.getByLabel("Cari").fill("OWEB-CALENDAR-NO-MATCH");
+  await page.getByRole("button", { name: "Reset filter" }).click();
+  await expect(kind).toHaveValue("all");
+  await expect(proker).toHaveValue("all");
+  await expect(status).toHaveValue("all");
+  await expect(sort).toHaveValue("date_asc");
+  await expect(from).toHaveValue("");
+  await expect(to).toHaveValue("");
+  await expect(page.getByLabel("Cari")).toHaveValue("");
+});
+
 test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
   await signIn(page, approverUsername);
   const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.cashbook.read");
