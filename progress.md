@@ -6,10 +6,10 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `e43e3a904d7080bb6a9af19d4292e949a56dd02b`
+- **Main terakhir diverifikasi:** `218073c39d607dcd5ea71b5c42cf4c5a35d12dc8`
 - **Tanggal:** 24 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
-- **Dokumentasi:** PR #529 sedang digunakan untuk merapikan pemisahan status dan riwayat; validasi ulang diperlukan setelah perubahan dokumen ini.
+- **Dokumentasi:** PR #529 telah merged sebagai `218073c39d607dcd5ea71b5c42cf4c5a35d12dc8`; exact-head CI lulus 3/3 (Web, Go API/database, Browser E2E).
 
 ## Status milestone
 
