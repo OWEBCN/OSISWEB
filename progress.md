@@ -6,12 +6,14 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `c75f57758c184c7131fbe8eaa7868db90fb52558`
+- **Main terakhir diverifikasi:** `0e83746b4e3ced147560e5ac3d9e17889018e872`
 - **Tanggal:** 24 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
+- **Cashbook UI:** PR #533 merged sebagai `0e83746b4e3ced147560e5ac3d9e17889018e872`; exact-head CI run `51624146258` dan post-merge run `51624799941` lulus 3/3.
+- **Finance workspaces:** PR #534 menambahkan Budget UI, Fund Request lifecycle, evidence upload/list/private download, dan hardening no-store pada seluruh endpoint bukti; Web + Go API/database lulus pada head `3ce6084a`, Browser E2E berjalan.
 
 ## Status milestone
 
@@ -36,6 +38,7 @@
 - **PR #522:** bukti inventaris route/trigger period closure; merge `b47caa37baabb543f6bdce7177b942460f3c7b0e`.
 - **PR #527:** rekonsiliasi progres; merge `754b60c3196c4e7708aadd53b900403b73a59fdb`.
 - **PR #528:** manual Cashbook income posting; merge `e43e3a904d7080bb6a9af19d4292e949a56dd02b`.
+- **PR #533:** Cashbook workspace UI, authorized Finance period catalog, running-balance ledger, transaction history, and manual-income form; merge `0e83746b4e3ced147560e5ac3d9e17889018e872`.
 
 Detail teknis setiap paket berada di dokumen implementasi modul. Riwayat historis dan keputusan per tanggal berada pada bagian bawah dokumen ini; `docs/PROJECT_PROGRESS.md` hanya menunjuk ke sini.
 
@@ -130,6 +133,13 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 - PR #530 merged sebagai `9613eb6198004685f3ad458626e5d9d169f08427`.
 - Seluruh snapshot status dan riwayat implementasi/keputusan digabung ke root `progress.md`; `docs/PROJECT_PROGRESS.md` menjadi pointer agar tidak ada dua sumber progres.
 - Gelombang kerja paralel dicatat sebagai 31 jalur awal; exact-head CI run `51589519164` dan post-merge run `51590597674` lulus 3/3.
+
+## 24 Desember 2026 — Cashbook workspace UI dan authorized Finance period catalog (PR #533)
+
+- PR #533 merged sebagai `0e83746b4e3ced147560e5ac3d9e17889018e872`.
+- Menambahkan `GET /api/v1/operations/finance/periods` dengan allowlist permission read khusus Finance (`finance.cashbook.read`, `finance.budget.read`, `finance.fund_request.read`); periode hanya ditampilkan jika evaluator authorization mengizinkan capability yang diminta.
+- Menambahkan `/operations/cashbook` dengan ledger period-scoped, running balance terpisah per account/currency, event history, dan manual income form. Account/category tetap eksplisit.
+- Exact-head CI run `51624146258` lulus 3/3: Web, Go API/database, dan Browser E2E dengan Go API/PostgreSQL. Post-merge run `51624799941` sedang berjalan pada saat snapshot ini.
 
 ## 24 Desember 2026 — Strict duplicate-key validation for Finance budget JSON (PR #532)
 

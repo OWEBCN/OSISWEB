@@ -2,9 +2,11 @@ package evidenceupload
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -165,7 +167,7 @@ func TestPrivateEvidenceDownloadRejectsCrossPeriodResourceSubstitution(t *testin
 	}
 
 	valid:=call(periodA,requestA,evidenceA,versionA)
-	if valid.Code!=http.StatusOK{t.Fatalf("valid exact-period download status=%d body=%s, want 200",valid.Code,valid.Body.String())}
+	if valid.Code!=http.StatusOK || valid.Header().Get("Cache-Control")!="no-store"{t.Fatalf("valid exact-period download status=%d cache=%q body=%s, want 200/no-store",valid.Code,valid.Header().Get("Cache-Control"),valid.Body.String())}
 
 	crossEvidence:=call(periodA,requestA,evidenceB,versionB)
 	if crossEvidence.Code!=http.StatusNotFound{
@@ -178,6 +180,48 @@ func TestPrivateEvidenceDownloadRejectsCrossPeriodResourceSubstitution(t *testin
 	unauthorizedPeriod:=call(periodB,requestB,evidenceB,versionB)
 	if unauthorizedPeriod.Code!=http.StatusForbidden{
 		t.Fatalf("actor authorized only for period A accessed period B, status=%d body=%s, want 403",unauthorizedPeriod.Code,unauthorizedPeriod.Body.String())
+	}
+
+
+	listPath := "/api/v1/operations/periods/" + periodA + "/fund-requests/" + requestA + "/evidence"
+	listRequest := httptest.NewRequest(http.MethodGet, listPath, nil)
+	listRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: "evidence-download-integration-session"})
+	listResponse := httptest.NewRecorder()
+	mux.ServeHTTP(listResponse, listRequest)
+	if listResponse.Code != http.StatusOK || listResponse.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("evidence list status=%d cache=%q body=%s, want 200/no-store", listResponse.Code, listResponse.Header().Get("Cache-Control"), listResponse.Body.String())
+	}
+	var evidenceList struct {
+		Items []struct {
+			ID string `json:"id"`
+			Label string `json:"label"`
+			Versions []struct {
+				ID string `json:"id"`
+				FileName string `json:"original_file_name"`
+				ScanStatus string `json:"scan_status"`
+			} `json:"versions"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(listResponse.Body.Bytes(), &evidenceList); err != nil {
+		t.Fatalf("decode evidence list: %v", err)
+	}
+	if len(evidenceList.Items) != 1 || evidenceList.Items[0].ID != evidenceA ||
+		len(evidenceList.Items[0].Versions) != 1 || evidenceList.Items[0].Versions[0].ID != versionA ||
+		evidenceList.Items[0].Versions[0].ScanStatus != "clean" {
+		t.Fatalf("evidence list=%+v, want only period-A clean version", evidenceList.Items)
+	}
+	if strings.Contains(listResponse.Body.String(), "storage_object_id") ||
+		strings.Contains(listResponse.Body.String(), "checksum_sha256") ||
+		strings.Contains(listResponse.Body.String(), "download_url") {
+		t.Fatalf("evidence list leaked private storage/download metadata: %s", listResponse.Body.String())
+	}
+	deniedListRequest := httptest.NewRequest(http.MethodGet,
+		"/api/v1/operations/periods/"+periodB+"/fund-requests/"+requestB+"/evidence", nil)
+	deniedListRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: "evidence-download-integration-session"})
+	deniedListResponse := httptest.NewRecorder()
+	mux.ServeHTTP(deniedListResponse, deniedListRequest)
+	if deniedListResponse.Code != http.StatusForbidden {
+		t.Fatalf("unauthorized-period evidence list status=%d body=%s, want 403", deniedListResponse.Code, deniedListResponse.Body.String())
 	}
 
 	var issuedA,issuedB int

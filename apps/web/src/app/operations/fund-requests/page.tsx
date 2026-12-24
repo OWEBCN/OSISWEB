@@ -1,0 +1,229 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
+
+type Period = { id: string; period_code: string; name: string; status: string };
+type Request = { id: string; budget_plan_id: string; budget_revision_id: string; budget_line_id: string; purpose: string; category_code: string; requested_amount: number; evidence_status: string; status: string; created_by: string; created_at: string; submitted_by?: string; reviewed_by?: string; decided_by?: string; verified_by?: string; disbursed_by?: string; disbursement_reference?: string };
+type Event = { id: string; event_type: string; reason: string; actor_user_id: string; created_at: string; after_state: Record<string, unknown> };
+type EvidenceVersion = { id: string; version_number: number; original_file_name: string; media_type: string; byte_size: number; scan_status: string; uploaded_at: string; scanned_at?: string };
+type EvidenceItem = { id: string; label: string; created_at: string; versions: EvidenceVersion[] };
+type ListResponse<T> = { items: T[] };
+type Draft = { budget_revision_id: string; budget_line_id: string; purpose: string; category_code: string; requested_amount: string };
+class ApiError extends Error { constructor(readonly status: number) { super("HTTP " + status); } }
+const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
+const emptyDraft: Draft = { budget_revision_id: "", budget_line_id: "", purpose: "", category_code: "", requested_amount: "" };
+const statusLabels: Record<string, string> = { draft: "Draft", submitted: "Diajukan", revision_required: "Perlu perbaikan", approved: "Disetujui", rejected: "Ditolak", cancelled: "Dibatalkan", verified: "Terverifikasi", disbursed: "Dicairkan" };
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(API_BASE + path, { ...init, credentials: "include", cache: "no-store", headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers } });
+  if (!response.ok) throw new ApiError(response.status);
+  if (response.status === 204) return undefined as T;
+  return await response.json() as T;
+}
+function message(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Gangguan jaringan. Coba muat ulang.";
+  if (error.status === 401) return "Sesi login berakhir. Masuk kembali.";
+  if (error.status === 403) return "Akun tidak memiliki izin untuk tindakan ini.";
+  if (error.status === 404) return "Data tidak ditemukan pada periode ini.";
+  if (error.status === 409) return "Transisi ditolak: periksa status, bukti, batas anggaran, atau pemisahan aktor.";
+  return "Permintaan gagal (HTTP " + error.status + ").";
+}
+function periodPath(period: string, suffix: string) { return "/api/v1/operations/periods/" + encodeURIComponent(period) + suffix; }
+
+export default function FundRequestWorkspacePage() {
+  const [periods, setPeriods] = useState<Period[]>([]);
+  const [periodID, setPeriodID] = useState("");
+  const [items, setItems] = useState<Request[]>([]);
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [references, setReferences] = useState<Record<string, string>>({});
+  const [accounts, setAccounts] = useState<Record<string, string>>({});
+  const [evidenceLabels, setEvidenceLabels] = useState<Record<string, string>>({});
+  const [evidenceFiles, setEvidenceFiles] = useState<Record<string, File | undefined>>({});
+  const [evidence, setEvidence] = useState<Record<string, EvidenceItem[]>>({});
+  const [evidenceOpen, setEvidenceOpen] = useState<Record<string, boolean>>({});
+  const [history, setHistory] = useState<Record<string, Event[]>>({});
+  const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(true);
+  const [busyID, setBusyID] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const loadPeriods = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const result = await api<ListResponse<Period>>("/api/v1/operations/finance/periods?permission=finance.fund_request.read");
+      setPeriods(result.items); setPeriodID((current) => result.items.some((p) => p.id === current) ? current : result.items[0]?.id ?? "");
+    } catch (e) { setPeriods([]); setPeriodID(""); setError(message(e)); }
+    finally { setLoading(false); }
+  }, []);
+  const loadRequests = useCallback(async (target: string) => {
+    if (!target) { setItems([]); return; }
+    try { const result = await api<ListResponse<Request>>(periodPath(target, "/fund-requests")); setItems(result.items); }
+    catch (e) { setItems([]); setError(message(e)); }
+  }, []);
+  useEffect(() => { void loadPeriods(); }, [loadPeriods]);
+  useEffect(() => { setHistory({}); setHistoryOpen({}); setEvidence({}); setEvidenceOpen({}); void loadRequests(periodID); }, [periodID, loadRequests]);
+
+  async function mutate(id: string, action: () => Promise<unknown>, success: string) {
+    if (busyID) return; setBusyID(id); setError(""); setNotice("");
+    try { await action(); setNotice(success); await loadRequests(periodID); }
+    catch (e) { setError(message(e)); }
+    finally { setBusyID(""); }
+  }
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!periodID) return;
+    const amount = Number(draft.requested_amount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) { setError("Nominal harus bilangan bulat positif."); return; }
+    await mutate("new", async () => {
+      await api(periodPath(periodID, "/fund-requests"), { method: "POST", body: JSON.stringify({
+        budget_revision_id: draft.budget_revision_id.trim(), budget_line_id: draft.budget_line_id.trim(),
+        purpose: draft.purpose.trim(), category_code: draft.category_code.trim(), requested_amount: amount,
+      }) });
+      setDraft(emptyDraft);
+    }, "Permintaan dana dibuat sebagai draft.");
+  }
+
+  async function uploadEvidence(item: Request) {
+    const file = evidenceFiles[item.id];
+    const label = (evidenceLabels[item.id] ?? "").trim();
+    if (!file || !label) { setError("Pilih file dan isi label bukti."); return; }
+    if (file.size <= 0 || file.size > 5_000_000) { setError("File harus berukuran 1 byte sampai 5 MB."); return; }
+    if (busyID) return;
+    setBusyID(item.id); setError(""); setNotice("");
+    try {
+      const evidence = await api<{ id: string }>(periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + "/evidence"), {
+        method: "POST", body: JSON.stringify({ label }),
+      });
+      const session = await api<{ id: string; upload_path: string; max_bytes: number }>(
+        periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + "/evidence/" + encodeURIComponent(evidence.id) + "/upload-sessions"),
+        { method: "POST", body: JSON.stringify({ file_name: file.name }) },
+      );
+      if (file.size > session.max_bytes) throw new Error("File melebihi batas upload dari server.");
+      const uploaded = await fetch(API_BASE + session.upload_path, {
+        method: "PUT", credentials: "include", cache: "no-store",
+        headers: { "Content-Type": file.type || "application/octet-stream" }, body: file,
+      });
+      if (!uploaded.ok) throw new ApiError(uploaded.status);
+      await api("/api/v1/operations/evidence-upload-sessions/" + encodeURIComponent(session.id) + "/uploaded", { method: "POST" });
+      const finalized = await api<{ state: string; version_id?: string }>("/api/v1/operations/evidence-upload-sessions/" + encodeURIComponent(session.id) + "/finalize", { method: "POST" });
+      setNotice(finalized.state === "completed" ? "Bukti berhasil diunggah dan lolos pemeriksaan konten/scanner." : "Bukti ditolak oleh pemeriksaan keamanan. Unggah ulang dengan file yang valid.");
+      setEvidenceFiles((x) => ({ ...x, [item.id]: undefined }));
+      setEvidenceLabels((x) => ({ ...x, [item.id]: "" }));
+      setEvidence((x) => { const next = { ...x }; delete next[item.id]; return next; });
+      setEvidenceOpen((x) => ({ ...x, [item.id]: false }));
+      await loadRequests(periodID);
+    } catch (e) {
+      setError(message(e));
+    } finally { setBusyID(""); }
+  }
+
+
+  async function toggleEvidence(item: Request) {
+    const open = !evidenceOpen[item.id]; setEvidenceOpen((x) => ({ ...x, [item.id]: open }));
+    if (!open || evidence[item.id]) return;
+    try {
+      const result = await api<ListResponse<EvidenceItem>>(periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + "/evidence"));
+      setEvidence((x) => ({ ...x, [item.id]: result.items }));
+    } catch (e) { setError(message(e)); setEvidenceOpen((x) => ({ ...x, [item.id]: false })); }
+  }
+  async function downloadEvidence(item: Request, evidenceID: string, versionID: string) {
+    try {
+      const result = await api<{ download_url: string }>(periodPath(periodID,
+        "/fund-requests/" + encodeURIComponent(item.id) + "/evidence/" + encodeURIComponent(evidenceID) + "/versions/" + encodeURIComponent(versionID) + "/download"));
+      window.location.assign(result.download_url);
+    } catch (e) { setError(message(e)); }
+  }
+
+  async function toggleHistory(item: Request) {
+    const open = !historyOpen[item.id]; setHistoryOpen((x) => ({ ...x, [item.id]: open }));
+    if (!open || history[item.id]) return;
+    try {
+      const result = await api<ListResponse<Event>>(periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + "/history"));
+      setHistory((x) => ({ ...x, [item.id]: result.items }));
+    } catch (e) { setError(message(e)); setHistoryOpen((x) => ({ ...x, [item.id]: false })); }
+  }
+  const run = (item: Request, suffix: string, body: unknown, success: string) =>
+    mutate(item.id, () => api(periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + suffix), { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), success);
+
+  return (
+    <main className="auth-page directory-page">
+      <section className="auth-card directory-card" style={{ maxWidth: "1180px" }}>
+        <a className="auth-brand" href="/">OWEB</a><a className="directory-back-link" href="/operations/finance">← Ruang Kerja Finance</a>
+        <p className="auth-eyebrow">Finance · Permintaan dana</p><h1>Permintaan Dana</h1>
+        <p className="auth-description">Satu alur draft, pengajuan, review, keputusan, verifikasi, dan pencairan. Pemisahan aktor dan pencatatan Cashbook tetap ditegakkan API/database.</p>
+        {loading ? <p role="status">Memuat periode…</p> : <section className="member-detail-section"><label htmlFor="fund-period">Periode</label><select id="fund-period" value={periodID} onChange={(e) => setPeriodID(e.target.value)}><option value="">Pilih periode</option>{periods.map((p) => <option key={p.id} value={p.id}>{p.period_code} · {p.name} ({p.status})</option>)}</select></section>}
+        {error && <p className="auth-error" role="alert">{error} {error.includes("Sesi login") && <a href="/login">Masuk kembali</a>}</p>}
+        {notice && <p className="auth-note" role="status">{notice}</p>}
+        {periodID && <section className="member-detail-section"><h2>Buat permintaan dana</h2><p className="auth-note">Gunakan ID revisi anggaran yang sudah disetujui dan ID baris dari ruang Anggaran. API memvalidasi keterkaitan periode, batas nominal tersisa, dan status revisi.</p>
+          <form className="auth-form" onSubmit={create}>
+            <label htmlFor="fund-budget-revision">ID revisi anggaran disetujui</label><input id="fund-budget-revision" required value={draft.budget_revision_id} onChange={(e) => setDraft((x) => ({ ...x, budget_revision_id: e.target.value }))} />
+            <label htmlFor="fund-budget-line">ID baris anggaran</label><input id="fund-budget-line" required value={draft.budget_line_id} onChange={(e) => setDraft((x) => ({ ...x, budget_line_id: e.target.value }))} />
+            <label htmlFor="fund-purpose">Keperluan</label><textarea id="fund-purpose" maxLength={4000} required value={draft.purpose} onChange={(e) => setDraft((x) => ({ ...x, purpose: e.target.value }))} />
+            <label htmlFor="fund-category">Kode kategori</label><input id="fund-category" maxLength={48} required value={draft.category_code} onChange={(e) => setDraft((x) => ({ ...x, category_code: e.target.value }))} />
+            <label htmlFor="fund-amount">Nominal (integer)</label><input id="fund-amount" type="number" min="1" step="1" required value={draft.requested_amount} onChange={(e) => setDraft((x) => ({ ...x, requested_amount: e.target.value }))} />
+            <button type="submit" disabled={!!busyID}>Buat draft</button>
+          </form>
+        </section>}
+        {periodID && <section className="member-detail-section"><div className="directory-pagination"><h2>Daftar permintaan</h2><button type="button" onClick={() => void loadRequests(periodID)} disabled={!!busyID}>Muat ulang</button></div>
+          {items.length === 0 ? <p>Belum ada permintaan dana pada periode ini.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Keperluan</th><th>Nominal</th><th>Status</th><th>Bukti</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody>
+            {items.map((item) => <tr key={item.id}>
+              <td>{item.purpose}<br /><small>{item.category_code}</small></td><td>{new Intl.NumberFormat("id-ID").format(item.requested_amount)}</td>
+              <td>{statusLabels[item.status] ?? item.status}</td><td>{item.evidence_status === "provided" ? "Tersedia" : "Menunggu bukti"}</td><td>{new Date(item.created_at).toLocaleString("id-ID")}</td>
+              <td>
+
+                {["draft", "revision_required"].includes(item.status) && <details>
+                  <summary>Unggah bukti private</summary>
+                  <p>PDF, JPG/JPEG, atau PNG; maksimum 5 MB. Server memvalidasi isi file dan menjalankan security scan sebelum bukti menjadi aman.</p>
+                  <label htmlFor={"evidence-label-" + item.id}>Label bukti</label>
+                  <input id={"evidence-label-" + item.id} maxLength={240} required value={evidenceLabels[item.id] ?? ""} onChange={(e) => setEvidenceLabels((x) => ({ ...x, [item.id]: e.target.value }))} />
+                  <label htmlFor={"evidence-file-" + item.id}>File bukti</label>
+                  <input id={"evidence-file-" + item.id} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setEvidenceFiles((x) => ({ ...x, [item.id]: e.target.files?.[0] }))} />
+                  <button type="button" disabled={!!busyID || !evidenceFiles[item.id] || !(evidenceLabels[item.id] ?? "").trim()} onClick={() => void uploadEvidence(item)}>{busyID === item.id ? "Mengunggah & memindai…" : "Unggah dan pindai"}</button>
+                </details>}
+
+                {["draft", "revision_required"].includes(item.status) && <>
+                  <button type="button" disabled={!!busyID} onClick={() => void run(item, "/submit", undefined, "Permintaan diajukan.")}>Ajukan</button>
+                  <input aria-label={"Alasan pembatalan " + item.purpose} placeholder="Alasan pembatalan" value={reasons[item.id] ?? ""} onChange={(e) => setReasons((x) => ({ ...x, [item.id]: e.target.value }))} />
+                  <button type="button" disabled={!!busyID || !(reasons[item.id] ?? "").trim()} onClick={() => void run(item, "/cancel", { reason: reasons[item.id] }, "Permintaan dibatalkan.")}>Batalkan</button>
+                </>}
+                {item.status === "submitted" && !item.reviewed_by && <>
+                  <input aria-label={"Catatan review " + item.purpose} placeholder="Catatan review/perbaikan" value={reasons[item.id] ?? ""} onChange={(e) => setReasons((x) => ({ ...x, [item.id]: e.target.value }))} />
+                  <button type="button" disabled={!!busyID} onClick={() => void run(item, "/review", { action: "review", reason: reasons[item.id] ?? "" }, "Review dicatat.")}>Review</button>
+                  <button type="button" disabled={!!busyID || !(reasons[item.id] ?? "").trim()} onClick={() => void run(item, "/review", { action: "request_changes", reason: reasons[item.id] }, "Perbaikan diminta.")}>Minta perbaikan</button>
+                </>}
+                {item.status === "submitted" && !!item.reviewed_by && <>
+                  <input aria-label={"Alasan keputusan " + item.purpose} placeholder="Alasan keputusan" value={reasons[item.id] ?? ""} onChange={(e) => setReasons((x) => ({ ...x, [item.id]: e.target.value }))} />
+                  <button type="button" disabled={!!busyID} onClick={() => void run(item, "/decision", { decision: "approve", reason: reasons[item.id] ?? "" }, "Permintaan disetujui.")}>Setujui</button>
+                  <button type="button" disabled={!!busyID || !(reasons[item.id] ?? "").trim()} onClick={() => void run(item, "/decision", { decision: "reject", reason: reasons[item.id] }, "Permintaan ditolak.")}>Tolak</button>
+                </>}
+                {item.status === "approved" && <button type="button" disabled={!!busyID} onClick={() => void run(item, "/verify", undefined, "Verifikasi dicatat.")}>Verifikasi</button>}
+                {item.status === "verified" && item.evidence_status === "provided" && <>
+                  <input aria-label={"Referensi pencairan " + item.purpose} placeholder="Referensi pencairan" value={references[item.id] ?? ""} onChange={(e) => setReferences((x) => ({ ...x, [item.id]: e.target.value }))} />
+                  <input aria-label={"Kode akun " + item.purpose} placeholder="Kode akun eksplisit" value={accounts[item.id] ?? ""} onChange={(e) => setAccounts((x) => ({ ...x, [item.id]: e.target.value }))} />
+                  <button type="button" disabled={!!busyID || !(references[item.id] ?? "").trim() || !(accounts[item.id] ?? "").trim()} onClick={() => void run(item, "/disburse", { reference: references[item.id], account_code: accounts[item.id] }, "Pencairan dicatat ke Cashbook.")}>Catat pencairan</button>
+                </>}
+                {item.status === "verified" && item.evidence_status !== "provided" && <p>Bukti wajib tersedia sebelum pencairan.</p>}
+
+                <button type="button" onClick={() => void toggleEvidence(item)}>{evidenceOpen[item.id] ? "Tutup bukti" : "Bukti & versi"}</button>
+                {evidenceOpen[item.id] && (evidence[item.id] ?? []).map((proof) => <section key={proof.id} aria-label={"Bukti " + proof.label}>
+                  <strong>{proof.label}</strong>
+                  {proof.versions.length === 0 && <p>Belum ada versi file.</p>}
+                  {proof.versions.map((version) => <p key={version.id}>
+                    v{version.version_number} · {version.original_file_name} · {Math.ceil(version.byte_size / 1024)} KB · {version.scan_status}
+                    {version.scan_status === "clean" && <button type="button" onClick={() => void downloadEvidence(item, proof.id, version.id)}>Unduh private</button>}
+                  </p>)}
+                </section>)}
+
+                <button type="button" onClick={() => void toggleHistory(item)}>{historyOpen[item.id] ? "Tutup riwayat" : "Riwayat"}</button>
+                {historyOpen[item.id] && (history[item.id] ?? []).map((event) => <p key={event.id}><strong>{event.event_type}</strong> · {new Date(event.created_at).toLocaleString("id-ID")} · {event.reason || "—"}</p>)}
+              </td>
+            </tr>)}
+          </tbody></table></div>}
+        </section>}
+        <p className="placement-footnote">Bukti keuangan diunggah melalui API private, divalidasi dari byte aktual, dan harus lolos security scanning sebelum status menjadi provided. Pencairan tetap diblokir sampai status bukti provided. Tidak ada account code atau nominal iuran bawaan.</p>
+      </section>
+      <footer className="auth-footer">OWEB · Versi pengembangan</footer>
+    </main>
+  );
+}

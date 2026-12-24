@@ -50,6 +50,8 @@ func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/evidence",
+		authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.read", h.requestScope)(http.HandlerFunc(h.listEvidence)))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/evidence",
 		h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.fund_request.create", h.requestScope)(http.HandlerFunc(h.createEvidence))))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/fund-requests/{requestID}/evidence/{evidenceID}/upload-sessions",
@@ -138,6 +140,7 @@ type createEvidenceRequest struct { Label string `json:"label"` }
 type createUploadSessionRequest struct { FileName string `json:"file_name"` }
 
 func (h *Handler) createEvidence(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if h.presigner == nil { writeError(w, http.StatusServiceUnavailable); return }
 	scope, ok := authz.ScopeFromContext(r.Context())
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
@@ -171,6 +174,7 @@ func (h *Handler) createEvidence(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) createUploadSession(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if h.presigner == nil { writeError(w, http.StatusServiceUnavailable); return }
 	scope, ok := authz.ScopeFromContext(r.Context())
 	requestID := strings.TrimSpace(r.PathValue("requestID"))
@@ -221,6 +225,7 @@ func (h *Handler) createUploadSession(w http.ResponseWriter, r *http.Request) {
 // succeeds but the DB commit fails, a retry reconciles the existing object
 // by bounded GET and exact byte comparison; the object key is never overwritten.
 func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if h.presigner == nil || h.uploadSlots == nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
@@ -389,6 +394,7 @@ func readEvidenceUploadBody(w http.ResponseWriter, r *http.Request) ([]byte, err
 // only an existence/size preflight; finalization must still GET bounded bytes,
 // derive MIME/SHA-256, and run the malware scanner.
 func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if h.presigner == nil { writeError(w, http.StatusServiceUnavailable); return }
 	sessionID := strings.TrimSpace(r.PathValue("sessionID"))
 	event := auditlog.EventFromContext(r.Context(), "finance.evidence.uploaded", auditlog.OutcomeSuccess)
@@ -499,6 +505,7 @@ func (h *Handler) finishUploadSession(ctx context.Context, sessionID, actorID, s
 // persists immutable version metadata, the system scanner verdict, and session
 // completion. A missing scanner always fails closed.
 func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if h.presigner == nil || h.scanner == nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
@@ -802,6 +809,7 @@ func newUUID() (string, error) {
 }
 
 func (h *Handler) getUploadSession(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	sessionID := strings.TrimSpace(r.PathValue("sessionID"))
 	event := auditlog.EventFromContext(r.Context(), "finance.evidence.upload_session.read", auditlog.OutcomeSuccess)
 	if !validUUID(sessionID) || event.ActorType != auditlog.ActorUser || !validUUID(event.ActorUserID) {
