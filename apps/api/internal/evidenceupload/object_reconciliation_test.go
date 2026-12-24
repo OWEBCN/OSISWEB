@@ -116,3 +116,18 @@ func TestPutEvidenceObjectWriteOnceRejectsMissingDependencies(t *testing.T) {
 		t.Fatal("expected missing-client error")
 	}
 }
+func TestPutEvidenceObjectWriteOnceRejectsInvalidBytesBeforeStorage(t *testing.T) {
+	const objectID = "550e8400-e29b-41d4-a716-446655440000"
+	client := &http.Client{Transport: evidenceObjectRoundTripper(func(*http.Request) (*http.Response, error) {
+		t.Fatal("storage transport must not be called for invalid bytes")
+		return nil, nil
+	})}
+	presigner := evidenceObjectTestPresigner(t)
+	if err := putEvidenceObjectWriteOnce(context.Background(), presigner, client, objectID, nil); err != objectstorage.ErrEmptyObject {
+		t.Fatalf("empty body error = %v, want ErrEmptyObject", err)
+	}
+	oversized := make([]byte, objectstorage.MaxEvidenceFileBytes+1)
+	if err := putEvidenceObjectWriteOnce(context.Background(), presigner, client, objectID, oversized); err != objectstorage.ErrObjectTooLarge {
+		t.Fatalf("oversized body error = %v, want ErrObjectTooLarge", err)
+	}
+}
