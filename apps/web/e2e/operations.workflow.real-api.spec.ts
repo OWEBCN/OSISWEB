@@ -692,6 +692,57 @@ test("real API posts and reverses an income through the Cashbook UI", async ({ p
   await expect(originalRow.getByRole("button", { name: "Buat reversal" })).toHaveCount(0);
 });
 
+test("real API renders scoped activity, task, and milestone portfolios across authorized divisions", async ({ page }) => {
+  await signIn(page, approverUsername);
+  const divisions = await apiRequest(page, "/api/v1/operations/divisions");
+  expect(divisions.status, JSON.stringify(divisions)).toBe(200);
+  expect(Array.isArray(divisions.data?.items)).toBe(true);
+
+  await page.goto("/operations/divisions/activity-portfolio");
+  await expect(page.getByRole("heading", { name: "Portofolio Operasional Divisi", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Tampilkan")).toBeVisible();
+  await expect(page.getByLabel("Divisi")).toBeVisible();
+  await expect(page.getByLabel("Cari")).toBeVisible();
+  await expect(page.getByLabel("Status")).toBeVisible();
+  await expect(page.getByLabel("Tanggal dari")).toBeVisible();
+  await expect(page.getByLabel("Tanggal sampai")).toBeVisible();
+  await expect(page.getByLabel("Urutkan")).toBeVisible();
+
+  const kinds = [
+    { value: "activities", status: "planned" },
+    { value: "tasks", status: "todo" },
+    { value: "milestones", status: "pending" },
+  ];
+  for (const kind of kinds) {
+    await page.getByLabel("Tampilkan").selectOption(kind.value);
+    for (const division of divisions.data.items) {
+      await page.getByLabel("Divisi").selectOption(division.code);
+      await page.getByLabel("Cari").fill("E2E-NO-MATCH-" + kind.value + "-" + division.code);
+      await expect(page.getByText(/0 dari .* item ditampilkan/)).toBeVisible();
+      await page.getByLabel("Cari").fill("");
+      await page.getByLabel("Status").selectOption(kind.status);
+      await page.getByLabel("Tanggal dari").fill("2026-12-31");
+      await page.getByLabel("Tanggal sampai").fill("2026-12-31");
+      await page.getByLabel("Urutkan").selectOption("progress");
+      await page.getByRole("button", { name: "Reset filter" }).click();
+      await expect(page.getByLabel("Divisi")).toHaveValue("all");
+      await expect(page.getByLabel("Status")).toHaveValue("all");
+    }
+    const countText = await page.getByText(/^\d+ dari \d+ item ditampilkan\.$/).innerText();
+    if (Number.parseInt(countText, 10) > 0) {
+      const downloadPromise = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Ekspor CSV" }).click();
+      const download = await downloadPromise;
+      expect(download.suggestedFilename()).toContain(kind.value);
+    } else {
+      await expect(page.getByRole("button", { name: "Ekspor CSV" })).toBeDisabled();
+    }
+  }
+
+  const text = await page.locator("main").innerText();
+  expect(text).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran|catatan evaluasi pribadi|assignee_membership_id/i);
+});
+
 test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
   await signIn(page, approverUsername);
   const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.cashbook.read");

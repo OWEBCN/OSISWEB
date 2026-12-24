@@ -6,7 +6,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `7e297b4e1e9de31e99c38b371eb9d69e091233a5` (progress reconciliation commit setelah PR #544).
+- **Main terakhir diverifikasi:** `076eeb7d12be5e76b4de07f8eb439fa942cdfd65` (progress reconciliation commit setelah PR #544).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -22,6 +22,7 @@
 - **Finance Budget vs Actual:** PR #542 merged sebagai `47946ed41e50dcb32f2480b6a9b3111f7785c310`; exact-head CI run `51643467162` lulus 3/3 (Web, Go API/database, Browser E2E).
 - **Fund Request approved-budget selector:** PR #543 merged sebagai `7546a5d3b17dbd610aa5ad5a8854e071a01e2da9`; exact-head CI run `51645261699` lulus 3/3.
 - **M2.6 Division Event Readiness:** PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head CI run `51646528681` lulus 3/3. Post-merge run `51647201870` selesai SUCCESS 3/3.
+- **Cashbook income reversal UI:** PR #545 merged sebagai `076eeb7d12be5e76b4de07f8eb439fa942cdfd65`; exact-head CI run `51648934995` lulus 3/3 (Web, Go API/database, Browser E2E).
 
 ## Status milestone
 
@@ -1221,3 +1222,15 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Jalur yang tetap BLOCKED oleh kebijakan/sumber kanonis: dues policy, Midtrans (deferred), public publication approval, AspiWa anonymity/moderation/retention, recruitment data model, coaching/attendance, inventory/reservation, notification recipient/retention, global search index/scope, AI provider/action contract, PWA private-data cache policy, dan meeting participant/retention lifecycle.
 - 30 audit discovery bukan 30 fitur selesai. Eksekusi implementasi berikutnya hanya pada gap terkonfirmasi dan read-only projection dari sumber kanonis dengan permission yang sudah tersedia.
 - PR #545 Cashbook income reversal UI: branch direkonsiliasi ke main terbaru; pre-rebase exact-head run `51648069546` lulus 3/3, exact-head rerun wajib lulus sebelum merge.
+
+
+## 25 Desember 2026 — Cashbook income reversal UI merged; Division Operational Portfolio expanded
+
+- PR #545 berhasil di-merge setelah head diverifikasi tetap `2ffe0e7f2d6c65e84b73cc1fce5b4a6042b6557c`, base tidak tertinggal, mergeable=true, dan exact-head CI run `51648934995` lulus 3/3. Merge commit: `076eeb7d12be5e76b4de07f8eb439fa942cdfd65`.
+- PR #546 generasi pertama menemukan dua isu validasi: E2E portofolio sebelumnya ikut dieksekusi pada Web job tanpa API (sudah dipindahkan ke real-API job), dan Go integration test Cashbook report mempunyai false positive karena mencari substring `999` pada seluruh JSON yang juga memuat UUID acak. Exact aggregate dimensions/amounts sudah membuktikan isolasi periode; assertion substring dihapus tanpa melemahkan pemeriksaan agregat.
+- Untuk menghindari branch lama yang tertinggal dari merge PR #545 dan mencegah overwrite progress, implementasi dipindahkan ke branch baru `feat/m2-6-division-operational-portfolio-v2`, berbasis merge commit PR #545.
+- Batch ini menambahkan workspace baca-saja lintas lima divisi (HUMAS, PSDM, MENFOKOM, KESBUD, BUMF) untuk tiga sumber kanonis per Proker: kegiatan, tugas, dan milestone. Setiap sumber menggunakan endpoint project-scoped dan permission masing-masing (`activity.read`, `task.read`, `milestone.read`); 403 hanya menghilangkan sumber yang ditolak, tanpa fallback unscoped.
+- UI menyediakan pemilih jenis sumber, filter divisi/status/pencarian/tanggal, pengurutan tanggal/progres/judul, ringkasan, reset/refresh, dan ekspor CSV formula-safe. Tidak menambah schema, permission, role grant, write route, assignment privat, coaching, attendance, inventory, reservation, publikasi, atau mutasi Finance.
+- Browser E2E mencakup seluruh lima divisi dan ketiga sumber, filter, privasi, serta unduhan CSV saat ada data. 30 unit acceptance di matriks adalah cakupan verifikasi (6 × 5 divisi), bukan klaim 30 fitur telah lulus.
+- Exact-head CI untuk branch v2 belum dijalankan pada saat catatan ini ditulis. Wajib lulus Web checks, Go API/database, dan Browser E2E dengan Go API/PostgreSQL sebelum merge.
+- Midtrans tetap deferred dan tidak termasuk scope pekerjaan aktif.
