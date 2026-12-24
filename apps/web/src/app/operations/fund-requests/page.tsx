@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 type Period = { id: string; period_code: string; name: string; status: string };
@@ -45,6 +45,7 @@ export default function FundRequestWorkspacePage() {
   const [budgetLookupUnavailable, setBudgetLookupUnavailable] = useState(false);
   const [budgetLookupLoading, setBudgetLookupLoading] = useState(false);
   const [items, setItems] = useState<Request[]>([]);
+  const requestLoadSequence = useRef(0);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [references, setReferences] = useState<Record<string, string>>({});
@@ -59,6 +60,10 @@ export default function FundRequestWorkspacePage() {
   const [busyID, setBusyID] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [requestSearch, setRequestSearch] = useState("");
+  const [requestStatus, setRequestStatus] = useState("all");
+  const [evidenceStatus, setEvidenceStatus] = useState("all");
+  const [requestSort, setRequestSort] = useState("newest");
 
   const loadPeriods = useCallback(async () => {
     setLoading(true); setError("");
@@ -69,9 +74,14 @@ export default function FundRequestWorkspacePage() {
     finally { setLoading(false); }
   }, []);
   const loadRequests = useCallback(async (target: string) => {
+    const sequence = ++requestLoadSequence.current;
     if (!target) { setItems([]); return; }
-    try { const result = await api<ListResponse<Request>>(periodPath(target, "/fund-requests")); setItems(result.items); }
-    catch (e) { setItems([]); setError(message(e)); }
+    try {
+      const result = await api<ListResponse<Request>>(periodPath(target, "/fund-requests"));
+      if (sequence === requestLoadSequence.current) setItems(result.items);
+    } catch (e) {
+      if (sequence === requestLoadSequence.current) { setItems([]); setError(message(e)); }
+    }
   }, []);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
 
@@ -195,6 +205,43 @@ export default function FundRequestWorkspacePage() {
       setHistory((x) => ({ ...x, [item.id]: result.items }));
     } catch (e) { setError(message(e)); setHistoryOpen((x) => ({ ...x, [item.id]: false })); }
   }
+  const filteredItems = items.filter((item) => {
+    const query = requestSearch.trim().toLocaleLowerCase("id-ID");
+    const matchesSearch = !query || [item.purpose, item.category_code, item.status, statusLabels[item.status] ?? item.status]
+      .some((value) => value.toLocaleLowerCase("id-ID").includes(query));
+    return matchesSearch && (requestStatus === "all" || item.status === requestStatus) &&
+      (evidenceStatus === "all" || item.evidence_status === evidenceStatus);
+  }).sort((a, b) => {
+    if (requestSort === "oldest") return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+    if (requestSort === "amount_asc") return a.requested_amount - b.requested_amount || a.id.localeCompare(b.id);
+    if (requestSort === "amount_desc") return b.requested_amount - a.requested_amount || a.id.localeCompare(b.id);
+    return b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id);
+  });
+  const requestCounts = items.reduce<Record<string, number>>((counts, item) => {
+    counts[item.status] = (counts[item.status] ?? 0) + 1;
+    return counts;
+  }, {});
+  const visibleAmount = filteredItems.reduce((total, item) => total + item.requested_amount, 0);
+  const hasRequestFilters = requestSearch.trim() !== "" || requestStatus !== "all" || evidenceStatus !== "all";
+  function exportRequestsCSV() {
+    const fields = ["Keperluan", "Kategori", "Nominal", "Status", "Status bukti", "Dibuat"];
+    const cell = (value: string | number) => {
+      let text = String(value ?? "");
+      if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const rows = filteredItems.map((item) => [
+      item.purpose, item.category_code, item.requested_amount, statusLabels[item.status] ?? item.status,
+      item.evidence_status === "provided" ? "Tersedia" : "Menunggu bukti",
+      new Date(item.created_at).toISOString(),
+    ]);
+    const csv = "\uFEFF" + [fields, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url; anchor.download = "permintaan-dana.csv"; anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   const run = (item: Request, suffix: string, body: unknown, success: string) =>
     mutate(item.id, () => api(periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + suffix), { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), success);
 
@@ -230,8 +277,26 @@ export default function FundRequestWorkspacePage() {
           </form>
         </section>}
         {periodID && <section className="member-detail-section"><div className="directory-pagination"><h2>Daftar permintaan</h2><button type="button" onClick={() => void loadRequests(periodID)} disabled={!!busyID}>Muat ulang</button></div>
-          {items.length === 0 ? <p>Belum ada permintaan dana pada periode ini.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Keperluan</th><th>Nominal</th><th>Status</th><th>Bukti</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody>
-            {items.map((item) => <tr key={item.id}>
+          <div className="directory-summary" aria-label="Ringkasan permintaan dana">
+            <p>Total: <strong>{items.length}</strong> · Ditampilkan: <strong>{filteredItems.length}</strong> · Nominal terlihat: <strong>{new Intl.NumberFormat("id-ID").format(visibleAmount)}</strong></p>
+            <p>Draft {requestCounts.draft ?? 0} · Diajukan {requestCounts.submitted ?? 0} · Perlu perbaikan {requestCounts.revision_required ?? 0} · Disetujui {requestCounts.approved ?? 0} · Terverifikasi {requestCounts.verified ?? 0} · Dicairkan {requestCounts.disbursed ?? 0} · Ditolak {requestCounts.rejected ?? 0} · Dibatalkan {requestCounts.cancelled ?? 0}</p>
+          </div>
+          <div className="auth-form" aria-label="Filter permintaan dana">
+            <label htmlFor="fund-request-search">Cari keperluan/kategori/status</label><input id="fund-request-search" value={requestSearch} onChange={(e) => setRequestSearch(e.target.value)} />
+            <label htmlFor="fund-request-status">Status permintaan</label><select id="fund-request-status" value={requestStatus} onChange={(e) => setRequestStatus(e.target.value)}>
+              <option value="all">Semua status</option>{Object.entries(statusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <label htmlFor="fund-request-evidence-status">Status bukti</label><select id="fund-request-evidence-status" value={evidenceStatus} onChange={(e) => setEvidenceStatus(e.target.value)}>
+              <option value="all">Semua bukti</option><option value="provided">Tersedia</option><option value="waiting_for_evidence">Menunggu bukti</option>
+            </select>
+            <label htmlFor="fund-request-sort">Urutkan</label><select id="fund-request-sort" value={requestSort} onChange={(e) => setRequestSort(e.target.value)}>
+              <option value="newest">Terbaru</option><option value="oldest">Terlama</option><option value="amount_desc">Nominal terbesar</option><option value="amount_asc">Nominal terkecil</option>
+            </select>
+            <div><button type="button" onClick={() => { setRequestSearch(""); setRequestStatus("all"); setEvidenceStatus("all"); setRequestSort("newest"); }}>Reset filter</button>
+              <button type="button" onClick={exportRequestsCSV} disabled={filteredItems.length === 0}>Ekspor CSV ({filteredItems.length})</button></div>
+          </div>
+          {items.length === 0 && !hasRequestFilters ? <p>Belum ada permintaan dana pada periode ini.</p> : filteredItems.length === 0 ? <p>Tidak ada permintaan yang cocok dengan filter.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Keperluan</th><th>Nominal</th><th>Status</th><th>Bukti</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody>
+            {filteredItems.map((item) => <tr key={item.id}>
               <td>{item.purpose}<br /><small>{item.category_code}</small></td><td>{new Intl.NumberFormat("id-ID").format(item.requested_amount)}</td>
               <td>{statusLabels[item.status] ?? item.status}</td><td>{item.evidence_status === "provided" ? "Tersedia" : "Menunggu bukti"}</td><td>{new Date(item.created_at).toLocaleString("id-ID")}</td>
               <td>

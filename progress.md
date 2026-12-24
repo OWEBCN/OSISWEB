@@ -1280,3 +1280,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Root cause: multiplying attacker-controlled image width and height as signed int64 could overflow and bypass the 40 MP guard. The replacement retains division-based overflow-safe validation before full decode and 34 boundary/regression cases.
 - Ported files: `content_inspection.go`, `content_inspection_test.go`, `m2.4-finance-core.md`, and the 34-case evidence dimension matrix. No upload size, file allowlist, scanner, storage provider, role, permission, or database policy changes.
 - This is a fresh exact-head validation after rebase/port; the previous PR #553 3/3 result is evidence for the identical code before base reconciliation, not a substitute for this branch's CI. PR #553 remains open pending replacement PR validation and supersession.
+
+
+## 25 Desember 2026 — Reconciliation after PR #552 and evidence guard merge
+
+- PR #552 was merged to `main` as merge base `579b3874794ee73995788fd870ae9281e84b774a`; exact-head run `51657335169` passed Web, Go API/database, and Browser E2E (3/3). Post-merge push run `51657944229` passed 3/3. This supersedes earlier historical notes above that still say #552 is open or pending.
+- PR #555 (replacement for superseded #553) passed exact-head CI run `51658098822` 3/3 on unchanged head `7125c909e00759213379083ffc11ee399a04b8ed` and was merged. Merge commit: `a20b3577c4cbb439a32b7cbed9b8fa1cff713d0e`. It adds overflow-safe evidence image dimension checks and 34 boundary cases without changing upload policy or scanner/provider assumptions.
+- PR #553 is superseded by #555; original PR #554 is superseded by Fund Request replacement work. Keep one authoritative progress file.
+
+## 25 Desember 2026 — Fund Request Workspace controls (replacement v3)
+
+- The #556 Browser E2E run `51658362283` failed one new test while 20 other tests passed. Exact cause: the workspace rendered the generic empty-period state before considering active filters when the API returned an empty list; the test expected the filtered-empty state after entering a no-match query.
+- Replacement branch `feat/fund-request-workspace-controls-v3` is based on current `main`, carries the 36-unit Fund Request workspace controls, preserves #552's merged E2E/CI work, and fixes the empty-list/active-filter state distinction. Real-API E2E test is added to the API/PostgreSQL job exclusion list for the API-less Web job.
+- Controls: search by purpose/category/status; lifecycle and evidence filters; four deterministic sorts; total/visible counts; visible nominal total; full-list status summary; reset; formula-safe filtered CSV; and stale-response protection on period changes.
+- Exact-head CI 3/3 remains required before merge. No API/schema/permission/role/account-code/dues-policy/payment-provider changes. Midtrans remains deferred.
