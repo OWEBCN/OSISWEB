@@ -108,6 +108,7 @@ export default function OperationsCashbookPage() {
     if (ledgerSort === "number_asc") return a.transaction_number - b.transaction_number || a.id.localeCompare(b.id);
     return b.occurred_at.localeCompare(a.occurred_at) || b.transaction_number - a.transaction_number || a.id.localeCompare(b.id);
   });
+  const ledgerAmountsSafe = filteredEntries.every((entry) => Number.isSafeInteger(entry.amount) && entry.amount >= 0);
   const hasLedgerFilters = ledgerSearch.trim() !== "" || ledgerDirection !== "all" || ledgerType !== "all" ||
     ledgerCurrency !== "all" || ledgerAccount !== "all" || ledgerCategory !== "all" || ledgerFrom !== "" || ledgerTo !== "";
   const ledgerSummary = filteredEntries.reduce<Record<string, { incoming: number; outgoing: number; count: number; precisionSafe: boolean }>>((summary, entry) => {
@@ -163,7 +164,7 @@ export default function OperationsCashbookPage() {
 
   const loadEntries = useCallback(async (targetPeriodID: string) => {
     const sequence = ++entryLoadSequence.current;
-    if (!targetPeriodID) { setEntries([]); return; }
+    if (!targetPeriodID) { setEntries([]); setLoadingEntries(false); return; }
     setLoadingEntries(true); setError("");
     try {
       const response = await apiRequest<ListResponse<CashbookEntry>>("/api/v1/operations/periods/" + encodeURIComponent(targetPeriodID) + "/cashbook");
@@ -310,8 +311,9 @@ export default function OperationsCashbookPage() {
               <label htmlFor="cashbook-from">Dari tanggal</label><input id="cashbook-from" type="date" value={ledgerFrom} onChange={(event) => setLedgerFrom(event.target.value)} />
               <label htmlFor="cashbook-to">Sampai tanggal</label><input id="cashbook-to" type="date" value={ledgerTo} onChange={(event) => setLedgerTo(event.target.value)} />
               <label htmlFor="cashbook-sort">Urutkan</label><select id="cashbook-sort" value={ledgerSort} onChange={(event) => setLedgerSort(event.target.value)}><option value="newest">Terbaru</option><option value="oldest">Terlama</option><option value="amount_desc">Nominal terbesar</option><option value="amount_asc">Nominal terkecil</option><option value="number_asc">Nomor transaksi</option></select>
-              <div><button type="button" onClick={resetLedgerFilters}>Reset filter</button><button type="button" onClick={exportLedgerCSV} disabled={filteredEntries.length === 0}>Ekspor CSV ({filteredEntries.length})</button></div>
+              <div><button type="button" onClick={resetLedgerFilters}>Reset filter</button><button type="button" onClick={exportLedgerCSV} disabled={filteredEntries.length === 0 || !ledgerAmountsSafe}>Ekspor CSV ({filteredEntries.length})</button></div>
             </div>
+            {!ledgerAmountsSafe && filteredEntries.length > 0 && <p role="alert">Ekspor dinonaktifkan karena ada nominal di luar presisi integer aman browser.</p>}
             {loadingEntries ? <p role="status">Memuat transaksi…</p> : entries.length === 0 && !hasLedgerFilters ? (
               <p className="directory-empty">Belum ada transaksi pada periode ini.</p>
             ) : filteredEntries.length === 0 ? (
