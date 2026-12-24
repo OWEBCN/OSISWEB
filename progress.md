@@ -1311,3 +1311,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head CI run `51661156235` on earlier Cashbook head `e2200eeb215fc46b87533b5c09c22d93f9b9ebc3` failed two Browser E2E tests because the new filter select duplicated the existing form label `Kode akun`. The form fields in both the new ledger-controls test and existing income/reversal test now use stable IDs; this addresses the actual strict-locator failure. The corrected branch has fresh CI runs pending, and no product/API behavior changed for this test fix.
 
 - PR #559 exact-head run `51661902620` on head `d9164c06aaf3df4bff52208ae1d83fceb9b4a7dc` is now registered and all three jobs (Web, Go API/database, Browser E2E) are in progress. Earlier runs on prior heads are superseded.
+
+
+## 25 Desember 2026 — Cashbook Ledger Workspace merged (PR #559)
+
+- PR #559 merged to `main` as `084570a23c3fc933e4c3e7d4e9bb89244514a671` from exact head `85097b19cd643d2458f25e1043b7d96e3dfa7b30`; exact-head CI run `51661994469` passed all three jobs (Web, Go API/database, Browser E2E with Go API/PostgreSQL).
+- The Cashbook ledger workspace adds search, direction/type/currency/account/category filters, inclusive local-calendar date bounds, five deterministic sorts, loaded/visible counts, currency-separated incoming/outgoing summaries, reset, and formula-safe filtered CSV. It does not claim a full-ledger aggregation beyond the canonical endpoint response and disables financial summaries/export when browser integer precision is unsafe.
+- Post-merge push CI run `51666319902` is queued; post-merge validation is not yet complete.
+- PR #560 Budget Plan Workspace controls had an exact-head Browser E2E failure on the prior head because the test's non-exact `Cakupan` locator matched both the create-form selector and the `Cakupan anggaran` filter. The test was corrected to exact label matching and `progress.md` updated on its branch. The updated head requires fresh 3/3 CI and must be rebased/ported onto the new main after PR #559; do not merge the stale-base branch.
