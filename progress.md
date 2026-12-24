@@ -1,3 +1,14 @@
+## Final merge checkpoint — 24 December 2026
+
+- PR #523 atomic Fund Request disbursement to append-only Cashbook merged as `23a37a168890283f012492e58c7ab81f091d20a8`; exact-head required checks passed 3/3.
+- PR #526 Midtrans Snap adapter foundation merged as `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`; exact-head checks and post-merge main checks passed 3/3.
+- PR #525 read-only Proker calendar merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`; exact-head checks and post-merge main checks passed 3/3.
+- PR #522 period-closure database-trigger and route-inventory evidence merged as `b47caa37baabb543f6bdce7177b942460f3c7b0e`; exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E checks passed 3/3.
+- Post-merge validation for PR #522 is running on this main commit. This checkpoint supersedes earlier notes that described PR #522 as pending.
+- Current merged delivery in this wave: atomic Fund Request/Cashbook disbursement, Midtrans Snap adapter foundation, read-only Proker calendar projection, and period-closure race evidence documentation. It does not mean Finance MVP, M2.5, or the wider OWEB roadmap is complete.
+
+---
+
 ## Verified merge checkpoint — 24 December 2026
 
 - PR #523 atomic Fund Request disbursement to append-only Cashbook merged to main as `23a37a168890283f012492e58c7ab81f091d20a8`. Its exact rebased head passed Web, Go API/database, and real-API/PostgreSQL Browser E2E before merge.
@@ -7,14 +18,14 @@
 
 ---
 
-## PR #526 Midtrans Snap adapter merged — 24 December 2026
+## PR #526 Midtrans Snap adapter merged — 24 December 2026 (historical detail)
 
 - PR #526 merged after all three required checks passed on exact head `1716b716a5d06e6cc10ad10a8d47d80d041886bf`: Web, Go API/database, and real-API/PostgreSQL Browser E2E. Merge commit: `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`.
 - This is an adapter foundation only: no credentials, payment/webhook route, invoice/dues schema, reconciliation, or Cashbook income posting. Billing rules remain undecided.
 
-## PR #525 M2.5 read-only Proker calendar — exact-head validation — 24 December 2026
+## Historical CI note for PR #525 M2.5 read-only Proker calendar — superseded 24 December 2026
 
-- Rebased on main after PR #526; exact head `f20b7d6c68548d9581feb6d48029824514d54128` is running CI. Web and Go API/database passed; real-API/PostgreSQL Browser E2E remains in progress.
+- This was an interim pre-merge snapshot. Superseded: PR #525 merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`; exact-head and post-merge checks passed 3/3.
 - Do not merge until all three checks pass on the current exact head.
 
 ---
