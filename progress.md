@@ -104,6 +104,18 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 
 ## Riwayat lengkap implementasi dan keputusan
 
+## 24 Desember 2026 — Pemisahan status dan riwayat dokumentasi (PR #529)
+
+- PR #529 merged sebagai `218073c39d607dcd5ea71b5c42cf4c5a35d12dc8`.
+- Root `progress.md` diringkas menjadi satu snapshot status terkini lintas milestone; riwayat implementasi/keputusan tetap di dokumen ini.
+- Snapshot status aktif yang tersalin berulang di bagian awal arsip dihapus; detail teknis tetap berada di spesifikasi modul.
+- Exact-head CI lulus 3/3: Web, Go API/database, dan Browser E2E dengan Go API/PostgreSQL.
+
+
+> Dokumen ini hanya mencatat peristiwa implementasi, keputusan, dan bukti validasi secara kronologis.
+> Status terbaru, blocker aktif, dan pekerjaan berikutnya hanya dicatat di `progress.md`.
+> Jangan menyalin snapshot status ke dokumen ini. Catatan lama di bagian arsip dipertahankan sebagai jejak historis.
+
 ## 24 Desember 2026 — Konsolidasi seluruh progres ke satu dokumen (PR #530)
 
 - PR #530 merged sebagai `9613eb6198004685f3ad458626e5d9d169f08427`.
@@ -116,18 +128,6 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 - Menambahkan reversal offset tepat untuk transaksi income dalam periode yang sama; ledger/event/audit tetap atomik dan append-only.
 - Pengujian PostgreSQL HTTP mencakup duplikasi, reversal-of-reversal, aktor tanpa izin, periode archived, dan substitusi ID lintas periode.
 - Exact-head CI run `51590793488` lulus 3/3; post-merge run `51591459454` sedang berjalan pada saat snapshot ini.
-
-## 24 Desember 2026 — Pemisahan status dan riwayat dokumentasi (PR #529)
-
-- PR #529 merged sebagai `218073c39d607dcd5ea71b5c42cf4c5a35d12dc8`.
-- Root `progress.md` diringkas menjadi satu snapshot status terkini lintas milestone; riwayat implementasi/keputusan tetap di dokumen ini.
-- Snapshot status aktif yang tersalin berulang di bagian awal arsip dihapus; detail teknis tetap berada di spesifikasi modul.
-- Exact-head CI lulus 3/3: Web, Go API/database, dan Browser E2E dengan Go API/PostgreSQL.
-
-
-> Dokumen ini hanya mencatat peristiwa implementasi, keputusan, dan bukti validasi secara kronologis.
-> Status terbaru, blocker aktif, dan pekerjaan berikutnya hanya dicatat di `progress.md`.
-> Jangan menyalin snapshot status ke dokumen ini. Catatan lama di bagian arsip dipertahankan sebagai jejak historis.
 
 ## 24 Desember 2026 — Atomic disbursement ke Cashbook (PR #523)
 
