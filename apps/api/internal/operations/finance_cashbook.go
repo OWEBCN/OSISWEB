@@ -250,3 +250,124 @@ func isUpperAlpha(value string) bool {
 	}
 	return true
 }
+
+
+// cashbookReversalInput captures an auditable reason and posting time for an
+// exact offset of one original cashbook transaction.
+type cashbookReversalInput struct {
+	Reason string `json:"reason"`
+	OccurredAt string `json:"occurred_at"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+func (h *Handler) postCashbookReversal(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	scope, ok := authz.ScopeFromContext(r.Context())
+	transactionID := strings.TrimSpace(r.PathValue("transactionID"))
+	if !ok || scope.Type != authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) || !validOperationsUUID(transactionID) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	var input cashbookReversalInput
+	if !decodeBudgetJSON(w, r, &input) { return }
+	input.Reason = strings.TrimSpace(input.Reason)
+	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
+	occurredAt, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(input.OccurredAt))
+	if input.Reason == "" || len(input.Reason) > 1900 ||
+		input.IdempotencyKey == "" || len(input.IdempotencyKey) > 120 || parseErr != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	actor, ok := budgetActor(r, "finance.cashbook.reversed")
+	if !ok {
+		writeOperationsError(w, http.StatusUnauthorized)
+		return
+	}
+	actor.ReasonCode = "manual_reversal"
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
+
+	var originalType, originalDirection, currency, account, category string
+	var amount int64
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT transaction_type,direction,amount,currency_code,account_code,category_code
+		FROM finance.cashbook_transactions
+		WHERE id=$1::uuid AND period_id=$2::uuid
+		FOR UPDATE
+	`, transactionID, scope.PeriodID).Scan(
+		&originalType, &originalDirection, &amount, &currency, &account, &category,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if originalType != "income" {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	var alreadyReversed bool
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT EXISTS(
+			SELECT 1 FROM finance.cashbook_transactions
+			WHERE reverses_transaction_id=$1::uuid AND period_id=$2::uuid
+		)
+	`, transactionID, scope.PeriodID).Scan(&alreadyReversed); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if alreadyReversed {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	direction := "in"
+	if originalDirection == "in" { direction = "out" }
+	description := "Reversal of " + transactionID + ": " + input.Reason
+	var reversalID string
+	var transactionNumber int64
+	err = tx.QueryRowContext(r.Context(), `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,
+			reverses_transaction_id,created_by
+		) VALUES($1::uuid,'reversal',$2,$3,$4,$5,$6,$7,$8,$9,$10::uuid,$11::uuid)
+		ON CONFLICT DO NOTHING
+		RETURNING id::text,transaction_number
+	`, scope.PeriodID, direction, amount, currency, account, category,
+		description, occurredAt, input.IdempotencyKey, transactionID,
+		actor.ActorUserID).Scan(&reversalID, &transactionNumber)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	actor.EntityType = "cashbook_transaction"
+	actor.EntityID = reversalID
+	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeOperationsJSON(w, http.StatusCreated, map[string]any{
+		"id": reversalID, "transaction_number": transactionNumber,
+		"transaction_type": "reversal", "direction": direction,
+		"reverses_transaction_id": transactionID,
+	})
+}
