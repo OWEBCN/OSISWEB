@@ -1,3 +1,13 @@
+
+## Manual cashbook income posting — 24 December 2026
+
+- PR #528 adds a period-scoped, permission-gated manual income endpoint using the existing `finance.cashbook.post` catalog entry. No production role grants or account/category catalog are added.
+- Requires explicit positive integer amount, currency, account code, category code, description, RFC3339 occurrence time, and idempotency key. Duplicate retries conflict without duplicate ledger/event/audit rows.
+- Ledger insert, database-generated immutable cashbook event, and audit event are atomic under the writable-period lock. PostgreSQL integration tests cover success, idempotency, invalid amount, anonymous and default-deny actors.
+- This does not settle dues policy or add Midtrans webhook/reconciliation. Validation on the rebased PR head remains pending.
+
+---
+
 ## Final merge checkpoint — 24 December 2026
 
 - PR #523 atomic Fund Request disbursement to append-only Cashbook merged as `23a37a168890283f012492e58c7ab81f091d20a8`; exact-head required checks passed 3/3.
