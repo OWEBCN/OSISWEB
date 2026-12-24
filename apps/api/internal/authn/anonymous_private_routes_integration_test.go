@@ -39,10 +39,10 @@ func TestPrivateAuthenticationAndRecoveryEndpointsRejectAnonymousRequests(t *tes
 		body   string
 	}{
 		{name: "private profile", method: http.MethodGet, path: "/api/v1/auth/me"},
-		{name: "password change", method: http.MethodPost, path: "/api/v1/auth/password/change", body: `{"current_password":"old","new_password":"new"}`},
+		{name: "password change", method: http.MethodPost, path: "/api/v1/auth/password/change", body: `{"current_password":"old","new_password":"New-Strong-Passphrase-2026!"}`},
 		{name: "MFA enrollment start", method: http.MethodPost, path: "/api/v1/auth/mfa/enroll/start", body: `{}`},
 		{name: "MFA enrollment confirm", method: http.MethodPost, path: "/api/v1/auth/mfa/enroll/confirm", body: `{"code":"123456"}`},
-		{name: "recovery code rotation", method: http.MethodPost, path: "/api/v1/auth/mfa/recovery-codes/rotate", body: `{"code":"123456"}`},
+		{name: "recovery code rotation", method: http.MethodPost, path: "/api/v1/auth/mfa/recovery-codes/rotate", body: `{"totp_code":"123456"}`},
 		{name: "admin recovery user search", method: http.MethodGet, path: "/api/v1/admin/users"},
 		{name: "Pembina reset request list", method: http.MethodGet, path: "/api/v1/pembina/mfa-reset-requests"},
 		{name: "admin password recovery", method: http.MethodPost, path: "/api/v1/admin/users/" + userID + "/recover-password", body: `{"reason":"anonymous boundary test"}`},
