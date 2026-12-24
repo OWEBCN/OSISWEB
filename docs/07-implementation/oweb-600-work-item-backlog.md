@@ -737,7 +737,7 @@ These items expand the broad module lanes into concrete role workflows found in 
 
 ## Baseline update — 24 December 2026 (member/Secretariat E2E and authentication evidence)
 
-- Verified main after PR #505 and #506 merges: `834556c3364798358c7672a4e32bbd8d62e9e893`. PR #505 exact-head CI `51551019862` and post-merge CI `51551809681` both passed 3/3. PR #506 exact-head CI `51552600030` passed 3/3, including 11 real-API Browser E2E tests; post-merge run `51553445864` was still running at the time of this update and must be checked separately.
+- Verified main after PR #505 and #506 merges: `834556c3364798358c7672a4e32bbd8d62e9e893`. PR #505 exact-head CI `51551019862` and post-merge CI `51551809681` both passed 3/3. PR #506 exact-head CI `51552600030` passed 3/3, including 11 real-API Browser E2E tests; post-merge run `51553445864` completed SUCCESS 3/3.
 - Evidence-backed PASS rows added: OWB-001, OWB-002, OWB-003, OWB-008 (login/session positive flow, post-logout denial, generic invalid-credential response, audit/no-store/redaction) and OWB-333 (member directory permission-aware rendering and scoped detail/history UI).
 - Current matrix count: 39 PASS, 561 UNVERIFIED, 0 FIX/BLOCKED/NOT-APPLICABLE. UNVERIFIED means verification evidence is incomplete, not that a defect is confirmed.
 - PR #507 documentation reconciliation is still open; its changes do not alter application runtime behavior or production authorization. Re-read root progress.md and GitHub before treating this baseline as current after subsequent merges.

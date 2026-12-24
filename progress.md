@@ -4,7 +4,7 @@
 
 - Verified current main: `fd5d72745be728c6321eae73ca18545f3f6dac17`. This supersedes the older baseline references in the historical sections below.
 - PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17` from exact head `334fe41904dc6dbd9318957b28eb99af3092863d`. Exact-head run `51551019862` passed all three required jobs (Web, Go API/database, Browser E2E; 10 browser tests passed). Post-merge push run `51551809681` completed SUCCESS 3/3.
-- PR #506 — merged as `834556c3364798358c7672a4e32bbd8d62e9e893` from exact head `2fa3927b64fc25a7d14bb1f02a840c9c56ee8c6f`. Exact-head CI run `51552600030` passed 3/3; Browser E2E passed 11 tests. Post-merge push run `51553445864` is pending final verification.
+- PR #506 — merged as `834556c3364798358c7672a4e32bbd8d62e9e893` from exact head `2fa3927b64fc25a7d14bb1f02a840c9c56ee8c6f`. Exact-head CI run `51552600030` passed 3/3; Browser E2E passed 11 tests. Post-merge push run `51553445864` completed SUCCESS 3/3: Web, Go API/database, and real-API Browser E2E.
 - PR #507 — documentation reconciliation is open and based on current main. Scope spans root README, Web README, Database README, docs index, historical progress header, .env.example, verification backlog, and this progress record. Its exact current head and required CI checks must be read from the PR immediately before merge; this file records the scope and merge gate, not a self-referential branch SHA.
 - PRs #505 and #506 are merged and exact-head plus post-merge CI are being tracked separately. PR #507 remains open; verify its final exact-head CI and mergeability before merge, then verify post-merge CI.
 - The 600-row verification matrix currently has 39 PASS and 561 UNVERIFIED rows. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
@@ -129,3 +129,8 @@ Scope of this wave:
 - The backlog now has a dated 24 December baseline update after PR #505/#506 merges at `834556c3364798358c7672a4e32bbd8d62e9e893`. The older 23 December baseline is explicitly labelled historical.
 - The matrix's current evidence count remains 39 PASS and 561 UNVERIFIED out of 600. Five PASS rows were added only where direct test files and exact-head/post-merge CI supported the narrow claim.
 - PR #506 post-merge run `51553445864` was still in progress at the time of this record. Do not mark the post-merge gate complete until all three jobs pass.
+
+## PR #506 post-merge CI verification — 24 December 2026
+
+- Post-merge push run `51553445864` completed SUCCESS 3/3 on main after merge commit `834556c3364798358c7672a4e32bbd8d62e9e893`: Web checks, Go API/database, and Browser E2E with Go API/PostgreSQL.
+- PR #506 is fully verified through exact-head CI `51552600030` (3/3; 11 browser tests passed) and post-merge CI `51553445864` (3/3). This closes the Secretariat register UI coverage work package within the tested scope.
