@@ -654,14 +654,24 @@ func TestMemberPeriodWriteLockSerializesOnPeriodRow(t *testing.T) {
 	if !waiting {
 		t.Fatal("member writer did not wait for the authoritative period row lock")
 	}
-	if err := closer.Commit(); err != nil { t.Fatalf("release period lock: %v", err) }
+	if _, err := closer.Exec("UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", draftPeriodID); err != nil {
+		t.Fatalf("archive period while holding parent lock: %v", err)
+	}
+	if err := closer.Commit(); err != nil { t.Fatalf("commit period archival: %v", err) }
 	select {
 	case err := <-result:
-		if err != nil { t.Fatalf("writer lock after period lock release: %v", err) }
+		if err != errMemberWritablePeriodArchived {
+			t.Fatalf("member writer after archival won parent lock=%v, want %v", err, errMemberWritablePeriodArchived)
+		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("member writer did not resume after period lock release")
+		t.Fatal("member writer did not resume after period archival committed")
 	}
 	if err := writer.Rollback(); err != nil { t.Fatalf("rollback writer transaction: %v", err) }
+	var finalStatus string
+	if err := f.db.QueryRow("SELECT status FROM organization.periods WHERE id=$1::uuid", draftPeriodID).Scan(&finalStatus); err != nil {
+		t.Fatalf("read period status after close race: %v", err)
+	}
+	if finalStatus != "archived" { t.Fatalf("period status=%q after close race, want archived", finalStatus) }
 }
 
 func TestMemberPeriodWriteLockAllowsActivePeriod(t *testing.T) {
