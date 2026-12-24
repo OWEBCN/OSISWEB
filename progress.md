@@ -4,9 +4,9 @@
 
 - Verified current main: `fd5d72745be728c6321eae73ca18545f3f6dac17`. This supersedes the older baseline references in the historical sections below.
 - PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17` from exact head `334fe41904dc6dbd9318957b28eb99af3092863d`. Exact-head run `51551019862` passed all three required jobs (Web, Go API/database, Browser E2E; 10 browser tests passed). Post-merge push run `51551809681` completed SUCCESS 3/3.
-- PR #506 — current head `2fa3927b64fc25a7d14bb1f02a840c9c56ee8c6f`, reconciled with current main and includes the app-specific `.auth-error` assertion. Latest exact-head run `51552600030`: all three jobs IN_PROGRESS at last check. Earlier runs on superseded heads are not merge evidence.
+- PR #506 — merged as `834556c3364798358c7672a4e32bbd8d62e9e893` from exact head `2fa3927b64fc25a7d14bb1f02a840c9c56ee8c6f`. Exact-head CI run `51552600030` passed 3/3; Browser E2E passed 11 tests. Post-merge push run `51553445864` is pending final verification.
 - PR #507 — documentation reconciliation is open and based on current main. Scope spans root README, Web README, Database README, docs index, historical progress header, .env.example, verification backlog, and this progress record. Its exact current head and required CI checks must be read from the PR immediately before merge; this file records the scope and merge gate, not a self-referential branch SHA.
-- PR #505 is fully validated through exact-head and post-merge CI. PRs #506 and #507 remain open; recheck exact heads, all required checks, and mergeability before merging. Verify post-merge CI for each.
+- PRs #505 and #506 are merged and exact-head plus post-merge CI are being tracked separately. PR #507 remains open; verify its final exact-head CI and mergeability before merge, then verify post-merge CI.
 - The 600-row verification matrix currently has 39 PASS and 561 UNVERIFIED rows. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
 - No production authorization, finance posting, database schema, hosting, object-storage, scanner, or period-closure behavior was changed in this work.
 
@@ -25,7 +25,7 @@ Last verified: 24 December 2026 (Asia/Jakarta).
 
 ## Repository baseline
 
-- Current `main` at the latest reconciliation: `fd5d72745be728c6321eae73ca18545f3f6dac17`.
+- Current `main` at the latest reconciliation: `834556c3364798358c7672a4e32bbd8d62e9e893`.
 - This root file is the rolling authoritative status snapshot.
 - Detailed implementation history, decisions, CI evidence, and prior waves: [`docs/PROJECT_PROGRESS.md`](docs/PROJECT_PROGRESS.md).
 - Verification matrix: [`docs/07-implementation/oweb-600-work-item-backlog.md`](docs/07-implementation/oweb-600-work-item-backlog.md). The 600 rows are verification units, not a claim that 600 defects exist. `UNVERIFIED` is not a confirmed defect.
@@ -117,3 +117,9 @@ Scope of this wave:
 - Marked OWB-001, OWB-002, OWB-003, and OWB-008 PASS using the existing PostgreSQL-backed login audit/rate-limit integration test and real-API browser login/session E2E. Evidence covers successful session creation, secure cookie attributes, authenticated /me, logout revocation, post-logout 401, generic invalid-credential responses, no-store headers, audit actor/request metadata, and credential redaction.
 - These are narrow evidence updates, not a blanket authentication security certification. Session expiry/rotation, all MFA/recovery concurrency paths, locked/disabled account combinations, malformed/boundary inputs, and other authn cases remain unverified.
 - Verified backlog row count after this update: 39 PASS, 561 UNVERIFIED out of 600; no row is promoted without linked test evidence and passing exact-head/post-merge CI.
+
+## PR #506 merge update — 24 December 2026
+
+- PR #506 merged after exact-head CI run `51552600030` completed SUCCESS 3/3. Browser E2E passed 11 tests, including the authorized Secretariat register scenario; Go API/database and Web checks also passed.
+- Merge commit: `834556c3364798358c7672a4e32bbd8d62e9e893`. Post-merge push CI run `51553445864` was queued at the time of this update and must reach 3/3 before post-merge validation is complete.
+- The PR branch was reconciled with current main after PR #505 to avoid overlapping CI workflow edits; the final PR diff against current main contains only the intended CI registration and Secretariat E2E test.
