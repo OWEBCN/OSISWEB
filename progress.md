@@ -1265,3 +1265,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Follow-up correctness guard: Fund Request list now ignores out-of-order responses from an older selected period using a monotonically increasing request sequence. This prevents a slow previous-period response from replacing the currently selected period's rows; no API scope or permission behavior changes. Commit `d831ad44bc3a689fcfb5d3d4c3839bc0021e4331`.
 
 - PR #554 latest exact-head `ed0199e4772ac5ca836ddbf118e612aacb81d53c`; CI run `51657801439` is active with Web, Go API/database, and Browser E2E jobs all running. No merge before all three succeed and the exact head is reverified.
+
+- Run awal PR #554 `51657801439` menemukan konfigurasi CI: tes Browser E2E Fund Request baru ikut dieksekusi pada Web-only job tanpa Go API (login gagal karena API tidak berjalan). Workflow `.github/workflows/ci.yml` kini mengecualikan nama tes tersebut dari Web-only job agar tes dijalankan pada Browser E2E real API/PostgreSQL. Perbaikan pada commit `2f5f630acbd32c5cf61a4b4723f083f472d3cae4`; exact-head CI baru wajib 3/3.
