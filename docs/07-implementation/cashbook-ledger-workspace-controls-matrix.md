@@ -44,6 +44,7 @@ Status: implemented on branch `feat/cashbook-ledger-workspace-controls`; exact-h
 | 38 | Reset clears currency/account/category filters | Real-API Browser E2E |
 | 39 | Reset clears date bounds and restores default sort | Real-API Browser E2E |
 | 40 | Empty filtered result has explicit message and disables CSV | Real-API Browser E2E |
+| 41 | CSV is disabled when a visible amount exceeds safe integer precision | Client-side safety guard |
 
 ## CSV safety and scope
 
