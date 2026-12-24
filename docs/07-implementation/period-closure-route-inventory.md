@@ -1352,3 +1352,48 @@ Rechecked against current `main`:
 - The historical-read compatibility gap remains separate: current member history/scope resolution must not be assumed to expose archived records. Do not broaden member or Secretariat read authorization without an explicit period-scoped contract and PostgreSQL authorization tests.
 - This is a bounded source/test reconciliation. It does not claim a complete repository-wide writer audit, period-close endpoint/UI, trusted period-bound Pembina provenance, production DB least-privilege verification, or deployment readiness.
 - No runtime behavior, schema, permission, role grant, route registration, UI, or production infrastructure is changed by this documentation-only update.
+
+
+## Operations mutation-handler source sweep — 24 December 2026
+
+A fresh handler-level source sweep was performed against `main` at `c4310ea12c93dd6db9f681def69ca13215b97003`. It covered the registered Operations route handlers and their implementation files, including compact/minified handler declarations that are easy to miss in a line-oriented review.
+
+### Current source finding
+
+Every period-bound Operations mutation handler located in the following implementation files acquires the authoritative parent-period lock in its transaction, either directly through `lockWritablePeriod` or through `lockWritableProject` / `lockWritableActivity` (which resolve the parent period, lock it first, then lock and revalidate the parent resource):
+
+- Proker lifecycle: `create.go`, `update.go`, `workflow.go`, `amendments.go`.
+- Checklist and templates: `checklist.go`, `checklist_templates_admin.go`.
+- Activities and child resources: `activities.go`, `milestones.go`, `tasks.go`.
+- Committee and project roles: `committee.go`, `project_roles.go`.
+- Issues: `issues.go` (`createProkerIssue` and `updateProkerIssue` both call `lockWritableProject`; this source is compactly formatted and must be included in automated/manual sweeps).
+- Secretariat: `correspondence.go`, `documents.go`.
+- Finance: `finance_budget.go` and `finance_fund_request.go`.
+
+Read-only handlers and scope resolvers are not counted as mutation handlers. The finance cashbook HTTP file is read-only. The current fund-request disbursement handler changes the request status and writes its workflow/audit events, but it does **not** insert a cashbook ledger row; the API-level source-to-ledger posting integration remains unimplemented and must not be represented as complete.
+
+### Lock order confirmed in helpers
+
+- `period_lock.go:18-33`: `lockWritablePeriod` obtains `organization.periods FOR UPDATE` and rejects archived/missing periods.
+- `period_lock.go:35-44`: `lockWritableProject` resolves the Proker period, locks the period, then locks/revalidates the Proker.
+- `period_lock.go:46-59`: `lockWritableActivity` resolves the activity's period/project, locks the period, then the Proker, then the activity.
+- Finance budget and fund-request mutation methods start serializable transactions and call `lockWritablePeriod` before locking the finance document/request row.
+- Issue create/update call `lockWritableProject` before validating and mutating issue state.
+
+### Existing PostgreSQL concurrency evidence
+
+- `period_lock_integration_test.go`: a writer blocked behind the parent period lock resumes with archived-period rejection after archival commits.
+- `project_period_lock_integration_test.go`: project writer uses the same parent-first lock and rejects after closure wins.
+- `activity_period_lock_integration_test.go`: activity writer uses period → Proker → activity order and rejects after closure wins.
+- `member/mutations_integration_test.go`: member writer close-race assertion is being strengthened in PR #509; that PR is not merged as of this audit.
+
+### Remaining evidence gaps — do not overstate this finding
+
+This source sweep confirms the period-lock call path for the Operations mutation handlers reviewed. It does **not** prove that every route has a dedicated end-to-end archived-period test, nor does it cover every non-Operations package, database trigger, SQL principal, scheduled/background worker, or production database privilege. In particular:
+
+1. Add endpoint-level PostgreSQL close-vs-write tests for finance budget and fund-request mutations, beyond the shared lock helper/source-call evidence.
+2. Complete separate sweeps for any background worker and non-Operations writer not listed above.
+3. Verify trigger/function lock ordering and database grants against the selected production infrastructure; that infrastructure is still unselected.
+4. Preserve the approved rule that archived periods are final and cannot be reopened; this audit grants no new permissions or emergency exception.
+
+No runtime behavior, schema, authorization, permissions, role grants, UI, or production infrastructure is changed by this documentation-only reconciliation.
