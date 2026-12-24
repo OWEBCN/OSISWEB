@@ -1263,3 +1263,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #554 dibuka: https://github.com/OWEBCN/OSISWEB/pull/554. Matriks `docs/07-implementation/fund-request-workspace-controls-matrix.md` memecah scope menjadi 36 acceptance units; commit matriks `f364ea01fa9ef5271864556aac560305139eee73`. CI exact-head masih menunggu workflow terdaftar.
 
 - Follow-up correctness guard: Fund Request list now ignores out-of-order responses from an older selected period using a monotonically increasing request sequence. This prevents a slow previous-period response from replacing the currently selected period's rows; no API scope or permission behavior changes. Commit `d831ad44bc3a689fcfb5d3d4c3839bc0021e4331`.
+
+- PR #554 latest exact-head `ed0199e4772ac5ca836ddbf118e612aacb81d53c`; CI run `51657801439` is active with Web, Go API/database, and Browser E2E jobs all running. No merge before all three succeed and the exact head is reverified.
