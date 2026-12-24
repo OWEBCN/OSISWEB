@@ -2,7 +2,7 @@
 
 ## Latest correction — 24 December 2026 (16:31 Asia/Jakarta)
 
-- Current `main` after PR #507 and subsequent progress reconciliations: `b08ddda729505c7df8618afd80fb07b7d62c16ea`.
+- Latest application merge is PR #507 at `811235fb7d286bd780ca2a09f491c4de2f229bd9`; subsequent commits reconcile progress/history documentation. Consult GitHub `main` for its moving head.
 - PR #505 and #506 are merged and fully verified by exact-head and post-merge CI (runs `51551019862`, `51551809681`, `51552600030`, `51553445864`; all SUCCESS 3/3).
 - PR #507 is merged from exact head `018f8d4b21cfcd3da92d2a73b62ba7faef78a139`; exact-head run `51554543772` SUCCESS 3/3. Post-merge run `51556439897` was queued at the time of this update.
 - Root `progress.md` is the live status authority. Historical sections below retain earlier snapshots; their old open-PR and baseline references are not current.
