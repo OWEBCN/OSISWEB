@@ -1236,11 +1236,25 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Midtrans tetap deferred dan tidak termasuk scope pekerjaan aktif.
 
 
-## 25 Desember 2026 — Finance budget scope selector (PR in progress)
+## 25 Desember 2026 — Finance budget scope selector merged
 
-- Gap UX terkonfirmasi pada `/operations/budgets`: scope division/Proker sebelumnya mengharuskan pengguna memasukkan UUID secara manual walaupun katalog kanonis tersedia.
-- Branch `feat/finance-budget-scope-selectors` menambahkan endpoint read-only `GET /api/v1/operations/periods/{periodID}/budget-scopes` dengan permission existing `finance.budget.read` dan period scope yang sama dengan budget plan. Response hanya memuat ID/kode/nama/status divisi dan ID/kode/judul/status Proker pada periode yang diminta.
-- UI sekarang memakai dropdown kanonis untuk divisi/Proker, mempertahankan manual ID fallback bila katalog kosong/tidak tersedia, dan mengosongkan opsi lama saat periode berganti.
-- PostgreSQL integration test mencakup exact-period result, tidak membocorkan ID periode lain, no-store, 403 lintas periode, dan 401 anonim. Browser E2E memeriksa response katalog dan selector UI.
-- Tidak menambah permission, role grant, schema, workflow Finance, atau asumsi nominal/currency. Exact-head CI belum dijalankan pada saat catatan ini dibuat.
-- Midtrans tetap deferred.
+- PR #549 merged sebagai `35544c0cfae241348e4dbc451a0e51366d471897` dari exact head `b73ca42e14883241b0cf50df66b5e7c34569b6e5`.
+- Exact-head CI run `51652826746` lulus 3/3: Web checks, Browser E2E dengan Go API/PostgreSQL, dan Go API/database.
+- Push CI pasca-merge run `51653553857` masih berjalan pada saat catatan ini disusun; belum dianggap lulus.
+- Fitur menyediakan katalog read-only divisi/Proker per periode untuk budget workspace, menggunakan permission existing `finance.budget.read`, exact period scope, no-store, manual-ID fallback, dan reset opsi saat periode berubah.
+- Tidak menambah permission, role grant, schema, workflow Finance, atau asumsi nominal/currency. Midtrans tetap deferred.
+
+
+## 25 Desember 2026 — Secretariat Register workspace (revalidation required)
+
+- PR #550 memperkenalkan pencarian, filter arah/tanggal, sorting, ringkasan, reset, CSV formula-safe untuk surat dan dokumen, serta tampilan metadata versi; matriks memuat 45 acceptance units.
+- Exact-head run `51653235505`: Web checks dan Go API/database SUCCESS; Browser E2E FAILED pada satu assertion yang memakai `getByText` ambigu karena nilai yang sama ada pada sel tabel dan option dropdown. 17 tes lain lulus.
+- Selector diperbaiki menjadi `getByRole("cell", { name: ... })`; fitur, API, dan boundary tidak diubah untuk mengakali tes. Pekerjaan dipindahkan ke batch gabungan agar berbasis main terbaru dan tidak kehilangan Finance #549.
+- Wajib menjalankan ulang exact-head CI 3/3 sebelum merge. Tidak ada upload file fisik, download, storage provider, schema, permission, atau role grant baru.
+
+## 25 Desember 2026 — M2.5 Calendar Controls (revalidation required)
+
+- Read-only calendar sekarang memiliki filter Proker/status dari entri authorized, empat mode sort deterministik, visible/total counts, ringkasan per jenis, reset terpadu, invalid-date exclusion, dan date range berbasis tanggal kalender lokal.
+- E2E real-API memeriksa kontrol, empat mode sort, date constraints, dan reset. Workflow mengecualikan tes tersebut dari Web job API-less dan menjalankannya dalam Browser E2E Go API/PostgreSQL.
+- Matriks `docs/07-implementation/m2.5-calendar-controls-delivery-matrix.md` berisi 48 acceptance units. Ini adalah cakupan perilaku, bukan klaim semua tes lulus.
+- Tidak ada shared calendar API, permission, role grant, schema, cross-period aggregation, atau field privat baru. Exact-head CI belum dijalankan; belum siap merge.
