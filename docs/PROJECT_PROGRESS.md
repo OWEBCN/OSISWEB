@@ -976,3 +976,16 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #405 merged as `137e09637da8eb792fbb91a10671f02cb4f9722c` after exact-head run `51454721140` passed all three required CI jobs: Web, Go API/database, and Browser E2E with Go API + PostgreSQL.
 - The PostgreSQL-backed HTTP test verifies uploaded-session confirmation replay is idempotent and no-store, expired-session reconciliation returns 410 and persists `expired`/`upload_session_expired`, exactly one failure audit is written, and no false uploaded-success audit is emitted.
 - OWB-204 is now **PASS for the tested confirmation replay/expiry scope only**. Remaining finalization replay, lease-expiry, scanner lease, and external-object reconciliation paths remain separately unverified/blocked as applicable; this does not prove production R2 or scanner readiness.
+
+## Reconciliation after PR #456 — 24 December 2026
+
+- Current `main` baseline: `f5e38451ff294eaa1bfc33a5793e5182cd181475`.
+- PR #445 merged as `f193b79b0f44cb837e7081c54770151ac8ced456`; exact-head CI `51506542200` and post-merge CI `51507607993` passed 3/3. It asserts no-store/no-cache on submitter history and Pembina review queue.
+- PR #448 merged as `13764383d44d8e404a01061478231115731a26e6`; exact-head CI `51506836720` and post-merge CI `51507795280` passed 3/3. Creator-bound upload-session status explicitly asserts no-store.
+- PR #449 merged as `54ba6d2cafc97a6f37a5f27ed42c5dd9a2923a80`; exact-head CI `51506847952` and post-merge CI `51507845701` passed 3/3. Budget list asserts no-store/no-cache.
+- PR #450 merged as `37da33fec346d30eeb6467698726c30f24de7ea2`; exact-head CI `51507025410` and post-merge CI `51507889679` passed 3/3. Task/milestone reads are bound to exact project/period; cross-project task ID substitution yields no history.
+- PR #451 merged as `c6dc4e4d3ff5f412610ead82561f441343c05d3c`; exact-head CI `51507302023` and post-merge CI `51508016629` passed 3/3. Task/milestone events reject UPDATE/DELETE; dependency endpoints/creator stay immutable and retirement is one-way.
+- PR #456 merged as `f5e38451ff294eaa1bfc33a5793e5182cd181475`; exact-head CI `51508205105` and post-merge CI `51508847503` passed 3/3. It asserts no-store/no-cache for member directory, detail, appointment history, and member-change history.
+- PRs #453/#454 were closed after exact blob checks proved their changes already existed on main following #448/#449. PR #452 was replaced by #456. Earlier activity/committee test branches #457–#460 were closed during cleanup; their distinct test work has been carried onto fresh current-main PRs #465–#467.
+- Current exact-head checks at capture: #465 run `51509327646`, #466 `51509333948`, and #467 `51509340329`; all Web jobs passed and Go API/database plus Browser E2E were still running. Merge none until all 3/3 succeed.
+- This reconciliation is documentation/test-only. No production role grants, runtime code, migrations, finance posting rules, archive-read expansion, period-close behavior, or deployment infrastructure changes were made.
