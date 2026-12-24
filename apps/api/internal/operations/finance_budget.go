@@ -1,10 +1,12 @@
 package operations
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -33,7 +35,28 @@ type budgetReviewRequest struct { Action string `json:"action"`; Reason string `
 type budgetDecisionRequest struct { Decision string `json:"decision"`; Reason string `json:"reason"` }
 
 func decodeBudgetJSON(w http.ResponseWriter, r *http.Request, target any) bool {
-	return decodeOperationsJSON(w, r, target, 24*1024)
+	r.Body = http.MaxBytesReader(w, r.Body, 24*1024)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return false
+	}
+	if err := rejectDuplicateBudgetJSONKeys(body); err != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return false
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		writeOperationsError(w, http.StatusBadRequest)
+		return false
+	}
+	return true
 }
 func (h *Handler) budgetPeriodScope(r *http.Request)(authz.Scope,error) {
 	id:=strings.TrimSpace(r.PathValue("periodID"))
