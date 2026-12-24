@@ -1,16 +1,19 @@
 # OWEB — authoritative project progress
 
-## Latest verified execution — 24 December 2026 (16:38 Asia/Jakarta)
+## Latest verified execution — 24 December 2026 (parallel PR expansion)
 
-- Verified current `main`: `6776a9b442af8f32c48198ee2ee5ba27ac876466`.
-- PR #505, #506, and #507 are merged. PR #508 was closed as duplicate work; there are currently no open PRs.
-- PR #507 post-merge push run `51556439897` is now confirmed SUCCESS 3/3: Web checks, Go API/database checks, and real-API/PostgreSQL Browser E2E.
-- Latest current-main push run `51557055767` (head `6776a9b442af8f32c48198ee2ee5ba27ac876466`) currently has Web SUCCESS and Go API/database SUCCESS; Browser E2E is still running at the real API browser test step. No failure has been reported so far; do not call this run green until Browser E2E completes successfully.
-- Backlog recount from the 600 actual `OWB-###` rows: 39 PASS, 561 UNVERIFIED, 0 FIX, 0 BLOCKED, 0 NOT APPLICABLE. UNVERIFIED is missing evidence, not a confirmed defect.
-- Current code/docs audit reaffirmed: ordinary role-assignment create/revoke uses parent-period-first locking; the operations route inventory still describes several route families as requiring a complete handler-by-handler lock audit. Finance Core policy requires Pembina final approval and separation of requester/reviewer/verification/disbursement; no provider or automatic transfer integration is approved. Evidence policy remains 5 MB PDF/JPG/JPEG/PNG, content-sniffed and scanned before safe status.
-- Explicitly blocked until infrastructure selection: production host, R2/private object storage configuration, scanner deployment, production database grants/ownership, and provider-specific manifests/CORS. Do not invent those settings.
-- Next implementation priorities: finish the current-main Browser E2E run; then select independent, source-backed verification tasks from the 561 unverified backlog. Prioritize (1) period-close route-family audit and missing PostgreSQL close-vs-write concurrency coverage, (2) Finance Fund Request-to-Cashbook atomic posting contract and tests without changing approved separation-of-duties policy, (3) persisted Ketua/Pembina authority provenance, and (4) evidence scanner/storage operational readiness as an infrastructure-gated track.
-- Parallel execution policy: run independent source audits and isolated test/documentation branches concurrently, but merge only when each PR has exact-head Web + Go API/database + real-API/PostgreSQL Browser E2E success and then verify post-merge CI. Do not manufacture PR count or mark unverified rows PASS without evidence.
+- Current `main` checkpoint before this status update: `40983bb53a45776cf400805d9c365a6fc9a15f43`.
+- Main run `51557055767` SUCCESS 3/3, including real-API/PostgreSQL Browser E2E.
+- Documentation reconciliation run `51557488362` SUCCESS 3/3.
+- Current main run `51558038042`: Web and Go API/database SUCCESS; Browser E2E is still running. Do not call it green until the third job succeeds.
+- PR #509 (`test/member-period-close-race`, head `d1131413282f73e0d5765a4fe5dfc85024f336da)) strengthens the member period-lock concurrency test: archival commits while the writer is blocked; the writer must resume with archived-period rejection; final state must remain archived. Exact-head CI `51557960923`: Web and Go API/database SUCCESS; Browser E2E in progress. Do not merge until all 3 jobs pass.
+- PR #510 (`docs/operations-writer-period-lock-audit`, head `5c0cdee4566b5985ab97f16efcd6aa0b7542590a)) records the Operations mutation-handler source sweep and keeps endpoint-level, background-worker, trigger, and production DB privilege gaps explicit. It corrects a critical finance boundary: current fund-request disbursement changes request status/events but does **not** create a cashbook ledger row. Exact-head CI `51558416142` is in progress; do not merge until all required jobs pass.
+- PR #511 (`test/authn-inactive-account-state-enumeration`, head `78fa99f6ee4b032f4682cf37d4f21d450e69f71e)) expands login anti-enumeration integration coverage to `pending`, `locked`, and `disabled` accounts, comparing each generic 401 response with an unknown username. No auth runtime behavior changes. Exact-head CI `51558597995` is queued; do not merge until all three jobs pass.
+- Operations source sweep confirms reviewed period-bound mutation handlers call `lockWritablePeriod`, `lockWritableProject`, or `lockWritableActivity`. This is source evidence, not proof that every endpoint has dedicated close-vs-write tests or that all repository/background/trigger writers are covered.
+- Backlog remains 39 PASS / 561 UNVERIFIED / 600 total. UNVERIFIED means evidence is incomplete, not a confirmed defect.
+- Finance source-to-ledger atomic posting remains unimplemented. Do not enable production disbursement grants or assume account codes, posting timestamps, or idempotency policy. Existing role separation and Pembina final approval remain mandatory.
+- Production host, R2/private storage, scanner deployment, DB grants/ownership, CORS, and provider-specific configuration remain blocked until infrastructure selection.
+- Continue independent audits and isolated PRs in parallel. Each merge requires exact-head Web + Go API/database + real-API/PostgreSQL Browser E2E success, followed by post-merge verification. No PR-count inflation.
 
 ## Previous execution update — 24 December 2026 (16:31 Asia/Jakarta)
 
