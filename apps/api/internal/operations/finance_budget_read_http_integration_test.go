@@ -159,3 +159,101 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 	anonymous:=call("",false,http.MethodGet,basePath+"/budgets")
 	if anonymous.Code!=http.StatusUnauthorized{t.Fatalf("anonymous budget reader status=%d body=%s, want 401",anonymous.Code,anonymous.Body.String())}
 }
+
+
+func TestBudgetScopeOptionsEnforceExactPeriodAssignment(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	ctx := context.Background()
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	createUser := func(prefix string) string {
+		t.Helper()
+		var id string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO identity.users(username,password_hash,status)
+			VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text
+		`, prefix+"_"+suffix).Scan(&id); err != nil {
+			t.Fatalf("create %s user: %v", prefix, err)
+		}
+		return id
+	}
+	ownerID := createUser("budget_scope_owner")
+	otherID := createUser("budget_scope_other")
+	periodID := createPeriodLockFixture(t, db, "draft")
+	otherPeriodID := createPeriodLockFixture(t, db, "draft")
+	createScope := func(targetPeriod, marker string, actor string) (string, string) {
+		t.Helper()
+		var divisionID, prokerID string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO organization.divisions(period_id,division_code,name)
+			VALUES($1::uuid,$2,$3) RETURNING id::text
+		`, targetPeriod, "DIV_"+marker, "Division "+marker).Scan(&divisionID); err != nil {
+			t.Fatalf("create %s division: %v", marker, err)
+		}
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO operations.prokers(period_id,division_id,code,title,created_by)
+			VALUES($1::uuid,$2::uuid,$3,$4,$5::uuid) RETURNING id::text
+		`, targetPeriod, divisionID, "PRO_"+marker, "Proker "+marker, actor).Scan(&prokerID); err != nil {
+			t.Fatalf("create %s Proker: %v", marker, err)
+		}
+		return divisionID, prokerID
+	}
+	divisionID, prokerID := createScope(periodID, "A", ownerID)
+	otherDivisionID, otherProkerID := createScope(otherPeriodID, "B", otherID)
+
+	var roleID, permissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Finance budget scope integration role') RETURNING id::text
+	`, "budget_scope_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create role: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text FROM access.permissions WHERE permission_code='finance.budget.read'
+	`).Scan(&permissionID); err != nil {
+		t.Fatalf("resolve finance.budget.read: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+	`, roleID, permissionID); err != nil {
+		t.Fatalf("grant test-only budget read: %v", err)
+	}
+	for _, assignment := range []struct{ userID, periodID string }{{ownerID, periodID}, {otherID, otherPeriodID}} {
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+			VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+		`, assignment.userID, roleID, assignment.periodID); err != nil {
+			t.Fatalf("assign budget read: %v", err)
+		}
+	}
+	call := func(userID string, authenticated bool, targetPeriod string) *httptest.ResponseRecorder {
+		t.Helper()
+		handler, err := NewHandler(db, budgetReadIntegrationSession{userID: userID}, authz.NewService(db), func(next http.Handler) http.Handler { return next })
+		if err != nil { t.Fatalf("create handler: %v", err) }
+		mux := http.NewServeMux()
+		handler.Register(mux)
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/operations/periods/"+targetPeriod+"/budget-scopes", nil)
+		if authenticated { request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-budget-read-integration-session"}) }
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		return response
+	}
+	response := call(ownerID, true, periodID)
+	if response.Code != http.StatusOK { t.Fatalf("budget scopes status=%d body=%s", response.Code, response.Body.String()) }
+	if response.Header().Get("Cache-Control") != "no-store" { t.Fatalf("Cache-Control=%q, want no-store", response.Header().Get("Cache-Control")) }
+	var payload struct {
+		PeriodID string `json:"period_id"`
+		Divisions []struct { ID string `json:"id"`; Code string `json:"code"`; Name string `json:"name"` } `json:"divisions"`
+		Prokers []struct { ID string `json:"id"`; DivisionID string `json:"division_id"`; Code string `json:"code"`; Title string `json:"title"` } `json:"prokers"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil { t.Fatalf("decode budget scopes: %v", err) }
+	if payload.PeriodID != periodID || len(payload.Divisions) != 1 || payload.Divisions[0].ID != divisionID || payload.Divisions[0].Code != "DIV_A" || len(payload.Prokers) != 1 || payload.Prokers[0].ID != prokerID || payload.Prokers[0].DivisionID != divisionID || payload.Prokers[0].Code != "PRO_A" {
+		t.Fatalf("budget scope options=%+v, want only period-A canonical division and Proker", payload)
+	}
+	if strings.Contains(response.Body.String(), otherDivisionID) || strings.Contains(response.Body.String(), otherProkerID) {
+		t.Fatalf("budget scope catalog leaked other-period identifiers: %s", response.Body.String())
+	}
+	denied := call(otherID, true, periodID)
+	if denied.Code != http.StatusForbidden { t.Fatalf("cross-period budget scope status=%d, want 403", denied.Code) }
+	anonymous := call("", false, periodID)
+	if anonymous.Code != http.StatusUnauthorized { t.Fatalf("anonymous budget scope status=%d, want 401", anonymous.Code) }
+}
