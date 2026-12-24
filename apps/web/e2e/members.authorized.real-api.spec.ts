@@ -48,7 +48,7 @@ test("real API renders member directory for a scoped member reader", async ({ pa
 
   const detailPath = `/api/v1/organization/members/${member!.member_id}`;
   const detailResponsePromise = page.waitForResponse((response) =>
-    response.url().includes(detailPath),
+    response.url().endsWith(detailPath),
   );
   const appointmentHistoryPromise = page.waitForResponse((response) =>
     response.url().includes(`${detailPath}/appointment-history`),
