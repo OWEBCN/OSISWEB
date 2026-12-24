@@ -101,7 +101,8 @@ func (h *Handler) getCashbookReport(w http.ResponseWriter, r *http.Request) {
 	breakdown := make([]map[string]any, 0)
 	for breakdownRows.Next() {
 		var currency, direction, account, category string
-		var count, amount int64
+		var count int64
+		var amount string
 		if err := breakdownRows.Scan(&currency, &direction, &account, &category, &count, &amount); err != nil {
 			breakdownRows.Close()
 			writeOperationsError(w, http.StatusServiceUnavailable)
