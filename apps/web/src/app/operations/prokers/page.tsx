@@ -712,6 +712,7 @@ export default function ProkerPage() {
     <main className="auth-page directory-page">
       <section className="auth-card directory-card" aria-labelledby="proker-title">
         <a className="auth-brand" href="/">OWEB</a>
+        <a className="directory-back-link" href="/operations/divisions">Ruang kerja divisi →</a>
         <a className="directory-back-link" href="/">← Beranda</a>
         <p className="auth-eyebrow">Operasional · Program kerja</p>
         <h1 id="proker-title">Program kerja</h1>

@@ -578,4 +578,22 @@ test("real API sends no-store headers on private Secretariat collection reads", 
     expect(response.status, `${response.path} status`).toBe(200);
     expect(response.cacheControl?.toLowerCase(), `${response.path} Cache-Control`).toContain("no-store");
   }
+
+  const divisions = await apiRequest(page, "/api/v1/operations/divisions");
+  expect(divisions.status, JSON.stringify(divisions)).toBe(200);
+  expect(Array.isArray(divisions.data?.items)).toBe(true);
+  const prokers = await apiRequest(page, "/api/v1/operations/prokers");
+  expect(prokers.status, JSON.stringify(prokers)).toBe(200);
+  expect(Array.isArray(prokers.data?.items)).toBe(true);
+  await page.goto("/operations/divisions");
+  await expect(page.getByRole("heading", { name: "Ruang kerja divisi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Daftar ruang kerja divisi" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Muat ulang" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Daftar Proker/ }).first()).toBeVisible();
+  if (divisions.data.items.length > 0) {
+    await expect(page.getByRole("heading", { name: divisions.data.items[0].name })).toBeVisible();
+  }
+  const pageText = await page.locator("main").innerText();
+  expect(pageText).not.toMatch(/coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran/i);
 });
+
