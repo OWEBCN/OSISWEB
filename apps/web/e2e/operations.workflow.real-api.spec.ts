@@ -793,13 +793,18 @@ test("real API Cashbook ledger filters, summaries, deterministic sorts, reset, a
   await page.goto("/operations/cashbook");
   await expect(page.getByRole("heading", { name: "Buku Kas", exact: true })).toBeVisible();
   const suffix = "E2E-LEDGER-" + Date.now();
+  const localDateTime = () => {
+    const date = new Date();
+    const day = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+    return day + "T" + [String(date.getHours()).padStart(2, "0"), String(date.getMinutes()).padStart(2, "0")].join(":");
+  };
   const makeIncome = async (amount: string, description: string, category: string) => {
     await page.getByLabel("Nominal").fill(amount);
     await page.getByLabel("Mata uang (kode ISO)").fill("IDR");
     await page.getByLabel("Kode akun").fill("cash");
     await page.getByLabel("Kode kategori").fill(category);
     await page.getByLabel("Keterangan").fill(description);
-    await page.getByLabel("Waktu transaksi").fill(new Date().toISOString().slice(0, 16));
+    await page.getByLabel("Waktu transaksi").fill(localDateTime());
     await page.getByRole("button", { name: "Catat pemasukan" }).click();
     await expect(page.getByText("Pemasukan berhasil dicatat ke buku kas.")).toBeVisible();
   };
