@@ -720,6 +720,10 @@ test("real API budget plan workspace filters, summaries, sorting, reset, and CSV
   await expect(status.locator("option").nth(4)).toHaveAttribute("value", "rejected");
   await expect(status.locator("option").nth(5)).toHaveAttribute("value", "revision_required");
   await expect(sort.locator("option")).toHaveCount(4);
+  await expect(sort.locator("option").nth(0)).toHaveAttribute("value", "title_asc");
+  await expect(sort.locator("option").nth(1)).toHaveAttribute("value", "title_desc");
+  await expect(sort.locator("option").nth(2)).toHaveAttribute("value", "revision_desc");
+  await expect(sort.locator("option").nth(3)).toHaveAttribute("value", "revision_asc");
   await expect(page.getByLabel("Ringkasan daftar anggaran")).toContainText("Total dimuat:");
   await expect(page.getByLabel("Ringkasan daftar anggaran")).toContainText("Ditampilkan:");
   const exportButton = page.getByRole("button", { name: /Ekspor CSV/ });
@@ -728,6 +732,10 @@ test("real API budget plan workspace filters, summaries, sorting, reset, and CSV
   await expect(exportButton).toBeDisabled();
   await scope.selectOption("division");
   await status.selectOption("approved");
+  await sort.selectOption("title_desc");
+  await expect(sort).toHaveValue("title_desc");
+  await sort.selectOption("revision_asc");
+  await expect(sort).toHaveValue("revision_asc");
   await sort.selectOption("revision_desc");
   await expect(scope).toHaveValue("division");
   await expect(status).toHaveValue("approved");
