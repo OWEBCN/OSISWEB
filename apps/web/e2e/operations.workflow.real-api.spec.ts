@@ -586,7 +586,7 @@ test("real API sends no-store headers on private Secretariat collection reads", 
   expect(prokers.status, JSON.stringify(prokers)).toBe(200);
   expect(Array.isArray(prokers.data?.items)).toBe(true);
   await page.goto("/operations/divisions");
-  await expect(page.getByRole("heading", { name: "Ruang kerja divisi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ruang kerja divisi", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Daftar ruang kerja divisi" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Muat ulang" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Daftar Proker/ }).first()).toBeVisible();
