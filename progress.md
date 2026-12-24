@@ -1258,3 +1258,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - E2E real-API memeriksa kontrol, empat mode sort, date constraints, dan reset. Workflow mengecualikan tes tersebut dari Web job API-less dan menjalankannya dalam Browser E2E Go API/PostgreSQL.
 - Matriks `docs/07-implementation/m2.5-calendar-controls-delivery-matrix.md` berisi 48 acceptance units. Ini adalah cakupan perilaku, bukan klaim semua tes lulus.
 - Tidak ada shared calendar API, permission, role grant, schema, cross-period aggregation, atau field privat baru. PR #552 exact-head CI wajib lulus 3/3 sebelum merge.
+
+
+## 25 Desember 2026 — PR #552 exact-head E2E follow-up
+
+- Exact-head run `51655766646` pada head `021a7c579f52f6bc49ccd59f5dfe363f97ae3ec5`: Web checks dan Go API/database SUCCESS; Browser E2E FAILED pada assertion metadata ukuran dokumen, sementara 19 tes lain lulus.
+- Penyebab terisolasi: UI memformat byte memakai locale Indonesia (`1.234 byte`), sedangkan assertion mengharapkan format tanpa pemisah (`1234 byte`). Ini mismatch assertion, bukan kegagalan API atau kehilangan metadata.
+- Assertion diperbaiki agar mengikuti format locale aktual pada commit `a0c9145e31aee3c45cfc2657fcaadf76f07d8d82`. Exact-head CI baru wajib lulus 3/3 sebelum merge. PR #552 belum merged.
