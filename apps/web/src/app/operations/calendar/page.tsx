@@ -55,6 +55,71 @@ function formatDate(value: string): string {
     : { dateStyle: "medium" }).format(date);
 }
 
+function isDateOnly(value: string): boolean { return /^\d{4}-\d{2}-\d{2}$/.test(value); }
+
+function icsDate(value: string): string {
+  if (isDateOnly(value)) return "VALUE=DATE:" + value.replace(/-/g, "");
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+function nextICSDate(value: string): string {
+  const date = new Date(value + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10).replace(/-/g, "");
+}
+
+function escapeICS(value: string): string {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+}
+
+function foldICSLine(line: string): string {
+  const encoder = new TextEncoder();
+  const chunks: string[] = [];
+  let current = "";
+  let bytes = 0;
+  for (const character of line) {
+    const size = encoder.encode(character).length;
+    if (bytes + size > 75) {
+      chunks.push(current);
+      current = " " + character;
+      bytes = 1 + size;
+    } else {
+      current += character;
+      bytes += size;
+    }
+  }
+  chunks.push(current);
+  return chunks.join("\r\n");
+}
+
+function buildICS(entries: CalendarEntry[]): string {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  const events = entries.map((entry) => {
+    const start = icsDate(entry.startsAt);
+    if (!start) return "";
+    const lines = [
+      "BEGIN:VEVENT",
+      "UID:" + escapeICS(entry.id) + "@oweb",
+      "DTSTAMP:" + stamp,
+      "DTSTART" + (start.startsWith("VALUE=DATE:") ? ";" + start : ":" + start),
+      "SUMMARY:" + escapeICS(entry.title),
+      "DESCRIPTION:" + escapeICS(entry.prokerCode + " · " + entry.prokerTitle + " · " + entry.status),
+      "CATEGORIES:" + kindLabels[entry.kind],
+    ];
+    if (entry.endsAt && entry.endsAt !== entry.startsAt) {
+      const end = isDateOnly(entry.endsAt) ? "VALUE=DATE:" + nextICSDate(entry.endsAt) : icsDate(entry.endsAt);
+      if (end) lines.push("DTEND" + (end.startsWith("VALUE=DATE:") ? ";" + end : ":" + end));
+    } else if (isDateOnly(entry.startsAt) && entry.kind !== "task") {
+      lines.push("DTEND;VALUE=DATE:" + nextICSDate(entry.startsAt));
+    }
+    lines.push("END:VEVENT");
+    return lines.join("\r\n");
+  }).filter(Boolean);
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OWEB//Operations Calendar//ID", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:OWEB Proker", ...events, "END:VCALENDAR", ""].flatMap((line) => line.split("\r\n")).map(foldICSLine).join("\r\n");
+}
+
 function sourcePath(prokerID: string, source: "activities" | "milestones" | "tasks") {
   return `/api/v1/operations/prokers/${encodeURIComponent(prokerID)}/${source}`;
 }
@@ -63,6 +128,8 @@ export default function OperationsCalendarPage() {
   const [entries, setEntries] = useState<CalendarEntry[]>([]);
   const [kind, setKind] = useState<"all" | EntryKind>("all");
   const [query, setQuery] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
@@ -157,11 +224,14 @@ export default function OperationsCalendarPage() {
     const normalized = query.trim().toLocaleLowerCase("id-ID");
     return entries.filter((entry) => {
       if (kind !== "all" && entry.kind !== kind) return false;
+      const entryDate = parseDate(entry.startsAt);
+      if (fromDate && entryDate < parseDate(fromDate)) return false;
+      if (toDate && entryDate >= parseDate(toDate) + 24 * 60 * 60 * 1000) return false;
       if (!normalized) return true;
       return [entry.title, entry.prokerCode, entry.prokerTitle, entry.status]
         .some((value) => value.toLocaleLowerCase("id-ID").includes(normalized));
     });
-  }, [entries, kind, query]);
+  }, [entries, kind, query, fromDate, toDate]);
 
   return (
     <main className="auth-page directory-page">
@@ -186,7 +256,18 @@ export default function OperationsCalendarPage() {
             </select>
             <label htmlFor="calendar-search">Cari</label>
             <input id="calendar-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Judul atau kode Proker" />
+            <label htmlFor="calendar-from">Dari</label>
+            <input id="calendar-from" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+            <label htmlFor="calendar-to">Sampai</label>
+            <input id="calendar-to" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
             <button type="button" onClick={() => void refresh()} disabled={loading}>Muat ulang</button>
+            <button type="button" disabled={visibleEntries.length === 0} onClick={() => {
+              const blob = new Blob([buildICS(visibleEntries)], { type: "text/calendar;charset=utf-8" });
+              const url = URL.createObjectURL(blob);
+              const anchor = document.createElement("a");
+              anchor.href = url; anchor.download = "oweb-proker.ics"; anchor.click();
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}>Ekspor kalender (.ics)</button>
           </div>
         </section>
 
