@@ -26,7 +26,7 @@ func (s fundRequestReadIntegrationSession) Authenticate(_ context.Context, token
 	return session.Principal{UserID: s.userID}, nil
 }
 
-func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix, marker string) string {
+func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix, marker, currency string) string {
 	t.Helper()
 	ctx := context.Background()
 	var planID, revisionID, lineID, requestID string
@@ -39,9 +39,9 @@ func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, s
 	}
 	if err := db.QueryRowContext(ctx, `
 		INSERT INTO finance.budget_revisions(budget_plan_id,period_id,revision_number,currency_code,created_by)
-		VALUES($1::uuid,$2::uuid,1,'IDR',$3::uuid)
+		VALUES($1::uuid,$2::uuid,1,$3,$4::uuid)
 		RETURNING id::text
-	`, planID, periodID, actorID).Scan(&revisionID); err != nil {
+	`, planID, periodID, currency, actorID).Scan(&revisionID); err != nil {
 		t.Fatalf("create %s budget revision: %v", marker, err)
 	}
 	if err := db.QueryRowContext(ctx, `
@@ -112,8 +112,8 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 	otherPeriodUserID := createUser("fund_request_read_other_period")
 	periodID := createPeriodLockFixture(t, db, "draft")
 	unrelatedPeriodID := createPeriodLockFixture(t, db, "draft")
-	periodRequestID := createFundRequestReadFixture(t, db, periodID, ownerID, suffix, "period-a")
-	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b")
+	periodRequestID := createFundRequestReadFixture(t, db, periodID, ownerID, suffix, "period-a", "IDR")
+	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b", "IDR")
 
 	var roleID, readPermissionID string
 	if err := db.QueryRowContext(ctx, `
