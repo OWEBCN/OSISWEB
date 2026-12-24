@@ -652,6 +652,21 @@ test("real API renders fund request budget picker with manual ID fallback and no
   await expect(page.getByRole("button", { name: "Buat draft" })).toBeVisible();
 });
 
+test("real API renders read-only division event readiness workspace", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/divisions/event-readiness");
+  await expect(page.getByRole("heading", { name: "Kesiapan Kegiatan" })).toBeVisible();
+  await expect(page.getByLabel("Divisi")).toBeVisible();
+  await expect(page.getByLabel("Program kerja")).toBeVisible();
+  await expect(page.getByLabel("Cari kegiatan")).toBeVisible();
+  await expect(page.getByLabel("Status kegiatan")).toBeVisible();
+  await expect(page.getByLabel("Urutkan")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reset filter" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ekspor CSV" })).toBeVisible();
+  const text = await page.locator("main").innerText();
+  expect(text).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran/i);
+});
+
 test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
   await signIn(page, approverUsername);
   const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.cashbook.read");

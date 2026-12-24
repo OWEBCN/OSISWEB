@@ -89,7 +89,7 @@ export default function DivisionWorkspacePage() {
     <main className="auth-page directory-page">
       <section className="auth-card directory-card" style={{ maxWidth: "1180px" }}>
         <a className="auth-brand" href="/">OWEB</a>
-        <a className="directory-back-link" href="/operations/prokers">← Daftar Proker</a>
+        <a className="directory-back-link" href="/operations/prokers">← Daftar Proker</a><p><a href="/operations/divisions/event-readiness">Buka kesiapan kegiatan →</a></p>
         <p className="auth-eyebrow">Operasional · M2.6</p>
         <h1>Ruang kerja divisi</h1>
         <p className="auth-description">Ringkasan baca-saja divisi dan Proker dari sumber data operasional canonical. Akses mengikuti izin dan periode aktif akun.</p>
