@@ -59,7 +59,7 @@ func TestBudgetActualReportUsesLatestApprovedRevisionAndExactCurrencyCategory(t 
 	response:=call(ownerID,periodID)
 	if response.Code!=http.StatusOK {t.Fatalf("budget actual status=%d body=%s",response.Code,response.Body.String())}
 	if response.Header().Get("Cache-Control")!="no-store" {t.Fatalf("cache control=%q",response.Header().Get("Cache-Control"))}
-	var payload struct{PeriodID string `json:"period_id"`; Matching string `json:"matching"`; Items []struct{Currency,Category,Planned,Actual,Variance string;HasBudget,HasActual bool} `json:"items"`}
+	var payload struct{PeriodID string `json:"period_id"`; Matching string `json:"matching"`; Items []struct{Currency string `json:"currency_code"`; Category string `json:"category_code"`; Planned string `json:"planned_amount"`; Actual string `json:"actual_amount"`; Variance string `json:"variance_amount"`; HasBudget bool `json:"has_budget"`; HasActual bool `json:"has_actual"`} `json:"items"`}
 	if err:=json.Unmarshal(response.Body.Bytes(),&payload);err!=nil{t.Fatal(err)}
 	if payload.PeriodID!=periodID||payload.Matching!="exact_currency_and_category_code"||len(payload.Items)!=3 {t.Fatalf("unexpected report: %+v",payload)}
 	got:=map[string]struct{planned,actual,variance string;budget,hasActual bool}{}
