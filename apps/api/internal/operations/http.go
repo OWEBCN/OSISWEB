@@ -28,6 +28,7 @@ func NewHandler(db *sql.DB, sessions authz.SessionAuthenticator, authorization *
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/operations/periods/{periodID}/budgets", authz.RequirePermission(h.sessions, h.authorization, "finance.budget.read", h.budgetPeriodScope)(http.HandlerFunc(h.listBudgetPlans)))
+	mux.Handle("GET /api/v1/operations/periods/{periodID}/budget-scopes", authz.RequirePermission(h.sessions, h.authorization, "finance.budget.read", h.budgetPeriodScope)(http.HandlerFunc(h.listBudgetScopes)))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/budgets", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.manage", h.budgetPeriodScope)(http.HandlerFunc(h.createBudgetPlan))))
 	mux.Handle("GET /api/v1/operations/periods/{periodID}/budgets/{planID}/revisions", authz.RequirePermission(h.sessions, h.authorization, "finance.budget.read", h.budgetPeriodScope)(http.HandlerFunc(h.listBudgetRevisions)))
 	mux.Handle("POST /api/v1/operations/periods/{periodID}/budgets/{planID}/revisions", h.originWrap(authz.RequirePermission(h.sessions, h.authorization, "finance.budget.manage", h.budgetPeriodScope)(http.HandlerFunc(h.createBudgetRevision))))
