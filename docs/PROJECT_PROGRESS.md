@@ -1027,3 +1027,13 @@ The prior PR execution note above is retained as historical context; the followi
 - PR #479 was closed unmerged as duplicate of #476. Older #477/#478 branches were closed during rebase cleanup; their independent read-boundary work was carried on current-main PRs #480/#481, both now merged.
 - Current open PRs at this snapshot are #483, #484, and #485. Their Web jobs passed; remaining Go API/database and/or Browser E2E jobs were still running at capture. They are not ready to merge until all exact-head required checks pass.
 - Root `progress.md` is added by the companion progress-snapshot PR; until that PR is merged, the checked-in `docs/PROJECT_PROGRESS.md` remains the only progress record on main.
+
+## Execution update after PR #483 — 24 Desember 2026
+
+- PR #483 merged as `e03578c00a982d099c3c62373bb3b171eb8ff969` from exact head `deae231ae57aeedba89030ff029ce5b003f9620d`; exact-head run `51512159764` passed Web, Go API/database, and Browser E2E (3/3). Post-merge push run `51512821703` is still in progress; Web passed, Go vet and Browser E2E have not reached terminal success at this snapshot.
+- PR #484 checklist project-scope test had an exact-head Go compile failure in run `51512313048`: missing `authz` import at `checklist_read_scope_integration_test.go`. Fixed in commit `817b2515985081682e0141c025d0da70b34075e6`; rerun `51513007434` is in progress. Do not merge based on the old run.
+- PR #485 upload-session creator ownership: exact head `c413cf69108b26664b8353d1eb2d4a4901ec93f3`, run `51512343817`; Web and Go API/database passed, Browser E2E remains in progress.
+- PR #487 archived assignment mutation HTTP conflict: exact head `762265776840c17632a098c715eb54e22763c1af`, run `51512531956`; Web and Go API/database passed, Browser E2E remains in progress.
+- PR #488 malformed/unsupported assignment scope shapes: exact head `bfac684ce5ba63aeb8683a30fb0f72240ac7490e`, run `51512637746`; Web and Go API/database passed, Browser E2E remains in progress.
+- PR #489 is the companion documentation PR that introduces root `progress.md`; this snapshot and the active PR table supersede its earlier base `ac206b51643e3ebdacf666bd465b4a8649bab39b` and open-PR list. It must be checked for mergeability against current main before merge.
+- Current active implementation PRs are #484, #485, #487, and #488. The #483 post-merge run remains active. No further PR is counted as complete until its exact-head required CI is terminal success.
