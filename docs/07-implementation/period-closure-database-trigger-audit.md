@@ -35,7 +35,7 @@
 
 ## Required verification before closure runtime work
 
-- Add/retain PostgreSQL integration tests for close-vs-budget, fund-request, cashbook, evidence-row, upload-session, delegation, and checklist writes. Assert that a write either commits before closure or fails after closure; never allow a business write to commit after closure commits.
+- Endpoint-level PostgreSQL close-vs-write tests now cover Finance budget-plan creation (`createBudgetPlan`, PR #520) and Fund Request creation (`createFundRequest`, PR #521). Both assert the writer blocks on the parent-period lock, archival commits first, the handler fails closed (409 conflict or 503 serialization failure), and no business/event/audit side effects occur. Continue adding route-level coverage for the remaining budget/fund-request transitions, cashbook (if a future write path is approved), evidence-row/upload-session, delegation, and checklist writes. Assert that a write either commits before closure or fails after closure; never allow a business write to commit after closure commits.
 - Test lock ordering for every trigger that acquires a child row lock, especially evidence/session and cashbook paths, against the application's parent-period-first transaction.
 - Test direct SQL attempts under the actual least-privilege runtime role, not a table owner/superuser: insert/update/delete/truncate boundaries, trigger disable/alter privileges, and function execution/ownership.
 - Keep scanner terminal completion separate: only an already-authorized in-flight lease/version may finish after closure; no new upload/evidence work is allowed after closure wins.

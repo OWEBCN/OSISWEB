@@ -1385,15 +1385,25 @@ Read-only handlers and scope resolvers are not counted as mutation handlers. The
 - `period_lock_integration_test.go`: a writer blocked behind the parent period lock resumes with archived-period rejection after archival commits.
 - `project_period_lock_integration_test.go`: project writer uses the same parent-first lock and rejects after closure wins.
 - `activity_period_lock_integration_test.go`: activity writer uses period → Proker → activity order and rejects after closure wins.
-- `member/mutations_integration_test.go`: member writer close-race assertion is being strengthened in PR #509; that PR is not merged as of this audit.
+- `member/mutations_integration_test.go`: PR #509 is merged; its PostgreSQL race test proves a member writer blocked behind archival resumes with archived-period rejection.
 
 ### Remaining evidence gaps — do not overstate this finding
 
 This source sweep confirms the period-lock call path for the Operations mutation handlers reviewed. It does **not** prove that every route has a dedicated end-to-end archived-period test, nor does it cover every non-Operations package, database trigger, SQL principal, scheduled/background worker, or production database privilege. In particular:
 
-1. Add endpoint-level PostgreSQL close-vs-write tests for finance budget and fund-request mutations, beyond the shared lock helper/source-call evidence.
+1. Endpoint-level PostgreSQL close-vs-write coverage now exists for Finance `createBudgetPlan` (PR #520) and `createFundRequest` (PR #521). Both tests prove the HTTP writer waits behind the authoritative parent-period lock, archival commits first, the request fails closed (409 conflict or 503 serialization failure), and no business/event/audit side effects are written. This is representative create-path evidence, not exhaustive route coverage. Remaining Finance transitions still need endpoint-level tests: budget revision/line create-update-delete/submit-review-decision and fund-request update-submit-review-decision-verify-disburse-cancel.
 2. Complete separate sweeps for any background worker and non-Operations writer not listed above.
 3. Verify trigger/function lock ordering and database grants against the selected production infrastructure; that infrastructure is still unselected.
 4. Preserve the approved rule that archived periods are final and cannot be reopened; this audit grants no new permissions or emergency exception.
 
 No runtime behavior, schema, authorization, permissions, role grants, UI, or production infrastructure is changed by this documentation-only reconciliation.
+
+
+## Update — 24 December 2026: Finance endpoint close-vs-write evidence (PR #520 and #521)
+
+Two real-PostgreSQL HTTP-handler tests now exercise the critical Finance create paths against period archival:
+
+- `TestBudgetPlanCreationSerializesWithPeriodArchival` proves `POST /api/v1/operations/periods/{periodID}/budgets` waits for the parent-period lock, then fails closed after archival commits. It asserts no budget plan, revision, budget event, or audit event is created.
+- `TestFundRequestCreationSerializesWithPeriodArchival` proves `POST /api/v1/operations/periods/{periodID}/fund-requests` waits for the same lock, then fails closed after archival commits. It asserts no additional fund request, workflow event, or audit event is created.
+
+Both tests accept HTTP 409 conflict or HTTP 503 when PostgreSQL aborts the serializable transaction after the concurrent archive; neither permits a successful business write. They are integration evidence for the create paths only. Do not extrapolate this coverage to all budget/fund-request transitions, database-side direct writers, background workers, or production DB privilege enforcement.
