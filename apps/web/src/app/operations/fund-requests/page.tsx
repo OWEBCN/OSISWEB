@@ -10,6 +10,9 @@ type EvidenceVersion = { id: string; version_number: number; original_file_name:
 type EvidenceItem = { id: string; label: string; created_at: string; versions: EvidenceVersion[] };
 type ListResponse<T> = { items: T[] };
 type Draft = { budget_revision_id: string; budget_line_id: string; purpose: string; category_code: string; requested_amount: string };
+type BudgetPlan = { id: string; title: string; plan_key: string; latest_revision: number; latest_status: string };
+type BudgetRevision = { id: string; revision_number: number; currency_code: string; status: string };
+type BudgetLine = { id: string; line_key: string; category_code: string; description: string; planned_amount: number };
 class ApiError extends Error { constructor(readonly status: number) { super("HTTP " + status); } }
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
 const emptyDraft: Draft = { budget_revision_id: "", budget_line_id: "", purpose: "", category_code: "", requested_amount: "" };
@@ -33,6 +36,14 @@ function periodPath(period: string, suffix: string) { return "/api/v1/operations
 export default function FundRequestWorkspacePage() {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [periodID, setPeriodID] = useState("");
+  const [budgetPlans, setBudgetPlans] = useState<BudgetPlan[]>([]);
+  const [budgetPlanID, setBudgetPlanID] = useState("");
+  const [approvedRevisions, setApprovedRevisions] = useState<BudgetRevision[]>([]);
+  const [budgetRevisionID, setBudgetRevisionID] = useState("");
+  const [budgetLines, setBudgetLines] = useState<BudgetLine[]>([]);
+  const [budgetLineID, setBudgetLineID] = useState("");
+  const [budgetLookupUnavailable, setBudgetLookupUnavailable] = useState(false);
+  const [budgetLookupLoading, setBudgetLookupLoading] = useState(false);
   const [items, setItems] = useState<Request[]>([]);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -63,6 +74,47 @@ export default function FundRequestWorkspacePage() {
     catch (e) { setItems([]); setError(message(e)); }
   }, []);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
+
+  const loadBudgetPlans = useCallback(async (target: string) => {
+    setBudgetLookupLoading(true); setBudgetLookupUnavailable(false);
+    setBudgetPlans([]); setBudgetPlanID(""); setApprovedRevisions([]); setBudgetRevisionID(""); setBudgetLines([]); setBudgetLineID("");
+    if (!target) { setBudgetLookupLoading(false); return; }
+    try {
+      const result = await api<ListResponse<BudgetPlan>>(periodPath(target, "/budgets"));
+      setBudgetPlans(result.items);
+      setBudgetPlanID(result.items[0]?.id ?? "");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) setBudgetLookupUnavailable(true);
+      else setError(message(e));
+    } finally { setBudgetLookupLoading(false); }
+  }, []);
+  const loadApprovedRevisions = useCallback(async (target: string, planID: string) => {
+    setApprovedRevisions([]); setBudgetRevisionID(""); setBudgetLines([]); setBudgetLineID("");
+    setDraft((x) => ({ ...x, budget_revision_id: "", budget_line_id: "" }));
+    if (!target || !planID) return;
+    try {
+      const result = await api<ListResponse<BudgetRevision>>(periodPath(target, "/budgets/" + encodeURIComponent(planID) + "/revisions"));
+      const approved = result.items.filter((x) => x.status === "approved");
+      setApprovedRevisions(approved);
+      setBudgetRevisionID(approved[0]?.id ?? "");
+      if (approved[0]) setDraft((x) => ({ ...x, budget_revision_id: approved[0].id, budget_line_id: "" }));
+    } catch (e) { setError(message(e)); }
+  }, []);
+  const loadBudgetLines = useCallback(async (target: string, revisionID: string) => {
+    setBudgetLines([]); setBudgetLineID("");
+    setDraft((x) => ({ ...x, budget_revision_id: revisionID, budget_line_id: "" }));
+    if (!target || !revisionID) return;
+    try {
+      const result = await api<ListResponse<BudgetLine>>(periodPath(target, "/budget-revisions/" + encodeURIComponent(revisionID) + "/lines"));
+      setBudgetLines(result.items);
+      setBudgetLineID(result.items[0]?.id ?? "");
+      if (result.items[0]) setDraft((x) => ({ ...x, budget_revision_id: revisionID, budget_line_id: result.items[0].id, category_code: result.items[0].category_code }));
+    } catch (e) { setError(message(e)); }
+  }, []);
+  useEffect(() => { void loadBudgetPlans(periodID); }, [periodID, loadBudgetPlans]);
+  useEffect(() => { if (budgetPlanID) void loadApprovedRevisions(periodID, budgetPlanID); }, [periodID, budgetPlanID, loadApprovedRevisions]);
+  useEffect(() => { if (budgetRevisionID) void loadBudgetLines(periodID, budgetRevisionID); }, [periodID, budgetRevisionID, loadBudgetLines]);
+
   useEffect(() => { setHistory({}); setHistoryOpen({}); setEvidence({}); setEvidenceOpen({}); void loadRequests(periodID); }, [periodID, loadRequests]);
 
   async function mutate(id: string, action: () => Promise<unknown>, success: string) {
@@ -157,8 +209,20 @@ export default function FundRequestWorkspacePage() {
         {notice && <p className="auth-note" role="status">{notice}</p>}
         {periodID && <section className="member-detail-section"><h2>Buat permintaan dana</h2><p className="auth-note">Gunakan ID revisi anggaran yang sudah disetujui dan ID baris dari ruang Anggaran. API memvalidasi keterkaitan periode, batas nominal tersisa, dan status revisi.</p>
           <form className="auth-form" onSubmit={create}>
-            <label htmlFor="fund-budget-revision">ID revisi anggaran disetujui</label><input id="fund-budget-revision" required value={draft.budget_revision_id} onChange={(e) => setDraft((x) => ({ ...x, budget_revision_id: e.target.value }))} />
-            <label htmlFor="fund-budget-line">ID baris anggaran</label><input id="fund-budget-line" required value={draft.budget_line_id} onChange={(e) => setDraft((x) => ({ ...x, budget_line_id: e.target.value }))} />
+            <p className="auth-note">Pilih anggaran yang telah disetujui. Jika izin baca anggaran tidak tersedia, ID tetap dapat dimasukkan secara manual; server tetap memvalidasi relasi dan batasnya.</p>
+            {budgetLookupLoading && <p role="status">Memuat anggaran yang disetujui…</p>}
+            {!budgetLookupUnavailable && budgetPlans.length > 0 && <>
+              <label htmlFor="fund-budget-plan">Rencana anggaran</label><select id="fund-budget-plan" value={budgetPlanID} onChange={(e) => setBudgetPlanID(e.target.value)}><option value="">Pilih rencana…</option>{budgetPlans.map((x) => <option key={x.id} value={x.id}>{x.title} · {x.plan_key}</option>)}</select>
+              <label htmlFor="fund-budget-revision-select">Revisi disetujui</label><select id="fund-budget-revision-select" value={budgetRevisionID} onChange={(e) => setBudgetRevisionID(e.target.value)}><option value="">Pilih revisi…</option>{approvedRevisions.map((x) => <option key={x.id} value={x.id}>Revisi {x.revision_number} · {x.currency_code}</option>)}</select>
+              <label htmlFor="fund-budget-line-select">Baris anggaran</label><select id="fund-budget-line-select" value={budgetLineID} onChange={(e) => { const line=budgetLines.find((x)=>x.id===e.target.value); setBudgetLineID(e.target.value); setDraft((x)=>({...x,budget_revision_id:budgetRevisionID,budget_line_id:e.target.value,category_code:line?.category_code??x.category_code})); }}><option value="">Pilih baris…</option>{budgetLines.map((x)=><option key={x.id} value={x.id}>{x.category_code} · {x.description} · {new Intl.NumberFormat("id-ID").format(x.planned_amount)}</option>)}</select>
+              {approvedRevisions.find((x)=>x.id===budgetRevisionID) && <p className="placement-footnote">Mata uang revisi: {approvedRevisions.find((x)=>x.id===budgetRevisionID)?.currency_code}. Nominal permintaan tetap diisi secara terpisah.</p>}
+              {approvedRevisions.length===0 && budgetPlanID && <p className="directory-empty">Rencana ini belum memiliki revisi yang disetujui.</p>}
+            </>}
+            {budgetLookupUnavailable && <p className="auth-note">Lookup anggaran tidak tersedia untuk akun ini. Gunakan ID manual atau minta akses finance.budget.read.</p>}
+            <details open={budgetLookupUnavailable || budgetPlans.length===0 || approvedRevisions.length===0 || budgetLines.length===0}><summary>Masukkan ID anggaran secara manual</summary>
+              <label htmlFor="fund-budget-revision">ID revisi anggaran disetujui</label><input id="fund-budget-revision" required value={draft.budget_revision_id} onChange={(e) => { setBudgetRevisionID(""); setBudgetLineID(""); setDraft((x) => ({ ...x, budget_revision_id: e.target.value, budget_line_id: "" })); }} />
+              <label htmlFor="fund-budget-line">ID baris anggaran</label><input id="fund-budget-line" required value={draft.budget_line_id} onChange={(e) => { setBudgetLineID(""); setDraft((x) => ({ ...x, budget_line_id: e.target.value })); }} />
+            </details>
             <label htmlFor="fund-purpose">Keperluan</label><textarea id="fund-purpose" maxLength={4000} required value={draft.purpose} onChange={(e) => setDraft((x) => ({ ...x, purpose: e.target.value }))} />
             <label htmlFor="fund-category">Kode kategori</label><input id="fund-category" maxLength={48} required value={draft.category_code} onChange={(e) => setDraft((x) => ({ ...x, category_code: e.target.value }))} />
             <label htmlFor="fund-amount">Nominal (integer)</label><input id="fund-amount" type="number" min="1" step="1" required value={draft.requested_amount} onChange={(e) => setDraft((x) => ({ ...x, requested_amount: e.target.value }))} />

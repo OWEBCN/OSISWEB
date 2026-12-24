@@ -6,7 +6,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `141f882fc3b3dcfdb1c6b2965ca7e29e78ae9ac5`
+- **Main terakhir diverifikasi:** `47946ed41e50dcb32f2480b6a9b3111f7785c310`
 - **Tanggal:** 25 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
@@ -18,6 +18,7 @@
 - **M2.6 division matrix:** PR #536 merged sebagai `8deb44a8397198fdbea768b859870da1f913c123`; menetapkan 30 work item lintas lima divisi.
 - **Midtrans Snap redirect hardening:** PR #538 merged sebagai `aec21859381e48d4b6e5db0360233ce714f1a842`; exact-head CI run `51635524696` lulus 3/3.
 - **Cashbook budget currency integrity:** PR #541 merged sebagai `141f882fc3b3dcfdb1c6b2965ca7e29e78ae9ac5`; exact-head run `51640250073` lulus 3/3.
+- **Finance Budget vs Actual:** PR #542 merged sebagai `47946ed41e50dcb32f2480b6a9b3111f7785c310`; exact-head CI run `51643467162` lulus 3/3 (Web, Go API/database, Browser E2E).
 
 ## Status milestone
 
@@ -120,7 +121,8 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 45 | Finance | Cashbook aggregate reports and safe CSV export | PR #539 merged as `a76054366e24a956a72bedd34bbc47952293e00c`; exact-head run `51637555933` passed 3/3 | Follow-up: extend only with separately approved finance reporting policies and preserve exact decimal precision. |
 | 46 | M2.6 | Division Proker workboard | PR #540 merged as `267cb546585d3e8de81e09173fc9a797dc040497`; exact-head run `51638324383` passed 3/3 | Future work can add per-project detail only under each existing source permission. |
 | 47 | Finance | Preserve budget revision currency at disbursement | PR #541 merged as `141f882fc3b3dcfdb1c6b2965ca7e29e78ae9ac5`; exact-head run `51640250073` passed 3/3 | Preserve the same currency source in any future settlement/refund/reporting workflow. |
-| 48 | Finance | Budget vs Actual reporting | PR #542 in progress; read-only aggregate endpoint and workspace compare latest approved budget revisions with Cashbook outflows by exact currency/category, including unmatched categories and expense reversals | Exact-head API/database, dual-permission isolation, UI, CSV safety, and Browser E2E must pass before merge. |
+| 48 | Finance | Budget vs Actual reporting | PR #542 merged as `47946ed41e50dcb32f2480b6a9b3111f7785c310`; exact-head run `51643467162` passed 3/3 | Follow up only with separately approved finance policy; keep category-code matching clearly aggregate-only. |
+| 49 | Finance | Fund Request approved-budget selector | PR #543 in progress; Fund Request form loads plans, approved revisions, and budget lines when `finance.budget.read` is available, with manual ID fallback and explicit amount entry | Web and Go API/database passed; first Browser E2E run `51644513958` found a non-exact heading selector, corrected; rerun pending. No draft revision selectable and no planned amount copied into requested amount. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
 - PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
@@ -1165,3 +1167,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Reversal atas transaksi pengeluaran dinetokan dari actual; reversal transaksi pemasukan tidak dihitung sebagai expense. Nilai agregat dan variance dikirim sebagai string decimal, tidak melalui floating point.
 - UI menyediakan filter periode/mata uang/kategori/cakupan, ringkasan per currency, tabel, dan CSV formula-safe. Endpoint mewajibkan `finance.budget.read` dan `finance.cashbook.read` pada scope periode yang sama.
 - Integration coverage memverifikasi IDR/USD tidak tercampur, kategori actual tanpa budget, reversal expense, dan isolasi lintas periode. Web dan Go API/database pada run `51642902323` lulus; Browser E2E mengungkap test approver belum memiliki `finance.budget.read`, sehingga fixture E2E diperbarui. Exact-head rerun pending.
+
+
+## 25 Desember 2026 — Finance Budget vs Actual reporting (PR #542)
+
+- PR #542 merged sebagai `47946ed41e50dcb32f2480b6a9b3111f7785c310`; exact-head CI run `51643467162` lulus 3/3.
+- Implementasi menyelesaikan 30 deliverable backend dan workspace: approved revision terbaru, pencocokan currency/category yang eksak, kategori unmatched, expense reversal netting, nilai decimal string, dual permission, no-store, filter, summary, tabel, dan formula-safe CSV.
+- Integration test membuktikan IDR/USD tidak tercampur, actual-only category tetap terlihat, reversal expense dinetokan, dan akses lintas periode ditolak.
+
+
+## 25 Desember 2026 — Fund Request approved-budget selector (PR #543 in progress)
+
+- Fund Request UI kini memuat budget plans, hanya approved revisions, dan budget lines melalui permission `finance.budget.read` jika tersedia.
+- Pemilihan baris mengisi revision/line IDs dan category code; requested amount tetap kosong sampai requester memasukkan nilai eksplisit.
+- Manual ID fallback tetap tersedia untuk akun tanpa budget read atau ketika belum ada approved revision/line. Server tetap menjadi otoritas untuk semua validasi.
