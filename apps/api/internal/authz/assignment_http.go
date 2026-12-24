@@ -189,7 +189,8 @@ func writeAssignmentServiceError(w http.ResponseWriter, err error) {
 		writeAssignmentHTTPError(w, http.StatusForbidden, "role assignment operation denied")
 	case errors.Is(err, ErrAssignmentNotFound):
 		writeAssignmentHTTPError(w, http.StatusNotFound, "role assignment not found")
-	case errors.Is(err, ErrAssignmentAlreadyExists), errors.Is(err, ErrAssignmentNotActive):
+	case errors.Is(err, ErrAssignmentAlreadyExists), errors.Is(err, ErrAssignmentNotActive),
+		errors.Is(err, ErrAssignmentPeriodUnavailable):
 		writeAssignmentHTTPError(w, http.StatusConflict, "role assignment conflicts with current state")
 	default:
 		writeAssignmentHTTPError(w, http.StatusServiceUnavailable, "role assignment service is temporarily unavailable")
