@@ -1244,3 +1244,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PostgreSQL integration test mencakup exact-period result, tidak membocorkan ID periode lain, no-store, 403 lintas periode, dan 401 anonim. Browser E2E memeriksa response katalog dan selector UI.
 - Tidak menambah permission, role grant, schema, workflow Finance, atau asumsi nominal/currency. Exact-head CI belum dijalankan pada saat catatan ini dibuat.
 - Midtrans tetap deferred.
+
+
+## 25 Desember 2026 — Evidence image dimension overflow guard (PR preparation)
+
+- Source review menemukan pemeriksaan `int64(width) * int64(height) > MaxEvidenceImagePixels` dapat overflow untuk dimensi header gambar yang sangat besar dan melewati batas dekode 40 megapiksel.
+- Implementasi diganti menjadi pemeriksaan pembagian `width <= MaxEvidenceImagePixels / height` setelah dimensi positif diverifikasi; tidak ada perkalian attacker-controlled sebelum decode.
+- Ditambahkan 34 kasus batas dimensi (exact limit, satu di atas, dimensi nol/negatif, uint32/int64 maksimum) dan regression PNG IHDR berukuran maksimum yang harus ditolak sebelum full decode.
+- Dokumen implementasi Finance dan `docs/07-implementation/evidence-image-dimension-overflow-matrix.md` mencatat cakupan 34 kasus. Ini adalah matriks test, bukan klaim CI sudah lulus.
+- Perubahan tidak mengubah kebijakan file 5 MB PDF/JPEG/PNG, scanner fail-closed, storage, maupun konfigurasi production.
+- CI PR #552: run awal `51654221115` gagal hanya pada dua selector E2E yang ambigu (18 passed); selector diperbaiki pada head #552 `c78111b66a0c711b5eb7ebe30bde2dcb0b51169c`. Rerun `51655058367` queued/in progress pada pemeriksaan terakhir; belum merge.
+- Branch evidence guard `fix/evidence-image-dimension-overflow-guard` berbasis main `35544c0cfae241348e4dbc451a0e51366d471897`; exact-head CI belum dijalankan.
