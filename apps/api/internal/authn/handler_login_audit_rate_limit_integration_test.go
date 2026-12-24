@@ -175,8 +175,12 @@ func TestLoginHandlerRateLimitsAndAuditsAnonymousAttemptsWithoutCredentials(t *t
 		if !event.userAgent.Valid || event.userAgent.String != userAgent {
 			t.Fatalf("audit user agent mismatch: %#v", event.userAgent)
 		}
-		if !event.ipAddress.Valid {
-			t.Fatalf("audit event omitted server-derived IP: %#v", event)
+		expectedIP := failureIP
+		if event.action == "auth.login.succeeded" {
+			expectedIP = successIP
+		}
+		if !event.ipAddress.Valid || event.ipAddress.String != expectedIP {
+			t.Fatalf("audit IP=%#v, want server-derived remote address %q (forwarded IP must be ignored)", event.ipAddress, expectedIP)
 		}
 		switch event.action {
 		case "auth.login.failed":
