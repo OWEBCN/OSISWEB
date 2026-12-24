@@ -32,7 +32,7 @@ test("real API renders member directory for a scoped member reader", async ({ pa
   await expect(page.getByText("active", { exact: true })).toBeVisible();
   await expect(page.getByText("Belum memiliki penempatan aktif.")).toBeVisible();
   const memberHref = await memberLink.getAttribute("href");
-  expect(memberHref).toMatch(/^\\/organization\\/members\\/[0-9a-f-]+$/i);
+  expect(memberHref).toMatch(/^\/organization\/members\/[0-9a-f-]+$/i);
   const memberID = memberHref!.split("/").pop()!;
 
   const detailPath = `/api/v1/organization/members/${memberID}`;
