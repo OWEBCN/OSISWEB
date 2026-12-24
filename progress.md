@@ -2,11 +2,12 @@
 
 ## Latest execution update — 24 December 2026 (16:31 Asia/Jakarta)
 
-- Current `main`: `811235fb7d286bd780ca2a09f491c4de2f229bd9` (merge commit for PR #507).
+- Current `main`: `88042847d1127945bc7ca059958e6bbbb2ca5dbe` (PR #507 merge followed by progress/history reconciliation commits).
 - PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17`; exact-head CI `51551019862` SUCCESS 3/3 and post-merge CI `51551809681` SUCCESS 3/3.
 - PR #506 — merged as `834556c3364798358c7672a4e32bbd8d62e9e893`; exact-head CI `51552600030` SUCCESS 3/3 and post-merge CI `51553445864` SUCCESS 3/3.
 - PR #507 — documentation reconciliation merged as `811235fb7d286bd780ca2a09f491c4de2f229bd9` from exact head `018f8d4b21cfcd3da92d2a73b62ba7faef78a139`. Exact-head CI `51554543772` SUCCESS 3/3. Scope: root/Web/Database README corrections, docs authority/index, historical progress ledger, safe environment template cleanup, backlog evidence and auth limiter deployment boundary. No application runtime, authorization, migration, finance, or production infrastructure behavior changed.
-- Post-merge push CI for PR #507: run `51556439897`, queued at the time of this update. Verify all three jobs reach SUCCESS before considering the post-merge gate complete.
+- Post-merge push CI for PR #507: run `51556439897`; Web and Go API/database passed, Browser E2E is still running. Verify all three jobs reach SUCCESS before considering the post-merge gate complete.
+- PR #508 was closed without merge after inspection showed its proposed role-assignment period-lock correction was already covered by the current-source addendum in `docs/07-implementation/period-closure-route-inventory.md` (including archived create/revoke and writer-serialization evidence). It was intentionally closed as duplicate work; no runtime change was made.
 - Current open PR search returned no open PRs. This is not a claim that all 600 verification units are complete.
 - The verification matrix remains 39 PASS and 561 UNVERIFIED; UNVERIFIED means evidence is incomplete, not a confirmed defect.
 - Next work: verify PR #507 post-merge CI; then run a dependency-aware security/contract audit against current `main`, prioritize Finance atomic Fund Request-to-Cashbook posting contract, trusted persisted Ketua/Pembina provenance, full period-close writer/trigger lock-order proof, database privilege evidence, evidence storage/scanner operational readiness, and backup/restore. Production hosting/R2/ClamAV/DB privilege configuration remains blocked until infrastructure is explicitly selected.
