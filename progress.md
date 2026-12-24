@@ -2,12 +2,14 @@
 
 ## Latest execution update — 24 December 2026
 
-- Verified current main before this work: `10f544f3c44da9d93cf179a3dfc1381a97eb9049`. This supersedes the older baseline references below.
-- PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17` from exact head `334fe41904dc6dbd9318957b28eb99af3092863d`. Exact-head run `51551019862` passed all three required jobs: Web, Go API/database, and real-API Browser E2E (10 passed). Post-merge push run `51551809681` completed SUCCESS 3/3: Browser E2E, Web checks, and Go API/database.
-- PR #506 — latest head `031bf671706cb593d3c3606d2cbd51aa012f2ac3`. Corrected the test to verify the correspondence and document records created by the preceding real-API workflow test through rendered UI cells, avoiding response-body rereads. The earlier corrected-but-superseded head `da488dfd8e0baa65c19fbd7066d172e46c841145` ran as `51551027688`; latest exact-head run `51551404332` was IN_PROGRESS at the last check.
-- PR #507 — documentation reconciliation — open on branch `docs/reconcile-current-project-guides`; latest documentation edits include README/API proxy guidance and removal of unused WEB_BASE_URL/API_BASE_URL placeholders from .env.example. Replaced the obsolete root initialization README; corrected stale Web and database READMEs; clarified the docs index and root progress authority; reframed docs/PROJECT_PROGRESS.md as historical evidence. Existing 146 KB historical progress entries were preserved. Documentation validation CI is running/queued and must be checked on the final PR head.
-- These three PRs are not considered complete until their exact heads and required CI jobs are rechecked. Do not merge #505/#506 unless all three checks pass; after each merge, verify post-merge CI and update this file again.
-- No production authorization, finance, database schema, hosting, object-storage, scanner, or period-closure behavior was changed in this work.
+- Verified current main: `fd5d72745be728c6321eae73ca18545f3f6dac17`. This supersedes the older baseline references in the historical sections below.
+- PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17` from exact head `334fe41904dc6dbd9318957b28eb99af3092863d`. Exact-head run `51551019862` passed all three required jobs (Web, Go API/database, Browser E2E; 10 browser tests passed). Post-merge push run `51551809681` completed SUCCESS 3/3.
+- PR #506 — current head `2fa3927b64fc25a7d14bb1f02a840c9c56ee8c6f`, reconciled with current main and includes the app-specific `.auth-error` assertion. Latest exact-head run `51552600030`: all three jobs IN_PROGRESS at last check. Earlier runs on superseded heads are not merge evidence.
+- PR #507 — current head `3db5fa72716fd20cbe2e27d328e93050f92fbfbf`, reconciled with current main. Documentation and local environment-template reconciliation spans root README, Web README, Database README, docs index, historical progress header, .env.example, and this progress record. Latest exact-head run `51552707806`: all three jobs IN_PROGRESS at last check.
+- PR #505 is fully validated through exact-head and post-merge CI. PRs #506 and #507 remain open; recheck exact heads, all required checks, and mergeability before merging. Verify post-merge CI for each.
+- The 600-row verification matrix currently has 34 PASS and 566 UNVERIFIED rows. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
+- No production authorization, finance posting, database schema, hosting, object-storage, scanner, or period-closure behavior was changed in this work.
+
 
 ## Latest verified continuation — 24 December 2026 (15:18 Asia/Jakarta)
 
@@ -23,7 +25,7 @@ Last verified: 24 December 2026 (Asia/Jakarta).
 
 ## Repository baseline
 
-- Current `main`: `ac206b51643e3ebdacf666bd465b4a8649bab39b`.
+- Current `main` at the latest reconciliation: `fd5d72745be728c6321eae73ca18545f3f6dac17`.
 - This root file is the rolling authoritative status snapshot.
 - Detailed implementation history, decisions, CI evidence, and prior waves: [`docs/PROJECT_PROGRESS.md`](docs/PROJECT_PROGRESS.md).
 - Verification matrix: [`docs/07-implementation/oweb-600-work-item-backlog.md`](docs/07-implementation/oweb-600-work-item-backlog.md). The 600 rows are verification units, not a claim that 600 defects exist. `UNVERIFIED` is not a confirmed defect.
