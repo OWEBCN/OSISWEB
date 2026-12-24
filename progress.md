@@ -2,7 +2,7 @@
 
 ## Latest verified execution — 24 December 2026 (parallel test expansion)
 
-- Live `main` checkpoint before this progress update: `e02fd120fefdd933647713aacbee6ff83f13590e`. Verify the live branch for any subsequent commits.
+- Live `main` checkpoint before this progress update: `f60b66a7e5c319ada634aeab7ed4d792038e5a38`. Verify the live branch for any subsequent commits.
 - PR #509 merged at `cbaefb2d19a357088ac0d55c5846bc34536cff35`; exact-head and post-merge CI SUCCESS 3/3. PostgreSQL race test proves archival winning the parent-period lock race rejects the blocked writer.
 - PR #510 merged at `4df9b95f86f0b71b7e3f201d3f910ed19deffde6`; exact-head and post-merge CI SUCCESS 3/3. Operations mutation-handler source sweep recorded; endpoint-level, background-worker, trigger, and production DB privilege gaps remain. Disbursement currently changes request status/events but does **not** create a cashbook ledger row.
 - PR #511 merged at `3f72bbf50554aed06e094e5d84cf4dd5f6244362`; exact-head and post-merge CI SUCCESS 3/3. Login anti-enumeration coverage for pending/locked/disabled accounts; no auth runtime changes.
