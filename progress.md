@@ -18,14 +18,14 @@
 
 ---
 
-## PR #526 Midtrans Snap adapter merged — 24 December 2026
+## PR #526 Midtrans Snap adapter merged — 24 December 2026 (historical detail)
 
 - PR #526 merged after all three required checks passed on exact head `1716b716a5d06e6cc10ad10a8d47d80d041886bf`: Web, Go API/database, and real-API/PostgreSQL Browser E2E. Merge commit: `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`.
 - This is an adapter foundation only: no credentials, payment/webhook route, invoice/dues schema, reconciliation, or Cashbook income posting. Billing rules remain undecided.
 
-## PR #525 M2.5 read-only Proker calendar — exact-head validation — 24 December 2026
+## Historical CI note for PR #525 M2.5 read-only Proker calendar — superseded 24 December 2026
 
-- Rebased on main after PR #526; exact head `f20b7d6c68548d9581feb6d48029824514d54128` is running CI. Web and Go API/database passed; real-API/PostgreSQL Browser E2E remains in progress.
+- This was an interim pre-merge snapshot. Superseded: PR #525 merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`; exact-head and post-merge checks passed 3/3.
 - Do not merge until all three checks pass on the current exact head.
 
 ---
