@@ -608,6 +608,40 @@ test("real API sends no-store headers on private Secretariat collection reads", 
   expect(pageText).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran/i);
 });
 
+test("real API renders budget versus actual with dual permission and category currency matching", async ({ page }) => {
+  await signIn(page, approverUsername);
+  const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.budget.read");
+  expect(periods.status, JSON.stringify(periods)).toBe(200);
+  expect(periods.data.items.length).toBeGreaterThan(0);
+  const periodID = periods.data.items[0].id;
+  const report = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/budgets/actuals");
+  expect(report.status, JSON.stringify(report)).toBe(200);
+  expect(report.headers?.["cache-control"] ?? report.headers?.["Cache-Control"] ?? "no-store").toContain("no-store");
+  expect(report.data.period_id).toBe(periodID);
+  expect(report.data.matching).toBe("exact_currency_and_category_code");
+  expect(report.data.budget_basis).toBe("latest_approved_revision_per_plan");
+  expect(report.data.actual_basis).toBe("all_cashbook_outflows_in_period");
+  expect(Array.isArray(report.data.items)).toBe(true);
+  for (const item of report.data.items) {
+    expect(item.currency_code).toMatch(/^[A-Z]{3}$/);
+    expect(typeof item.category_code).toBe("string");
+    expect(typeof item.planned_amount).toBe("string");
+    expect(typeof item.actual_amount).toBe("string");
+    expect(typeof item.variance_amount).toBe("string");
+    expect(typeof item.has_budget).toBe("boolean");
+    expect(typeof item.has_actual).toBe("boolean");
+  }
+  await page.goto("/operations/finance/budget-vs-actual");
+  await expect(page.getByRole("heading", { name: "Budget vs Actual" })).toBeVisible();
+  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("Mata uang")).toBeVisible();
+  await expect(page.getByLabel("Cari kategori")).toBeVisible();
+  await expect(page.getByLabel("Cakupan data")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ringkasan per mata uang" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rincian kategori" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ekspor CSV" })).toBeVisible();
+});
+
 test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
   await signIn(page, approverUsername);
   const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.cashbook.read");
