@@ -719,6 +719,7 @@ export default function ProkerPage() {
           Kelola daftar Proker pada periode aktif. Perubahan data mengikuti izin dan lingkup organisasi akun.
         </p>
         <p><a className="directory-back-link" href="/operations/secretariat">Buka Dashboard Sekretariat →</a></p>
+        <p><a className="directory-back-link" href="/operations/calendar">Lihat Jadwal & Tenggat Proker →</a></p>
 
         {loading && <p className="placement-message" role="status">Memuat Proker…</p>}
         {error && <p className="auth-error" role="alert">{error}</p>}
