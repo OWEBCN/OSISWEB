@@ -34,12 +34,13 @@ PR #479 was closed unmerged as a duplicate of #476; its test file already existe
 
 ## Active pull requests
 
+This snapshot is delivered by documentation-only PR #491; it is not an implementation workstream.
+
 All implementation PRs require Web, Go API/database, and Browser E2E with real Go API + PostgreSQL to pass on the exact final head. Recheck head SHA and mergeability immediately before merge.
 
 | PR | Exact current head | Latest exact-head CI | State |
 |---|---|---|---|
 | #490 — stale finalization lease worker fencing | `26230a570630094d5813f93ce464ae37ca706c59` | `51513311057` | Web PASS; Go API/database PASS; Browser E2E running |
-| #491 — progress snapshot and backlog reconciliation | `7e9a5e79aa24688ce070a513fc25f0f110233902` | documentation PR | Docs-only; must be rechecked against current main before merge |
 
 PR #484's earlier run `51512313048` failed Go compilation because the test omitted the authz import. The import was added in commit `817b2515985081682e0141c025d0da70b34075e6`; run `51513007434` then passed all 3/3 exact-head checks before merge.
 
@@ -66,6 +67,6 @@ PR #490 is test-only and covers expired-lease takeover, stale token finish/relea
 ## Parallel delivery discipline
 
 - The requested target is up to 60 concurrent PRs, not a quota for artificial or duplicate PRs.
-- Current wave: one active implementation PR plus one progress-only PR; five exact-head/post-merge CI workflows are active. Increase implementation concurrency in measured steps (20 → 30 → 40 → 60) only after CI queue time, review throughput, conflict rate, and post-merge health demonstrate capacity.
+- Current implementation queue: one active implementation PR (#490); this progress-only update is delivered via PR #491. Five exact-head/post-merge CI workflows are active. Increase implementation concurrency in measured steps (20 → 30 → 40 → 60) only after CI queue time, review throughput, conflict rate, and post-merge health demonstrate capacity.
 - Parallelize independent discovery, test design, documentation reconciliation, and non-overlapping implementation. Serialize shared migrations, authorization primitives, routers, and common API/UI contracts.
 - Every PR must represent one independently reviewable outcome with direct regression evidence. Never merge stale-green checks or partial CI.
