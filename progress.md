@@ -19,12 +19,12 @@
 
 ---
 
-## Verified merge checkpoint — 24 December 2026
+## Historical intermediate checkpoint — superseded by current verified checkpoint above (24 December 2026)
 
 - PR #523 atomic Fund Request disbursement to append-only Cashbook merged to main as `23a37a168890283f012492e58c7ab81f091d20a8`. Its exact rebased head passed Web, Go API/database, and real-API/PostgreSQL Browser E2E before merge.
 - PR #526 Midtrans Snap adapter foundation merged as `e2ddfc2244cc317a9c38b36b67d2efd94f29de62`. Exact-head checks passed 3/3 and post-merge main checks passed 3/3. It is only the server-side adapter/signature-verification foundation; no credentials, payment route, invoice/dues workflow, reconciliation, or Cashbook income posting.
 - PR #525 M2.5 read-only Proker calendar merged as `4515bdf7ee303f2e98af7ef466f195e341b1899d`. Exact-head Web, Go API/database, and real-API/PostgreSQL Browser E2E checks passed 3/3.
-- PR #522 period-closure database-trigger and route-inventory evidence is rebased onto this main commit. Its current head is pending final exact-head CI; do not merge until all three required checks succeed.
+- At this historical snapshot PR #522 was still described as pending; superseded when it merged as `b47caa37baabb543f6bdce7177b942460f3c7b0e` with exact-head and post-merge CI 3/3.
 
 ---
 
