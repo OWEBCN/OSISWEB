@@ -167,7 +167,7 @@ func TestPrivateEvidenceDownloadRejectsCrossPeriodResourceSubstitution(t *testin
 	}
 
 	valid:=call(periodA,requestA,evidenceA,versionA)
-	if valid.Code!=http.StatusOK{t.Fatalf("valid exact-period download status=%d body=%s, want 200",valid.Code,valid.Body.String())}
+	if valid.Code!=http.StatusOK || valid.Header().Get("Cache-Control")!="no-store"{t.Fatalf("valid exact-period download status=%d cache=%q body=%s, want 200/no-store",valid.Code,valid.Header().Get("Cache-Control"),valid.Body.String())}
 
 	crossEvidence:=call(periodA,requestA,evidenceB,versionB)
 	if crossEvidence.Code!=http.StatusNotFound{

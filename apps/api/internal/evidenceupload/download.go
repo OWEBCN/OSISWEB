@@ -11,6 +11,7 @@ import (
 )
 
 func (h *Handler) downloadEvidence(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if h.presigner == nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
