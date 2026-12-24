@@ -597,3 +597,35 @@ test("real API sends no-store headers on private Secretariat collection reads", 
   expect(pageText).not.toMatch(/catatan coaching|nomor telepon|email pribadi|saldo kas|bukti pembayaran/i);
 });
 
+test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
+  await signIn(page, approverUsername);
+  const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.cashbook.read");
+  expect(periods.status, JSON.stringify(periods)).toBe(200);
+  expect(Array.isArray(periods.data?.items)).toBe(true);
+  expect(periods.data.items.length).toBeGreaterThan(0);
+  const periodID = periods.data.items[0].id;
+  const report = await apiRequest(page, "/api/v1/operations/periods/" + periodID + "/cashbook/report");
+  expect(report.status, JSON.stringify(report)).toBe(200);
+  expect(Array.isArray(report.data?.totals)).toBe(true);
+  expect(Array.isArray(report.data?.by_account_category)).toBe(true);
+  expect(Array.isArray(report.data?.by_month)).toBe(true);
+
+  await page.goto("/operations/finance/reports");
+  await expect(page.getByRole("heading", { name: "Laporan Buku Kas" })).toBeVisible();
+  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("Dari tanggal")).toBeVisible();
+  await expect(page.getByLabel("Sampai tanggal")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ringkasan" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rincian akun dan kategori" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tren bulanan (UTC)" })).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Ekspor CSV" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("laporan-buku-kas.csv");
+  const stream = await download.createReadStream();
+  expect(stream).not.toBeNull();
+  let csv = "";
+  for await (const chunk of stream!) csv += chunk.toString();
+  expect(csv).toContain("'=1+1");
+  expect(csv).toContain("'@SUM(1,1)");
+});

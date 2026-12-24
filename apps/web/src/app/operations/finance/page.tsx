@@ -30,6 +30,7 @@ export default function FinanceWorkspacePage() {
             <li><a href="/operations/budgets">Anggaran dan revisi →</a></li>
             <li><a href="/operations/fund-requests">Permintaan dana →</a></li>
             <li><a href="/operations/cashbook">Buku kas →</a></li>
+            <li><a href="/operations/finance/reports">Laporan buku kas →</a></li>
           </ul>
         </nav>
         <section className="member-detail-section" aria-label="Periode tersedia">

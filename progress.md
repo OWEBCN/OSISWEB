@@ -6,8 +6,8 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `9382f99d5b05149e9985274e64e070b20f51a8e3`
-- **Tanggal:** 24 Desember 2026
+- **Main terakhir diverifikasi:** `aec21859381e48d4b6e5db0360233ce714f1a842`
+- **Tanggal:** 25 Desember 2026
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
@@ -16,6 +16,7 @@
 - **Finance Budget/Fund Request:** PR #534 merged sebagai `2237d3f02536116d8d99b6539d87424354d7eed7`; exact-head CI run `51626301530` lulus 3/3 (Web, Go API/database, Browser E2E).
 - **Calendar filters & iCalendar export:** PR #535 merged sebagai `953a4ae11d941b54846a241e37cfc2b4ee490b75`; exact-head CI run `51629672978` lulus 3/3 (Web, Go API/database, Browser E2E).
 - **M2.6 division matrix:** PR #536 merged sebagai `8deb44a8397198fdbea768b859870da1f913c123`; menetapkan 30 work item lintas lima divisi.
+- **Midtrans Snap redirect hardening:** PR #538 merged sebagai `aec21859381e48d4b6e5db0360233ce714f1a842`; exact-head CI run `51635524696` lulus 3/3.
 
 ## Status milestone
 
@@ -111,9 +112,11 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 38 | Finance | Finance reporting/export | Ledger/fund request/budget sources tersedia; reporting belum lengkap | Bangun laporan per periode dan CSV export dengan filter permission, agregasi mata uang terpisah, dan audit. |
 | 39 | M2.5 | Meeting & minutes workspace | Belum ada lifecycle rapat/notulen runtime yang terverifikasi | Implementasikan agenda, peserta, keputusan, action items, dan visibilitas scoped dari satu sumber. |
 | 40 | M2.5 | Scoped notification inbox | Belum ada service/kanal notifikasi yang disetujui | Implementasikan inbox in-app berbasis event allowlist, dedupe, read state, dan privacy-scoped recipient. |
-| 41 | M2.5 | Calendar filters & iCalendar export | Branch `feat/m25-calendar-filter-ics-export`; adds date range and filtered `.ics` export over existing allowlisted schedule data | Validate timezone/date-only edge cases, exact-head Web/E2E CI, and ensure no extra private fields enter exports. |
-| 42 | M2.6 | Division parallel delivery matrix | 30 work items split across HUMAS, PSDM, MENFOKOM, KESBUD, and BUMF; discovery/read-only/test work only, no new authority implied | Execute source-mapped read-only slices first; gate writes on approved process, data classification, permission, and audit contracts. |
+| 41 | M2.5 | Calendar filters & iCalendar export | PR #535 merged as `953a4ae11d941b54846a241e37cfc2b4ee490b75`; exact-head run `51629672978` passed 3/3 | Future timezone/date-only edge cases remain regression coverage. |
+| 42 | M2.6 | Division parallel delivery matrix | PR #536 merged as `8deb44a8397198fdbea768b859870da1f913c123`; 30 work items split across five divisions | Execute source-mapped read-only slices first; gate writes on approved process, data classification, permission, and audit contracts. |
 | 43 | M2.6 | Read-only division workspace hub | PR #537 merged as `9382f99d5b05149e9985274e64e070b20f51a8e3`; exact-head run `51634200836` passed 3/3 | Future division-specific slices must reuse canonical sources and explicit policy/permission gates. |
+| 44 | Finance | Midtrans Snap redirect validation | PR #538 merged as `aec21859381e48d4b6e5db0360233ce714f1a842`; exact-head run `51635524696` passed 3/3; official HTTPS Sandbox/Production Snap v2/v3 hosted-checkout allowlist | Keep provider redirects untrusted until server-side validation; payment success still requires signed notification and authoritative status. |
+| 45 | Finance | Cashbook aggregate reports and safe CSV export | PR #539 open; period-scoped report API and `/operations/finance/reports` with full-ledger totals per currency/direction, account/category, UTC monthly series, date filters, and safe CSV | Validate aggregate accuracy, date boundaries, cross-period isolation, no-store, exact decimal precision, CSV formula safety, and exact-head CI. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
 - PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
@@ -1113,3 +1116,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - PR #537 merged sebagai `9382f99d5b05149e9985274e64e070b20f51a8e3`; exact-head CI run `51634200836` lulus 3/3.
 - Menambahkan `/operations/divisions` dari endpoint canonical divisi dan Proker, dengan ringkasan baca-saja, pencarian, refresh, dan empty/error state. Tidak menambah izin, mutation, coaching/contact/inventory/finance data.
+
+
+## 25 Desember 2026 — Midtrans Snap redirect validation (PR #538)
+
+- PR #538 merged sebagai `aec21859381e48d4b6e5db0360233ce714f1a842`; exact-head CI run `51635524696` lulus 3/3.
+- Adapter hanya menerima HTTPS hosted-checkout redirect pada host resmi Sandbox/Production Midtrans dan path Snap v2/v3 yang didokumentasikan; menolak arbitrary host, HTTP, userinfo, port non-standar, fragment, dan path tak didukung.
+- Menambah positive/negative URL tests; tidak menambah credentials, payment lifecycle, atau webhook route.

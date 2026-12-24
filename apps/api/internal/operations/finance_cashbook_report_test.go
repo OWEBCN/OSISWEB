@@ -1,0 +1,157 @@
+package operations
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
+)
+
+func TestParseCashbookReportRange(t *testing.T) {
+	now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	valid := url.Values{}
+	valid.Set("from", now.Format(time.RFC3339Nano))
+	valid.Set("to", now.Add(time.Hour).Format(time.RFC3339Nano))
+	req := httptest.NewRequest(http.MethodGet, "/?"+valid.Encode(), nil)
+	from, to, err := parseCashbookReportRange(req)
+	if err != nil || from == nil || to == nil || !from.Equal(now) || !to.Equal(now.Add(time.Hour)) {
+		t.Fatalf("valid range=(%v,%v,%v), want exact UTC boundaries", from, to, err)
+	}
+	for _, raw := range []string{
+		"?from=not-a-date",
+		"?to=not-a-date",
+		"?from=" + now.Format(time.RFC3339) + "&to=" + now.Format(time.RFC3339),
+		"?from=" + now.Add(time.Hour).Format(time.RFC3339) + "&to=" + now.Format(time.RFC3339),
+		"?from=" + now.Format(time.RFC3339) + "&from=" + now.Add(time.Hour).Format(time.RFC3339),
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/"+raw, nil)
+		if _, _, err := parseCashbookReportRange(req); err == nil {
+			t.Errorf("parseCashbookReportRange(%q) unexpectedly succeeded", raw)
+		}
+	}
+}
+
+func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	ctx := context.Background()
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	createUser := func(prefix string) string {
+		t.Helper()
+		var id string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO identity.users(username,password_hash,status)
+			VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text
+		`, prefix+"_"+suffix).Scan(&id); err != nil {
+			t.Fatalf("create user: %v", err)
+		}
+		return id
+	}
+	ownerID := createUser("cashbook_report_owner")
+	otherID := createUser("cashbook_report_other")
+	periodID := createPeriodLockFixture(t, db, "draft")
+	otherPeriodID := createPeriodLockFixture(t, db, "draft")
+	now := time.Now().UTC().Truncate(time.Second)
+	createCashbookIncomeFixture(t, db, periodID, ownerID, "report_idr_a_"+suffix, "IDR income A", 100, now.Add(-2*time.Hour))
+	createCashbookIncomeFixture(t, db, periodID, ownerID, "report_idr_b_"+suffix, "IDR income B", 200, now.Add(-time.Hour))
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'income','in',300,'USD','cash','donation','USD income',$2,$3,$4::uuid)
+	`, periodID, now.Add(-30*time.Minute), "report_usd_"+suffix, ownerID); err != nil {
+		t.Fatalf("create USD income: %v", err)
+	}
+	createCashbookIncomeFixture(t, db, otherPeriodID, otherID, "report_other_"+suffix, "Other period income", 999, now)
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'adjustment','out',50,'IDR','bank','expense','IDR expense',$2,$3,$4::uuid)
+	`, periodID, now.Add(-15*time.Minute), "report_expense_"+suffix, ownerID); err != nil {
+		t.Fatalf("create report expense: %v", err)
+	}
+
+	var roleID, permissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name) VALUES($1,'Cashbook report integration role') RETURNING id::text
+	`, "cb_report_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create role: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT id::text FROM access.permissions WHERE permission_code='finance.cashbook.read'`).Scan(&permissionID); err != nil {
+		t.Fatalf("resolve read permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)`, roleID, permissionID); err != nil {
+		t.Fatalf("grant test permission: %v", err)
+	}
+	for _, assignment := range []struct{ userID, periodID string }{{ownerID, periodID}, {otherID, otherPeriodID}} {
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+			VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+		`, assignment.userID, roleID, assignment.periodID); err != nil {
+			t.Fatalf("assign test role: %v", err)
+		}
+	}
+	handler, err := NewHandler(db, cashbookReadIntegrationSession{userID: ownerID}, authz.NewService(db), func(next http.Handler) http.Handler { return next })
+	if err != nil { t.Fatal(err) }
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	call := func(path string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-cashbook-read-integration-session"})
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+	path := "/api/v1/operations/periods/" + periodID + "/cashbook/report"
+	otherHandler, err := NewHandler(db, cashbookReadIntegrationSession{userID: otherID}, authz.NewService(db), func(next http.Handler) http.Handler { return next })
+	if err != nil { t.Fatal(err) }
+	otherMux := http.NewServeMux()
+	otherHandler.Register(otherMux)
+	otherRequest := httptest.NewRequest(http.MethodGet, path, nil)
+	otherRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-cashbook-read-integration-session"})
+	otherResponse := httptest.NewRecorder()
+	otherMux.ServeHTTP(otherResponse, otherRequest)
+	if otherResponse.Code != http.StatusForbidden { t.Fatalf("cross-period report status=%d body=%s, want 403", otherResponse.Code, otherResponse.Body.String()) }
+	response := call(path)
+	if response.Code != http.StatusOK { t.Fatalf("report status=%d body=%s", response.Code, response.Body.String()) }
+	if got := response.Header().Get("Cache-Control"); got != "no-store" { t.Fatalf("Cache-Control=%q, want no-store", got) }
+	var payload struct {
+		PeriodID string `json:"period_id"`
+		Totals []struct { Currency string `json:"currency_code"`; Direction string `json:"direction"`; Count int64 `json:"transaction_count"`; Amount string `json:"amount"` } `json:"totals"`
+		Breakdown []struct { Account string `json:"account_code"`; Category string `json:"category_code"`; Currency string `json:"currency_code"`; Direction string `json:"direction"`; Amount string `json:"amount"` } `json:"by_account_category"`
+		Monthly []struct { Month string `json:"month"`; Currency string `json:"currency_code"`; Amount string `json:"amount"` } `json:"by_month"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil { t.Fatalf("decode report: %v", err) }
+	if payload.PeriodID != periodID || len(payload.Totals) != 3 || len(payload.Breakdown) != 3 || len(payload.Monthly) != 3 {
+		t.Fatalf("unexpected report dimensions: period=%s totals=%+v breakdown=%+v monthly=%+v", payload.PeriodID, payload.Totals, payload.Breakdown, payload.Monthly)
+	}
+	got := map[string]string{}
+	for _, row := range payload.Totals { got[row.Currency+":"+row.Direction] = row.Amount }
+	if got["IDR:in"] != "300" || got["IDR:out"] != "50" || got["USD:in"] != "300" {
+		t.Fatalf("currency/direction totals=%v, want IDR in=300, IDR out=50, USD in=300", got)
+	}
+	if strings.Contains(response.Body.String(), "Other period income") || strings.Contains(response.Body.String(), "999") {
+		t.Fatalf("report leaked other-period ledger data: %s", response.Body.String())
+	}
+	from := now.Add(-90*time.Minute).Format(time.RFC3339)
+	filtered := call(path+"?from="+url.QueryEscape(from))
+	if filtered.Code != http.StatusOK { t.Fatalf("filtered report status=%d body=%s", filtered.Code, filtered.Body.String()) }
+	var filteredPayload struct { Totals []struct { Currency string `json:"currency_code"`; Direction string `json:"direction"`; Amount string `json:"amount"` } `json:"totals"` }
+	if err := json.Unmarshal(filtered.Body.Bytes(), &filteredPayload); err != nil { t.Fatal(err) }
+	filteredTotals := map[string]string{}
+	for _, row := range filteredPayload.Totals { filteredTotals[row.Currency+":"+row.Direction] = row.Amount }
+	if filteredTotals["IDR:in"] != "200" || filteredTotals["IDR:out"] != "50" || filteredTotals["USD:in"] != "300" {
+		t.Fatalf("filtered totals=%v, want older IDR income excluded", filteredTotals)
+	}
+	invalid := call(path+"?from=invalid")
+	if invalid.Code != http.StatusBadRequest { t.Fatalf("invalid date range status=%d, want 400", invalid.Code) }
+}

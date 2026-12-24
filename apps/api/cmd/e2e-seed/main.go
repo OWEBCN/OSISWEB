@@ -137,7 +137,7 @@ func run() error {
 	}{
 		{7, "e2e_proker_submitter", "E2E Proker Submitter", []string{"proker.create", "proker.submit", "proker.amend", "proker.read"}},
 		{8, "e2e_proker_reviewer", "E2E Proker Administrative Reviewer", []string{"proker.admin_review", "proker.read"}},
-		{9, "e2e_proker_approver", "E2E Proker Final Approver", []string{"proker.approve", "proker.amend", "proker.read", "task.manage", "task.read", "milestone.manage", "milestone.read", "activity.manage", "activity.read", "issue.manage", "committee.manage", "proker.manage_roles", "proker.checklist.read", "proker.checklist.manage", "secretariat.correspondence.read", "secretariat.correspondence.manage", "secretariat.documents.read", "secretariat.documents.manage", "member.read"}},
+		{9, "e2e_proker_approver", "E2E Proker Final Approver", []string{"proker.approve", "proker.amend", "proker.read", "task.manage", "task.read", "milestone.manage", "milestone.read", "activity.manage", "activity.read", "issue.manage", "committee.manage", "proker.manage_roles", "proker.checklist.read", "proker.checklist.manage", "finance.cashbook.read", "secretariat.correspondence.read", "secretariat.correspondence.manage", "secretariat.documents.read", "secretariat.documents.manage", "member.read"}},
 	}
 	for _, actor := range workflowActors {
 		var actorUserID string
@@ -182,6 +182,18 @@ func run() error {
 	var approverUserID string
 	if err := db.QueryRowContext(ctx, "SELECT id::text FROM identity.users WHERE username=$1", usernames[9]).Scan(&approverUserID); err != nil {
 		return fmt.Errorf("resolve operational approver member account: %w", err)
+	}
+	// A disposable ledger row with spreadsheet-formula-like codes exercises
+	// the report CSV export's formula-injection neutralization in Browser E2E.
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'income','in',123,'IDR','=1+1','@SUM(1,1)',
+		         'E2E CSV escaping fixture',CURRENT_TIMESTAMP,'e2e-cashbook-report-fixture',$2::uuid)
+		ON CONFLICT (period_id,idempotency_key) DO NOTHING
+	`, activePeriodID, approverUserID); err != nil {
+		return fmt.Errorf("seed cashbook report CSV fixture: %w", err)
 	}
 	var memberID sql.NullString
 	if err := db.QueryRowContext(ctx, "SELECT member_id::text FROM identity.users WHERE id=$1::uuid", approverUserID).Scan(&memberID); err != nil {

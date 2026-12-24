@@ -24,6 +24,12 @@ func TestCashbookReadErrorsDisableCaching(t *testing.T) {
 				h.listCashbookTransactionEvents(recorder, request)
 			},
 		},
+		{
+			name: "aggregate report",
+			call: func(h *Handler, recorder *httptest.ResponseRecorder) {
+				h.getCashbookReport(recorder, httptest.NewRequest("GET", "/api/v1/finance/cashbook/report", nil))
+			},
+		},
 	}
 
 	for _, tt := range tests {
