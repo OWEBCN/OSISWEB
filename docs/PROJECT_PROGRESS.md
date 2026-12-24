@@ -1,6 +1,19 @@
 # OWEB — Project Progress History
 
-## Latest correction — 24 December 2026 (16:31 Asia/Jakarta)
+## Latest verified execution — 24 December 2026 (16:38 Asia/Jakarta)
+
+- Current `main`: `6776a9b442af8f32c48198ee2ee5ba27ac876466`.
+- PR #505, #506, and #507 merged; PR #508 closed as duplicate. No open PRs.
+- PR #507 post-merge run `51556439897` confirmed SUCCESS 3/3, including real-API/PostgreSQL Browser E2E.
+- Current-main push run `51557055767`: Web and Go API/database SUCCESS; Browser E2E still in progress. Not green until the third job completes.
+- Recount of all 600 backlog rows: 39 PASS, 561 UNVERIFIED, zero FIX/BLOCKED/NOT-APPLICABLE. UNVERIFIED is not a confirmed defect.
+- Next priorities: period-close route-family and concurrency audit; Finance Fund Request-to-Cashbook atomic posting contract; persisted Ketua/Pembina authority provenance; evidence scanner/storage readiness with provider-specific setup blocked pending infrastructure selection.
+- Production host, R2, scanner deployment, production DB grants, CORS, and provider-specific configuration remain unapproved until the target infrastructure is explicitly selected.
+- Root `progress.md` remains the sole live status authority; entries below are historical.
+
+---
+
+## Previous correction — 24 December 2026 (16:31 Asia/Jakarta)
 
 - Latest application merge is PR #507 at `811235fb7d286bd780ca2a09f491c4de2f229bd9`; subsequent commits reconcile progress/history documentation. Consult GitHub `main` for its moving head.
 - PR #505 and #506 are merged and fully verified by exact-head and post-merge CI (runs `51551019862`, `51551809681`, `51552600030`, `51553445864`; all SUCCESS 3/3).
