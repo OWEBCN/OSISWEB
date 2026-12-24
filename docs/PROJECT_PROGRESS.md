@@ -1013,3 +1013,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #479 was closed **without merge** as a duplicate. Its only test file was already present on main after PR #476 at commit `20113de61fc056c324053367b0f7e133a3668f84`; both files had identical blob SHA `989b5ba2ef33947563a8f9c32ccbccecf46e08f6`. No distinct change was discarded.
 - PR #481 remains open at exact head `7b90bc4aa44fa16a4494b7f9c24dc36278b5f0fc`. Exact-head run `51511242428`: Web checks and Go API/database **SUCCESS**; Browser E2E **IN_PROGRESS**. Do not merge until Browser E2E succeeds and the exact head is reverified.
 - The progress audit PR #482 is documentation-only. Its changed file is `docs/PROJECT_PROGRESS.md`; no CI workflow run was produced for its head under the current path filters. The PR is kept separate from application code and must be merged only after its latest head and base are rechecked.
+
+## Authoritative progress snapshot — 24 December 2026 (after Operations delivery wave)
+
+- Root `progress.md` is now established as the rolling authoritative snapshot; this file remains the chronological implementation/decision/CI record.
+- Current main at the start of this documentation change: `ac206b51643e3ebdacf666bd465b4a8649bab39b`.
+- Latest merged Operations wave: #463, #464, #474, #475, #476, #480, and #481. Exact-head and post-merge evidence are reconciled in the root snapshot. PR #482's documentation reconciliation is merged as `0694cad476099bf435b462a285c2af4740f08253`; its post-merge run `51511809767` completed 3/3.
+- PR #475's first exact-head run failed with PostgreSQL `inconsistent types deduced for parameter $7`. The code was corrected by explicitly casting both status parameter references to `varchar`; corrected exact-head run `51510936580` and post-merge run `51511557207` both completed SUCCESS 3/3.
+- PR #480 post-merge run `51511563048` completed SUCCESS 3/3.
+- PR #481 exact-head run `51510357295` passed 3/3. Its post-merge run `51511897810` had Web and Go API/database complete successfully while Browser E2E was still running at the time of this update; recheck the terminal result before marking post-merge validation complete.
+- Current active implementation PR at snapshot time: #483, write-once private evidence object reconciliation. Exact head `deae231ae57aeedba89030ff029ce5b003f9620d`; run `51512159764` has Web and Go API/database PASS while Browser E2E is still running.
+- No role grant, schema change, production bucket/provider configuration, cashbook posting workflow, archive-read expansion, or period-closure policy was introduced by the documentation snapshot.
