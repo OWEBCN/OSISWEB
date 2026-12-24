@@ -16,6 +16,9 @@ test("login form follows keyboard focus order and submits with Enter", async ({ 
   const password = page.getByLabel("Password");
   const submit = page.getByRole("button", { name: "Masuk" });
 
+  // Fill both required fields so native constraint validation does not block Enter submission.
+  await username.fill("keyboard-test");
+  await password.fill("invalid-password");
   await username.focus();
   await expect(username).toBeFocused();
   await page.keyboard.press("Tab");
