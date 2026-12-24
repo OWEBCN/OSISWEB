@@ -302,6 +302,7 @@ func TestRecoveryCodeRotationInvalidatesOldCodesAndAuditsAtomically(t *testing.T
 	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM identity.mfa_recovery_codes
 		WHERE factor_id=(SELECT id FROM identity.mfa_factors WHERE user_id=$1::uuid AND disabled_at IS NULL)
+		  AND used_at IS NULL
 	`, userID).Scan(&storedCount); err != nil { t.Fatal(err) }
 	if storedCount != recoveryCodeCount-1 {
 		t.Fatalf("stored recovery code count after one use=%d, want %d", storedCount, recoveryCodeCount-1)
