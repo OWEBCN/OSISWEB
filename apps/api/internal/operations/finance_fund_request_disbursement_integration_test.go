@@ -41,7 +41,7 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 	verifierID := createUser("fund_disbursement_verifier")
 	disburserID := createUser("fund_disbursement_treasurer")
 	periodID := createPeriodLockFixture(t, db, "draft")
-	requestID := createFundRequestReadFixture(t, db, periodID, creatorID, suffix, "atomic-disbursement")
+	requestID := createFundRequestReadFixture(t, db, periodID, creatorID, suffix, "atomic-disbursement", "USD")
 
 	// Prepare a genuinely clean evidence version and complete the required
 	// submit -> review -> Pembina decision -> Treasurer verification workflow.
@@ -184,7 +184,7 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 		SELECT COUNT(*) FROM finance.cashbook_transactions
 		WHERE source_fund_request_id=$1::uuid AND period_id=$2::uuid
 		  AND transaction_type='fund_disbursement' AND direction='out'
-		  AND amount=1000 AND currency_code='IDR'
+		  AND amount=1000 AND currency_code='USD'
 		  AND account_code='cash-main' AND created_by=$3::uuid
 	`, requestID, periodID, disburserID).Scan(&ledgerCount); err != nil {
 		t.Fatalf("count linked cashbook outflow: %v", err)
