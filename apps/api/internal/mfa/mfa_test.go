@@ -272,13 +272,13 @@ func TestRecoveryCodeRotationInvalidatesOldCodesAndAuditsAtomically(t *testing.T
 	if err != nil { t.Fatalf("decode enrollment secret: %v", err) }
 
 	currentStep := time.Now().Unix() / int64(totpPeriod.Seconds())
-	// Confirm with the previous valid step so the current step remains
-	// available for the subsequent, one-time rotation proof.
-	oldCodes, err := service.ConfirmEnrollment(ctx, userID, totpCode(secret, currentStep-1))
+	oldCodes, err := service.ConfirmEnrollment(ctx, userID, totpCode(secret, currentStep))
 	if err != nil { t.Fatalf("ConfirmEnrollment: %v", err) }
 	if len(oldCodes) != recoveryCodeCount { t.Fatalf("initial recovery code count=%d, want %d", len(oldCodes), recoveryCodeCount) }
 
-	rotationCode := totpCode(secret, currentStep)
+	// Use the next time step for rotation. It is accepted as the adjacent
+	// future step and is then consumed, making an immediate replay invalid.
+	rotationCode := totpCode(secret, currentStep+1)
 	newCodes, err := service.RegenerateRecoveryCodes(ctx, userID, rotationCode)
 	if err != nil { t.Fatalf("RegenerateRecoveryCodes: %v", err) }
 	if len(newCodes) != recoveryCodeCount { t.Fatalf("rotated recovery code count=%d, want %d", len(newCodes), recoveryCodeCount) }
