@@ -110,6 +110,8 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 	basePath:="/api/v1/operations/periods/"+periodID
 	plans:=call(ownerID,true,http.MethodGet,basePath+"/budgets")
 	if plans.Code!=http.StatusOK{t.Fatalf("budget plan list status=%d body=%s",plans.Code,plans.Body.String())}
+	if got:=plans.Header().Get("Cache-Control");got!="no-store"{t.Fatalf("budget plan list Cache-Control=%q, want no-store",got)}
+	if got:=plans.Header().Get("Pragma");got!="no-cache"{t.Fatalf("budget plan list Pragma=%q, want no-cache",got)}
 	var planPayload struct{Items []struct{ID string `json:"id"`; PeriodID string `json:"period_id"`; Title string `json:"title"`} `json:"items"`}
 	if err:=json.Unmarshal(plans.Body.Bytes(),&planPayload);err!=nil{t.Fatalf("decode budget plans: %v",err)}
 	if len(planPayload.Items)!=1||planPayload.Items[0].ID!=planID||planPayload.Items[0].PeriodID!=periodID{
