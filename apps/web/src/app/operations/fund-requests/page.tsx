@@ -110,6 +110,8 @@ export default function FundRequestWorkspacePage() {
       setNotice(finalized.state === "completed" ? "Bukti berhasil diunggah dan lolos pemeriksaan konten/scanner." : "Bukti ditolak oleh pemeriksaan keamanan. Unggah ulang dengan file yang valid.");
       setEvidenceFiles((x) => ({ ...x, [item.id]: undefined }));
       setEvidenceLabels((x) => ({ ...x, [item.id]: "" }));
+      setEvidence((x) => { const next = { ...x }; delete next[item.id]; return next; });
+      setEvidenceOpen((x) => ({ ...x, [item.id]: false }));
       await loadRequests(periodID);
     } catch (e) {
       setError(message(e));
