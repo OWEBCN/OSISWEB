@@ -5,7 +5,7 @@ Last verified: 24 December 2026 (Asia/Jakarta)
 ## Repository baseline
 
 - Repository: `OWEBCN/OSISWEB`
-- Current `main`: `9d167f858f626fdbc1c8a12d9fac9beacd6afc20`
+- Current `main`: `dcfbe4853b7b9bb86e039dd656dff6356cec5ea5`
 - This root file is the authoritative rolling status snapshot.
 - Chronological implementation history, decisions, and CI evidence: [`docs/PROJECT_PROGRESS.md`](docs/PROJECT_PROGRESS.md)
 - Verification matrix: [`docs/07-implementation/oweb-600-work-item-backlog.md`](docs/07-implementation/oweb-600-work-item-backlog.md)
@@ -24,10 +24,11 @@ Keep this file current whenever implementation, PR/commit state, tests/CI, decis
 | #481 | `ac206b51643e3ebdacf666bd465b4a8649bab39b` | `51511242428` | `51511897810` | SUCCESS 3/3 — activity need/rundown resource scope |
 | #482 | `0694cad476099bf435b462a285c2af4740f08253` | `51511778404` | `51511809767` | SUCCESS 3/3 — progress/CI audit documentation |
 | #483 | `e03578c00a982d099c3c62373bb3b171eb8ff969` | `51512159764` | `51512821703` | SUCCESS 3/3 — write-once evidence object exact-byte reconciliation |
-| #485 | `e6572cbd24fb1fa3894f2a95347be81a5227526e` | `51512343817` | `51513266617` | Exact-head SUCCESS 3/3; post-merge validation still running |
-| #487 | `8b46b3cb4dac1a3f6507908bfb87a2d2d88187d2` | `51512531956` | `51513344811` | Exact-head SUCCESS 3/3; post-merge validation still running |
-| #488 | `9d167f858f626fdbc1c8a12d9fac9beacd6afc20` | `51512637746` | `51513380372` | Exact-head SUCCESS 3/3; post-merge validation still running |
-| #486 | `130347dabbaf758cb52c2fb8f24369700aee46e5` | exact-head run not captured | `51512797201` | SUCCESS 3/3 — root progress snapshot established |
+| #484 | `dcfbe4853b7b9bb86e039dd656dff6356cec5ea5` | `51513007434` | `51513685036` | Exact-head SUCCESS 3/3; post-merge validation running |
+| #485 | `e6572cbd24fb1fa3894f2a95347be81a5227526e` | `51512343817` | `51513266617` | Exact-head SUCCESS 3/3; post-merge validation running |
+| #487 | `8b46b3cb4dac1a3f6507908bfb87a2d2d88187d2` | `51512531956` | `51513344811` | Exact-head SUCCESS 3/3; post-merge validation running |
+| #488 | `9d167f858f626fdbc1c8a12d9fac9beacd6afc20` | `51512637746` | `51513380372` | Exact-head SUCCESS 3/3; post-merge validation running |
+| #486 | `130347dabbaf758cb52c2fb8f24369700aee46e5` | exact-head run not captured | `51512797201` | Post-merge SUCCESS 3/3 — root progress snapshot established |
 
 PR #479 was closed unmerged as a duplicate of #476; its test file already existed on main with the same blob. PR #489 was closed unmerged as a duplicate of #486; no unique implementation change was discarded.
 
@@ -37,10 +38,10 @@ All implementation PRs require Web, Go API/database, and Browser E2E with real G
 
 | PR | Exact current head | Latest exact-head CI | State |
 |---|---|---|---|
-| #484 — checklist project read boundaries | `817b2515985081682e0141c025d0da70b34075e6` | `51513007434` | Web PASS; Go API/database PASS; Browser E2E running |
-| #490 — stale finalization lease worker fencing | `26230a570630094d5813f93ce464ae37ca706c59` | `51513311057` | Web PASS; Go API/database and Browser E2E running |
+| #490 — stale finalization lease worker fencing | `26230a570630094d5813f93ce464ae37ca706c59` | `51513311057` | Web PASS; Go API/database PASS; Browser E2E running |
+| #491 — progress snapshot and backlog reconciliation | `7e9a5e79aa24688ce070a513fc25f0f110233902` | documentation PR | Docs-only; must be rechecked against current main before merge |
 
-PR #484's earlier run `51512313048` failed Go compilation because the test omitted the authz import. The import was added in commit `817b2515985081682e0141c025d0da70b34075e6`; run `51513007434` is the required new-head validation. Do not merge based on the failed old head.
+PR #484's earlier run `51512313048` failed Go compilation because the test omitted the authz import. The import was added in commit `817b2515985081682e0141c025d0da70b34075e6`; run `51513007434` then passed all 3/3 exact-head checks before merge.
 
 PR #490 is test-only and covers expired-lease takeover, stale token finish/release rejection, active-token release, clearing lease fields, and one failure audit only. It does not change scanner policy or production infrastructure.
 
@@ -54,8 +55,8 @@ PR #490 is test-only and covers expired-lease takeover, stale token finish/relea
 
 ## Current priorities and blockers
 
-1. Finish exact-head CI for #484 and #490; fix any failure on a new head and rerun all required checks.
-2. Complete post-merge CI for #485, #487, and #488; record terminal results separately from exact-head results.
+1. Finish exact-head CI for #490; fix any failure on a new head and rerun all required checks.
+2. Complete post-merge CI for #484, #485, #487, and #488; record terminal results separately from exact-head results.
 3. Continue evidence upload authorization, finalization lease/replay, exact-byte scanning, and orphan-object reconciliation only with direct actor/request/period/object-bound evidence.
 4. Finance cashbook source-to-ledger atomic posting remains blocked pending explicit source contract and authority matrix. A disbursement transition is not ledger posting.
 5. Period closure remains gated by trusted persisted Ketua/Pembina authority, full writer/trigger lock-order proof, historical-read boundaries, and production DB privilege evidence. Do not add inferred authority or a close/reopen path.
@@ -65,6 +66,6 @@ PR #490 is test-only and covers expired-lease takeover, stale token finish/relea
 ## Parallel delivery discipline
 
 - The requested target is up to 60 concurrent PRs, not a quota for artificial or duplicate PRs.
-- Current wave: two active implementation PRs, with five exact-head/post-merge CI workflows running. Increase implementation concurrency in measured steps (20 → 30 → 40 → 60) only after CI queue time, review throughput, conflict rate, and post-merge health demonstrate capacity.
+- Current wave: one active implementation PR plus one progress-only PR; five exact-head/post-merge CI workflows are active. Increase implementation concurrency in measured steps (20 → 30 → 40 → 60) only after CI queue time, review throughput, conflict rate, and post-merge health demonstrate capacity.
 - Parallelize independent discovery, test design, documentation reconciliation, and non-overlapping implementation. Serialize shared migrations, authorization primitives, routers, and common API/UI contracts.
 - Every PR must represent one independently reviewable outcome with direct regression evidence. Never merge stale-green checks or partial CI.
