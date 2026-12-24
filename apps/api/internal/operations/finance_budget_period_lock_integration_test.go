@@ -138,14 +138,19 @@ func TestBudgetPlanCreationSerializesWithPeriodArchival(t *testing.T) {
 
 	var planCount, revisionCount, eventCount, auditCount int
 	for query, destination := range map[string]*int{
-		"SELECT COUNT(*) FROM finance.budget_plans WHERE period_id=$1::uuid": &planCount,
+		"SELECT COUNT(*) FROM finance.budget_plans WHERE period_id=$1::uuid":     &planCount,
 		"SELECT COUNT(*) FROM finance.budget_revisions WHERE period_id=$1::uuid": &revisionCount,
-		"SELECT COUNT(*) FROM finance.budget_events WHERE period_id=$1::uuid": &eventCount,
-		"SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.budget.created'": &auditCount,
+		"SELECT COUNT(*) FROM finance.budget_events WHERE period_id=$1::uuid":    &eventCount,
 	} {
 		if err := db.QueryRowContext(ctx, query, periodID).Scan(destination); err != nil {
 			t.Fatalf("verify no budget side effects (%s): %v", query, err)
 		}
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.budget.created'
+	`, actorID).Scan(&auditCount); err != nil {
+		t.Fatalf("verify no budget audit side effect: %v", err)
 	}
 	if planCount != 0 || revisionCount != 0 || eventCount != 0 || auditCount != 0 {
 		t.Fatalf("archived-period race left side effects: plans=%d revisions=%d events=%d audit=%d; want all zero",
