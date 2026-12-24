@@ -1,5 +1,14 @@
 # OWEB — authoritative project progress
 
+## Latest execution update — 24 December 2026
+
+- Verified current main before this work: `10f544f3c44da9d93cf179a3dfc1381a97eb9049`. This supersedes the older baseline references below.
+- PR #505 — head `334fe41904dc6dbd9318957b28eb99af3092863d`. Corrected the browser denial assertion to target the exact visible message instead of the ambiguous generic alert role. Exact-head run `51551019862`: Web checks SUCCESS; Go API/database SUCCESS; Browser E2E IN_PROGRESS at the last check.
+- PR #506 — head `da488dfd8e0baa65c19fbd7066d172e46c841145`. Corrected the test to verify the correspondence and document records created by the preceding real-API workflow test, including the two document versions, instead of assuming empty registers. Exact-head run `51551027688`: Web checks SUCCESS; Go API/database SUCCESS; Browser E2E IN_PROGRESS at the last check.
+- PR #507 — documentation reconciliation — open on branch `docs/reconcile-current-project-guides`. Replaced the obsolete initialization README with setup/validation instructions cross-checked against package manifests, API/database instructions, .env.example, and local Compose. Clarified root progress.md as the only live status source and reframed docs/PROJECT_PROGRESS.md as historical evidence. Existing historical progress entries were preserved.
+- These three PRs are not considered complete until their exact heads and required CI jobs are rechecked. Do not merge #505/#506 unless all three checks pass; after each merge, verify post-merge CI and update this file again.
+- No production authorization, finance, database schema, hosting, object-storage, scanner, or period-closure behavior was changed in this work.
+
 ## Latest verified continuation — 24 December 2026 (15:18 Asia/Jakarta)
 
 - PRs #481 and #483 have since been verified as merged (`ac206b51643e3ebdacf666bd465b4a8649bab39b` and `e03578c00a982d099c3c62373bb3b171eb8ff969`). PR #503 then merged at `1407130c67205c8b0ccad4c847b2d385a1373405`. The progress update itself is now on main at `ddb756dbe2bc358b56a47760c7b1329b945764dc`; PRs #505/#506 were opened against the immediately preceding main and must be checked against the latest base before merge.
