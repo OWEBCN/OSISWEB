@@ -220,6 +220,12 @@ func TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope(t *testing
 	if mine.Code != http.StatusOK {
 		t.Fatalf("submitter history status=%d body=%s", mine.Code, mine.Body.String())
 	}
+	if got := mine.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("submitter history Cache-Control=%q, want no-store", got)
+	}
+	if got := mine.Header().Get("Pragma"); got != "no-cache" {
+		t.Fatalf("submitter history Pragma=%q, want no-cache", got)
+	}
 	var mineResult changeRequestListResponse
 	if err := json.Unmarshal(mine.Body.Bytes(), &mineResult); err != nil {
 		t.Fatal(err)
@@ -232,6 +238,12 @@ func TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope(t *testing
 		"/api/v1/organization/member-change-requests/review-queue", "")
 	if queue.Code != http.StatusOK {
 		t.Fatalf("Pembina review queue status=%d body=%s", queue.Code, queue.Body.String())
+	}
+	if got := queue.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Pembina review queue Cache-Control=%q, want no-store", got)
+	}
+	if got := queue.Header().Get("Pragma"); got != "no-cache" {
+		t.Fatalf("Pembina review queue Pragma=%q, want no-cache", got)
 	}
 	var queueResult changeRequestListResponse
 	if err := json.Unmarshal(queue.Body.Bytes(), &queueResult); err != nil {
