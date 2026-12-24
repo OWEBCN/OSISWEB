@@ -1028,3 +1028,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #442 and #443 each passed exact-head CI 3/3 but were closed without merge after their branches were superseded. Their narrow no-store assertions were reapplied on clean current-main branches as PR #448 (upload-session status) and #449 (budget read); both have Web and Go API/database PASS while Browser E2E is running.
 - PR #445 adds no-store and no-cache assertions to the private submitter history and Pembina review-queue HTTP responses; its Web and Go API/database checks pass while Browser E2E is running.
 - This is focused test coverage only. No production role grant, runtime authorization change, schema migration, cashbook posting contract, or deployment assumption is introduced.
+
+## Delivery reconciliation — PRs #445 and #448–#451 merged (24 December 2026)
+
+- PR #445 merged as `f193b79b0f44cb837e7081c54770151ac8ced456`; exact-head CI `51506542200` and post-merge CI `51507607993` passed 3/3. Assertions cover `Cache-Control: no-store` and `Pragma: no-cache` for submitter-only change-request history and the Pembina review queue.
+- PR #448 merged as `13764383d44d8e404a01061478231115731a26e6`; exact-head CI `51506836720` and post-merge CI `51507795280` passed 3/3. Creator-bound upload-session status reads explicitly assert `Cache-Control: no-store`.
+- PR #449 merged as `54ba6d2cafc97a6f37a5f27ed42c5dd9a2923a80`; exact-head CI `51506847952` passed 3/3. Post-merge CI `51507845701` had Browser E2E still running at this snapshot. Budget list responses assert `Cache-Control: no-store` and `Pragma: no-cache`.
+- PR #450 merged as `37da33fec346d30eeb6467698726c30f24de7ea2`; exact-head CI `51507025410` passed 3/3. Tests verify task list/history and milestone list are restricted to the persisted project/period; cross-project task substitution returns no history; task/milestone payloads keep private data and dependency projection within scope.
+- PR #451 merged as `c6dc4e4d3ff5f412610ead82561f441343c05d3c`; exact-head CI `51507302023` passed 3/3. Tests verify task/milestone event UPDATE/DELETE denial and one-way milestone-dependency retirement/endpoint immutability. Post-merge CI `51508016629` still had Browser E2E running at capture.
+- PR #453 and #454 were closed as duplicates after their changed test file blob SHAs exactly matched the corresponding merged #448/#449 files on main.
+- PR #452 exact-head CI `51507386112` passed 3/3 and is awaiting merge. PR #455 adds committee/Proker-role read scope tests; exact-head run `51508092975` was running at capture.
+- These are test-only changes. No production role grants, route registration, archive-read expansion, period-close/reopen behavior, cashbook posting contract, or production infrastructure assumptions were introduced.
