@@ -1123,3 +1123,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #538 merged sebagai `aec21859381e48d4b6e5db0360233ce714f1a842`; exact-head CI run `51635524696` lulus 3/3.
 - Adapter hanya menerima HTTPS hosted-checkout redirect pada host resmi Sandbox/Production Midtrans dan path Snap v2/v3 yang didokumentasikan; menolak arbitrary host, HTTP, userinfo, port non-standar, fragment, dan path tak didukung.
 - Menambah positive/negative URL tests; tidak menambah credentials, payment lifecycle, atau webhook route.
+
+
+## 25 Desember 2026 — Cashbook aggregate reporting and CSV export (PR #539)
+
+- Menambahkan `GET /api/v1/operations/periods/{periodID}/cashbook/report`, menggunakan `finance.cashbook.read`, period scope, dan `Cache-Control: no-store`.
+- Agregasi mencakup seluruh ledger tanpa batas tampilan 300 transaksi: total per mata uang/arah, rincian akun/kategori, dan tren bulanan UTC. Nilai agregat dikirim sebagai decimal string untuk menjaga presisi dan menghindari overflow.
+- Workspace `/operations/finance/reports` menyediakan filter periode, rentang tanggal, arah, mata uang, akun/kategori, reset/refresh, empty/error state, serta ekspor CSV dengan quoting dan mitigasi formula injection.
+- PostgreSQL integration test mencakup validasi rentang, akurasi agregasi, pemisahan mata uang, filter waktu, no-store, dan penolakan lintas periode. Browser E2E memakai grant baca khusus di database disposable, memverifikasi tampilan laporan, unduhan CSV, dan netralisasi formula-like account/category codes.
+- Tidak mengasumsikan kebijakan iuran, katalog akun, budget-vs-actual, atau rekonsiliasi bank. Exact-head CI pending.
