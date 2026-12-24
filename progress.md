@@ -70,7 +70,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 4 | Finance | Payment reconciliation | Belum ada rekonsiliasi end-to-end | Implementasikan idempotent status reconciliation setelah webhook/order lifecycle. |
 | 5 | Finance | Finance reporting/export | Masih menjadi gap backlog | Bangun laporan dari ledger dan workflow kanonis dengan permission + audit. |
 | 6 | Finance | Period closeout/handover | Belum MVP-complete | Lengkapi setelah policy handover/closeout dan audit trail disahkan; periode tetap final. |
-| 7 | Finance | Budget amount/JSON boundaries | Fondasi budget sudah ada; cari regression test dan closeout edges | Audit dan tambah integration tests yang membuktikan batas nominal dan JSON strictness. |
+| 7 | Finance | Budget amount/JSON boundaries | PR #532 menambahkan penolakan duplicate JSON keys (top-level, case-insensitive, nested); CI berjalan | Lulus exact-head CI; lanjut audit amount boundaries dan closeout edges. |
 | 8 | Finance security | Scanner worker operations | Code-level scanner ada; worker produksi/provider belum dipilih | Selesaikan runbook provider-neutral; deployment tetap menunggu pilihan infrastruktur. |
 | 9 | Finance security | Private evidence download | Route dan lifecycle ada | Audit IDOR, fresh authorization, cache/no-store, and audit event regression. |
 | 10 | Finance security | Cashbook history scope | Route history ada | Tambahkan/rekonsiliasi test cross-period transaction-ID substitution. |
@@ -97,7 +97,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 31 | Cross-cutting | Stale branch reconciliation | 30 branch diffs diperiksa; mayoritas diverged/behind dan duplicate test variants | Jangan merge branch lama secara massal; port only unique, still-missing evidence after file-level comparison. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
-- PR #531 adalah implementasi pertama dari gelombang ini: Cashbook income reversal, exact-head CI masih berjalan. PR #530 tetap menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
+- PR #531 menambahkan Cashbook income reversal; PR #532 menambahkan strict duplicate-key rejection untuk payload budget. Keduanya menunggu exact-head CI. PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
 - Gate yang membutuhkan keputusan pengguna atau pilihan infrastruktur tidak akan dilewati dengan asumsi buatan. Jalur yang independen tetap dikerjakan paralel.
 
 ## Riwayat lengkap implementasi dan keputusan
