@@ -54,7 +54,7 @@ Run from the repository root.
 
    Open http://localhost:3000.
 
-For a split-origin local setup, set NEXT_PUBLIC_OWEB_API_URL to the browser-reachable API origin and include the exact web origin in the API TRUSTED_ORIGINS. If a reverse proxy routes /api/v1 under the web origin, leave the public API URL unset. See apps/web/README.md, apps/api/README.md, and database/README.md.
+For the default same-origin local setup, Next.js rewrites /api requests to the Go API at http://127.0.0.1:8080. If that internal API address differs, set OWEB_API_INTERNAL_URL in the Next.js process environment (for example, apps/web/.env.local). For a deliberate browser split-origin setup, set NEXT_PUBLIC_OWEB_API_URL in apps/web/.env.local to the browser-reachable API origin and include the exact web origin in the API TRUSTED_ORIGINS. Do not put browser-exposed values or secrets in committed files. See apps/web/README.md, apps/api/README.md, and database/README.md.
 
 ## Validation
 Run from the repository root:
