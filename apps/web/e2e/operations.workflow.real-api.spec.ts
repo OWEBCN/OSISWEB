@@ -641,6 +641,17 @@ test("real API renders budget versus actual with dual permission and category cu
   await expect(page.getByRole("button", { name: "Ekspor CSV" })).toBeVisible();
 });
 
+test("real API renders fund request budget picker with manual ID fallback and no invented amount", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/fund-requests");
+  await expect(page.getByRole("heading", { name: "Permintaan Dana" })).toBeVisible();
+  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("ID revisi anggaran disetujui")).toBeVisible();
+  await expect(page.getByLabel("ID baris anggaran")).toBeVisible();
+  await expect(page.getByLabel("Nominal (integer)")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Buat draft" })).toBeVisible();
+});
+
 test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
   await signIn(page, approverUsername);
   const periods = await apiRequest(page, "/api/v1/operations/finance/periods?permission=finance.cashbook.read");
