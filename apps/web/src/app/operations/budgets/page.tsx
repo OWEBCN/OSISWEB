@@ -75,6 +75,7 @@ export default function BudgetWorkspacePage() {
     }
     setScopeLookupLoading(true);
     setScopeLookupError("");
+    setScopeOptions({ period_id: target, divisions: [], prokers: [] });
     try {
       const result = await api<BudgetScopeOptions>(path(target, "/budget-scopes"));
       setScopeOptions(result);
