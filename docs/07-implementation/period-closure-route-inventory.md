@@ -1370,7 +1370,7 @@ Every period-bound Operations mutation handler located in the following implemen
 - Secretariat: `correspondence.go`, `documents.go`.
 - Finance: `finance_budget.go` and `finance_fund_request.go`.
 
-Read-only handlers and scope resolvers are not counted as mutation handlers. The finance cashbook HTTP file is read-only; cashbook append is performed by the fund-request disbursement workflow, which takes the period lock before the fund-request row and the atomic workflow writes.
+Read-only handlers and scope resolvers are not counted as mutation handlers. The finance cashbook HTTP file is read-only. The current fund-request disbursement handler changes the request status and writes its workflow/audit events, but it does **not** insert a cashbook ledger row; the API-level source-to-ledger posting integration remains unimplemented and must not be represented as complete.
 
 ### Lock order confirmed in helpers
 
