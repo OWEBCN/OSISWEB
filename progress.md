@@ -3,7 +3,7 @@
 ## Latest execution update — 24 December 2026
 
 - Verified current main before this work: `10f544f3c44da9d93cf179a3dfc1381a97eb9049`. This supersedes the older baseline references below.
-- PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17` from exact head `334fe41904dc6dbd9318957b28eb99af3092863d`. Exact-head run `51551019862` passed all three required jobs: Web, Go API/database, and real-API Browser E2E (10 passed). Post-merge push run `51551809681` was queued at the last check; verify it reaches 3/3 before marking post-merge validation complete.
+- PR #505 — merged as `fd5d72745be728c6321eae73ca18545f3f6dac17` from exact head `334fe41904dc6dbd9318957b28eb99af3092863d`. Exact-head run `51551019862` passed all three required jobs: Web, Go API/database, and real-API Browser E2E (10 passed). Post-merge push run `51551809681` completed SUCCESS 3/3: Browser E2E, Web checks, and Go API/database.
 - PR #506 — latest head `031bf671706cb593d3c3606d2cbd51aa012f2ac3`. Corrected the test to verify the correspondence and document records created by the preceding real-API workflow test through rendered UI cells, avoiding response-body rereads. The earlier corrected-but-superseded head `da488dfd8e0baa65c19fbd7066d172e46c841145` ran as `51551027688`; latest exact-head run `51551404332` was IN_PROGRESS at the last check.
 - PR #507 — documentation reconciliation — open on branch `docs/reconcile-current-project-guides`; latest documentation edits include README/API proxy guidance and removal of unused WEB_BASE_URL/API_BASE_URL placeholders from .env.example. Replaced the obsolete root initialization README; corrected stale Web and database READMEs; clarified the docs index and root progress authority; reframed docs/PROJECT_PROGRESS.md as historical evidence. Existing 146 KB historical progress entries were preserved. Documentation validation CI is running/queued and must be checked on the final PR head.
 - These three PRs are not considered complete until their exact heads and required CI jobs are rechecked. Do not merge #505/#506 unless all three checks pass; after each merge, verify post-merge CI and update this file again.
@@ -99,3 +99,8 @@ Scope of this wave:
 
 - Final code review of PR #506 caught a second ambiguous assertion before merge: the page-wide generic alert role also matches the Next.js route announcer, as demonstrated by the earlier #505 failure. Replaced it with the application-specific .auth-error selector. This preserves the intended no-application-error assertion without depending on framework accessibility markup.
 - PR #506's new head and exact-head CI must be re-read; earlier runs on superseded heads are not merge evidence.
+
+## PR #505 post-merge verification — 24 December 2026
+
+- Post-merge push run `51551809681` completed SUCCESS 3/3 on main after merge commit `fd5d72745be728c6321eae73ca18545f3f6dac17`: Browser E2E with Go API/PostgreSQL, Web checks, and Go API/database.
+- PR #505 is fully verified through both exact-head and post-merge CI. This closes the member-directory authorization UI test work package; it does not certify unrelated member authorization paths beyond the tested cases.
