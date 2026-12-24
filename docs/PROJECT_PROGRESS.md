@@ -957,3 +957,16 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Diagnostic exact-head run `51451887866` exposed the database error: `inconsistent types deduced for parameter $3 (SQLSTATE 42P08)` in `finishUploadSession`.
 - The same SQL parameter was inferred once from `state=$3` and again in `CASE WHEN $3 IN (...)`, producing a PostgreSQL type-inference conflict. This affected the shared terminal helper used for both expiry and pre-scan rejection.
 - Fixed by setting `uploaded_at=NULL` directly in this helper. Its callers only record terminal `expired`/`rejected` outcomes, for which NULL is the required invariant. The integration test retains HTTP-level expiry, audit, and replay assertions; diagnostic-only code was removed. Exact-head CI must rerun before merge.
+
+ 
+## Membership requester/decision-maker separation regression test (24 Desember 2026)
+
+- Added a PostgreSQL-backed HTTP test that gives the requester a test-only combination of submit and approval permissions, then proves the requester still cannot approve their own membership-status request.
+- The test verifies HTTP 409, unchanged active membership, request remains awaiting approval with no decision actor, and no success-approval audit event. The extra permission is confined to the integration fixture and does not change production role grants.
+- OWB-083 remains UNVERIFIED until exact-head CI passes and the full executor/decision separation matrix is reconciled.
+
+## CI failure diagnosis — requester self-approval fixture isolation (24 Desember 2026)
+
+- Exact-head run `51452986081` failed an existing test (`TestMemberChangeRequestReadViewsSeparateSubmitterAndPembinaScope`): a non-Pembina review queue unexpectedly returned 200 instead of 403.
+- Root cause: the new self-approval test added `member.change.approve` to the shared seeded `ketua_osis` role and did not remove that test-only grant, leaking authorization state into later integration tests.
+- Corrected the fixture to inspect `RowsAffected` and register cleanup only when this test inserted the permission row. No production role grant or runtime code is changed. Rerun the exact-head suite before merge.
