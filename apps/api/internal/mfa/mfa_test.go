@@ -257,6 +257,64 @@ func TestEnrollmentTOTPReplayAndRecoveryCodeSingleUse(t *testing.T) {
 	}
 }
 
+func TestRecoveryCodeRotationInvalidatesOldCodesAndAuditsAtomically(t *testing.T) {
+	db := openMFATestDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	userID, username := createMFAUser(t, ctx, db)
+	key := bytes.Repeat([]byte{19}, 32)
+	service, err := NewService(db, key, "OWEB Test")
+	if err != nil { t.Fatalf("NewService: %v", err) }
+
+	enrollment, err := service.StartEnrollment(ctx, userID, username)
+	if err != nil { t.Fatalf("StartEnrollment: %v", err) }
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(enrollment.Secret)
+	if err != nil { t.Fatalf("decode enrollment secret: %v", err) }
+
+	currentStep := time.Now().Unix() / int64(totpPeriod.Seconds())
+	oldCodes, err := service.ConfirmEnrollment(ctx, userID, totpCode(secret, currentStep))
+	if err != nil { t.Fatalf("ConfirmEnrollment: %v", err) }
+	if len(oldCodes) != recoveryCodeCount { t.Fatalf("initial recovery code count=%d, want %d", len(oldCodes), recoveryCodeCount) }
+
+	// Use the next time step for rotation. It is accepted as the adjacent
+	// future step and is then consumed, making an immediate replay invalid.
+	rotationCode := totpCode(secret, currentStep+1)
+	newCodes, err := service.RegenerateRecoveryCodes(ctx, userID, rotationCode)
+	if err != nil { t.Fatalf("RegenerateRecoveryCodes: %v", err) }
+	if len(newCodes) != recoveryCodeCount { t.Fatalf("rotated recovery code count=%d, want %d", len(newCodes), recoveryCodeCount) }
+
+	for i, oldCode := range oldCodes {
+		if err := service.UseRecoveryCode(ctx, userID, oldCode); !errors.Is(err, ErrInvalidRecovery) {
+			t.Fatalf("old recovery code %d remained usable after rotation: %v", i, err)
+		}
+	}
+	if err := service.UseRecoveryCode(ctx, userID, newCodes[0]); err != nil {
+		t.Fatalf("new recovery code first use: %v", err)
+	}
+	if err := service.UseRecoveryCode(ctx, userID, newCodes[0]); !errors.Is(err, ErrInvalidRecovery) {
+		t.Fatalf("new recovery code replay error=%v, want ErrInvalidRecovery", err)
+	}
+	if _, err := service.RegenerateRecoveryCodes(ctx, userID, rotationCode); !errors.Is(err, ErrInvalidCode) {
+		t.Fatalf("replayed rotation TOTP error=%v, want ErrInvalidCode", err)
+	}
+
+	var storedCount, auditCount int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM identity.mfa_recovery_codes
+		WHERE factor_id=(SELECT id FROM identity.mfa_factors WHERE user_id=$1::uuid AND disabled_at IS NULL)
+		  AND used_at IS NULL
+	`, userID).Scan(&storedCount); err != nil { t.Fatal(err) }
+	if storedCount != recoveryCodeCount-1 {
+		t.Fatalf("stored recovery code count after one use=%d, want %d", storedCount, recoveryCodeCount-1)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE action='auth.mfa.recovery_codes.regenerated' AND entity_type='mfa_factor'
+		  AND entity_id=(SELECT id FROM identity.mfa_factors WHERE user_id=$1::uuid AND disabled_at IS NULL)
+	`, userID).Scan(&auditCount); err != nil { t.Fatal(err) }
+	if auditCount != 1 { t.Fatalf("recovery-code rotation audit count=%d, want 1", auditCount) }
+}
+
 func TestTotpCodeUsesHMACSHA1Truncation(t *testing.T) {
 	secret := []byte("12345678901234567890")
 	counter := int64(1)
