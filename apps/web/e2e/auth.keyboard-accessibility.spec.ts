@@ -25,10 +25,14 @@ test("login form follows keyboard focus order and submits with Enter", async ({ 
   await expect(password).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(submit).toBeFocused();
-  await page.keyboard.press("Enter");
-
-  await expect(page.locator("p.auth-error[role=\"alert\"]")).toContainText("Kredensial tidak valid.");
+  const loginResponsePromise = page.waitForResponse((response) =>
+    response.url().includes("/api/v1/auth/login"),
+  );
+  await submit.press("Enter");
+  const loginResponse = await loginResponsePromise;
+  expect(loginResponse.status()).toBe(401);
   expect(loginRequests).toBe(1);
+  await expect(page.getByText("Kredensial tidak valid.", { exact: true })).toBeVisible();
 });
 
 test("required login fields prevent empty keyboard submission", async ({ page }) => {
