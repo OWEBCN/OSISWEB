@@ -2,7 +2,7 @@
 
 ## Latest verified execution — 24 December 2026 (parallel PR expansion)
 
-- Current `main` checkpoint before this progress commit: `9216fe1cff208a0b6e7c7a9768fb564a44b00a26`.
+- Current `main` checkpoint before this progress commit: `a4f87a4166a99909520a2242466813ce2760d6b2`.
 - PR #509 merged at `cbaefb2d19a357088ac0d55c5846bc34536cff35`. Exact-head CI `51557960923` SUCCESS 3/3; post-merge run `51558783036` SUCCESS 3/3. Its PostgreSQL test proves archival winning the parent-period lock race causes the blocked member writer to resume with archived-period rejection and preserves final archived state.
 - PR #510 merged at `4df9b95f86f0b71b7e3f201d3f910ed19deffde6`. Exact-head CI `51558416142` and post-merge run `51559242985` both SUCCESS 3/3. It records the Operations mutation-handler source sweep and preserves endpoint-level, background-worker, trigger, and production DB privilege gaps. It corrects the finance boundary: disbursement currently changes request status/events but does **not** create a cashbook ledger row.
 - PR #511 merged at `3f72bbf50554aed06e094e5d84cf4dd5f6244362`. Exact-head CI `51558597995` SUCCESS 3/3. Login anti-enumeration coverage tests `pending`, `locked`, and `disabled` accounts against the same generic 401 response as an unknown username; no auth runtime behavior changed. Post-merge run `51559404100` SUCCESS 3/3.
