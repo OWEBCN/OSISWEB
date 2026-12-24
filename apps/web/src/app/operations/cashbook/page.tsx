@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 type Period = { id: string; period_code: string; name: string; starts_on: string; ends_on?: string; status: string };
@@ -32,6 +32,15 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+function localDateKey(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return year + "-" + month + "-" + day;
+}
+
 function formatDate(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;
@@ -53,6 +62,7 @@ export default function OperationsCashbookPage() {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [periodID, setPeriodID] = useState("");
   const [entries, setEntries] = useState<CashbookEntry[]>([]);
+  const entryLoadSequence = useRef(0);
   const [income, setIncome] = useState<IncomeDraft>(emptyIncome);
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [history, setHistory] = useState<Record<string, CashbookEvent[]>>({});
@@ -65,7 +75,80 @@ export default function OperationsCashbookPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [ledgerSearch, setLedgerSearch] = useState("");
+  const [ledgerDirection, setLedgerDirection] = useState("all");
+  const [ledgerType, setLedgerType] = useState("all");
+  const [ledgerCurrency, setLedgerCurrency] = useState("all");
+  const [ledgerAccount, setLedgerAccount] = useState("all");
+  const [ledgerCategory, setLedgerCategory] = useState("all");
+  const [ledgerFrom, setLedgerFrom] = useState("");
+  const [ledgerTo, setLedgerTo] = useState("");
+  const [ledgerSort, setLedgerSort] = useState("newest");
   const selectedPeriod = useMemo(() => periods.find((period) => period.id === periodID), [periods, periodID]);
+
+  const filteredEntries = entries.filter((entry) => {
+    const query = ledgerSearch.trim().toLocaleLowerCase("id-ID");
+    const matchesSearch = !query || [
+      String(entry.transaction_number), entry.description, entry.account_code, entry.category_code,
+      entry.transaction_type, entry.direction === "in" ? "masuk" : "keluar",
+    ].some((value) => value.toLocaleLowerCase("id-ID").includes(query));
+    const date = localDateKey(entry.occurred_at);
+    return matchesSearch &&
+      (ledgerDirection === "all" || entry.direction === ledgerDirection) &&
+      (ledgerType === "all" || entry.transaction_type === ledgerType) &&
+      (ledgerCurrency === "all" || entry.currency_code === ledgerCurrency) &&
+      (ledgerAccount === "all" || entry.account_code === ledgerAccount) &&
+      (ledgerCategory === "all" || entry.category_code === ledgerCategory) &&
+      (!ledgerFrom || (date !== "" && date >= ledgerFrom)) &&
+      (!ledgerTo || (date !== "" && date <= ledgerTo));
+  }).sort((a, b) => {
+    if (ledgerSort === "oldest") return a.occurred_at.localeCompare(b.occurred_at) || a.transaction_number - b.transaction_number || a.id.localeCompare(b.id);
+    if (ledgerSort === "amount_desc") return b.amount - a.amount || b.transaction_number - a.transaction_number || a.id.localeCompare(b.id);
+    if (ledgerSort === "amount_asc") return a.amount - b.amount || a.transaction_number - b.transaction_number || a.id.localeCompare(b.id);
+    if (ledgerSort === "number_asc") return a.transaction_number - b.transaction_number || a.id.localeCompare(b.id);
+    return b.occurred_at.localeCompare(a.occurred_at) || b.transaction_number - a.transaction_number || a.id.localeCompare(b.id);
+  });
+  const ledgerAmountsSafe = filteredEntries.every((entry) => Number.isSafeInteger(entry.amount) && entry.amount >= 0);
+  const hasLedgerFilters = ledgerSearch.trim() !== "" || ledgerDirection !== "all" || ledgerType !== "all" ||
+    ledgerCurrency !== "all" || ledgerAccount !== "all" || ledgerCategory !== "all" || ledgerFrom !== "" || ledgerTo !== "";
+  const ledgerSummary = filteredEntries.reduce<Record<string, { incoming: number; outgoing: number; count: number; precisionSafe: boolean }>>((summary, entry) => {
+    const currency = entry.currency_code;
+    const current = summary[currency] ?? { incoming: 0, outgoing: 0, count: 0, precisionSafe: true };
+    current.count += 1;
+    if (!Number.isSafeInteger(entry.amount) || entry.amount < 0) current.precisionSafe = false;
+    else if (entry.direction === "in") {
+      const total = current.incoming + entry.amount;
+      if (Number.isSafeInteger(total)) current.incoming = total;
+      else current.precisionSafe = false;
+    } else {
+      const total = current.outgoing + entry.amount;
+      if (Number.isSafeInteger(total)) current.outgoing = total;
+      else current.precisionSafe = false;
+    }
+    summary[currency] = current;
+    return summary;
+  }, {});
+  function resetLedgerFilters() {
+    setLedgerSearch(""); setLedgerDirection("all"); setLedgerType("all"); setLedgerCurrency("all");
+    setLedgerAccount("all"); setLedgerCategory("all"); setLedgerFrom(""); setLedgerTo(""); setLedgerSort("newest");
+  }
+  function exportLedgerCSV() {
+    const fields = ["No. transaksi", "Waktu", "Arah", "Jenis", "Nominal", "Mata uang", "Kode akun", "Kode kategori", "Keterangan"];
+    const cell = (value: string | number) => {
+      let text = String(value ?? "");
+      if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const rows = filteredEntries.map((entry) => [
+      entry.transaction_number, Number.isFinite(new Date(entry.occurred_at).getTime()) ? new Date(entry.occurred_at).toISOString() : entry.occurred_at, entry.direction === "in" ? "Masuk" : "Keluar",
+      entry.transaction_type, entry.amount, entry.currency_code, entry.account_code, entry.category_code, entry.description,
+    ]);
+    const csv = "\uFEFF" + [fields, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "buku-kas-transaksi.csv";
+    document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+  }
+
 
   const loadPeriods = useCallback(async () => {
     setLoadingPeriods(true);
@@ -80,13 +163,17 @@ export default function OperationsCashbookPage() {
   }, []);
 
   const loadEntries = useCallback(async (targetPeriodID: string) => {
-    if (!targetPeriodID) { setEntries([]); return; }
+    const sequence = ++entryLoadSequence.current;
+    if (!targetPeriodID) { setEntries([]); setLoadingEntries(false); return; }
     setLoadingEntries(true); setError("");
     try {
       const response = await apiRequest<ListResponse<CashbookEntry>>("/api/v1/operations/periods/" + encodeURIComponent(targetPeriodID) + "/cashbook");
-      setEntries(response.items);
-    } catch (cause) { setEntries([]); setError(errorMessage(cause)); }
-    finally { setLoadingEntries(false); }
+      if (sequence === entryLoadSequence.current) setEntries(response.items);
+    } catch (cause) {
+      if (sequence === entryLoadSequence.current) { setEntries([]); setError(errorMessage(cause)); }
+    } finally {
+      if (sequence === entryLoadSequence.current) setLoadingEntries(false);
+    }
   }, []);
 
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
@@ -208,14 +295,35 @@ export default function OperationsCashbookPage() {
               <h2>Transaksi</h2>
               <button type="button" onClick={() => void loadEntries(periodID)} disabled={loadingEntries}>{loadingEntries ? "Memuat…" : "Muat ulang"}</button>
             </div>
-            {loadingEntries ? <p role="status">Memuat transaksi…</p> : entries.length === 0 ? (
+            <div className="directory-summary" aria-label="Ringkasan transaksi terlihat">
+              <p>Dimuat: <strong>{entries.length}</strong> · Ditampilkan: <strong>{filteredEntries.length}</strong></p>
+              {Object.entries(ledgerSummary).sort(([a], [b]) => a.localeCompare(b)).map(([currency, summary]) => (
+                <p key={currency}>{currency} · {summary.count} transaksi · {summary.precisionSafe ? <>Masuk {formatAmount(summary.incoming, currency)} · Keluar {formatAmount(summary.outgoing, currency)}</> : "Total tidak ditampilkan karena nominal melampaui presisi integer browser."}</p>
+              ))}
+            </div>
+            <div className="auth-form" aria-label="Filter transaksi buku kas">
+              <label htmlFor="cashbook-search">Cari nomor/keterangan/akun/kategori</label><input id="cashbook-search" value={ledgerSearch} onChange={(event) => setLedgerSearch(event.target.value)} />
+              <label htmlFor="cashbook-direction-filter">Arah transaksi</label><select id="cashbook-direction-filter" value={ledgerDirection} onChange={(event) => setLedgerDirection(event.target.value)}><option value="all">Semua arah</option><option value="in">Masuk</option><option value="out">Keluar</option></select>
+              <label htmlFor="cashbook-type-filter">Jenis transaksi</label><select id="cashbook-type-filter" value={ledgerType} onChange={(event) => setLedgerType(event.target.value)}><option value="all">Semua jenis</option>{Array.from(new Set(entries.map((entry) => entry.transaction_type))).sort().map((value) => <option key={value} value={value}>{value}</option>)}</select>
+              <label htmlFor="cashbook-currency-filter">Mata uang</label><select id="cashbook-currency-filter" value={ledgerCurrency} onChange={(event) => setLedgerCurrency(event.target.value)}><option value="all">Semua mata uang</option>{Array.from(new Set(entries.map((entry) => entry.currency_code))).sort().map((value) => <option key={value} value={value}>{value}</option>)}</select>
+              <label htmlFor="cashbook-account-filter">Kode akun</label><select id="cashbook-account-filter" value={ledgerAccount} onChange={(event) => setLedgerAccount(event.target.value)}><option value="all">Semua akun</option>{Array.from(new Set(entries.map((entry) => entry.account_code))).sort().map((value) => <option key={value} value={value}>{value}</option>)}</select>
+              <label htmlFor="cashbook-category-filter">Kode kategori</label><select id="cashbook-category-filter" value={ledgerCategory} onChange={(event) => setLedgerCategory(event.target.value)}><option value="all">Semua kategori</option>{Array.from(new Set(entries.map((entry) => entry.category_code))).sort().map((value) => <option key={value} value={value}>{value}</option>)}</select>
+              <label htmlFor="cashbook-from">Dari tanggal</label><input id="cashbook-from" type="date" value={ledgerFrom} onChange={(event) => setLedgerFrom(event.target.value)} />
+              <label htmlFor="cashbook-to">Sampai tanggal</label><input id="cashbook-to" type="date" value={ledgerTo} onChange={(event) => setLedgerTo(event.target.value)} />
+              <label htmlFor="cashbook-sort">Urutkan</label><select id="cashbook-sort" value={ledgerSort} onChange={(event) => setLedgerSort(event.target.value)}><option value="newest">Terbaru</option><option value="oldest">Terlama</option><option value="amount_desc">Nominal terbesar</option><option value="amount_asc">Nominal terkecil</option><option value="number_asc">Nomor transaksi</option></select>
+              <div><button type="button" onClick={resetLedgerFilters}>Reset filter</button><button type="button" onClick={exportLedgerCSV} disabled={filteredEntries.length === 0 || !ledgerAmountsSafe}>Ekspor CSV ({filteredEntries.length})</button></div>
+            </div>
+            {!ledgerAmountsSafe && filteredEntries.length > 0 && <p role="alert">Ekspor dinonaktifkan karena ada nominal di luar presisi integer aman browser.</p>}
+            {loadingEntries ? <p role="status">Memuat transaksi…</p> : entries.length === 0 && !hasLedgerFilters ? (
               <p className="directory-empty">Belum ada transaksi pada periode ini.</p>
+            ) : filteredEntries.length === 0 ? (
+              <p className="directory-empty">Tidak ada transaksi yang cocok dengan filter.</p>
             ) : (
               <div style={{ overflowX: "auto" }}>
                 <table>
                   <thead><tr><th>No.</th><th>Waktu</th><th>Arah</th><th>Nominal</th><th>Saldo berjalan</th><th>Akun / Kategori</th><th>Keterangan</th><th>Aksi</th></tr></thead>
                   <tbody>
-                    {entries.map((entry) => (
+                    {filteredEntries.map((entry) => (
                       <tr key={entry.id}>
                         <td>{entry.transaction_number}</td><td>{formatDate(entry.occurred_at)}</td>
                         <td>{entry.direction === "in" ? "Masuk" : "Keluar"} · {entry.transaction_type}</td>
@@ -228,13 +336,13 @@ export default function OperationsCashbookPage() {
                     ))}
                   </tbody>
                 </table>
-                {entries.filter((entry) => historyOpen[entry.id]).map((entry) => (
+                {filteredEntries.filter((entry) => historyOpen[entry.id]).map((entry) => (
                   <section key={entry.id} className="member-detail-section" aria-label={"Riwayat transaksi " + entry.transaction_number}>
                     <h3>Riwayat transaksi #{entry.transaction_number}</h3>
                     {(history[entry.id] ?? []).map((item) => <p key={item.id}><strong>{item.event_type}</strong> · {formatDate(item.created_at)} · {item.actor_user_id}</p>)}
                   </section>
                 ))}
-                {entries.filter((entry) => reversalOpen[entry.id] && entry.transaction_type === "income").map((entry) => {
+                {filteredEntries.filter((entry) => reversalOpen[entry.id] && entry.transaction_type === "income").map((entry) => {
                   const draft = reversalDrafts[entry.id] ?? { reason: "", occurred_at: "", confirmed: false };
                   return <section key={entry.id} className="member-detail-section" aria-label={"Form reversal transaksi " + entry.transaction_number}>
                     <h3>Reversal pemasukan #{entry.transaction_number}</h3>
