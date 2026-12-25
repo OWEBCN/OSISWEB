@@ -98,6 +98,60 @@ func TestCashbookLedgerAndEventHistoryRejectMutationAndTruncation(t *testing.T) 
 	t.Run("event_truncate_is_rejected", func(t *testing.T) {
 		assertRejected(t, "TRUNCATE finance.cashbook_events")
 	})
+	t.Run("zero_amount_is_rejected", func(t *testing.T) {
+		assertRejected(t, `
+			INSERT INTO finance.cashbook_transactions(
+				period_id,transaction_type,direction,amount,currency_code,account_code,
+				category_code,description,occurred_at,idempotency_key,created_by
+			) VALUES($1::uuid,'income','in',0,'IDR','cash','donation',
+				'Invalid zero amount',CURRENT_TIMESTAMP,$2,$3::uuid)
+		`, periodID, "cashbook_zero_amount_"+suffix, actorID)
+	})
+	t.Run("negative_amount_is_rejected", func(t *testing.T) {
+		assertRejected(t, `
+			INSERT INTO finance.cashbook_transactions(
+				period_id,transaction_type,direction,amount,currency_code,account_code,
+				category_code,description,occurred_at,idempotency_key,created_by
+			) VALUES($1::uuid,'income','in',-1,'IDR','cash','donation',
+				'Invalid negative amount',CURRENT_TIMESTAMP,$2,$3::uuid)
+		`, periodID, "cashbook_negative_amount_"+suffix, actorID)
+	})
+	t.Run("lowercase_currency_code_is_rejected", func(t *testing.T) {
+		assertRejected(t, `
+			INSERT INTO finance.cashbook_transactions(
+				period_id,transaction_type,direction,amount,currency_code,account_code,
+				category_code,description,occurred_at,idempotency_key,created_by
+			) VALUES($1::uuid,'income','in',1,'idr','cash','donation',
+				'Invalid lowercase currency',CURRENT_TIMESTAMP,$2,$3::uuid)
+		`, periodID, "cashbook_lower_currency_"+suffix, actorID)
+	})
+	t.Run("malformed_currency_code_is_rejected", func(t *testing.T) {
+		assertRejected(t, `
+			INSERT INTO finance.cashbook_transactions(
+				period_id,transaction_type,direction,amount,currency_code,account_code,
+				category_code,description,occurred_at,idempotency_key,created_by
+			) VALUES($1::uuid,'income','in',1,'IDRR','cash','donation',
+				'Invalid currency length',CURRENT_TIMESTAMP,$2,$3::uuid)
+		`, periodID, "cashbook_bad_currency_"+suffix, actorID)
+	})
+	t.Run("invalid_direction_is_rejected", func(t *testing.T) {
+		assertRejected(t, `
+			INSERT INTO finance.cashbook_transactions(
+				period_id,transaction_type,direction,amount,currency_code,account_code,
+				category_code,description,occurred_at,idempotency_key,created_by
+			) VALUES($1::uuid,'income','sideways',1,'IDR','cash','donation',
+				'Invalid direction',CURRENT_TIMESTAMP,$2,$3::uuid)
+		`, periodID, "cashbook_bad_direction_"+suffix, actorID)
+	})
+	t.Run("income_outflow_shape_is_rejected", func(t *testing.T) {
+		assertRejected(t, `
+			INSERT INTO finance.cashbook_transactions(
+				period_id,transaction_type,direction,amount,currency_code,account_code,
+				category_code,description,occurred_at,idempotency_key,created_by
+			) VALUES($1::uuid,'income','out',1,'IDR','cash','donation',
+				'Invalid income direction',CURRENT_TIMESTAMP,$2,$3::uuid)
+		`, periodID, "cashbook_income_out_"+suffix, actorID)
+	})
 
 	var ledgerRows, eventRows int
 	if err := tx.QueryRowContext(ctx, `
