@@ -22,6 +22,7 @@ class ApiError extends Error {
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
 const emptyIncome: IncomeDraft = { amount: "", currency_code: "", account_code: "", category_code: "", description: "", occurred_at: "" };
 const CASHBOOK_PAGE_SIZE = 100;
+const CASHBOOK_MAX_OFFSET = 10000;
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(API_BASE + path, {
@@ -331,8 +332,9 @@ export default function OperationsCashbookPage() {
             <div className="directory-pagination" aria-label="Navigasi halaman transaksi">
               <button type="button" onClick={() => setEntryOffset((current) => Math.max(0, current - CASHBOOK_PAGE_SIZE))} disabled={loadingEntries || entryOffset === 0}>Sebelumnya</button>
               <span>Halaman {Math.floor(entryOffset / CASHBOOK_PAGE_SIZE) + 1}</span>
-              <button type="button" onClick={() => setEntryOffset((current) => current + CASHBOOK_PAGE_SIZE)} disabled={loadingEntries || !hasMoreEntries}>Berikutnya</button>
+              <button type="button" onClick={() => setEntryOffset((current) => current + CASHBOOK_PAGE_SIZE)} disabled={loadingEntries || !hasMoreEntries || entryOffset >= CASHBOOK_MAX_OFFSET}>Berikutnya</button>
             </div>
+            {hasMoreEntries && entryOffset >= CASHBOOK_MAX_OFFSET && <p role="status">Batas penelusuran halaman tercapai. Gunakan laporan Finance untuk rentang data yang lebih luas.</p>}
             {!ledgerAmountsValid && filteredEntries.length > 0 && <p role="alert">Ekspor dinonaktifkan karena format nominal transaksi tidak valid.</p>}
             {loadingEntries ? <p role="status">Memuat transaksi…</p> : entries.length === 0 && !hasLedgerFilters ? (
               <p className="directory-empty">Belum ada transaksi pada periode ini.</p>
