@@ -77,6 +77,9 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 
 	versions:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/versions","")
 	if versions.Code!=http.StatusOK{t.Fatalf("versions status=%d body=%s",versions.Code,versions.Body.String())}
+	if versions.Header().Get("Cache-Control")!="no-store"{t.Fatalf("versions Cache-Control=%q, want no-store",versions.Header().Get("Cache-Control"))}
+	crossPeriod:=call(otherReader,http.MethodGet,"/api/v1/operations/periods/"+periodID+"/finance-reports/"+prepared.ReportID+"/versions","")
+	if crossPeriod.Code!=http.StatusForbidden{t.Fatalf("cross-period report read status=%d body=%s, want 403",crossPeriod.Code,crossPeriod.Body.String())}
 	var versionPayload struct{Items []struct{ID string `json:"id"`;Status string `json:"status"`;Data map[string]any `json:"report_data"`} `json:"items"`}
 	if err:=json.Unmarshal(versions.Body.Bytes(),&versionPayload);err!=nil{t.Fatalf("decode versions: %v",err)}
 	if len(versionPayload.Items)!=1||versionPayload.Items[0].ID!=prepared.VersionID||versionPayload.Items[0].Status!="approved"{t.Fatalf("version history=%+v",versionPayload.Items)}
