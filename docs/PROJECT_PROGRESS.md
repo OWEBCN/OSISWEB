@@ -2,6 +2,16 @@
 
 > **Satu-satunya sumber progres OWEB.** Dokumen ini (`docs/PROJECT_PROGRESS.md`) adalah sumber utama untuk snapshot, keputusan, status PR/CI, backlog, blocker, dan riwayat implementasi. Semua pembaruan wajib dilakukan di sini; jangan membuat atau memelihara salinan progres di lokasi lain.
 
+## Fokus MVP dan progres terukur — 26 Desember 2026
+
+- **PR #614 (MERGED):** audited append-only Cashbook adjustment posting, UI, PostgreSQL integration test, dan real-API Browser E2E. Merge commit `4dcdff676113fdd592ff96cdba4bae1c1dc9c7c7`. Exact-head run `51834427832` lulus 3/3 (Web, Go API/database, Browser E2E + PostgreSQL). Post-merge run `51835170482` sedang diverifikasi pada saat snapshot ini dibuat.
+- **Fokus produk berikutnya:** menuntaskan period closeout/handover sebagai alur organisasi dan Finance, bukan menambah pagination atau audit test terpisah tanpa menyelesaikan alur pengguna.
+- **Implementasi yang sedang berjalan:** branch `feat/period-closeout-lifecycle` menambahkan metadata penutupan immutable, permission khusus yang hanya diberikan kepada Ketua OSIS dan Pembina, API closeout yang memakai period-first lock dan audit atomik, UI `/organization/periods`, serta tes PostgreSQL. PR belum dibuka; CI belum dijalankan.
+- **Batas scope:** closeout state transition bukan keseluruhan Finance closeout. Book closing, balanced adjustment journals, handover record, outstanding-work history, evidence retention/hold/destruction, dan operational production proof tetap terbuka.
+- **Progress milestone (berdasarkan 10 baris milestone, bobot setara hanya untuk hitungan status):** 4/10 selesai penuh (40% milestone tertutup); 2/10 berjalan (M2.4, M2.5); 4/10 belum dimulai (M2.6, M3, M4, M5). Angka 40% bukan klaim bahwa keseluruhan MVP sudah 40% siap karena kompleksitas milestone tidak sama.
+- **Backlog evidence:** 83/600 PASS (13,8%); 517/600 UNVERIFIED; 0 FIX REQUIRED, 0 BLOCKED, 0 NOT APPLICABLE. Ini persentase item verifikasi yang sudah memiliki bukti, bukan persentase penyelesaian fitur MVP.
+- **Penilaian MVP:** belum siap rilis bersama public + internal. M3 (Public Portal, Recruitment, AspiWa), M2.6 (ekstensi divisi), M2.4 (Finance closeout), M2.5, dan M5 masih memiliki scope belum selesai. M4 tutorial/AI/PWA juga belum lengkap, dengan AI Assistant dan PWA mengikuti gate provider/keamanan.
+
 ## Gelombang pagination operasional — PR #600–#611 (26 Desember 2026)
 
 - **PR #600 (MERGED):** pagination server-side Cashbook ledger, stable ordering, bounded pages, running balance dihitung atas ledger lengkap sebelum page slicing; exact-head run `51824169532` lulus 3/3. Merge `1776e2da07728c6e81b69b972b1db6d8353228e4`.
@@ -22,7 +32,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #613 merged sebagai `3e1d09d7c514f381df2cfc7235a864805d34422f` (26 Desember 2026). PR #613 hanya mengubah dokumentasi; post-merge push run `51833110290` selesai SUCCESS 3/3 (Web, Go API/database, Browser E2E). Snapshot implementasi sebelumnya tetap PR #611 (`662fc81c97b1610abc65fce6773e8788fe743f15`); exact-head dan post-merge CI PR #611 (`51830982423`, `51832233324`) serta PR #610 (`51830823644`, `51832207443`) seluruhnya SUCCESS 3/3. PR #609 exact-head/post-merge `51830063418`/`51830562145`, PR #608 `51829625307`/`51830285779`, dan PR #607 `51829614937`/`51830264516` juga SUCCESS 3/3.
+- **Main terakhir diverifikasi:** PR #614 merged sebagai `4dcdff676113fdd592ff96cdba4bae1c1dc9c7c7` (26 Desember 2026). Exact-head run `51834427832` lulus 3/3; post-merge push run `51835170482` masih berjalan pada snapshot ini. PR #613 sebelumnya mengonsolidasikan dokumentasi dan lulus post-merge push run `51833110290` 3/3. Snapshot implementasi sebelumnya tetap PR #611 (`662fc81c97b1610abc65fce6773e8788fe743f15`); exact-head dan post-merge CI PR #611 (`51830982423`, `51832233324`) serta PR #610 (`51830823644`, `51832207443`) seluruhnya SUCCESS 3/3. PR #609 exact-head/post-merge `51830063418`/`51830562145`, PR #608 `51829625307`/`51830285779`, dan PR #607 `51829614937`/`51830264516` juga SUCCESS 3/3.
 - **Tanggal:** 26 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
