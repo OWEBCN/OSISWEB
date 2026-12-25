@@ -71,3 +71,17 @@ Conclusion: archive visibility cannot be inferred from a blanket “authorizatio
 This is a bounded audit of the named member, evidence, and authorization sources. It does not claim a complete inventory of all Operations/Proker, finance budget/fund-request/cashbook, correspondence, document, delegation, or other historical read routes. Those families require separate handler/query and authorization tests before the period-closure read contract can be marked complete.
 
 No API route, UI, permission, role grant, schema, migration, or production infrastructure is changed by this document.
+
+
+## Update — 26 Desember 2026: explicit archived member-history routes
+
+The historical finding above that member history has no archived-period interface is superseded for the two narrowly scoped history resources below. The ordinary member directory, member detail, division-placement options, member search, and mutation routes remain on their established active-period scopes.
+
+Current source evidence on main:
+
+- `apps/api/internal/member/http.go` registers explicit `GET /api/v1/organization/periods/{periodID}/members/{memberID}/appointment-history` and `.../membership-change-history` routes. Both retain the existing `member.read` permission and resolve an exact archived period/member pair by joining `organization.periods` to `organization.memberships` with `p.status='archived'`.
+- The handler queries bind every row to the authenticated middleware-resolved `scope.PeriodID` and the route `memberID`; archived mode is derived only from the explicit period route. They do not relax `memberPeriodScope` or change active member directory/detail behavior.
+- PR #591 adds bounded `limit`/`offset` pagination and exact filtered totals using a read-only PostgreSQL `REPEATABLE READ` transaction, with deterministic ordering. The current page bounds are limit 1–100 and offset 0–10,000.
+- These two history routes are read-only and do not grant general archive browsing, period catalog enumeration, other-member change-request access, review authority, or mutation rights. A broader archive browser still requires per-resource field/privacy review and exact-period authorization tests.
+
+This update supersedes only the historical statement that there is no archived member-history path. It does not supersede the audit's requirement to preserve exact period/member binding, existing permission, no cross-period enumeration, and read-only behavior.
