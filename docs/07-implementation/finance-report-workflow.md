@@ -22,7 +22,7 @@ The permission catalog entries are finance.report.read, finance.report.prepare, 
 - POST /api/v1/operations/periods/{periodID}/finance-reports/versions/{versionID}/review
 - POST /api/v1/operations/periods/{periodID}/finance-reports/versions/{versionID}/decision
 
-All read responses are no-store and period-scoped. Writes acquire the authoritative writable-period lock before reading or writing report state. The server, not the browser, generates the snapshot from persisted Cashbook data. Amounts remain exact decimal strings in JSONB aggregates.
+All read responses are no-store and period-scoped. Writes acquire the authoritative writable-period lock before reading or writing report state. The server, not the browser, generates the snapshot from persisted Cashbook data. Amounts remain exact decimal strings in JSONB aggregates. Preparing a snapshot requires report read/prepare permission plus both Cashbook and Budget read permissions; submit/review/decision actions also require report read permission alongside their action-specific permission.
 
 ## State and integrity
 
