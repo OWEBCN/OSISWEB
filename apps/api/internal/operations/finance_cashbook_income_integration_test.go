@@ -159,6 +159,63 @@ func TestCashbookIncomePostingIsAtomicPeriodScopedAndIdempotent(t *testing.T) {
 	if invalid.Code != http.StatusBadRequest {
 		t.Fatalf("invalid income amount status=%d body=%s, want 400", invalid.Code, invalid.Body.String())
 	}
+	invalidCases := []struct {
+		name string
+		old  string
+		new  string
+	}{
+		{"negative-amount", `"amount":125000`, `"amount":-1`},
+		{"decimal-amount", `"amount":125000`, `"amount":12.5`},
+		{"currency-short", `"currency_code":"IDR"`, `"currency_code":"ID"`},
+		{"currency-nonalphabetic", `"currency_code":"IDR"`, `"currency_code":"I1R"`},
+		{"account-empty", `"account_code":"cash-main"`, `"account_code":""`},
+		{"account-too-long", `"account_code":"cash-main"`, `"account_code":"` + strings.Repeat("a", 49) + `"`},
+		{"category-empty", `"category_code":"donation"`, `"category_code":""`},
+		{"category-too-long", `"category_code":"donation"`, `"category_code":"` + strings.Repeat("c", 49) + `"`},
+		{"description-empty", `"description":"Voluntary contribution received"`, `"description":""`},
+		{"description-too-long", `"description":"Voluntary contribution received"`, `"description":"` + strings.Repeat("d", 2001) + `"`},
+		{"timestamp-invalid", `"occurred_at":"2026-12-24T10:30:00Z"`, `"occurred_at":"yesterday"`},
+		{"idempotency-empty", `"idempotency_key":"income-2026-12-24-001"`, `"idempotency_key":""`},
+		{"idempotency-too-long", `"idempotency_key":"income-2026-12-24-001"`, `"idempotency_key":"` + strings.Repeat("k", 121) + `"`},
+	}
+	for _, tc := range invalidCases {
+		t.Run("invalid_"+tc.name, func(t *testing.T) {
+			payload := strings.Replace(body, tc.old, tc.new, 1)
+			if tc.name != "idempotency-empty" && tc.name != "idempotency-too-long" {
+				payload = strings.Replace(payload, `"idempotency_key":"income-2026-12-24-001"`, `"idempotency_key":"income-invalid-`+tc.name+`"`, 1)
+			}
+			response := call(actorID, "finance-cashbook-read-integration-session", payload)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("invalid %s status=%d body=%s, want 400", tc.name, response.Code, response.Body.String())
+			}
+		})
+	}
+	var ledgerAfterInvalid, eventsAfterInvalid, auditAfterInvalid int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions
+		WHERE period_id=$1::uuid AND idempotency_key IN ('income-2026-12-24-001','income-2026-12-24-maximum')
+	`, periodID).Scan(&ledgerAfterInvalid); err != nil {
+		t.Fatalf("count income ledger after invalid matrix: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_events e
+		JOIN finance.cashbook_transactions t ON t.id=e.transaction_id
+		WHERE t.period_id=$1::uuid AND t.idempotency_key IN ('income-2026-12-24-001','income-2026-12-24-maximum')
+	`, periodID).Scan(&eventsAfterInvalid); err != nil {
+		t.Fatalf("count income events after invalid matrix: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.cashbook.income_posted'
+		  AND entity_type='cashbook_transaction'
+		  AND entity_id IN (SELECT id FROM finance.cashbook_transactions WHERE period_id=$2::uuid
+		    AND idempotency_key IN ('income-2026-12-24-001','income-2026-12-24-maximum'))
+	`, actorID, periodID).Scan(&auditAfterInvalid); err != nil {
+		t.Fatalf("count income audit after invalid matrix: %v", err)
+	}
+	if ledgerAfterInvalid != 2 || eventsAfterInvalid != 2 || auditAfterInvalid != 2 {
+		t.Fatalf("invalid income requests changed ledger/event/audit=%d/%d/%d; want unchanged 2/2/2", ledgerAfterInvalid, eventsAfterInvalid, auditAfterInvalid)
+	}
 	var finalCount int
 	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM finance.cashbook_transactions
