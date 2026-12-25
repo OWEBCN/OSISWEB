@@ -1,6 +1,6 @@
 # Period Closure Route and Mutation Inventory
 
-**Status:** implementation-planning inventory  
+**Status:** route/write-family audit inventory; initial closeout endpoint implemented on `feat/period-closeout-lifecycle`, repository-wide writer coverage remains incomplete  
 **Scope:** Go API operations routes inspected on `main` after the closed-period behavior contract.  
 **Purpose:** provide an auditable route-family checklist before implementing the one-way period closure lifecycle. This document does not change runtime behavior, schema, permissions, or policy.
 
@@ -37,7 +37,7 @@ The following families are registered in `apps/api/internal/operations/http.go`.
 | Tasks | Task list/history and eligible-member lookup | Create/update task | Resolve Proker period; current task handler locks the Proker but period status must also be checked in the transaction. |
 | Finance budget | Budget, revisions, lines, event history | Create plan/revision/line, update/delete line, submit/review/decide revision | Period comes from route; budget document state triggers do not substitute for period state. |
 | Finance fund requests | Request list/history | Create/update/submit/cancel/review/decide/verify/disburse | Period comes from route; lock and validate period before changing request. |
-| Cashbook | Transaction list/history | No ordinary update/delete route; append-only transaction creation is reached through finance workflow | Cashbook DB trigger protects append-only semantics, but the period-bound insertion path must still enforce open-period policy. |
+| Cashbook | Transaction list/history | Append-only income posting, one-sided adjustment posting, and exact income reversal; Fund Request disbursement posts through its own workflow | `postCashbookIncome`, `postCashbookAdjustment`, `postCashbookReversal`, and `disburseFundRequest` must acquire the authoritative period lock before ledger/source-row locks. No ordinary update/delete route exists; database triggers preserve append-only semantics. |
 | Secretariat correspondence | Correspondence list/history | Create correspondence | Period comes from route and database scope resolver. |
 | Secretariat documents | Document list and versions | Create document and document version | Period comes from route; preserve document/version history. |
 | Division and secretariat overview | Division list and overview | No write route in this family | Historical access policy must be considered separately; active-period-only overview may remain current-period-specific. |
@@ -1442,3 +1442,13 @@ Earlier sections above record findings at their historical review baselines. The
 - `finishFinalization` now permits the exact still-current lease to persist a terminal scanner rejection after the period is archived, but only when the session remains `finalizing`, the token matches, and the persisted start timestamp is present. The state transition and audit event remain in the same serializable transaction.
 - `releaseFinalizationLease` remains writable-period-only. It cannot clear the lease and return the session to `uploaded` after archival; no post-archive retry, new upload, new evidence row, or new finalization lease is enabled.
 - PostgreSQL integration coverage in `finalization_lease_takeover_integration_test.go` verifies the post-archive release denial and successful audited terminal rejection for the exact in-flight lease. This is narrow scanner-completion coverage, not a period-close command or a proof of production database privileges.
+
+
+## Addendum — 26 Desember 2026: Cashbook adjustment route (PR #614 pending CI)
+
+The new `POST /api/v1/operations/periods/{periodID}/cashbook/adjustments` handler uses the existing `finance.cashbook.adjust` permission and calls `lockWritablePeriod` before inserting its append-only adjustment row. It commits the ledger row and audit event in a serializable transaction; the existing database trigger creates the immutable Cashbook event. The route does not update/delete ledger rows, add a chart of accounts, or introduce a double-entry journal model. PostgreSQL and Browser E2E coverage is part of PR #614 and must pass before this route is considered merged/verified.
+
+
+## Implementation update — close command
+
+The initial close command is now implemented on `feat/period-closeout-lifecycle` at `POST /api/v1/organization/periods/{periodID}/close`, with `GET /api/v1/organization/periods/closable` for the authorized UI. It uses `organization.period.close`, granted only to `ketua_osis` and `pembina`, and takes the organization period row lock before performing the transition. Migration `00057` adds paired immutable closure metadata and preserves legacy archived rows with unknown close dates. The API and UI do not claim that all period-bound writers have been audited or that all pending work can be processed after close. The remaining route families and background writers in this inventory must still be checked and tested for consistent period-first locking before period closeout is treated as fully accepted.
