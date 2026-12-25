@@ -114,6 +114,21 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 	unrelatedPeriodID := createPeriodLockFixture(t, db, "draft")
 	periodRequestID := createFundRequestReadFixture(t, db, periodID, ownerID, suffix, "period-a", "IDR", 9007199254740993)
 	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b", "IDR", 9007199254740993)
+	// Add enough same-period requests to exercise three bounded pages without
+	// multiplying the expensive budget-plan/revision fixture setup.
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.fund_requests(
+			period_id,budget_plan_id,budget_revision_id,budget_line_id,
+			purpose,category_code,requested_amount,created_by
+		)
+		SELECT period_id,budget_plan_id,budget_revision_id,budget_line_id,
+		       'Fund request pagination ' || n::text,'facility',1,created_by
+		FROM finance.fund_requests
+		CROSS JOIN generate_series(1,205) AS n
+		WHERE id=$1::uuid
+	`, periodRequestID); err != nil {
+		t.Fatalf("create fund-request pagination fixtures: %v", err)
+	}
 
 	var roleID, readPermissionID string
 	if err := db.QueryRowContext(ctx, `
@@ -172,33 +187,64 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 	}
 
 	periodPath := "/api/v1/operations/periods/" + periodID
-	listed := call(ownerID, true, http.MethodGet, periodPath+"/fund-requests")
-	if listed.Code != http.StatusOK {
-		t.Fatalf("fund-request list status=%d body=%s, want 200", listed.Code, listed.Body.String())
+	listAll := make([]string, 0, 206)
+	seen := make(map[string]bool)
+	for offset := 0; offset <= 200; offset += 100 {
+		listed := call(ownerID, true, http.MethodGet,
+			periodPath+"/fund-requests?limit=100&offset="+fmt.Sprintf("%d", offset))
+		if listed.Code != http.StatusOK {
+			t.Fatalf("fund-request list offset=%d status=%d body=%s, want 200", offset, listed.Code, listed.Body.String())
+		}
+		if got := listed.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("fund-request list Cache-Control=%q, want no-store", got)
+		}
+		if got := listed.Header().Get("Pragma"); got != "no-cache" {
+			t.Fatalf("fund-request list Pragma=%q, want no-cache", got)
+		}
+		var payload struct {
+			Items []struct {
+				ID string `json:"id"`
+				Purpose string `json:"purpose"`
+				RequestedAmount string `json:"requested_amount"`
+			} `json:"items"`
+			Limit int `json:"limit"`
+			Offset int `json:"offset"`
+			HasMore bool `json:"has_more"`
+		}
+		if err := json.Unmarshal(listed.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode fund-request list offset=%d: %v", offset, err)
+		}
+		if payload.Limit != 100 || payload.Offset != offset {
+			t.Fatalf("fund-request pagination metadata=%+v, want limit 100 offset %d", payload, offset)
+		}
+		if offset < 200 && !payload.HasMore {
+			t.Fatalf("fund-request page offset=%d has_more=false before final page", offset)
+		}
+		if offset == 200 && payload.HasMore {
+			t.Fatalf("fund-request final page unexpectedly has_more=true")
+		}
+		for _, item := range payload.Items {
+			if seen[item.ID] {
+				t.Fatalf("duplicate fund-request ID across pages: %s", item.ID)
+			}
+			seen[item.ID] = true
+			listAll = append(listAll, item.ID)
+			if item.ID == periodRequestID && (item.Purpose != "Fund request period-a" || item.RequestedAmount != "9007199254740993") {
+				t.Fatalf("fund-request exact payload=%+v", item)
+			}
+			if item.ID == unrelatedRequestID {
+				t.Fatalf("fund-request list leaked unrelated-period ID: %s", listed.Body.String())
+			}
+		}
 	}
-	if got := listed.Header().Get("Cache-Control"); got != "no-store" {
-		t.Fatalf("fund-request list Cache-Control=%q, want no-store", got)
+	if len(listAll) != 206 || !seen[periodRequestID] {
+		t.Fatalf("fund-request pagination returned %d unique IDs, want 206 including fixture", len(listAll))
 	}
-	if got := listed.Header().Get("Pragma"); got != "no-cache" {
-		t.Fatalf("fund-request list Pragma=%q, want no-cache", got)
-	}
-	var listPayload struct {
-		Items []struct {
-			ID      string `json:"id"`
-			Purpose string `json:"purpose"`
-			RequestedAmount string `json:"requested_amount"`
-		} `json:"items"`
-	}
-	if err := json.Unmarshal(listed.Body.Bytes(), &listPayload); err != nil {
-		t.Fatalf("decode fund-request list: %v", err)
-	}
-	if len(listPayload.Items) != 1 || listPayload.Items[0].ID != periodRequestID ||
-		listPayload.Items[0].Purpose != "Fund request period-a" ||
-		listPayload.Items[0].RequestedAmount != "9007199254740993" {
-		t.Fatalf("fund-request list=%+v, want only period-A request", listPayload.Items)
-	}
-	if strings.Contains(listed.Body.String(), unrelatedRequestID) {
-		t.Fatalf("fund-request list leaked unrelated-period ID: %s", listed.Body.String())
+	for _, query := range []string{"?limit=0", "?limit=101", "?limit=abc", "?offset=-1", "?offset=10001", "?offset=bad"} {
+		invalid := call(ownerID, true, http.MethodGet, periodPath+"/fund-requests"+query)
+		if invalid.Code != http.StatusBadRequest {
+			t.Fatalf("invalid fund-request pagination %q status=%d body=%s, want 400", query, invalid.Code, invalid.Body.String())
+		}
 	}
 
 	historyPath := periodPath + "/fund-requests/" + periodRequestID + "/history"

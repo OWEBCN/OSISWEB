@@ -79,6 +79,11 @@ func (h *Handler) listFundRequests(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
+	limit, offset, valid := fundRequestListPagination(r)
+	if !valid {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id::text,budget_plan_id::text,budget_revision_id::text,budget_line_id::text,
 		       purpose,category_code,requested_amount,evidence_status,status,
@@ -88,13 +93,13 @@ func (h *Handler) listFundRequests(w http.ResponseWriter, r *http.Request) {
 		FROM finance.fund_requests
 		WHERE period_id=$1::uuid
 		ORDER BY created_at DESC,id DESC
-		LIMIT 200`, periodID)
+		LIMIT $2 OFFSET $3`, periodID, limit+1, offset)
 	if err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
 	defer rows.Close()
-	items := make([]map[string]any, 0)
+	items := make([]map[string]any, 0, limit+1)
 	for rows.Next() {
 		var id, budgetPlanID, budgetRevisionID, budgetLineID string
 		var purpose, category, evidence, status, creator, created string
@@ -134,7 +139,32 @@ func (h *Handler) listFundRequests(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
-	writeOperationsJSON(w, http.StatusOK, map[string]any{"items": items, "limit": 200})
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	writeOperationsJSON(w, http.StatusOK, map[string]any{
+		"items": items, "limit": limit, "offset": offset, "has_more": hasMore,
+	})
+}
+
+func fundRequestListPagination(r *http.Request) (limit, offset int, ok bool) {
+	limit, offset = 100, 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > 100 {
+			return 0, 0, false
+		}
+		limit = parsed
+	}
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > 10000 {
+			return 0, 0, false
+		}
+		offset = parsed
+	}
+	return limit, offset, true
 }
 
 func (h *Handler) createFundRequest(w http.ResponseWriter, r *http.Request) {
