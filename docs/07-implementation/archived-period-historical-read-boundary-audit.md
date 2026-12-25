@@ -1,7 +1,7 @@
 # Archived-Period Historical Read Boundary Audit
 
-**Status:** bounded source audit; documentation only.  
-**Baseline:** `main` at the PR #229 merge commit `db56305ed4ab10a3ece7299890e49fcc9f3ea1c5`.  
+**Status:** bounded source audit; documentation only. Initial findings are historical and are superseded only where the current-state addendum below says so.  
+**Initial baseline:** PR #229 (`db56305ed4ab10a3ece7299890e49fcc9f3ea1c5`). **Current reconciliation:** PR #638 (`a6455b34e0fbb2a9ab86353f8561fdd400a9e862`).  
 **Purpose:** distinguish current-period member views from read paths that are structurally period-scoped and may serve archived records. This document does not authorize new access or change runtime behavior.
 
 ## Findings (initial audit snapshot; see current-state addendum below)
