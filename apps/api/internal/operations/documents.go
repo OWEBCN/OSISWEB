@@ -154,21 +154,24 @@ func (h *Handler) createDocumentVersion(w http.ResponseWriter,r *http.Request) {
 }
 
 func (h *Handler) listDocumentVersions(w http.ResponseWriter,r *http.Request) {
+	w.Header().Set("Cache-Control","no-store")
 	scope,ok:=authz.ScopeFromContext(r.Context())
 	documentID:=strings.TrimSpace(r.PathValue("documentID"))
 	if !ok || scope.Type!=authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) || !validOperationsUUID(documentID) { writeOperationsError(w,http.StatusBadRequest); return }
+	limit,offset,valid:=documentListPagination(r)
+	if !valid { writeOperationsError(w,http.StatusBadRequest); return }
 	rows,err:=h.db.QueryContext(r.Context(),`
 		SELECT v.id::text,v.version_number,v.file_name,v.media_type,v.byte_size,v.checksum_sha256,v.metadata_note,
 		       v.recorded_at::text,v.recorded_by::text
 		FROM operations.document_versions v
 		INNER JOIN operations.document_records d ON d.id=v.document_id
 		WHERE d.id=$1::uuid AND d.period_id=$2::uuid
-		ORDER BY v.version_number DESC
-		LIMIT 100
-	`,documentID,scope.PeriodID)
+		ORDER BY v.version_number DESC,v.id DESC
+		LIMIT $3 OFFSET $4
+	`,documentID,scope.PeriodID,limit+1,offset)
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer rows.Close()
-	items:=make([]map[string]any,0)
+	items:=make([]map[string]any,0,limit+1)
 	for rows.Next() {
 		var id,fileName,mediaType,note,recordedAt,recordedBy string
 		var version int
@@ -181,7 +184,8 @@ func (h *Handler) listDocumentVersions(w http.ResponseWriter,r *http.Request) {
 		items=append(items,item)
 	}
 	if err:=rows.Err(); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	w.Header().Set("Cache-Control","no-store")
-	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":100})
+	hasMore:=len(items)>limit
+	if hasMore { items=items[:limit] }
+	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }
 
