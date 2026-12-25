@@ -163,9 +163,35 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 		return response
 	}
 
-	first := callDisbursement()
-	if first.Code != http.StatusOK {
-		t.Fatalf("first disbursement status=%d body=%s, want 200", first.Code, first.Body.String())
+	// Two concurrent requests must serialize at the authoritative period/request
+	// boundary. Exactly one may post the linked ledger outflow.
+	responses := make(chan *httptest.ResponseRecorder, 2)
+	start := make(chan struct{})
+	for attempt := 0; attempt < 2; attempt++ {
+		go func() {
+			<-start
+			responses <- callDisbursement()
+		}()
+	}
+	close(start)
+	concurrentResponses := []*httptest.ResponseRecorder{<-responses, <-responses}
+	successes, rejected := 0, 0
+	for _, response := range concurrentResponses {
+		switch response.Code {
+		case http.StatusOK:
+			successes++
+		case http.StatusConflict, http.StatusServiceUnavailable:
+			// A serialization loser may surface as a retryable service error;
+			// it must never create a second financial side effect.
+			rejected++
+		default:
+			t.Fatalf("concurrent disbursement status=%d body=%s, want one success and one rejection",
+				response.Code, response.Body.String())
+		}
+	}
+	if successes != 1 || rejected != 1 {
+		t.Fatalf("concurrent disbursement outcomes success/rejected=%d/%d; want 1/1",
+			successes, rejected)
 	}
 
 	var status, reference string
