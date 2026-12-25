@@ -8,7 +8,7 @@ type Request = { id: string; budget_plan_id: string; budget_revision_id: string;
 type Event = { id: string; event_type: string; reason: string; actor_user_id: string; created_at: string; after_state: Record<string, unknown> };
 type EvidenceVersion = { id: string; version_number: number; original_file_name: string; media_type: string; byte_size: number; scan_status: string; uploaded_at: string; scanned_at?: string };
 type EvidenceItem = { id: string; label: string; created_at: string; versions: EvidenceVersion[] };
-type ListResponse<T> = { items: T[] };
+type ListResponse<T> = { items: T[]; limit?: number; offset?: number; has_more?: boolean };
 type Draft = { budget_revision_id: string; budget_line_id: string; purpose: string; category_code: string; requested_amount: string };
 type BudgetPlan = { id: string; title: string; plan_key: string; latest_revision: number; latest_status: string };
 type BudgetRevision = { id: string; revision_number: number; currency_code: string; status: string };
@@ -90,12 +90,18 @@ export default function FundRequestWorkspacePage() {
     setBudgetPlans([]); setBudgetPlanID(""); setApprovedRevisions([]); setBudgetRevisionID(""); setBudgetLines([]); setBudgetLineID("");
     if (!target) { setBudgetLookupLoading(false); return; }
     try {
-      const result = await api<ListResponse<BudgetPlan>>(periodPath(target, "/budgets"));
-      setBudgetPlans(result.items);
-      setBudgetPlanID(result.items[0]?.id ?? "");
+      const all: BudgetPlan[] = [];
+      for (let offset = 0; offset <= 10000; offset += 100) {
+        const result = await api<ListResponse<BudgetPlan>>(periodPath(target, "/budgets?limit=100&offset=" + offset));
+        all.push(...result.items);
+        if (result.has_more !== true) break;
+        if (offset === 10000) throw new Error("Daftar anggaran melebihi batas penelusuran aman. Hubungi pengelola Finance.");
+      }
+      setBudgetPlans(all);
+      setBudgetPlanID(all[0]?.id ?? "");
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) setBudgetLookupUnavailable(true);
-      else setError(message(e));
+      else setError(e instanceof Error ? e.message : message(e));
     } finally { setBudgetLookupLoading(false); }
   }, []);
   const loadApprovedRevisions = useCallback(async (target: string, planID: string) => {
