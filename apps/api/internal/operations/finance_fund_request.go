@@ -733,18 +733,20 @@ func (h *Handler) listFundRequestEvents(w http.ResponseWriter, r *http.Request) 
 		writeOperationsError(w, http.StatusBadRequest)
 		return
 	}
+	limit,offset,valid:=fundRequestListPagination(r)
+	if !valid { writeOperationsError(w,http.StatusBadRequest); return }
 	w.Header().Set("Cache-Control", "no-store")
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id::text,event_type,before_state,after_state,reason,actor_user_id::text,created_at::text
 		FROM finance.fund_request_events
 		WHERE fund_request_id=$1::uuid AND period_id=$2::uuid
-		ORDER BY created_at DESC,id DESC LIMIT 200`, requestID, periodID)
+		ORDER BY created_at DESC,id DESC LIMIT $3 OFFSET $4`, requestID, periodID,limit+1,offset)
 	if err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
 	defer rows.Close()
-	items := make([]map[string]any, 0)
+	items := make([]map[string]any, 0, limit+1)
 	for rows.Next() {
 		var id, eventType, reason, actorID, created string
 		var beforeJSON, afterJSON []byte
@@ -773,7 +775,9 @@ func (h *Handler) listFundRequestEvents(w http.ResponseWriter, r *http.Request) 
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
-	writeOperationsJSON(w, http.StatusOK, map[string]any{"items": items, "limit": 200})
+	hasMore:=len(items)>limit
+	if hasMore { items=items[:limit] }
+	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }
 
 
