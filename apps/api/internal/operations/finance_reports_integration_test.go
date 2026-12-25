@@ -49,6 +49,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	grant(reviewer,"finance_report_review","finance.report.read","finance.report.review","finance.report.approve")
 	grant(pembina,"finance_report_approve","finance.report.read","finance.report.approve")
 	grant(otherReader,"finance_report_other_read","finance.report.read")
+	if _,err:=db.ExecContext(ctx,`UPDATE access.user_role_assignments SET period_id=$2::uuid WHERE user_id=$1::uuid`,otherReader,otherPeriodID);err!=nil{t.Fatalf("move reader to unrelated period: %v",err)}
 
 	call:=func(userID,method,path,payload string)*httptest.ResponseRecorder{
 		t.Helper()
