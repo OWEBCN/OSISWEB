@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `23ec1449b0b9671740e0ef3f81b0eb1cfeacb007` (PR #575 merge; PR #574 merge `4f94956f79f2c24864ef0da6cdbd303e1e059200`). PR #574 exact-head/post-merge CI lulus 3/3; PR #575 exact-head CI run `51749260623` lulus 3/3. Post-merge push CI untuk #575 run `51749831718` sedang queued saat snapshot ini ditulis.
+- **Main terakhir diverifikasi:** `23ec1449b0b9671740e0ef3f81b0eb1cfeacb007` (PR #575 merge; PR #574 merge `4f94956f79f2c24864ef0da6cdbd303e1e059200`). PR #574 exact-head/post-merge CI lulus 3/3; PR #575 exact-head CI run `51749260623` lulus 3/3. Post-merge push CI #575 run `51749831718` dan progress-doc CI run `51749885803` keduanya SUCCESS 3/3.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1575,3 +1575,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #575 closed the read-side precision gap. Follow-up source review identified that Budget Line and Fund Request web forms still converted entered amount text through JavaScript `Number` and rejected values above `Number.MAX_SAFE_INTEGER`, despite the API/database using signed `BIGINT`.
 - Candidate branch `fix/finance-bigint-write-inputs` adds a strict JSON integer decoder accepting legacy numeric JSON and exact decimal strings, sends input strings from both web forms, and validates the signed `BIGINT` range using `BigInt` without a business amount cap. PostgreSQL integration coverage checks the maximum signed BIGINT for Budget Line and decimal-string Fund Request input.
 - No currency/minor-unit or rounding policy, schema, account code, role grant, or payment provider is changed. Exact-head CI is required before merge.
+
+
+## 25 Desember 2026 — PR #575 post-merge verification complete; PR #576 open
+
+- PR #575 post-merge push run `51749831718` SUCCESS 3/3 and progress-document commit run `51749885803` SUCCESS 3/3.
+- PR #576 (`fix(finance): accept exact full-range BIGINT amount inputs`) is open at exact head `585fd4c7b4bdf7fe1865f2dc1d8062ce6cbdba9e`; exact-head CI run `51750409369` is running. The branch accepts exact decimal strings in the Budget Line and Fund Request write APIs while preserving legacy numeric JSON clients.
+- PR #576's PostgreSQL test exercises the maximum signed BIGINT for Budget Line and string input for Fund Request. It also tests decoder rejection of overflow, decimal, exponent, empty, whitespace, null, boolean, and array inputs.
