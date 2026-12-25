@@ -1606,3 +1606,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Added real-API browser coverage that rejects `9223372036854775808` in the form before submission and successfully posts `9223372036854775807` as an exact decimal string, then checks the exact formatted ledger row.
 - The integration test remains responsible for exact PostgreSQL persistence and API overflow rejection; browser coverage verifies the form does not round or submit out-of-range values.
+
+
+- CI wiring: the new Cashbook BIGINT browser test is excluded from the API-less Web checks job and remains included in the dedicated real-API Browser E2E job, matching the workflow's existing separation for other API-dependent browser tests.
