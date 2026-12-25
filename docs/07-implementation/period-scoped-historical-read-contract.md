@@ -1,6 +1,6 @@
 # Period-Scoped Historical Read Compatibility Contract
 
-**Status:** partially implemented by merged PR #586 and the archived submitter-only change-request history slice on the current feature branch; the full historical-read contract and period-closure gates remain incomplete.  
+**Status:** partially implemented on `main` by PR #586 (explicit archived appointment/membership-change history), PR #588 (submitter-only archived change-request history), and PR #591 (bounded pagination for member history). The full historical-read contract and period-closure gates remain incomplete.  
 **Baseline:** `main` after PR #227 merge (`850cfa39c92d97c5830399c28cbe2eba6e7af705`).  
 **Scope:** member, appointment, membership-change, change-request, and division-placement read paths.  
 **Security invariant:** closing a period must not erase authorized historical facts, and historical access must not become a cross-period directory or a new permission grant.
@@ -32,7 +32,7 @@ This is only the member appointment/membership-change slice. It does not add a g
 
 ## Additional personal-history slice — archived submitter-only change requests
 
-The current feature branch adds one explicit route:
+Merged PR #588 adds one explicit route:
 
 - `GET /api/v1/organization/periods/{periodID}/member-change-requests/mine`
 
