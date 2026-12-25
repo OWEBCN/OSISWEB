@@ -1908,3 +1908,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Additional review promoted **OWB-016** to PASS: login integration verifies immutable audit actor attribution (anonymous failures vs authenticated success), matching server request IDs, outcomes/reason codes, redaction of credentials/identity from responses and audit reasons, server-derived IP rather than forwarded headers, no-store/no-cache responses, and secure HttpOnly session cookie. Evidence: `apps/api/internal/authn/handler_login_audit_rate_limit_integration_test.go`.
 - Updated acceptance count: **82 PASS / 518 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**.
+
+- Additional review promoted **OWB-004** to PASS: PostgreSQL session tests verify pending/locked/disabled accounts cannot receive sessions, expired idle/absolute sessions and sessions belonging to newly inactive accounts are rejected, and explicit revoke/revoke-all invalidate the old tokens. Evidence: `apps/api/internal/session/session_test.go`, `apps/api/internal/authn/handler_integration_test.go`.
+- Updated acceptance count: **83 PASS / 517 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**.
