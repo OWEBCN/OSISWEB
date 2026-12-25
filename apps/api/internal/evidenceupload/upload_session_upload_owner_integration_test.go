@@ -217,4 +217,100 @@ func TestUploadContentIsCreatorBoundEvenForSamePeriodWriter(t *testing.T) {
 	if successAuditCount != 0 {
 		t.Fatalf("non-creator upload wrote %d success audit events, want 0", successAuditCount)
 	}
+
+
+	// A valid creator upload must also stop before the external PUT when
+	// archival wins the authoritative period lock.
+	creatorHandler, err := NewHandler(
+		db,
+		uploadSessionOwnershipStub{userID: creatorID},
+		authz.NewService(db),
+		func(next http.Handler) http.Handler { return next },
+		presigner,
+		nil,
+	)
+	if err != nil { t.Fatalf("create creator upload handler: %v", err) }
+	creatorMux := http.NewServeMux()
+	creatorHandler.Register(creatorMux)
+
+	previousDefaultClient := http.DefaultClient
+	storageCalls := make(chan struct{}, 1)
+	http.DefaultClient = &http.Client{Transport: evidenceObjectRoundTripper(func(request *http.Request) (*http.Response, error) {
+		storageCalls <- struct{}{}
+		return evidenceObjectResponse(http.StatusOK, ""), nil
+	})}
+	defer func() { http.DefaultClient = previousDefaultClient }()
+
+	closer, err := db.BeginTx(ctx, nil)
+	if err != nil { t.Fatalf("begin upload-content close-wins transaction: %v", err) }
+	defer func() { _ = closer.Rollback() }()
+	var periodStatus string
+	if err := closer.QueryRowContext(ctx, `
+		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
+	`, periodID).Scan(&periodStatus); err != nil {
+		t.Fatalf("lock period before upload-content request: %v", err)
+	}
+	if periodStatus != "draft" { t.Fatalf("upload-content period status=%q, want draft", periodStatus) }
+
+	responseCh := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		request := httptest.NewRequest(http.MethodPut,
+			"/api/v1/operations/evidence-upload-sessions/"+uploadSessionID+"/content",
+			strings.NewReader("must-not-reach-storage"))
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "upload-session-ownership-test-session"})
+		response := httptest.NewRecorder()
+		creatorMux.ServeHTTP(response, request)
+		responseCh <- response
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	writerWaiting := false
+	for time.Now().Before(deadline) {
+		var waiting bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM pg_stat_activity
+				WHERE state='active' AND wait_event_type='Lock'
+				  AND query ILIKE '%SELECT status FROM organization.periods%'
+			)
+		`).Scan(&waiting); err != nil {
+			t.Fatalf("inspect upload-content route lock wait: %v", err)
+		}
+		if waiting { writerWaiting = true; break }
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !writerWaiting { t.Fatal("upload-content HTTP route did not wait for period row lock") }
+	if err := archivePeriodFixtureTx(ctx, closer, periodID); err != nil {
+		t.Fatalf("archive period while upload-content route waits: %v", err)
+	}
+	if err := closer.Commit(); err != nil { t.Fatalf("commit archival before external upload: %v", err) }
+	select {
+	case response := <-responseCh:
+		if response.Code != http.StatusConflict {
+			t.Fatalf("upload-content route after close won status=%d body=%s, want 409", response.Code, response.Body.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("upload-content route did not resume after archival")
+	}
+	select {
+	case <-storageCalls:
+		t.Fatal("upload-content route performed external object PUT after archival won")
+	default:
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT state,uploaded_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid
+	`, uploadSessionID).Scan(&state, &uploadedAt); err != nil {
+		t.Fatalf("read upload session after close-wins upload-content race: %v", err)
+	}
+	if state != "created" || uploadedAt.Valid {
+		t.Fatalf("close-losing upload-content route changed session: state=%q uploaded_at=%v", state, uploadedAt)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.evidence.upload.completed'
+		  AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid
+	`, creatorID, uploadSessionID).Scan(&successAuditCount); err != nil {
+		t.Fatalf("count upload-content success audit after closure: %v", err)
+	}
+	if successAuditCount != 0 { t.Fatalf("close-losing upload-content route wrote %d success audit events, want 0", successAuditCount) }
 }
