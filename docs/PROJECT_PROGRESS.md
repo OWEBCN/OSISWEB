@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #581 merge `fe64846e0581329889e182ef515608d3f100ed1a` (25 Desember 2026), setelah PR #579 `aad2444f0d64233a1228867e659c1758d6635c4b`. Exact-head CI run `51770095131` SUCCESS 3/3; post-merge push CI run `51804996410` SUCCESS 3/3. Pembaruan backlog dan progress di main juga lulus CI masing-masing: `51805110973` dan `51805117369`, keduanya SUCCESS 3/3.
+- **Main terakhir diverifikasi:** PR #584 merge `6facc38e36bf3969229c9135f56c81da2cda88c3` (25 Desember 2026), setelah PR #583 merge `2dcc8ae252fd1b751e69077d747882af71216a32`. PR #583 exact-head CI `51807172672` dan post-merge push CI `51808403154` SUCCESS 3/3. PR #584 exact-head CI `51808514453` SUCCESS 3/3; post-merge push CI `51809174095` masih menjalankan Browser E2E pada pemeriksaan terakhir. PR #585 terbuka untuk Budget vs Actual export; exact head `378506a0c992789166803ec67422e8e811a9cf2d`, run `51809440779`: Web dan Go API/database SUCCESS, Browser E2E masih berjalan. Dokumen progres ini terus diperbarui dengan hasil terverifikasi.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1721,3 +1721,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #585 (`https://github.com/OWEBCN/OSISWEB/pull/585`) opened for Budget vs Actual XLSX export and browser print/save-as-PDF. It reuses the existing dual permission scope (`finance.budget.read` + `finance.cashbook.read`), same report query and filters (currency/category/coverage), exact amount strings, bounded formula-safe workbook, and PostgreSQL integration assertions for no-store, invalid filter, and cross-period denial. Exact-head CI run `51809285306` is in progress; do not merge until all three jobs pass on the exact head.
 - The three primary Finance report surfaces now have a path to CSV/XLSX/PDF: Cashbook exports (PR #583), immutable versioned report snapshots (PR #584), and Budget vs Actual (PR #585 pending). PDF is browser-native print/save-as-PDF, not a server-side PDF generator.
 - Backlog remains 600 items / 69 PASS / 531 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. Export implementation does not by itself close bank reconciliation, dues policy/workflow, closeout/handover, or production operational readiness.
+
+
+## 25 Desember 2026 — CI status refresh (exact current heads)
+
+- PR #584 post-merge push CI run `51809174095`: Web checks and Go API/database checks completed SUCCESS; real API/PostgreSQL Browser E2E was still in progress at the latest poll. Exact-head PR CI remains SUCCESS 3/3.
+- PR #585 branch received a real-API browser download assertion and now has exact head `378506a0c992789166803ec67422e8e811a9cf2d`. Exact-head CI run `51809440779`: Web checks SUCCESS and Go API/database SUCCESS; Browser E2E is still running (API readiness step in progress). The earlier run `51809285306` targets the previous head and is not sufficient for merge. Do not merge until run `51809440779` passes all three jobs on the current exact head.
+- Main progress-document push CI run `51809347189`: Web checks and Go API/database checks SUCCESS; Browser E2E remained in progress at the latest poll.
