@@ -932,3 +932,112 @@ func TestRoleAssignmentConcurrentDuplicateCreationLeavesSingleActiveGrant(t *tes
 		t.Fatalf("successful assignment audit events=%d, want exactly 1", createdAuditEvents)
 	}
 }
+
+func waitForAssignmentPeriodLockWait(t *testing.T, db *sql.DB) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		var waiting bool
+		if err := db.QueryRowContext(context.Background(), "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND state='active' AND query ILIKE '%organization.periods%')").Scan(&waiting); err != nil {
+			t.Fatalf("inspect assignment period lock wait: %v", err)
+		}
+		if waiting { return }
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("assignment service did not wait for the authoritative period lock")
+}
+
+func TestAssignRoleCloseWinsWithoutAssignmentOrAuditSideEffects(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "assignment_close_wins_create")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil { t.Fatalf("NewAssignmentService: %v", err) }
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+
+	closer, err := f.db.BeginTx(context.Background(), nil)
+	if err != nil { t.Fatal(err) }
+	defer func() { _ = closer.Rollback() }()
+	var status string
+	if err := closer.QueryRowContext(context.Background(), "SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE", periodID).Scan(&status); err != nil {
+		t.Fatalf("lock authoritative period for close: %v", err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, assignErr := service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+			TargetUserID: targetID, RoleCode: "anggota",
+			Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+			Reason: "Create role assignment under deterministic close race test.",
+		})
+		result <- assignErr
+	}()
+	waitForAssignmentPeriodLockWait(t, f.db)
+	if err := archivePeriodFixtureTx(context.Background(), closer, periodID); err != nil {
+		t.Fatalf("archive period while assignment waits: %v", err)
+	}
+	if err := closer.Commit(); err != nil { t.Fatalf("commit period archival: %v", err) }
+	select {
+	case assignErr := <-result:
+		if !errors.Is(assignErr, ErrAssignmentPeriodUnavailable) {
+			t.Fatalf("AssignRole after close won error=%v, want ErrAssignmentPeriodUnavailable", assignErr)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("AssignRole did not finish after period archival committed")
+	}
+	var assignmentCount, auditCount int
+	if err := f.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM access.user_role_assignments WHERE user_id=$1::uuid AND period_id=$2::uuid", targetID, periodID).Scan(&assignmentCount); err != nil { t.Fatal(err) }
+	if err := f.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='authz.role_assignment.created' AND entity_type='user_role_assignment'", f.userID).Scan(&auditCount); err != nil { t.Fatal(err) }
+	if assignmentCount != 0 || auditCount != 0 {
+		t.Fatalf("close-wins assignment race left side effects: assignments=%d audit=%d, want 0/0", assignmentCount, auditCount)
+	}
+}
+
+func TestRevokeRoleAssignmentCloseWinsWithoutRevocationSideEffects(t *testing.T) {
+	f := newFixture(t)
+	periodID, _ := f.periodAndDivision(t, "assignment_close_wins_revoke")
+	enableRoleAssignmentManagement(t, f, periodID)
+	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
+	service, err := NewAssignmentService(f.db, NewService(f.db))
+	if err != nil { t.Fatalf("NewAssignmentService: %v", err) }
+	ctx := auditlog.WithActor(context.Background(), auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
+	assignmentID, err := service.AssignRole(ctx, f.userID, RoleAssignmentInput{
+		TargetUserID: targetID, RoleCode: "anggota",
+		Scope: Scope{Type: ScopePeriod, PeriodID: periodID},
+		Reason: "Create assignment before deterministic close race test.",
+	})
+	if err != nil { t.Fatalf("create assignment before close race: %v", err) }
+
+	closer, err := f.db.BeginTx(context.Background(), nil)
+	if err != nil { t.Fatal(err) }
+	defer func() { _ = closer.Rollback() }()
+	var status string
+	if err := closer.QueryRowContext(context.Background(), "SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE", periodID).Scan(&status); err != nil {
+		t.Fatalf("lock authoritative period for close: %v", err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		result <- service.RevokeRoleAssignment(ctx, f.userID, assignmentID,
+			"Revoke role assignment under deterministic close race test.")
+	}()
+	waitForAssignmentPeriodLockWait(t, f.db)
+	if err := archivePeriodFixtureTx(context.Background(), closer, periodID); err != nil {
+		t.Fatalf("archive period while revocation waits: %v", err)
+	}
+	if err := closer.Commit(); err != nil { t.Fatalf("commit period archival: %v", err) }
+	select {
+	case revokeErr := <-result:
+		if !errors.Is(revokeErr, ErrAssignmentPeriodUnavailable) {
+			t.Fatalf("RevokeRoleAssignment after close won error=%v, want ErrAssignmentPeriodUnavailable", revokeErr)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("RevokeRoleAssignment did not finish after period archival committed")
+	}
+	var revoked bool
+	if err := f.db.QueryRowContext(context.Background(), "SELECT revoked_at IS NOT NULL FROM access.user_role_assignments WHERE id=$1::uuid", assignmentID).Scan(&revoked); err != nil { t.Fatal(err) }
+	var revocationAuditCount int
+	if err := f.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='authz.role_assignment.revoked' AND entity_id=$2::uuid", f.userID, assignmentID).Scan(&revocationAuditCount); err != nil { t.Fatal(err) }
+	if revoked || revocationAuditCount != 0 {
+		t.Fatalf("close-wins revocation race left side effects: revoked=%v audit=%d, want false/0", revoked, revocationAuditCount)
+	}
+}
