@@ -134,6 +134,83 @@ func TestCashbookAdjustmentPostingIsAtomicPeriodScopedAndIdempotent(t *testing.T
 	if retry.Code != http.StatusConflict {
 		t.Fatalf("duplicate adjustment retry status=%d body=%s, want 409", retry.Code, retry.Body.String())
 	}
+
+	// The ledger stores signed PostgreSQL BIGINT values. Accept the exact
+	// positive maximum without float conversion and reject zero, negative, and
+	// overflowing decimal strings before any ledger/event/audit side effect.
+	maxAmountBody := strings.Replace(body, `"amount":"25000"`, `"amount":"9223372036854775807"`, 1)
+	maxAmountBody = strings.Replace(maxAmountBody, `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"cashbook-adjustment-max"`, 1)
+	if response := call(periodID, actorID, "finance-cashbook-read-integration-session", maxAmountBody); response.Code != http.StatusCreated {
+		t.Fatalf("maximum positive BIGINT adjustment status=%d body=%s, want 201", response.Code, response.Body.String())
+	}
+	for _, amount := range []string{"0", "-1", "9223372036854775808"} {
+		invalidAmount := strings.Replace(body, `"amount":"25000"`, `"amount":"`+amount+`"`, 1)
+		invalidAmount = strings.Replace(invalidAmount, `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"cashbook-adjustment-invalid-`+strings.ReplaceAll(amount, "-", "neg")+`"`, 1)
+		if response := call(periodID, actorID, "finance-cashbook-read-integration-session", invalidAmount); response.Code != http.StatusBadRequest {
+			t.Fatalf("invalid adjustment amount %q status=%d body=%s, want 400", amount, response.Code, response.Body.String())
+		}
+	}
+	invalidCurrency := strings.Replace(body, `"currency_code":"IDR"`, `"currency_code":"ID"`, 1)
+	invalidCurrency = strings.Replace(invalidCurrency, `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"cashbook-adjustment-invalid-currency"`, 1)
+	if response := call(periodID, actorID, "finance-cashbook-read-integration-session", invalidCurrency); response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid adjustment currency status=%d body=%s, want 400", response.Code, response.Body.String())
+	}
+
+	// Concurrent retries with one period-scoped idempotency key may yield one
+	// successful insert and conflict/serialization responses, but never more
+	// than one ledger row, generated event, or audit record.
+	concurrentBody := strings.Replace(body, `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"cashbook-adjustment-concurrent"`, 1)
+	const concurrentAttempts = 8
+	start := make(chan struct{})
+	responses := make(chan *httptest.ResponseRecorder, concurrentAttempts)
+	for i := 0; i < concurrentAttempts; i++ {
+		go func() {
+			<-start
+			responses <- call(periodID, actorID, "finance-cashbook-read-integration-session", concurrentBody)
+		}()
+	}
+	close(start)
+	successes := 0
+	for i := 0; i < concurrentAttempts; i++ {
+		response := <-responses
+		if response.Code == http.StatusCreated {
+			successes++
+		} else if response.Code != http.StatusConflict && response.Code != http.StatusServiceUnavailable {
+			t.Fatalf("concurrent duplicate adjustment status=%d body=%s; want 201 once and then 409/503", response.Code, response.Body.String())
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("concurrent idempotent adjustment successes=%d, want exactly 1", successes)
+	}
+	var concurrentLedger, concurrentEvents, concurrentAudit int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions
+		WHERE period_id=$1::uuid AND idempotency_key='cashbook-adjustment-concurrent'
+	`, periodID).Scan(&concurrentLedger); err != nil {
+		t.Fatalf("count concurrent adjustment ledger rows: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_events
+		WHERE period_id=$1::uuid AND transaction_id IN (
+			SELECT id FROM finance.cashbook_transactions
+			WHERE period_id=$1::uuid AND idempotency_key='cashbook-adjustment-concurrent'
+		)
+	`, periodID).Scan(&concurrentEvents); err != nil {
+		t.Fatalf("count concurrent adjustment events: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.cashbook.adjusted'
+		  AND entity_id IN (
+			SELECT id FROM finance.cashbook_transactions
+			WHERE period_id=$2::uuid AND idempotency_key='cashbook-adjustment-concurrent'
+		  )
+	`, actorID, periodID).Scan(&concurrentAudit); err != nil {
+		t.Fatalf("count concurrent adjustment audit events: %v", err)
+	}
+	if concurrentLedger != 1 || concurrentEvents != 1 || concurrentAudit != 1 {
+		t.Fatalf("concurrent duplicate side effects ledger/event/audit=%d/%d/%d; want 1/1/1", concurrentLedger, concurrentEvents, concurrentAudit)
+	}
 	invalidDirection := strings.Replace(body, `"direction":"out"`, `"direction":"sideways"`, 1)
 	if response := call(periodID, actorID, "finance-cashbook-read-integration-session", invalidDirection); response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid adjustment direction status=%d body=%s, want 400", response.Code, response.Body.String())
