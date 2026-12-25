@@ -1104,6 +1104,17 @@ test("real API renders the cashbook report and exports CSV for an authorized per
   for await (const chunk of stream!) csv += chunk.toString();
   expect(csv).toContain("'=1+1");
   expect(csv).toContain("'@SUM(1,1)");
+
+  await expect(page.getByRole("button", { name: "Cetak / Simpan PDF" })).toBeVisible();
+  const excelDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Ekspor Excel (.xlsx)" }).click();
+  const excelDownload = await excelDownloadPromise;
+  expect(excelDownload.suggestedFilename()).toBe("laporan-buku-kas.xlsx");
+  const excelStream = await excelDownload.createReadStream();
+  expect(excelStream).not.toBeNull();
+  let xlsxHeader = "";
+  for await (const chunk of excelStream!) xlsxHeader += chunk.toString("latin1");
+  expect(xlsxHeader.startsWith("PK")).toBe(true);
 });
 
 test("real API budget plan workspace filters, summaries, sorting, reset, and CSV state", async ({ page }) => {

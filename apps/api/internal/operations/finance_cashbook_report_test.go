@@ -1,11 +1,15 @@
 package operations
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"net/url"
 	"testing"
 	"time"
@@ -182,6 +186,41 @@ func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
 	response := call(path)
 	if response.Code != http.StatusOK { t.Fatalf("report status=%d body=%s", response.Code, response.Body.String()) }
 	if got := response.Header().Get("Cache-Control"); got != "no-store" { t.Fatalf("Cache-Control=%q, want no-store", got) }
+	exported := call(path + "/export.xlsx")
+	if exported.Code != http.StatusOK {
+		t.Fatalf("XLSX export status=%d body=%s", exported.Code, exported.Body.String())
+	}
+	if got := exported.Header().Get("Cache-Control"); got != "no-store" { t.Fatalf("XLSX Cache-Control=%q, want no-store", got) }
+	if got := exported.Header().Get("Content-Type"); got != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" { t.Fatalf("XLSX Content-Type=%q", got) }
+	archive, err := zip.NewReader(bytes.NewReader(exported.Body.Bytes()), int64(exported.Body.Len()))
+	if err != nil { t.Fatalf("open XLSX archive: %v", err) }
+	if len(archive.File) != 7 { t.Fatalf("XLSX archive entries=%d, want 7", len(archive.File)) }
+	readSheet := func(name string) string {
+		t.Helper()
+		for _, file := range archive.File {
+			if file.Name == name {
+				rc, err := file.Open(); if err != nil { t.Fatal(err) }
+				data, err := io.ReadAll(rc); _ = rc.Close(); if err != nil { t.Fatal(err) }
+				return string(data)
+			}
+		}
+		t.Fatalf("XLSX missing %s", name)
+		return ""
+	}
+	if sheet := readSheet("xl/worksheets/sheet1.xml"); !strings.Contains(sheet, "18446744073709551614") || !strings.Contains(sheet, "IDR") {
+		t.Fatalf("XLSX summary sheet lost exact report values: %s", sheet)
+	}
+	if sheet := readSheet("xl/worksheets/sheet2.xml"); !strings.Contains(sheet, "vault") || !strings.Contains(sheet, "precision") {
+		t.Fatalf("XLSX breakdown sheet missing account/category rows: %s", sheet)
+	}
+	if sheet := readSheet("xl/worksheets/sheet3.xml"); !strings.Contains(sheet, "2026-") {
+		t.Fatalf("XLSX monthly sheet missing UTC month: %s", sheet)
+	}
+	otherExportRequest := httptest.NewRequest(http.MethodGet, path+"/export.xlsx", nil)
+	otherExportRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-cashbook-read-integration-session"})
+	otherExportResponse := httptest.NewRecorder()
+	otherMux.ServeHTTP(otherExportResponse, otherExportRequest)
+	if otherExportResponse.Code != http.StatusForbidden { t.Fatalf("cross-period XLSX export status=%d body=%s, want 403", otherExportResponse.Code, otherExportResponse.Body.String()) }
 	var payload struct {
 		PeriodID string `json:"period_id"`
 		Totals []struct { Currency string `json:"currency_code"`; Direction string `json:"direction"`; Count int64 `json:"transaction_count"`; Amount string `json:"amount"` } `json:"totals"`
