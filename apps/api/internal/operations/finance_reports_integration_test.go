@@ -76,7 +76,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 
 	if _,err:=db.ExecContext(ctx,"DROP TRIGGER IF EXISTS finance_report_audit_failure_test ON audit.events");err!=nil{t.Fatalf("clear audit failure trigger: %v",err)}
 	if _,err:=db.ExecContext(ctx,"DROP FUNCTION IF EXISTS public.finance_report_audit_failure_test()");err!=nil{t.Fatalf("clear audit failure function: %v",err)}
-	if _,err:=db.ExecContext(ctx,"CREATE FUNCTION public.finance_report_audit_failure_test() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN IF NEW.action = 'finance.report.submitted' THEN RAISE EXCEPTION 'injected report audit failure'; END IF; RETURN NEW; END; $");err!=nil{t.Fatalf("create audit failure function: %v",err)}
+	if _,err:=db.ExecContext(ctx,"CREATE FUNCTION public.finance_report_audit_failure_test() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF NEW.action = ''finance.report.submitted'' THEN RAISE EXCEPTION ''injected report audit failure''; END IF; RETURN NEW; END;'");err!=nil{t.Fatalf("create audit failure function: %v",err)}
 	if _,err:=db.ExecContext(ctx,"CREATE TRIGGER finance_report_audit_failure_test BEFORE INSERT ON audit.events FOR EACH ROW WHEN (NEW.action = 'finance.report.submitted') EXECUTE FUNCTION public.finance_report_audit_failure_test()");err!=nil{t.Fatalf("create audit failure trigger: %v",err)}
 	t.Cleanup(func(){_,_=db.ExecContext(context.Background(),"DROP TRIGGER IF EXISTS finance_report_audit_failure_test ON audit.events");_,_=db.ExecContext(context.Background(),"DROP FUNCTION IF EXISTS public.finance_report_audit_failure_test()")})
 	failedSubmit:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/submit","{\"reason\":\"Audit must fail atomically\"}")
