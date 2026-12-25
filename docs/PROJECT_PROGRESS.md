@@ -2,7 +2,7 @@
 
 > **Satu-satunya sumber progres OWEB.** Dokumen ini (`docs/PROJECT_PROGRESS.md`) adalah sumber utama untuk snapshot, keputusan, status PR/CI, backlog, blocker, dan riwayat implementasi. Semua pembaruan wajib dilakukan di sini; jangan membuat atau memelihara salinan progres di lokasi lain.
 
-## Gelombang pagination operasional — PR #600–#605 (26 Desember 2026)
+## Gelombang pagination operasional — PR #600–#609 (26 Desember 2026)
 
 - **PR #600 (MERGED):** pagination server-side Cashbook ledger, stable ordering, bounded pages, running balance dihitung atas ledger lengkap sebelum page slicing; exact-head run `51824169532` lulus 3/3. Merge `1776e2da07728c6e81b69b972b1db6d8353228e4`.
 - **PR #601 (MERGED):** pagination server-side katalog budget plans; exact-head dan post-merge run `51826296585` lulus 3/3. Merge `536fbc2029b9e8252848535754dada8a750b349c`.
@@ -11,13 +11,17 @@
 - **PR #604 (MERGED):** pagination katalog workflow laporan keuangan; exact-head run `51827360462` lulus 3/3. Merge `ab2e6c75fa679c9471655d03f80ce6469e170210`; post-merge run `51828021878` lulus 3/3.
 - **PR #605 (MERGED):** pagination riwayat event Fund Request (endpoint history, bukan inbox); exact-head run `51828105825` lulus 3/3. Merge `a293cb00aa40ad4dd6e3b4576ead836483dc1cbc`; post-merge push run `51828696952` lulus 3/3.
 - **PR #606 (MERGED):** pagination budget revisions dan lines; exact-head run `51828355985` lulus 3/3. Merge `fbc7aecbacf3a6d9394de07bfef3f9acbdb5bb48`; post-merge run `51829031345` Web dan Go lulus, Browser E2E masih berjalan pada snapshot ini.
+- **PR #607 (MERGED):** rekonsiliasi dokumentasi gelombang pagination PR #600–#606; exact-head run `51829614937` dan post-merge push run `51830264516` masing-masing SUCCESS 3/3. Merge `d8f2ce51ec8ec443f22ad22dd0fd1ea4d9f21c59`.
+- **PR #608 (MERGED):** pagination nested budget revision events serta report versions/events, termasuk no-store untuk riwayat budget; exact-head run `51829625307` dan post-merge push run `51830285779` masing-masing SUCCESS 3/3. Merge `eb9b4812e7d6f3f866659ea9f17f9753a60e5ce1`.
+- **PR #609 (MERGED):** pagination evidence list tanpa memotong kumpulan versions per evidence, dengan API dan UI pagination; exact-head run `51830063418` dan post-merge push run `51830562145` masing-masing SUCCESS 3/3. Merge `6ec28cec734180b06f0086aa73f6f51140ecb2ac`.
+- Setelah PR #608–#609, sisa pagination yang masih perlu audit/implementasi: correspondence attachments/history dan eligibility candidate list. Jangan memecah versi evidence lintas halaman; setiap evidence harus tetap membawa kumpulan versi utuh.
 - Pagination katalog dan detail masih menyisakan budget revision events, report versions/events (sedang dikerjakan PR #608), correspondence attachments/history, evidence metadata+versions, serta eligibility candidate list. Jangan mengubah `LIMIT` secara membabi buta; evidence versions harus tetap dikelompokkan utuh per evidence.
 - Post-merge CI harus diverifikasi terpisah dari exact-head CI. Status yang masih berjalan tidak boleh ditandai selesai.
 
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #606 merge sebagai `fbc7aecbacf3a6d9394de07bfef3f9acbdb5bb48` (26 Desember 2026). Exact-head CI PR #606 run `51828355985` lulus 3/3; post-merge run `51829031345` Web dan Go lulus sementara Browser E2E masih berjalan pada snapshot ini. PR #603 post-merge run `51828661975` dan PR #605 post-merge run `51828696952` masing-masing lulus 3/3. PR #604 post-merge run `51828021878` dan PR #602 post-merge run `51827677625` lulus 3/3. PR #600 dan #601 tetap terverifikasi pada snapshot sebelumnya.
+- **Main terakhir diverifikasi:** PR #609 merge sebagai `6ec28cec734180b06f0086aa73f6f51140ecb2ac` (26 Desember 2026). Exact-head CI PR #609 run `51830063418` dan post-merge push run `51830562145` keduanya SUCCESS 3/3 (Web, Go API/database, real-API Browser E2E). PR #608 exact-head run `51829625307` dan post-merge run `51830285779` SUCCESS 3/3; PR #607 exact-head run `51829614937` dan post-merge run `51830264516` SUCCESS 3/3. Pagination wave #600–#609 sudah tercatat pada bagian di atas.
 - **Tanggal:** 26 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1932,3 +1936,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #598 prevents caching successful password-change responses (`no-store`, `no-cache`) and adds PostgreSQL integration assertions for authenticated audit actor/entity, server request ID, empty 204 response, and target-session revocation.
 - Recounted the 600 unique rows in `docs/07-implementation/oweb-600-work-item-backlog.md`: **83 PASS / 517 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT-APPLICABLE**. This count is based on the unique `OWB-001`–`OWB-600` table rows, not historical prose. The top-level snapshot is reconciled to the latest verified mainline state.
 - Root `progress.md` remains absent. `docs/PROJECT_PROGRESS.md` remains the single authoritative progress record. Finance MVP, period closure, and OWEB are not complete; Midtrans remains deferred, dues/accounting policy stays configurable, and production hosting/storage/scanner/backup/retention/DB privilege decisions remain unassumed.
+
+
+## 26 Desember 2026 — PR #607–#609 merged; pagination wave reconciled
+
+- PR #607 menyatukan rekonsiliasi progres pagination #600–#606; exact-head dan post-merge CI keduanya SUCCESS 3/3.
+- PR #608 menambahkan pagination untuk budget revision event history dan report version/event history, termasuk kebijakan no-store pada riwayat budget; exact-head dan post-merge CI keduanya SUCCESS 3/3.
+- PR #609 menambahkan pagination evidence list dengan batas halaman yang tidak memisahkan satu evidence dari kumpulan versions miliknya; exact-head dan post-merge CI keduanya SUCCESS 3/3.
+- Main terverifikasi pada merge commit `6ec28cec734180b06f0086aa73f6f51140ecb2ac`. Run post-merge `51830562145` selesai SUCCESS 3/3, termasuk Browser E2E terhadap Go API dan PostgreSQL.
+- Status acceptance backlog tidak berubah: 600 unique rows, 83 PASS / 517 UNVERIFIED. Pagination implementation/CI bukan alasan untuk mempromosikan acceptance row tanpa review bukti per-row.
+- Sumber progres tetap hanya `docs/PROJECT_PROGRESS.md`; root `progress.md` tidak dibuat kembali. Midtrans tetap ditunda, aturan iuran/accounting tetap configurable, dan infrastruktur produksi tetap belum dipilih/diverifikasi.
