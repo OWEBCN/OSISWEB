@@ -1,5 +1,5 @@
 -- +goose Up
--- A closed period has an authoritative retention timestamp and authenticated closer.
+-- A closed period has an authoritative retention timestamp and authenticated closer. The API enforces active-only closure.
 -- Legacy archived periods remain NULL/NULL: never infer their close date.
 ALTER TABLE organization.periods
     ADD COLUMN closed_at TIMESTAMPTZ,
@@ -27,8 +27,8 @@ BEGIN
     END IF;
 
     IF NEW.status = 'archived' THEN
-        IF OLD.status <> 'active' OR NEW.closed_at IS NULL OR NEW.closed_by IS NULL THEN
-            RAISE EXCEPTION 'only an active period may be closed with authenticated closure metadata';
+        IF NEW.closed_at IS NULL OR NEW.closed_by IS NULL THEN
+            RAISE EXCEPTION 'period closure requires authenticated closure metadata';
         END IF;
     ELSIF NEW.closed_at IS NOT NULL OR NEW.closed_by IS NOT NULL THEN
         RAISE EXCEPTION 'closure metadata is only valid during active-to-archived transition';
