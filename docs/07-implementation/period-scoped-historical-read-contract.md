@@ -1,7 +1,7 @@
 # Period-Scoped Historical Read Compatibility Contract
 
-**Status:** partially implemented on `main` by PR #586 (explicit archived appointment/membership-change history), PR #588 (submitter-only archived change-request history), and PR #591 (bounded pagination for member history). The full historical-read contract and period-closure gates remain incomplete.  
-**Baseline:** `main` after PR #227 merge (`850cfa39c92d97c5830399c28cbe2eba6e7af705`).  
+**Status:** the narrow member-history routes are implemented on `main` by PR #586 (archived appointment/membership-change history), PR #588 (submitter-only archived change-request history), PR #591 (bounded pagination), and PR #638 (reconciliation of the period-close inventory). This does not implement a general archive browser or historical organization-structure/division-placement views.  
+**Baseline:** current `main` after PR #638 merge (`a6455b34e0fbb2a9ab86353f8561fdd400a9e862`); older source findings below are retained as historical audit context where explicitly superseded.  
 **Scope:** member, appointment, membership-change, change-request, and division-placement read paths.  
 **Security invariant:** closing a period must not erase authorized historical facts, and historical access must not become a cross-period directory or a new permission grant.
 
@@ -9,11 +9,11 @@
 
 | Source | Current behavior | Compatibility gap |
 |---|---|---|
-| `member/http.go` — `memberPeriodScope` | Resolves a member's period by joining membership/member and requiring `period.status='active'`, `membership.status='active'`, and `member.status='active'`. | Cannot resolve a closed period or a member whose membership ended. |
+| `member/http.go` — `memberPeriodScope` | Ordinary member detail/operational routes resolve only an active period and active membership/member. Explicit archived-history routes use separate period/member-bound resolvers. | Do not broaden this operational resolver; archived history is limited to the three explicit read routes below. |
 | `member/http.go` — directory/detail/list | Operational directory and detail SQL require active period and active membership/member. | Keep these as current operational views; do not silently convert them into archive browsing. |
-| `member/appointment_history_reads.go` | Route uses `memberPeriodScope`; SQL requires parent period active and membership active. | Existing history endpoint is not a closed-period archive reader; ended membership facts are hidden. |
-| `member/membership_change_history_reads.go` | Route uses `memberPeriodScope`; SQL requires membership active and period active. | Closed-period timeline is unavailable; inactive/ended membership history is also excluded. |
-| `member/change_request_reads.go` | Personal list resolves the single active period and constrains to submitter; shared review queue uses active-period scope and active-period SQL. | No explicit period-addressed historical request view. Personal submitter restriction must remain intact. |
+| `member/appointment_history_reads.go` | Legacy convenience route remains current-period; explicit `/periods/{periodID}/members/{memberID}/appointment-history` route binds an archived period to that exact member's persisted membership. | Archived history is available under existing `member.read`; ended historical facts are preserved. The operational route remains active-period scoped. |
+| `member/membership_change_history_reads.go` | Legacy convenience route remains current-period; explicit `/periods/{periodID}/members/{memberID}/membership-change-history` route binds an archived period to the exact persisted membership. | Archived timeline is available under existing `member.read`; ended/inactive membership facts remain historical facts, not current eligibility. |
+| `member/change_request_reads.go` | Ordinary `/member-change-requests/mine` and shared review queue remain active-period operations; explicit `/periods/{periodID}/member-change-requests/mine` route is archived and authenticated-submitter-only. | Archived personal history is available without exposing other submitters or creating an archived review queue; mutations remain denied after close. |
 | `member/division_placement_reads.go` | Member/placement lookups require active period and active membership; candidate and option lookups are operational. | These are current placement tools, not historical placement records. Do not repurpose them as archive readers. |
 | `member/mutations.go` | Mutation eligibility checks active period/membership/member. | Keep these mutation gates; historical read support must not make an archived record writable. |
 
@@ -26,7 +26,7 @@ The following explicit, read-only routes are added without changing current oper
 
 Both routes require the existing `member.read` permission and resolve authorization scope from the exact persisted archived period/member membership pair. The resolver rejects malformed IDs, non-archived periods, and member/period mismatches. The handlers include ended membership/appointment rows and associated immutable request events only on these explicit archive paths. Current member directory/detail/placement/mutation and legacy current-period history routes retain their existing active-period and effective-date behavior. No new permission, role grant, or executive-role exception is added. PostgreSQL integration coverage is included for exact-period Pembina access, denial to a Pembina assigned only in another period, mismatch denial, and no-store headers.
 
-This is only the member appointment/membership-change slice. It does not add a general archive browser, period list API, archived change-request review queue, or period-close endpoint. Ketua/Wakil authority still follows its existing active-appointment checks; do not infer archive access for those roles. Pagination and remaining historical resource families are still to be audited.
+This is only a narrow history surface: appointment and membership-change history for an exact member/period pair, plus submitter-only personal change-request history. It does not add a general archive browser, period catalog enumeration, archived review queue, or historical organization-structure/division-placement view. The separate period-close command is implemented by PR #616; it is not part of PR #586/#588. Ketua/Wakil executive authority still follows its existing active-appointment/delegation checks; do not infer archive access for those roles. Other historical resource families retain their own permission/scope contracts.
 
 
 
@@ -51,7 +51,7 @@ This route is a personal self-history view only. It does not authorize review, d
 7. **Read-only guarantee.** Historical routes are SELECT-only. Existing mutation endpoints continue to reject archived periods under their existing period-first transaction lock. Never use a historical read scope to authorize mutation.
 8. **Stable pagination and audit.** Paginated historical lists must have deterministic ordering with a unique tie-breaker. Any read audit required by existing policy must retain the real authenticated actor and requested period; do not synthesize membership or appointment events.
 
-## Suggested route shape (design only)
+## Suggested route shape (historical proposal; implemented subset listed above)
 
 Use a period-addressed path for archive-specific reads, for example:
 
@@ -81,11 +81,11 @@ This is a route-contract proposal, not an authorization approval or instruction 
 - Confirm the data model's authoritative history tables/events and distinguish current-state rows from immutable history.
 - Add the period-addressed route resolver and SQL together; do not merely remove `p.status='active'` predicates from existing routes.
 - Keep active operational routes unchanged and keep all historical handlers read-only.
-- Do not implement a closure endpoint until the separate complete writer/worker lock-order audit and the narrowly proven Ketua OSIS/Pembina close-authorization path are resolved.
+- The period-close command is now implemented separately (PR #616). Do not infer that its existence completes every writer/worker lock-order review, post-close outstanding-work workflow, Finance book closeout, or production readiness gate.
 
 ## Explicit non-changes
 
-This contract does not change runtime code, schema, permissions, role grants, UI, production infrastructure, or retention policy. It does not approve a global archive browser, new roles, or broader member/request visibility. It does not change the approved final/no-reopen closure policy.
+This contract records existing runtime behavior and does not itself change code, schema, permissions, role grants, UI, production infrastructure, or retention policy. It does not approve a global archive browser, new roles, or broader member/request visibility. The separately implemented period-close command follows the approved final/no-reopen policy.
 
 
 ## Bounded pagination for member history reads
