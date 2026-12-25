@@ -5,8 +5,8 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #590 merge `cfcd2682bd3f2be5fe362563441e02b8eb07629e` (25 Desember 2026), setelah PR #588 merge `683e5d7b05144bfbf9b78f2f5dd36b8cc3f70c0d`. PR #590 exact-head CI run `51815745567` SUCCESS 3/3 (Web, Go API/database, real API/PostgreSQL Browser E2E). Post-merge push CI untuk merge SHA belum ditemukan pada pemeriksaan terakhir; jangan klaim 3/3 sebelum run muncul dan selesai. PR #590 menambahkan panduan penggunaan statis `/bantuan`, tanpa perubahan API, schema, role, permission, atau akses data. PR #586–#588 serta ekspor CSV/XLSX/browser print-save-as-PDF Finance tetap tercatat di riwayat.
-- **Tanggal:** 25 Desember 2026
+- **Main terakhir diverifikasi:** PR #598 merge sebagai `1776e2da07728c6e81b69b972b1db6d8353228e4` (26 Desember 2026), dari exact head `829149f16bfd0b7e7f77d62c7e646554df94c8bb`. Exact-head CI run `51822017809` dan post-merge push run `51822634280` keduanya SUCCESS 3/3 (Web, Go API/database, real API/PostgreSQL Browser E2E). PR #598 mengamankan respons sukses perubahan password dengan `Cache-Control: no-store` dan `no-cache`, serta PostgreSQL integration test untuk audit actor/entity/request ID, body kosong, dan pencabutan sesi target. PR #590 dan pekerjaan sesudahnya tetap tercatat dalam riwayat.
+- **Tanggal:** 26 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
 - **PR #547:** Division Operational Portfolio merged; status detail dan CI tercatat pada riwayat di bawah.
@@ -17,7 +17,7 @@
 - **PR #562:** Budget Plan Workspace controls merged as `e87c33e25012beb06b8e2ad49be2d278cddc2579`; exact-head run `51734774102` and post-merge run `51735469530` passed all 3 jobs (Web, Go API/database, real-API Browser E2E).
 - **PR #565:** Concurrent Fund Request disbursement guard merged as `f6f6eee63c447e4bcdc3382cec069b540e16c6bd`; exact-head run `51736197981` and post-merge run `51736777361` passed all 3 jobs.
 - **PR #566:** Documentation and 600-item backlog reconciliation merged as `bc64bd3f1118369de1a562e2795b751ac88b26da`; exact-head run `51737128073` and post-merge run `51737744909` passed all 3 jobs. Follow-up progress push run `51737867586` also passed all 3 jobs.
-- **Backlog current status:** 600 unique work items; 69 PASS / 531 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE on `main` after PR #581. Newly included PASS evidence: OWB-193, OWB-194, and OWB-199. OWB-070, OWB-180, OWB-183, OWB-184, OWB-193, OWB-194, OWB-199, OWB-200, OWB-203, and OWB-211 are PASS. UNVERIFIED is not a confirmed defect.
+- **Backlog current status:** 600 unique work items; **83 PASS / 517 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**, recounted from the 600 unique `OWB-001`–`OWB-600` table rows on `main` after PR #598. The latest four acceptance promotions are OWB-005, OWB-010, OWB-016, and OWB-004; see the dated authentication review below. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
 - **PR #567:** Audit-write failure rollback regression merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`. Exact-head run `51738712051` and post-merge run `51739840988` passed all 3 jobs; OWB-183 is PASS.
 - **PR #568:** Cashbook event failure rollback regression merged as `76164615282c15fadf2a5da02ab99987e9e5617e` from exact head `cd5f1dcdd45478dae60912ac5cdb9a8a9326fb8b`. Exact-head CI run `51740660534` passed all 3 jobs (Web, Go API/database, real-API Browser E2E); post-merge push run `51741292230` passed all 3 jobs.
 - **PR #569:** Cashbook amount/currency/schema constraint integration coverage merged as `e422ac8009cacdc05d216d7d35b0c5aaf9fd4c74` from exact head `b7df6c23f4498620f4c5e0219dfdb2ea1946830d`. Exact-head run `51741881227` and post-merge run `51742553662` passed all 3 jobs.
@@ -1911,3 +1911,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Additional review promoted **OWB-004** to PASS: PostgreSQL session tests verify pending/locked/disabled accounts cannot receive sessions, expired idle/absolute sessions and sessions belonging to newly inactive accounts are rejected, and explicit revoke/revoke-all invalidate the old tokens. Evidence: `apps/api/internal/session/session_test.go`, `apps/api/internal/authn/handler_integration_test.go`.
 - Updated acceptance count: **83 PASS / 517 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**.
+
+
+## 26 Desember 2026 — PR #598 post-merge CI and progress snapshot reconciled
+
+- PR #598 (`fix(authn): secure successful password change responses`) is merged to `main` as `1776e2da07728c6e81b69b972b1db6d8353228e4` from exact head `829149f16bfd0b7e7f77d62c7e646554df94c8bb`.
+- Exact-head CI run `51822017809` and post-merge push run `51822634280` both completed SUCCESS 3/3: Web checks, Go API/database checks, and Browser E2E with Go API + PostgreSQL. The post-merge Browser E2E is now confirmed complete; it is no longer pending.
+- PR #598 prevents caching successful password-change responses (`no-store`, `no-cache`) and adds PostgreSQL integration assertions for authenticated audit actor/entity, server request ID, empty 204 response, and target-session revocation.
+- Recounted the 600 unique rows in `docs/07-implementation/oweb-600-work-item-backlog.md`: **83 PASS / 517 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT-APPLICABLE**. This count is based on the unique `OWB-001`–`OWB-600` table rows, not historical prose. The top-level snapshot is reconciled to the latest verified mainline state.
+- Root `progress.md` remains absent. `docs/PROJECT_PROGRESS.md` remains the single authoritative progress record. Finance MVP, period closure, and OWEB are not complete; Midtrans remains deferred, dues/accounting policy stays configurable, and production hosting/storage/scanner/backup/retention/DB privilege decisions remain unassumed.
