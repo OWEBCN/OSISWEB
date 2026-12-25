@@ -155,7 +155,7 @@ Until then, the API remains default-deny for ungranted permissions. Technical Ad
 
 ## Minimal membership picker and issue history
 
-- Scoped `eligible-members/roles` and `eligible-members/committee` endpoints return only membership UUID and full name for active memberships in the Proker's period (maximum 500); no member number, contact data, or profile details are returned.
+- Scoped `eligible-members/roles`, `eligible-members/committee`, `eligible-members/issues`, `eligible-members/tasks`, and `eligible-members/activities` endpoints return only membership UUID and full name for active memberships in the Proker's period. Results are server-paginated (maximum 100/page, offset ceiling 10,000); the UI collects all pages before caching the selector, and explicitly errors rather than silently presenting a partial candidate list if the ceiling is reached. No member number, contact data, or profile details are returned.
 - The UI now uses member selectors instead of requiring users to type raw membership UUIDs for Proker roles and committee assignments. Each selector cache is isolated by its permission scope so a member list loaded through one management permission cannot silently enable another module’s assignment controls.
 - Issue history is exposed as a read-only event timeline with actor, event type, before/after state and timestamp.
 

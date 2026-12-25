@@ -45,8 +45,10 @@ func (h *Handler) endProkerRole(w http.ResponseWriter,r *http.Request){
 }
 
 func(h *Handler)listProkerEligibleMembers(w http.ResponseWriter,r *http.Request){
+	w.Header().Set("Cache-Control","no-store")
 	s,ok:=authz.ScopeFromContext(r.Context());if !ok||s.Type!=authz.ScopeProject||!validOperationsUUID(s.ProjectID){writeOperationsError(w,http.StatusBadRequest);return}
+	limit,offset,valid:=eligibleMembersListPagination(r);if !valid{writeOperationsError(w,http.StatusBadRequest);return}
 	var periodID string;e:=h.db.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`,s.ProjectID).Scan(&periodID);if errors.Is(e,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
-	items,e:=listEligibleProkerMembers(r.Context(),h.db,periodID);if e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
-	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items})
+	items,hasMore,e:=listEligibleProkerMembers(r.Context(),h.db,periodID,limit,offset);if e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
+	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }

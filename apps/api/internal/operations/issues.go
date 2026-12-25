@@ -47,13 +47,15 @@ func(h *Handler)getProkerIssueHistory(w http.ResponseWriter,r *http.Request){
 // listProkerIssueEligibleMembers returns only active membership IDs and names
 // from the Proker's own period. It intentionally excludes contact/member-number data.
 func (h *Handler) listProkerIssueEligibleMembers(w http.ResponseWriter,r *http.Request) {
+	w.Header().Set("Cache-Control","no-store")
 	s,ok:=authz.ScopeFromContext(r.Context())
 	if !ok || s.Type!=authz.ScopeProject || !validOperationsUUID(s.ProjectID) { writeOperationsError(w,http.StatusBadRequest); return }
+	limit,offset,valid:=eligibleMembersListPagination(r);if !valid{writeOperationsError(w,http.StatusBadRequest);return}
 	var periodID string
 	err:=h.db.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`,s.ProjectID).Scan(&periodID)
 	if errors.Is(err,sql.ErrNoRows) { writeOperationsError(w,http.StatusNotFound); return }
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	items,err:=listEligibleProkerMembers(r.Context(),h.db,periodID)
+	items,hasMore,err:=listEligibleProkerMembers(r.Context(),h.db,periodID,limit,offset)
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items})
+	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }
