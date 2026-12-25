@@ -21,7 +21,8 @@ Make release readiness measurable while separating application verification from
 
 ## 3. Operations and recovery
 - [ ] Named operational owner and incident escalation path.
-- [ ] Monitoring, alert routing, health/readiness checks, and log retention.
+- [x] Basic HTTP liveness/readiness probes: `GET /healthz` and DB-backed `GET /readyz` (2-second ping timeout), with unit tests for healthy/unavailable DB states. This is application-level evidence only.
+- [ ] Monitoring, alert routing, production probe integration, and log retention.
 - [ ] Backup schedule, encryption, access control, and restore drill.
 - [ ] Recovery objectives (RPO/RTO) explicitly approved rather than assumed.
 - [ ] Object/database reconciliation and partial-failure recovery tested where object storage is used.
