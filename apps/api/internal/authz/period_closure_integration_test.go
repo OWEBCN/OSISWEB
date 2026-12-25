@@ -15,11 +15,8 @@ import (
 func TestPeriodClosureIsAuthorizedAtomicFinalAndAudited(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	periodID, _ := f.periodAndDivision(t, "close")
-	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", periodID); err != nil {
-		t.Fatalf("activate period fixture: %v", err)
-	}
-	if _, err := f.db.ExecContext(ctx, `
+	periodID := f.periodID
+		if _, err := f.db.ExecContext(ctx, `
 		INSERT INTO access.role_permissions(role_id, permission_id)
 		SELECT $1::uuid, id FROM access.permissions WHERE permission_code=$2
 		ON CONFLICT DO NOTHING
@@ -94,12 +91,9 @@ func TestPeriodClosureIsAuthorizedAtomicFinalAndAudited(t *testing.T) {
 func TestPeriodClosureRejectsUnauthorizedAndNonActivePeriods(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	activeID, _ := f.periodAndDivision(t, "close_denied_active")
+	activeID := f.periodID
 	draftID, _ := f.periodAndDivision(t, "close_denied_draft")
-	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", activeID); err != nil {
-		t.Fatal(err)
-	}
-	otherUser := fmt.Sprintf("period_close_denied_%d", time.Now().UnixNano())
+		otherUser := fmt.Sprintf("period_close_denied_%d", time.Now().UnixNano())
 	var otherID string
 	if err := f.db.QueryRowContext(ctx, `
 		INSERT INTO identity.users(username,password_hash,status)
@@ -166,7 +160,7 @@ func TestPeriodClosePermissionIsSeededOnlyForApprovedRoles(t *testing.T) {
 func TestConcurrentPeriodClosureHasOneWinnerAndStableRetryConflict(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	periodID, _ := f.periodAndDivision(t, "close_concurrent")
+	periodID := f.periodID
 	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", periodID); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +215,7 @@ func TestConcurrentPeriodClosureHasOneWinnerAndStableRetryConflict(t *testing.T)
 func TestPeriodClosureAuditFailureRollsBackStateAndMetadata(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	periodID, _ := f.periodAndDivision(t, "close_audit_failure")
+	periodID := f.periodID
 	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", periodID); err != nil {
 		t.Fatal(err)
 	}
