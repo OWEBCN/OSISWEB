@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `14535f4b1a0b5093e306bab8fe9f8067ec887cb3` (PR #571 merged; exact-head CI run `51742970302` passed 3/3; post-merge run has not yet been returned by workflow lookup).
+- **Main terakhir diverifikasi:** `eff7d4781855078c4eb2cd7e177db255e40da339` (PR #573 merged; exact-head CI run `51745122484` passed 3/3: Web, Go API/database, and real-API Browser E2E; post-merge push CI has not yet appeared in workflow lookup).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1505,3 +1505,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Post-merge workflow lookup for merge commit `06ee8904ee69d8dbc87ee9eca1e8b963eb537a13` returned no matching push run at verification time; do not label post-merge CI passed until a matching run is found and all three jobs are confirmed.
 - PR #571 post-merge run `51743696457` is recorded as successful; verify the job list before relying on it as a 3/3 result.
 - Root `progress.md` remains absent; this file remains the sole progress record.
+
+
+## 25 Desember 2026 — PR #573 merged: Finance Core current-state reconciliation
+
+- PR #573 merged as `eff7d4781855078c4eb2cd7e177db255e40da339` from exact head `50a2546a00c1532f24cd936a5c3b74991ef79893`; GitHub confirms CLOSED and merged.
+- Exact-head CI run `51745122484` passed all 3 jobs: Web checks, Go API/database, and Browser E2E with real Go API/PostgreSQL. The real-API browser test step completed successfully.
+- `docs/07-implementation/m2.4-finance-core.md` now reconciles current merged capabilities (manual Cashbook income, Fund Request-to-Cashbook disbursement, income reversal, Cashbook reporting, Budget vs Actual) against work that remains incomplete or gated: dues policy, Midtrans (deferred), bank/cash reconciliation (not approved), formal report review/versioning, closeout/handover, role-scoped dashboards, and production operational evidence.
+- `docs/PROJECT_PROGRESS.md` records the Cashbook history period-scope regression: cross-period transaction-ID substitution returns 404, valid history is period-scoped, and the response is `no-store`.
+- No runtime code, schema, permissions, role grants, account-code defaults, payment configuration, or business policy changed. Backlog remains 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE.
+- Post-merge push CI for `eff7d4781855078c4eb2cd7e177db255e40da339` was not yet returned by workflow lookup; verify before recording post-merge success. Root `progress.md` remains absent; this document remains the sole progress record.
