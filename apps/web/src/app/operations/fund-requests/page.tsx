@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 type Period = { id: string; period_code: string; name: string; status: string };
-type Request = { id: string; budget_plan_id: string; budget_revision_id: string; budget_line_id: string; purpose: string; category_code: string; requested_amount: number; evidence_status: string; status: string; created_by: string; created_at: string; submitted_by?: string; reviewed_by?: string; decided_by?: string; verified_by?: string; disbursed_by?: string; disbursement_reference?: string };
+type Request = { id: string; budget_plan_id: string; budget_revision_id: string; budget_line_id: string; purpose: string; category_code: string; requested_amount: string; evidence_status: string; status: string; created_by: string; created_at: string; submitted_by?: string; reviewed_by?: string; decided_by?: string; verified_by?: string; disbursed_by?: string; disbursement_reference?: string };
 type Event = { id: string; event_type: string; reason: string; actor_user_id: string; created_at: string; after_state: Record<string, unknown> };
 type EvidenceVersion = { id: string; version_number: number; original_file_name: string; media_type: string; byte_size: number; scan_status: string; uploaded_at: string; scanned_at?: string };
 type EvidenceItem = { id: string; label: string; created_at: string; versions: EvidenceVersion[] };
@@ -12,7 +12,7 @@ type ListResponse<T> = { items: T[] };
 type Draft = { budget_revision_id: string; budget_line_id: string; purpose: string; category_code: string; requested_amount: string };
 type BudgetPlan = { id: string; title: string; plan_key: string; latest_revision: number; latest_status: string };
 type BudgetRevision = { id: string; revision_number: number; currency_code: string; status: string };
-type BudgetLine = { id: string; line_key: string; category_code: string; description: string; planned_amount: number };
+type BudgetLine = { id: string; line_key: string; category_code: string; description: string; planned_amount: string };
 class ApiError extends Error { constructor(readonly status: number) { super("HTTP " + status); } }
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
 const emptyDraft: Draft = { budget_revision_id: "", budget_line_id: "", purpose: "", category_code: "", requested_amount: "" };
@@ -213,15 +213,15 @@ export default function FundRequestWorkspacePage() {
       (evidenceStatus === "all" || item.evidence_status === evidenceStatus);
   }).sort((a, b) => {
     if (requestSort === "oldest") return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
-    if (requestSort === "amount_asc") return a.requested_amount - b.requested_amount || a.id.localeCompare(b.id);
-    if (requestSort === "amount_desc") return b.requested_amount - a.requested_amount || a.id.localeCompare(b.id);
+    if (requestSort === "amount_asc") return (BigInt(a.requested_amount) < BigInt(b.requested_amount) ? -1 : BigInt(a.requested_amount) > BigInt(b.requested_amount) ? 1 : 0) || a.id.localeCompare(b.id);
+    if (requestSort === "amount_desc") return (BigInt(b.requested_amount) < BigInt(a.requested_amount) ? -1 : BigInt(b.requested_amount) > BigInt(a.requested_amount) ? 1 : 0) || a.id.localeCompare(b.id);
     return b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id);
   });
   const requestCounts = items.reduce<Record<string, number>>((counts, item) => {
     counts[item.status] = (counts[item.status] ?? 0) + 1;
     return counts;
   }, {});
-  const visibleAmount = filteredItems.reduce((total, item) => total + item.requested_amount, 0);
+  const visibleAmount = filteredItems.reduce((total, item) => total + BigInt(item.requested_amount), 0n);
   const hasRequestFilters = requestSearch.trim() !== "" || requestStatus !== "all" || evidenceStatus !== "all";
   function exportRequestsCSV() {
     const fields = ["Keperluan", "Kategori", "Nominal", "Status", "Status bukti", "Dibuat"];
@@ -261,7 +261,7 @@ export default function FundRequestWorkspacePage() {
             {!budgetLookupUnavailable && budgetPlans.length > 0 && <>
               <label htmlFor="fund-budget-plan">Rencana anggaran</label><select id="fund-budget-plan" value={budgetPlanID} onChange={(e) => setBudgetPlanID(e.target.value)}><option value="">Pilih rencana…</option>{budgetPlans.map((x) => <option key={x.id} value={x.id}>{x.title} · {x.plan_key}</option>)}</select>
               <label htmlFor="fund-budget-revision-select">Revisi disetujui</label><select id="fund-budget-revision-select" value={budgetRevisionID} onChange={(e) => setBudgetRevisionID(e.target.value)}><option value="">Pilih revisi…</option>{approvedRevisions.map((x) => <option key={x.id} value={x.id}>Revisi {x.revision_number} · {x.currency_code}</option>)}</select>
-              <label htmlFor="fund-budget-line-select">Baris anggaran</label><select id="fund-budget-line-select" value={budgetLineID} onChange={(e) => { const line=budgetLines.find((x)=>x.id===e.target.value); setBudgetLineID(e.target.value); setDraft((x)=>({...x,budget_revision_id:budgetRevisionID,budget_line_id:e.target.value,category_code:line?.category_code??x.category_code})); }}><option value="">Pilih baris…</option>{budgetLines.map((x)=><option key={x.id} value={x.id}>{x.category_code} · {x.description} · {new Intl.NumberFormat("id-ID").format(x.planned_amount)}</option>)}</select>
+              <label htmlFor="fund-budget-line-select">Baris anggaran</label><select id="fund-budget-line-select" value={budgetLineID} onChange={(e) => { const line=budgetLines.find((x)=>x.id===e.target.value); setBudgetLineID(e.target.value); setDraft((x)=>({...x,budget_revision_id:budgetRevisionID,budget_line_id:e.target.value,category_code:line?.category_code??x.category_code})); }}><option value="">Pilih baris…</option>{budgetLines.map((x)=><option key={x.id} value={x.id}>{x.category_code} · {x.description} · {new Intl.NumberFormat("id-ID").format(BigInt(x.planned_amount))}</option>)}</select>
               {approvedRevisions.find((x)=>x.id===budgetRevisionID) && <p className="placement-footnote">Mata uang revisi: {approvedRevisions.find((x)=>x.id===budgetRevisionID)?.currency_code}. Nominal permintaan tetap diisi secara terpisah.</p>}
               {approvedRevisions.length===0 && budgetPlanID && <p className="directory-empty">Rencana ini belum memiliki revisi yang disetujui.</p>}
             </>}
@@ -297,7 +297,7 @@ export default function FundRequestWorkspacePage() {
           </div>
           {items.length === 0 && !hasRequestFilters ? <p>Belum ada permintaan dana pada periode ini.</p> : filteredItems.length === 0 ? <p>Tidak ada permintaan yang cocok dengan filter.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Keperluan</th><th>Nominal</th><th>Status</th><th>Bukti</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody>
             {filteredItems.map((item) => <tr key={item.id}>
-              <td>{item.purpose}<br /><small>{item.category_code}</small></td><td>{new Intl.NumberFormat("id-ID").format(item.requested_amount)}</td>
+              <td>{item.purpose}<br /><small>{item.category_code}</small></td><td>{new Intl.NumberFormat("id-ID").format(BigInt(item.requested_amount))}</td>
               <td>{statusLabels[item.status] ?? item.status}</td><td>{item.evidence_status === "provided" ? "Tersedia" : "Menunggu bukti"}</td><td>{new Date(item.created_at).toLocaleString("id-ID")}</td>
               <td>
 
