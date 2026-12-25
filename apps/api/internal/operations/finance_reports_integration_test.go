@@ -122,6 +122,12 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 
 	versions:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/versions","")
 	if versions.Code!=http.StatusOK{t.Fatalf("versions status=%d body=%s",versions.Code,versions.Body.String())}
+	exported:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/versions/"+corrected.VersionID+"/export.xlsx","")
+	if exported.Code!=http.StatusOK{t.Fatalf("version XLSX export status=%d body=%s",exported.Code,exported.Body.String())}
+	if exported.Header().Get("Cache-Control")!="no-store"||!strings.Contains(exported.Header().Get("Content-Type"),"spreadsheetml.sheet")||!strings.HasPrefix(exported.Body.String(),"PK"){t.Fatalf("version XLSX export headers/body invalid: headers=%v body_prefix=%q",exported.Header(),exported.Body.String()[:min(2,exported.Body.Len())])}
+	crossPeriodExport:=call(otherReader,http.MethodGet,base+"/"+prepared.ReportID+"/versions/"+corrected.VersionID+"/export.xlsx","")
+	if crossPeriodExport.Code!=http.StatusForbidden{t.Fatalf("cross-period XLSX export status=%d body=%s, want 403",crossPeriodExport.Code,crossPeriodExport.Body.String())}
+
 	if versions.Header().Get("Cache-Control")!="no-store"{t.Fatalf("versions Cache-Control=%q, want no-store",versions.Header().Get("Cache-Control"))}
 	crossPeriod:=call(otherReader,http.MethodGet,"/api/v1/operations/periods/"+periodID+"/finance-reports/"+prepared.ReportID+"/versions","")
 	if crossPeriod.Code!=http.StatusForbidden{t.Fatalf("cross-period report read status=%d body=%s, want 403",crossPeriod.Code,crossPeriod.Body.String())}
