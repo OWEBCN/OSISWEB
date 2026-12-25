@@ -202,7 +202,7 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		        ON a.currency_code=b.currency_code AND a.category_code=b.category_code
 		    ),'[]'::jsonb)
 		  ),
-		  'omissions',jsonb_build_array('dues_and_member_payment_status_not_implemented')
+		  'omissions',jsonb_build_array('dues_and_member_payment_status_not_implemented','bank_reconciliation_not_implemented')
 		)::text
 	`,periodID).Scan(&data)
 	return data,err
