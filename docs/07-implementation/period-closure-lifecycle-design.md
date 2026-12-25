@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposal only. No schema migration, endpoint, UI, role grant, or production behavior is changed by this document.
+Design baseline with initial closeout lifecycle implemented by merged PR #616. The migration, immutable close metadata, approved Ketua OSIS/Pembina permission, period-first close API, audit event, and `/organization/periods` UI are now in `main`; full Finance book closing, handover, writer/worker proof, retention, and production gates remain incomplete.
 
-The current `organization.periods` table contains `starts_on`, optional `ends_on`, `status` (`draft`, `active`, `archived`), and created/updated timestamps. It does not contain a dedicated close timestamp or a recorded closing actor. An archive status alone is therefore not a reliable retention clock.
+Migration `00057_period_closure_metadata_and_authority.sql` adds server-generated `closed_at` and authenticated `closed_by` fields to `organization.periods`. Legacy archived periods retain NULL closure metadata because their true closure time is unknown; do not infer it from `ends_on`, `updated_at`, or migration time.
 
 This lifecycle design records the approved financial-evidence retention policy: retain evidence for at least five years after the owning period closes. Retention countdown for legacy archived periods without an evidence-backed close timestamp remains unresolved.
 
@@ -77,6 +77,6 @@ No automated evidence deletion may rely on period archive status until this life
 
 ## Implementation update — initial closeout slice
 
-The current branch implements immutable `closed_at`/`closed_by` metadata, an API-enforced active-only transition, and a database finality/metadata guard, a dedicated `organization.period.close` permission for Ketua OSIS and Pembina only, an authorized active-period list, an audited period-close API, and an organization period-close UI. The handler derives actor identity from the session, rejects non-active periods, takes the period row lock before authorization/state mutation, and commits the state transition and audit event atomically. The database trigger independently requires paired closure metadata and prevents reopening or metadata replacement. Existing legacy archived rows remain without inferred closure timestamps.
+Merged PR #616 implements immutable `closed_at`/`closed_by` metadata, an API-enforced active-only transition, a database finality/metadata guard, a dedicated `organization.period.close` permission for Ketua OSIS and Pembina only, an authorized active-period list, an audited period-close API, and an organization period-close UI. The handler derives actor identity from the session, rejects non-active periods, takes the period row lock before authorization/state mutation, and commits the state transition and audit event atomically. The database trigger independently requires paired closure metadata and prevents reopening or metadata replacement. Existing legacy archived rows remain without inferred closure timestamps.
 
 The implementation does not yet provide double-entry closing journals, period handover records, archived change-request review, generic archive browsing, automated evidence destruction, or proof that every period-bound writer/background job is serialized against closure. These remain explicit acceptance gates.
