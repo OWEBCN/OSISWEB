@@ -135,6 +135,9 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if _,err:=db.ExecContext(ctx,`DELETE FROM finance.report_versions WHERE id=$1::uuid`,prepared.VersionID);err==nil{t.Fatal("database allowed deleting financial report version")}
 	if _,err:=db.ExecContext(ctx,"UPDATE finance.report_events SET reason = 'tampered' WHERE report_id=$1::uuid",prepared.ReportID);err==nil{t.Fatal("database allowed rewriting immutable report event")}
 	if _,err:=db.ExecContext(ctx,"DELETE FROM finance.report_events WHERE report_id=$1::uuid",prepared.ReportID);err==nil{t.Fatal("database allowed deleting immutable report event")}
+	if _,err:=db.ExecContext(ctx,"TRUNCATE finance.report_events");err==nil{t.Fatal("database allowed truncating report events")}
+	if _,err:=db.ExecContext(ctx,"TRUNCATE finance.report_versions");err==nil{t.Fatal("database allowed truncating report versions")}
+	if _,err:=db.ExecContext(ctx,"TRUNCATE finance.reports");err==nil{t.Fatal("database allowed truncating report identities")}
 	if _,err:=db.ExecContext(ctx,"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid",periodID);err!=nil{t.Fatalf("archive fixture period: %v",err)}
 	archivedWrite:=call(preparer,http.MethodPost,base+"/"+prepared.ReportID+"/versions",`{"change_reason":"Attempt after archive"}`)
 	if archivedWrite.Code!=http.StatusConflict{t.Fatalf("archived-period report write status=%d body=%s, want 409",archivedWrite.Code,archivedWrite.Body.String())}
