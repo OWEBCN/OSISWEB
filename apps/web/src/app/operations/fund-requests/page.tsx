@@ -56,6 +56,8 @@ export default function FundRequestWorkspacePage() {
   const [evidenceFiles, setEvidenceFiles] = useState<Record<string, File | undefined>>({});
   const [evidence, setEvidence] = useState<Record<string, EvidenceItem[]>>({});
   const [evidenceOpen, setEvidenceOpen] = useState<Record<string, boolean>>({});
+  const [evidenceOffset, setEvidenceOffset] = useState<Record<string, number>>({});
+  const [evidenceHasMore, setEvidenceHasMore] = useState<Record<string, boolean>>({});
   const [history, setHistory] = useState<Record<string, Event[]>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
   const [historyOffset, setHistoryOffset] = useState<Record<string, number>>({});
@@ -138,7 +140,7 @@ export default function FundRequestWorkspacePage() {
   useEffect(() => { if (budgetPlanID) void loadApprovedRevisions(periodID, budgetPlanID); }, [periodID, budgetPlanID, loadApprovedRevisions]);
   useEffect(() => { if (budgetRevisionID) void loadBudgetLines(periodID, budgetRevisionID); }, [periodID, budgetRevisionID, loadBudgetLines]);
 
-  useEffect(() => { setHistory({}); setHistoryOpen({}); setEvidence({}); setEvidenceOpen({}); setRequestOffset(0); }, [periodID]);
+  useEffect(() => { setHistory({}); setHistoryOpen({}); setEvidence({}); setEvidenceOpen({}); setEvidenceOffset({}); setEvidenceHasMore({}); setRequestOffset(0); }, [periodID]);
   useEffect(() => { void loadRequests(periodID, requestOffset); }, [periodID, requestOffset, loadRequests]);
 
   async function mutate(id: string, action: () => Promise<unknown>, success: string) {
@@ -189,6 +191,8 @@ export default function FundRequestWorkspacePage() {
       setEvidenceFiles((x) => ({ ...x, [item.id]: undefined }));
       setEvidenceLabels((x) => ({ ...x, [item.id]: "" }));
       setEvidence((x) => { const next = { ...x }; delete next[item.id]; return next; });
+      setEvidenceOffset((x) => ({ ...x, [item.id]: 0 }));
+      setEvidenceHasMore((x) => ({ ...x, [item.id]: false }));
       setEvidenceOpen((x) => ({ ...x, [item.id]: false }));
       await loadRequests(periodID, requestOffset);
     } catch (e) {
@@ -197,13 +201,19 @@ export default function FundRequestWorkspacePage() {
   }
 
 
+  async function loadEvidence(item: Request, offset = evidenceOffset[item.id] ?? 0) {
+    try {
+      const result = await api<ListResponse<EvidenceItem>>(periodPath(periodID,
+        "/fund-requests/" + encodeURIComponent(item.id) + "/evidence?limit=100&offset=" + offset));
+      setEvidence((x) => ({ ...x, [item.id]: result.items }));
+      setEvidenceOffset((x) => ({ ...x, [item.id]: offset }));
+      setEvidenceHasMore((x) => ({ ...x, [item.id]: result.has_more === true }));
+    } catch (e) { setError(message(e)); }
+  }
   async function toggleEvidence(item: Request) {
     const open = !evidenceOpen[item.id]; setEvidenceOpen((x) => ({ ...x, [item.id]: open }));
     if (!open || evidence[item.id]) return;
-    try {
-      const result = await api<ListResponse<EvidenceItem>>(periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + "/evidence"));
-      setEvidence((x) => ({ ...x, [item.id]: result.items }));
-    } catch (e) { setError(message(e)); setEvidenceOpen((x) => ({ ...x, [item.id]: false })); }
+    await loadEvidence(item, 0);
   }
   async function downloadEvidence(item: Request, evidenceID: string, versionID: string) {
     try {
@@ -357,14 +367,17 @@ export default function FundRequestWorkspacePage() {
                 {item.status === "verified" && item.evidence_status !== "provided" && <p>Bukti wajib tersedia sebelum pencairan.</p>}
 
                 <button type="button" onClick={() => void toggleEvidence(item)}>{evidenceOpen[item.id] ? "Tutup bukti" : "Bukti & versi"}</button>
-                {evidenceOpen[item.id] && (evidence[item.id] ?? []).map((proof) => <section key={proof.id} aria-label={"Bukti " + proof.label}>
-                  <strong>{proof.label}</strong>
-                  {proof.versions.length === 0 && <p>Belum ada versi file.</p>}
-                  {proof.versions.map((version) => <p key={version.id}>
-                    v{version.version_number} · {version.original_file_name} · {Math.ceil(version.byte_size / 1024)} KB · {version.scan_status}
-                    {version.scan_status === "clean" && <button type="button" onClick={() => void downloadEvidence(item, proof.id, version.id)}>Unduh private</button>}
-                  </p>)}
-                </section>)}
+                {evidenceOpen[item.id] && <>
+                  {(evidence[item.id] ?? []).map((proof) => <section key={proof.id} aria-label={"Bukti " + proof.label}>
+                    <strong>{proof.label}</strong>
+                    {proof.versions.length === 0 && <p>Belum ada versi file.</p>}
+                    {proof.versions.map((version) => <p key={version.id}>
+                      v{version.version_number} · {version.original_file_name} · {Math.ceil(version.byte_size / 1024)} KB · {version.scan_status}
+                      {version.scan_status === "clean" && <button type="button" onClick={() => void downloadEvidence(item, proof.id, version.id)}>Unduh private</button>}
+                    </p>)}
+                  </section>)}
+                  <div className="directory-pagination"><span>Halaman bukti · {(evidenceOffset[item.id] ?? 0)+1}–{(evidenceOffset[item.id] ?? 0)+(evidence[item.id]?.length ?? 0)}</span><button type="button" onClick={() => void loadEvidence(item,Math.max(0,(evidenceOffset[item.id] ?? 0)-100))} disabled={(evidenceOffset[item.id] ?? 0)===0}>Bukti sebelumnya</button><button type="button" onClick={() => void loadEvidence(item,(evidenceOffset[item.id] ?? 0)+100)} disabled={!evidenceHasMore[item.id]||(evidenceOffset[item.id] ?? 0)>=10000}>Bukti berikutnya</button></div>
+                </>}
 
                 <button type="button" onClick={() => void toggleHistory(item)}>{historyOpen[item.id] ? "Tutup riwayat" : "Riwayat"}</button>
                 {historyOpen[item.id] && <>
