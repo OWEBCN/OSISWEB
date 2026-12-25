@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi (baseline aplikasi):** PR #577 merge `4bab790a5c1596695c4f2e4638d8a48f0da43ff9`; pembaruan dokumentasi setelah baseline ini bersifat docs-only. PR #577 exact-head CI run `51754412086` SUCCESS 3/3, termasuk 24/24 real-API Browser E2E. Post-merge push CI belum ditemukan pada lookup saat pembaruan.
+- **Main terakhir diverifikasi (baseline aplikasi):** PR #577 merge `4bab790a5c1596695c4f2e4638d8a48f0da43ff9`; pembaruan dokumentasi setelah baseline ini bersifat docs-only. PR #577 exact-head CI run `51754412086` SUCCESS 3/3, termasuk 24/24 real-API Browser E2E. Post-merge push CI kemudian terverifikasi melalui run `51755052098` SUCCESS 3/3 (Web checks, Go API/database, real-API Browser E2E); seluruh job selesai SUCCESS.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1614,3 +1614,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Cashbook report and Budget vs Actual report APIs return aggregate BIGINT/numeric totals as decimal text and set `Cache-Control: no-store`; their web views use `BigInt` for exact formatting and aggregation. No additional JavaScript floating-point amount coercion was found in the inspected Finance report views after PR #577.
 - Evidence download handler binds version, evidence item, Fund Request, and period in one scoped query; only `scan_status='clean'` versions can receive a short-lived private presigned URL. Response is `no-store`, `no-referrer`, and `nosniff`, and URL issuance is audited. This does not prove object-storage reconciliation or existence/retention of every object, so OWB-208 and related storage reconciliation acceptance remain UNVERIFIED.
 - No additional backlog status was raised: sign/currency/rounding policy, bank reconciliation, reversal workflow acceptance, object-storage reconciliation, production DB grants, and production scanner/storage operations still require their own evidence or explicit decisions.
+
+
+## 25 Desember 2026 — PR #577 post-merge CI terverifikasi
+
+- Push workflow run `51755052098` untuk merge commit PR #577 `4bab790a5c1596695c4f2e4638d8a48f0da43ff9` selesai SUCCESS 3/3.
+- Ketiga job terverifikasi completed-success: Web checks (type check, production build, browser E2E), Go API and database checks (migrations, tests, vet), serta Browser E2E dengan Go API dan PostgreSQL nyata (migrations, seeded test account, API readiness, dan real API browser tests).
+- Dengan ini, exact-head CI PR #577 (`51754412086`) dan post-merge push CI (`51755052098`) sama-sama terverifikasi lulus. Lookup workflow berikutnya pada merge SHA tidak menunjukkan run tambahan; status yang dapat diklaim adalah dua run sukses tersebut.
+- Tidak ada perubahan runtime, backlog acceptance, kebijakan Finance, role grant, atau konfigurasi Midtrans/infrastruktur pada pembaruan verifikasi ini.
