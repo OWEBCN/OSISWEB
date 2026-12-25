@@ -1,7 +1,9 @@
 package member
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -33,6 +35,7 @@ func (h *Handler) registerChangeRequestReadRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/organization/member-change-requests/review-queue",
 		authz.RequirePermission(h.sessions, h.authorization, "member.change.approve", h.activePeriodScope)(http.HandlerFunc(h.reviewQueue)))
 	mux.HandleFunc("GET /api/v1/organization/member-change-requests/mine", h.myChangeRequests)
+	mux.HandleFunc("GET /api/v1/organization/periods/{periodID}/member-change-requests/mine", h.myArchivedChangeRequests)
 }
 
 func (h *Handler) reviewQueue(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +44,7 @@ func (h *Handler) reviewQueue(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable)
 		return
 	}
-	h.listChangeRequests(w, r, scope.PeriodID, "", "awaiting_approval")
+	h.listChangeRequests(w, r, scope.PeriodID, "", "awaiting_approval", "active", false)
 }
 
 func (h *Handler) myChangeRequests(w http.ResponseWriter, r *http.Request) {
@@ -55,10 +58,37 @@ func (h *Handler) myChangeRequests(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable)
 		return
 	}
-	h.listChangeRequests(w, r, periodID, actorID, "")
+	h.listChangeRequests(w, r, periodID, actorID, "", "active", false)
 }
 
-func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, periodID, submitterID, status string) {
+// myArchivedChangeRequests is deliberately submitter-only. It does not use
+// the Pembina review permission and cannot return another person's requests.
+func (h *Handler) myArchivedChangeRequests(w http.ResponseWriter, r *http.Request) {
+	r, actorID, ok := h.authenticateMutationActor(w, r)
+	if !ok {
+		return
+	}
+	periodID := r.PathValue("periodID")
+	if !validUUID(periodID) {
+		writeError(w, http.StatusNotFound)
+		return
+	}
+	var archivedPeriodID string
+	err := h.db.QueryRowContext(r.Context(),
+		"SELECT id::text FROM organization.periods WHERE id=$1::uuid AND status='archived'",
+		periodID).Scan(&archivedPeriodID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	h.listChangeRequests(w, r, archivedPeriodID, actorID, "", "archived", true)
+}
+
+func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, periodID, submitterID, status, periodStatus string, includeInactiveMembers bool) {
 	limit, err := boundedInt(r.URL.Query().Get("limit"), 25, 1, 100)
 	if err != nil {
 		writeError(w, http.StatusBadRequest)
@@ -75,8 +105,8 @@ func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, per
 		JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id
 		JOIN organization.members m ON m.id=ms.member_id
 		JOIN organization.periods p ON p.id=ms.period_id
-		WHERE cr.period_id=$1::uuid AND p.status='active'
-		  AND m.status='active'
+		WHERE cr.period_id=$1::uuid AND p.status=$4
+		  AND ($5::boolean OR m.status='active')
 		  AND ($2::uuid IS NULL OR cr.submitted_by=$2::uuid)
 		  AND ($3::text='' OR cr.status=$3)
 	`
@@ -86,7 +116,7 @@ func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, per
 	}
 	var total int
 	if err := h.db.QueryRowContext(r.Context(), "SELECT COUNT(*) "+base,
-		periodID, submitterFilter, status).Scan(&total); err != nil {
+		periodID, submitterFilter, status, periodStatus, includeInactiveMembers).Scan(&total); err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -95,8 +125,8 @@ func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, per
 		       cr.reason, cr.status, cr.created_at, cr.updated_at
 	`+base+`
 		ORDER BY cr.created_at DESC, cr.id DESC
-		LIMIT $4 OFFSET $5
-	`, periodID, submitterFilter, status, limit, offset)
+		LIMIT $6 OFFSET $7
+	`, periodID, submitterFilter, status, periodStatus, includeInactiveMembers, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
@@ -137,4 +167,3 @@ func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, per
 		Items: items, Limit: limit, Offset: offset, Total: total,
 	})
 }
-
