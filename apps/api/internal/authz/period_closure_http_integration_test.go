@@ -13,7 +13,7 @@ import (
 func TestPeriodClosureHTTPListsOnlyAuthorizedPeriodsAndClosesWithSessionActor(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	periodID, _ := f.periodAndDivision(t, "close_http")
+	periodID := f.periodID
 	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", periodID); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestPeriodClosureHTTPListsOnlyAuthorizedPeriodsAndClosesWithSessionActor(t 
 func TestPeriodClosureHTTPRejectsAnonymousAndUnprivilegedActors(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	periodID, _ := f.periodAndDivision(t, "close_http_denied")
+	periodID := f.periodID
 	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", periodID); err != nil {
 		t.Fatal(err)
 	}
