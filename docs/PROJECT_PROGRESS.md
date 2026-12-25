@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `20086448a396c91585cdb087c0d2fbb670132fdc` (progress update after PR #574 merge `4f94956f79f2c24864ef0da6cdbd303e1e059200`). PR #574 exact-head CI `51746766197` passed 3/3. Post-merge CI run `51747265129` and progress-commit CI run `51747302201` are both running; Web checks passed on both, while Go API/database and real-API Browser E2E are still in progress at last poll.
+- **Main terakhir diverifikasi:** `4f94956f79f2c24864ef0da6cdbd303e1e059200` (PR #574 merge). PR #574 exact-head CI `51746766197` dan post-merge push CI `51747265129` masing-masing SUCCESS 3/3. Progress-doc CI untuk commit `20086448a396c91585cdb087c0d2fbb670132fdc` (run `51747302201`) dan snapshot CI berikutnya (run `51747478044`) masih berjalan pada pemeriksaan terakhir.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1534,3 +1534,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Cashbook transaction amount is serialized as an exact base-10 string. UI uses `BigInt` for formatting, sorting, summaries, and CSV. PostgreSQL integration verifies `9007199254740993` and report aggregate `18446744073709551614` exactly.
 - No schema, currency/minor-unit policy, business cap, role grants, payment provider, or finance workflow policy changed. Backlog remains 63 PASS / 537 UNVERIFIED; no additional acceptance row is promoted without item-specific evidence.
 - Post-merge push CI lookup for merge commit `4f94956f79f2c24864ef0da6cdbd303e1e059200` returned no run at the time of update; verify later before recording post-merge success. `docs/PROJECT_PROGRESS.md` remains the single progress source.
+
+
+## 25 Desember 2026 — PR #574 post-merge CI terverifikasi
+
+- Push workflow run `51747265129` untuk merge commit `4f94956f79f2c24864ef0da6cdbd303e1e059200` selesai dengan SUCCESS 3/3: Web checks, Go API/database, dan Browser E2E dengan Go API + PostgreSQL nyata.
+- Run `51747302201` untuk commit progress `20086448a396c91585cdb087c0d2fbb670132fdc` dan run `51747478044` untuk snapshot berikutnya masih menjalankan Browser E2E; Go API/database dan Web checks telah selesai SUCCESS pada keduanya ketika diverifikasi.
+- Tidak ada perubahan runtime atau promosi backlog pada pembaruan status ini.
