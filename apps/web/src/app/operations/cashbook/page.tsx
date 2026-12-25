@@ -181,10 +181,17 @@ export default function OperationsCashbookPage() {
   async function postIncome(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!periodID || saving) return;
-    const amount = Number(income.amount);
+    const amountText = income.amount.trim();
     const occurredAt = new Date(income.occurred_at);
-    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isFinite(occurredAt.getTime())) {
-      setError("Nominal harus bilangan bulat positif dan waktu transaksi harus valid."); return;
+    let amount: bigint;
+    try {
+      if (!/^[0-9]+$/.test(amountText)) throw new Error("invalid integer");
+      amount = BigInt(amountText);
+    } catch {
+      setError("Nominal harus bilangan bulat positif dalam rentang BIGINT."); return;
+    }
+    if (amount <= BigInt(0) || amount > BigInt("9223372036854775807") || !Number.isFinite(occurredAt.getTime())) {
+      setError("Nominal harus bilangan bulat positif dalam rentang BIGINT dan waktu transaksi harus valid."); return;
     }
     const key = idempotencyKey || "cashbook-income-" + crypto.randomUUID();
     setIdempotencyKey(key); setSaving(true); setError(""); setNotice("");
@@ -192,7 +199,7 @@ export default function OperationsCashbookPage() {
       await apiRequest("/api/v1/operations/periods/" + encodeURIComponent(periodID) + "/cashbook/income", {
         method: "POST",
         body: JSON.stringify({
-          amount, currency_code: income.currency_code.trim().toUpperCase(),
+          amount: amount.toString(), currency_code: income.currency_code.trim().toUpperCase(),
           account_code: income.account_code.trim(), category_code: income.category_code.trim(),
           description: income.description.trim(), occurred_at: occurredAt.toISOString(), idempotency_key: key,
         }),
@@ -272,7 +279,7 @@ export default function OperationsCashbookPage() {
             <p className="auth-note">Kode akun dan kategori harus diisi eksplisit sesuai kebijakan organisasi. Tidak ada nilai akun/kategori bawaan.</p>
             <form className="auth-form" onSubmit={postIncome}>
               <label htmlFor="cashbook-amount">Nominal</label>
-              <input id="cashbook-amount" type="number" min="1" step="1" required value={income.amount} onChange={(event) => setIncome((current) => ({ ...current, amount: event.target.value }))} />
+              <input id="cashbook-amount" type="text" inputMode="numeric" pattern="[0-9]*" required value={income.amount} onChange={(event) => setIncome((current) => ({ ...current, amount: event.target.value }))} />
               <label htmlFor="cashbook-currency">Mata uang (kode ISO)</label>
               <input id="cashbook-currency" maxLength={3} minLength={3} required value={income.currency_code} onChange={(event) => setIncome((current) => ({ ...current, currency_code: event.target.value.toUpperCase() }))} />
               <label htmlFor="cashbook-account">Kode akun</label>

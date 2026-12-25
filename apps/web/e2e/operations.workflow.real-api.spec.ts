@@ -859,6 +859,30 @@ test("real API Cashbook ledger filters, summaries, deterministic sorts, reset, a
 });
 
 
+test("real API Cashbook income form preserves full-range BIGINT input", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/cashbook");
+  await expect(page.getByRole("heading", { name: "Buku Kas", exact: true })).toBeVisible();
+  const description = "E2E-BIGINT-INCOME-" + Date.now();
+  const amount = "9223372036854775807";
+  await page.locator("#cashbook-amount").fill("9223372036854775808");
+  await page.locator("#cashbook-currency").fill("IDR");
+  await page.locator("#cashbook-account").fill("cash");
+  await page.locator("#cashbook-category").fill("e2e-bigint");
+  await page.locator("#cashbook-description").fill(description + "-overflow");
+  await page.locator("#cashbook-occurred-at").fill(new Date().toISOString().slice(0, 16));
+  await page.getByRole("button", { name: "Catat pemasukan" }).click();
+  await expect(page.locator(".auth-error")).toContainText("rentang BIGINT");
+  await expect(page.getByRole("row").filter({ hasText: description + "-overflow" })).toHaveCount(0);
+
+  await page.locator("#cashbook-amount").fill(amount);
+  await page.locator("#cashbook-description").fill(description);
+  await page.getByRole("button", { name: "Catat pemasukan" }).click();
+  const row = page.getByRole("row").filter({ hasText: description });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("9.223.372.036.854.775.807 IDR");
+});
+ 
 test("real API posts and reverses an income through the Cashbook UI", async ({ page }) => {
   await signIn(page, approverUsername);
   await page.goto("/operations/cashbook");

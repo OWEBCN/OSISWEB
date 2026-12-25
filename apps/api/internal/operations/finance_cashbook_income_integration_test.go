@@ -118,6 +118,31 @@ func TestCashbookIncomePostingIsAtomicPeriodScopedAndIdempotent(t *testing.T) {
 	if ledgerCount != 1 || eventCount != 1 || auditCount != 1 {
 		t.Fatalf("income side effects ledger/event/audit=%d/%d/%d, want 1/1/1", ledgerCount, eventCount, auditCount)
 	}
+
+	// Decimal-string input must preserve the full signed BIGINT range without
+	// passing through a browser/JSON floating-point number.
+	maximumBody := strings.Replace(body, `"amount":125000`, `"amount":"9223372036854775807"`, 1)
+	maximumBody = strings.Replace(maximumBody, "income-2026-12-24-001", "income-2026-12-24-maximum", 1)
+	maximum := call(actorID, "finance-cashbook-read-integration-session", maximumBody)
+	if maximum.Code != http.StatusCreated {
+		t.Fatalf("maximum BIGINT income status=%d body=%s, want 201", maximum.Code, maximum.Body.String())
+	}
+	var maximumAmount int64
+	if err := db.QueryRowContext(ctx, `
+		SELECT amount FROM finance.cashbook_transactions
+		WHERE period_id=$1::uuid AND idempotency_key='income-2026-12-24-maximum'
+	`, periodID).Scan(&maximumAmount); err != nil {
+		t.Fatalf("read maximum BIGINT income amount: %v", err)
+	}
+	if maximumAmount != 9223372036854775807 {
+		t.Fatalf("maximum BIGINT income amount=%d, want 9223372036854775807", maximumAmount)
+	}
+	overflowBody := strings.Replace(maximumBody, "9223372036854775807", "9223372036854775808", 1)
+	overflowBody = strings.Replace(overflowBody, "income-2026-12-24-maximum", "income-2026-12-24-overflow", 1)
+	overflow := call(actorID, "finance-cashbook-read-integration-session", overflowBody)
+	if overflow.Code != http.StatusBadRequest {
+		t.Fatalf("overflow income status=%d body=%s, want 400", overflow.Code, overflow.Body.String())
+	}
 	retry := call(actorID, "finance-cashbook-read-integration-session", body)
 	if retry.Code != http.StatusConflict {
 		t.Fatalf("duplicate income post status=%d body=%s, want 409", retry.Code, retry.Body.String())
