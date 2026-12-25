@@ -98,7 +98,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 7 | Finance | Budget amount/JSON boundaries | PR #532 merged; duplicate JSON keys ditolak pada semua tingkat objek, case-insensitive; exact-head CI 3/3 | Lanjut audit batas nominal, overflow, dan transisi revision/closeout. |
 | 8 | Finance security | Scanner worker operations | Code-level scanner ada; worker produksi/provider belum dipilih | Selesaikan runbook provider-neutral; deployment tetap menunggu pilihan infrastruktur. |
 | 9 | Finance security | Private evidence download | Route dan lifecycle ada | Audit IDOR, fresh authorization, cache/no-store, and audit event regression. |
-| 10 | Finance security | Cashbook history scope | Route history ada | Tambahkan/rekonsiliasi test cross-period transaction-ID substitution. |
+| 10 | Finance security | Cashbook history scope | PostgreSQL integration membuktikan history hanya mengembalikan event transaksi dalam periode terotorisasi; substitusi ID transaksi periode lain menghasilkan 404; response `no-store`. | PASS untuk boundary list/history yang diuji: [finance_cashbook_read_http_integration_test.go](../apps/api/internal/operations/finance_cashbook_read_http_integration_test.go). Lanjutkan audit route lain hanya jika ditemukan endpoint history baru. |
 | 11 | M2.5 | Notification center | Belum ada service/kanal yang disetujui | Definisikan ownership, privacy, retention, delivery, dedupe sebelum implementasi. |
 | 12 | M2.5 | Global search | Belum ada endpoint/index yang disetujui | Rancang scoped search dari API kanonis; tidak membuat indeks lintas izin. |
 | 13 | M2.5 | Activity feed | Belum ada API generik | Bangun allowlisted projection dari immutable events setelah visibility policy jelas. |
