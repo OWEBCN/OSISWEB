@@ -1609,3 +1609,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 
 - CI wiring: the new Cashbook BIGINT browser test is excluded from the API-less Web checks job and remains included in the dedicated real-API Browser E2E job, matching the workflow's existing separation for other API-dependent browser tests.
+
+## 25 Desember 2026 — PR #577 E2E diagnosis and retry
+
+- Exact-head run `51753096163` pada commit `d6e05f2b04539f364c0d8391c5fe796378f90c6b`: Web checks SUCCESS dan Go API/database SUCCESS, tetapi real-API Browser E2E gagal pada assertion bahwa deskripsi overflow tidak muncul di halaman. Pemeriksaan log menunjukkan validasi form memang menghasilkan pesan rentang BIGINT; assertion sebelumnya memakai `getByText` yang juga mencocokkan nilai input form, sehingga bukan bukti bahwa transaksi masuk ledger.
+- Assertion diperketat menjadi pemeriksaan baris ledger (`getByRole("row")`) agar menguji hasil bisnis yang dimaksud: tidak ada transaksi overflow tersimpan. Tidak ada perubahan perilaku aplikasi pada perbaikan assertion ini.
+- Commit perbaikan tes: `c67c06b4f6e35882fc72e7f62763cd5f2248dbba`. CI exact-head run `51753712610` queued saat pencatatan; PR #577 tetap OPEN dan belum boleh merge sampai ketiga job exact-head sukses.
+- PR #576 post-merge push run `51751696913` telah diverifikasi SUCCESS 3/3, termasuk real-API Browser E2E.
