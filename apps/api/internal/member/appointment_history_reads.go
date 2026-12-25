@@ -30,8 +30,8 @@ type appointmentHistoryResponse struct {
 }
 
 // appointmentHistory is a read-only view of appointment transitions in the
-// active organizational period. The member.read permission is checked by the
-// route middleware; this endpoint never mutates appointment or position data.
+// active or explicitly addressed archived period. The member.read permission
+// is checked by route middleware; this endpoint never mutates organization data.
 func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 	scope, ok := authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) {
