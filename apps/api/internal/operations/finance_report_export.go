@@ -116,19 +116,23 @@ func (h *Handler) exportFinanceReportVersionXLSX(w http.ResponseWriter, r *http.
 // preceded by whitespace/control characters. Signed decimal JSON numbers stay
 // numeric text; other leading plus/minus expressions are treated as formulas.
 func financeReportCSVCell(value string) string {
- trimmed := strings.TrimLeft(value, " \\t\\r\\n")
- if trimmed == "" { return value }
- first := trimmed[0]
- dangerous := first == '=' || first == '@' || first == '\\t' || first == '\\r' || first == '\\n'
- if (first == '+' || first == '-') && len(trimmed) > 1 {
-  next := trimmed[1]
-  numeric := (next >= '0' && next <= '9') || next == '.'
-  dangerous = !numeric
- } else if first == '+' || first == '-' {
-  dangerous = true
- }
- if dangerous { return "'" + value }
- return value
+	trimmed := strings.TrimLeft(value, " \t\r\n")
+	if trimmed == "" {
+		return value
+	}
+	first := trimmed[0]
+	dangerous := first == '=' || first == '@' || first == '\t' || first == '\r' || first == '\n'
+	if (first == '+' || first == '-') && len(trimmed) > 1 {
+		next := trimmed[1]
+		numeric := (next >= '0' && next <= '9') || next == '.'
+		dangerous = !numeric
+	} else if first == '+' || first == '-' {
+		dangerous = true
+	}
+	if dangerous {
+		return "'" + value
+	}
+	return value
 }
 
 func flattenFinanceReportSnapshot(rows *[][]string, path string, value any) {
