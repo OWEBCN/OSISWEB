@@ -515,6 +515,17 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	`, requestID, f.ketuaID); err != nil {
 		t.Fatalf("create archived request event: %v", err)
 	}
+
+	var otherSubmitterRequestID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO organization.member_change_requests
+			(membership_id, period_id, submitted_by, requested_changes, reason, status, submitted_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, '{"full_name":"Different submitter request"}'::jsonb,
+		        'Private request belonging to another submitter', 'awaiting_approval', CURRENT_TIMESTAMP)
+		RETURNING id::text
+	`, membershipID, archivedPeriodID, f.pembinaID).Scan(&otherSubmitterRequestID); err != nil {
+		t.Fatalf("create second submitter archived request: %v", err)
+	}
 	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", archivedPeriodID); err != nil {
 		t.Fatalf("archive historical fixture period: %v", err)
 	}
@@ -534,6 +545,36 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 		!strings.Contains(change.Body.String(), "Historical end-of-term update") ||
 		!strings.Contains(change.Body.String(), "Historical request event") {
 		t.Fatalf("authorized archived membership history status=%d body=%s", change.Code, change.Body.String())
+	}
+
+	minePath := "/api/v1/organization/periods/" + archivedPeriodID + "/member-change-requests/mine"
+	mine := f.request(t, f.ketuaID, minePath+"?limit=10&offset=0")
+	if mine.Code != http.StatusOK || !strings.Contains(mine.Body.String(), requestID) ||
+		strings.Contains(mine.Body.String(), otherSubmitterRequestID) ||
+		strings.Contains(mine.Body.String(), "Private request belonging to another submitter") {
+		t.Fatalf("archived personal history must include only the authenticated submitter's requests: status=%d body=%s", mine.Code, mine.Body.String())
+	}
+	if mine.Header().Get("Cache-Control") != "no-store" || mine.Header().Get("Pragma") != "no-cache" ||
+		!strings.Contains(mine.Body.String(), "\"total\":1") {
+		t.Fatalf("archived personal history headers/total invalid: headers=%v body=%s", mine.Header(), mine.Body.String())
+	}
+	otherMine := f.request(t, f.pembinaID, minePath)
+	if otherMine.Code != http.StatusOK || !strings.Contains(otherMine.Body.String(), otherSubmitterRequestID) ||
+		strings.Contains(otherMine.Body.String(), requestID) {
+		t.Fatalf("second submitter must see only their own archived request: status=%d body=%s", otherMine.Code, otherMine.Body.String())
+	}
+	if invalid := f.request(t, f.ketuaID, "/api/v1/organization/periods/"+f.periodID+"/member-change-requests/mine"); invalid.Code != http.StatusNotFound {
+		t.Errorf("active period must not use archived personal-history route: status=%d body=%s", invalid.Code, invalid.Body.String())
+	}
+	var draftPeriodIDForHistory string
+	if err := f.db.QueryRowContext(ctx, "SELECT period_id::text FROM organization.memberships WHERE member_id=$1::uuid", f.outsideID).Scan(&draftPeriodIDForHistory); err != nil {
+		t.Fatalf("lookup draft period for archived personal-history denial: %v", err)
+	}
+	if invalid := f.request(t, f.ketuaID, "/api/v1/organization/periods/"+draftPeriodIDForHistory+"/member-change-requests/mine"); invalid.Code != http.StatusNotFound {
+		t.Errorf("draft period must not use archived personal-history route: status=%d body=%s", invalid.Code, invalid.Body.String())
+	}
+	if invalid := f.request(t, f.ketuaID, "/api/v1/organization/periods/not-a-uuid/member-change-requests/mine"); invalid.Code != http.StatusNotFound {
+		t.Errorf("malformed period must fail closed: status=%d body=%s", invalid.Code, invalid.Body.String())
 	}
 	for name, response := range map[string]*httptest.ResponseRecorder{"appointment history": appointment, "membership history": change} {
 		if response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("Pragma") != "no-cache" {
