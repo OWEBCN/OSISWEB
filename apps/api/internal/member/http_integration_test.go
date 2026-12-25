@@ -531,10 +531,31 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	for _, path := range []string{
 		"/api/v1/organization/periods/" + archivedPeriodID + "/members/" + f.targetID + "/appointment-history",
 		"/api/v1/organization/periods/" + archivedPeriodID + "/members/" + f.targetID + "/membership-change-history",
-	} {
+	 {
 		mismatched := f.request(t, f.pembinaID, path)
 		if mismatched.Code == http.StatusOK || strings.Contains(mismatched.Body.String(), f.targetID) {
 			t.Errorf("mismatched member/period disclosed data: status=%d body=%s", mismatched.Code, mismatched.Body.String())
 		}
+	}
+}
+	// Existing executive-role authorization still requires a currently active
+	// appointment; the archive route must not silently widen Ketua access.
+	for _, path := range []string{appointmentPath, changePath} {
+		executive := f.request(t, f.ketuaID, path)
+		if executive.Code != http.StatusForbidden {
+			t.Errorf("archived read must not widen Ketua executive authority: status=%d body=%s", executive.Code, executive.Body.String())
+		}
+	}
+
+	// An explicit period path must name an archived period, not merely any
+	// period with a matching membership row.
+	var draftPeriodID string
+	if err := f.db.QueryRowContext(ctx, "SELECT period_id::text FROM organization.memberships WHERE member_id=$1::uuid", f.outsideID).Scan(&draftPeriodID); err != nil {
+		t.Fatalf("lookup draft membership period: %v", err)
+	}
+	draftPath := "/api/v1/organization/periods/" + draftPeriodID + "/members/" + f.outsideID + "/appointment-history"
+	draft := f.request(t, f.pembinaID, draftPath)
+	if draft.Code == http.StatusOK || strings.Contains(draft.Body.String(), f.outsideID) {
+		t.Errorf("draft-period history was exposed: status=%d body=%s", draft.Code, draft.Body.String())
 	}
 }
