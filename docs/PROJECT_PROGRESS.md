@@ -1582,3 +1582,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #575 post-merge push run `51749831718` SUCCESS 3/3 and progress-document commit run `51749885803` SUCCESS 3/3.
 - PR #576 (`fix(finance): accept exact full-range BIGINT amount inputs`) is open at exact head `585fd4c7b4bdf7fe1865f2dc1d8062ce6cbdba9e`; exact-head CI run `51750409369` is running. The branch accepts exact decimal strings in the Budget Line and Fund Request write APIs while preserving legacy numeric JSON clients.
 - PR #576's PostgreSQL test exercises the maximum signed BIGINT for Budget Line and string input for Fund Request. It also tests decoder rejection of overflow, decimal, exponent, empty, whitespace, null, boolean, and array inputs.
+
+
+## 25 Desember 2026 — PR #576 merged: exact full-range BIGINT write inputs
+
+- PR #576 (`https://github.com/OWEBCN/OSISWEB/pull/576`) merged ke `main` sebagai `c519a6e6b8c7198471793417a0c0f0c3548097e3` dari exact head `94fbfb3f4a56b34ba27c5c3c38549c6059a2154b`; GitHub mengonfirmasi state CLOSED dan merged.
+- Exact-head CI run `51750574776` selesai SUCCESS 3/3: Web checks (termasuk browser E2E), Go API/database, dan Browser E2E dengan Go API + PostgreSQL nyata. Langkah `Run real API browser tests` sukses.
+- Budget Line dan Fund Request kini menerima decimal-string yang presisi untuk amount write, dengan kompatibilitas JSON integer untuk klien lama. UI mengirim teks nominal mentah dan memvalidasi signed BIGINT dengan `BigInt`, tanpa melewati JavaScript `Number`. Decoder menguji endpoint signed BIGINT, overflow, decimal, exponent, dan tipe JSON yang tidak valid; PostgreSQL integration menguji Budget Line `9223372036854775807`.
+- Tidak ada business cap, schema, currency/minor-unit/rounding policy, account-code default, permission, role grant, atau payment-provider configuration yang ditambahkan.
+- Post-merge push workflow untuk merge commit belum ditemukan pada lookup pertama; verifikasi ulang sebelum menyatakan post-merge CI lulus. Backlog tetap 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE; tidak ada OWB acceptance yang dinaikkan hanya berdasarkan perbaikan batas serialisasi/input ini.
+- Progress file diperbarui setelah merge. CI commit dokumentasi dan post-merge CI PR #576 harus diverifikasi terpisah.
