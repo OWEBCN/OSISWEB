@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `530891233005acb5b846353df60f7eb528915fb3` (PR #573 merge `eff7d4781855078c4eb2cd7e177db255e40da339`; exact-head CI run `51745122484`, post-merge CI run `51745751035`, and progress-commit CI run `51745806043` each passed 3/3: Web, Go API/database, and real-API Browser E2E).
+- **Main terakhir diverifikasi:** `4f94956f79f2c24864ef0da6cdbd303e1e059200` (PR #574 merge; exact-head CI run `51746766197` passed 3/3: Web, Go API/database, and real-API Browser E2E. Post-merge push CI lookup has not yet returned a run).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -140,7 +140,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 | 49 | Finance | Fund Request approved-budget selector | PR #543 merged as `7546a5d3b17dbd610aa5ad5a8854e071a01e2da9`; exact-head run `51645261699` passed 3/3 | No draft revision selectable; requested amount remains explicit and manual-ID fallback remains available. |
 | 50 | M2.6 | Division event readiness workspace | PR #544 merged sebagai `e3fb4899a6ced76776b8a25dbabde9bbf15bffd1`; exact-head run `51646528681` dan post-merge run `51647201870` lulus 3/3 | Read-only, project-scope, no new mutation or permission. |
 | 51 | Finance | Cashbook income reversal UI | PR #545 merged as `076eeb7d12be5e76b4de07f8eb439fa942cdfd65`; income rows expose reason/time/confirmation form and call existing append-only reversal API with idempotency | Exact-head CI run `51648934995` passed 3/3 (Web, Go API/database, real-API Browser E2E). |
-| 52 | Finance | Exact Cashbook BIGINT amount serialization | PR #574 open; ledger `amount` is returned as a base-10 string; UI uses BigInt for exact display, sorting, summaries, and CSV; PostgreSQL integration fixtures cover `9007199254740993` and report aggregate `18446744073709551614` | Exact-head CI pending after final progress update; no schema, currency policy, or arbitrary amount cap changed. |
+| 52 | Finance | Exact Cashbook BIGINT amount serialization | PR #574 merged as `4f94956f79f2c24864ef0da6cdbd303e1e059200`; ledger `amount` is returned as a base-10 string; UI uses BigInt for exact display, sorting, summaries, and CSV; PostgreSQL integration fixtures cover `9007199254740993` and report aggregate `18446744073709551614` | Exact-head CI run `51746766197` passed 3/3; post-merge push CI lookup pending. No schema, currency policy, or arbitrary amount cap changed. |
 
 - Pemeriksaan 30 branch menemukan mayoritas branch lama telah tertinggal jauh dari `main`, beberapa branch duplikat/varian test, dan tidak aman di-merge langsung. Perubahan unik hanya akan dipindahkan setelah perbandingan file dan validasi ulang.
 - PR #531 telah merged untuk Cashbook income reversal. PR #532 menambahkan strict duplicate-key rejection untuk payload budget (head `1b4b2cbe`, CI berjalan). PR #533 menambahkan Cashbook UI (head `6ff45cb7`, CI berjalan). PR #530 telah menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`.
@@ -1525,3 +1525,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PostgreSQL-backed Cashbook read integration adds an isolated `vault` account entry of `9007199254740993` and asserts both `amount` and `running_balance` remain exact strings, while existing period scope and ordinary balances remain covered. Cashbook report integration adds two `BIGINT`-maximum entries and asserts `SUM(bigint)` is returned exactly as `18446744073709551614` rather than overflowing or rounding.
 - Manual-income form retains its existing safe-integer input validation; no new business maximum, currency minor-unit rule, schema change, role grant, payment-provider configuration, or financial policy is introduced.
 - PR #574 exact-head validation is pending for the final branch head; do not merge until all 3 exact-head jobs pass and PR head/base/state/mergeability are reverified.
+
+
+## 25 Desember 2026 — PR #574 merged: exact Cashbook BIGINT amounts
+
+- PR #574 merged as `4f94956f79f2c24864ef0da6cdbd303e1e059200` from exact head `8807bfec4643189fb662f674a3d7f883e25dd194`; GitHub confirms CLOSED and merged.
+- Exact-head CI run `51746766197` completed SUCCESS 3/3: Web checks, Go API/database checks, and real-API Browser E2E with PostgreSQL. The Browser E2E job completed its real-API browser test step successfully.
+- Cashbook transaction amount is serialized as an exact base-10 string. UI uses `BigInt` for formatting, sorting, summaries, and CSV. PostgreSQL integration verifies `9007199254740993` and report aggregate `18446744073709551614` exactly.
+- No schema, currency/minor-unit policy, business cap, role grants, payment provider, or finance workflow policy changed. Backlog remains 63 PASS / 537 UNVERIFIED; no additional acceptance row is promoted without item-specific evidence.
+- Post-merge push CI lookup for merge commit `4f94956f79f2c24864ef0da6cdbd303e1e059200` returned no run at the time of update; verify later before recording post-merge success. `docs/PROJECT_PROGRESS.md` remains the single progress source.
