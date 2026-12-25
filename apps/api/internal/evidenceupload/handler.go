@@ -727,26 +727,37 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"id":sessionID,"state":"completed","version_id":versionID})
 }
 
-func lockFinalizationSession(ctx context.Context, tx *sql.Tx, sessionID, token string) (string, error) {
+func lockFinalizationSession(ctx context.Context, tx *sql.Tx, sessionID, token string, allowInFlightAfterArchive bool) (string, error) {
 	var periodID string
 	if err := queryFinalizationPeriod(ctx, tx, sessionID, &periodID); err != nil {
 		return "", err
 	}
-	if err := lockWritableEvidencePeriod(ctx, tx, periodID); err != nil {
+	periodStatus, err := lockEvidencePeriod(ctx, tx, periodID)
+	if err != nil {
 		return "", err
 	}
 	var persistedToken, state string
-	err := tx.QueryRowContext(ctx, `
-		SELECT finalization_token::text,state
+	var startedAt sql.NullTime
+	err = tx.QueryRowContext(ctx, `
+		SELECT finalization_token::text,state,finalization_started_at
 		FROM finance.fund_request_evidence_upload_sessions
 		WHERE id=$1::uuid AND period_id=$2::uuid
 		FOR UPDATE
-	`, sessionID, periodID).Scan(&persistedToken, &state)
+	`, sessionID, periodID).Scan(&persistedToken, &state, &startedAt)
 	if err != nil {
 		return "", err
 	}
 	if state != "finalizing" || persistedToken != token {
 		return "", errors.New("finalization lease is not valid")
+	}
+	// Only a terminal result from the exact lease started before archival may
+	// finish after closure. Releasing a lease would make it retryable business
+	// work, so release remains forbidden once the period is archived.
+	if periodStatus == "archived" && (!allowInFlightAfterArchive || !startedAt.Valid) {
+		return "", errEvidencePeriodArchived
+	}
+	if periodStatus != "archived" && periodStatus != "active" && periodStatus != "draft" {
+		return "", errEvidencePeriodArchived
 	}
 	return periodID, nil
 }
@@ -761,7 +772,7 @@ func (h *Handler) finishFinalization(ctx context.Context, sessionID, token strin
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return err }
 	defer tx.Rollback()
-	if _, err := lockFinalizationSession(ctx, tx, sessionID, token); err != nil { return err }
+	if _, err := lockFinalizationSession(ctx, tx, sessionID, token, true); err != nil { return err }
 	if err := mutate(tx); err != nil { return err }
 	event.EntityType, event.EntityID = "finance_evidence_upload_session", sessionID
 	if err := auditlog.NewWriter(tx).Write(ctx, event); err != nil { return err }
@@ -772,7 +783,7 @@ func (h *Handler) releaseFinalizationLease(ctx context.Context, sessionID, token
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil { return err }
 	defer tx.Rollback()
-	if _, err := lockFinalizationSession(ctx, tx, sessionID, token); err != nil { return err }
+	if _, err := lockFinalizationSession(ctx, tx, sessionID, token, false); err != nil { return err }
 	result, err := tx.ExecContext(ctx, `
 		UPDATE finance.fund_request_evidence_upload_sessions
 		SET state='uploaded',finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
