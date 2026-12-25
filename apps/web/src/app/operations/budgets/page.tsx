@@ -48,6 +48,12 @@ export default function BudgetWorkspacePage() {
   const [planID, setPlanID] = useState("");
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [revisionID, setRevisionID] = useState("");
+  const [revisionOffset, setRevisionOffset] = useState(0);
+  const [revisionHasMore, setRevisionHasMore] = useState(false);
+  const revisionLoadSequence = useRef(0);
+  const [lineOffset, setLineOffset] = useState(0);
+  const [lineHasMore, setLineHasMore] = useState(false);
+  const detailLoadSequence = useRef(0);
   const [lines, setLines] = useState<Line[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [planDraft, setPlanDraft] = useState<PlanDraft>(emptyPlan);
@@ -153,29 +159,36 @@ export default function BudgetWorkspacePage() {
       if (sequence === planLoadSequence.current) setPlansLoading(false);
     }
   }, []);
-  const loadRevision = useCallback(async (targetPeriod: string, targetPlan: string) => {
-    if (!targetPeriod || !targetPlan) { setRevisions([]); setRevisionID(""); setLines([]); setEvents([]); return; }
+  const loadRevision = useCallback(async (targetPeriod: string, targetPlan: string, offset = revisionOffset) => {
+    const sequence = ++revisionLoadSequence.current;
+    if (!targetPeriod || !targetPlan) { setRevisions([]); setRevisionID(""); setRevisionHasMore(false); setLines([]); setEvents([]); return; }
     try {
-      const result = await api<ListResponse<Revision>>(path(targetPeriod, "/budgets/" + encodeURIComponent(targetPlan) + "/revisions"));
-      setRevisions(result.items); setRevisionID((current) => result.items.some((r) => r.id === current) ? current : result.items[0]?.id ?? "");
-    } catch (e) { setRevisions([]); setRevisionID(""); setLines([]); setEvents([]); setError(message(e)); }
-  }, []);
-  const loadDetails = useCallback(async (targetPeriod: string, targetRevision: string) => {
-    if (!targetPeriod || !targetRevision) { setLines([]); setEvents([]); return; }
+      const result = await api<ListResponse<Revision>>(path(targetPeriod, "/budgets/" + encodeURIComponent(targetPlan) + "/revisions?limit=100&offset=" + offset));
+      if (sequence === revisionLoadSequence.current) {
+        setRevisions(result.items); setRevisionHasMore(result.has_more === true);
+        setRevisionID((current) => result.items.some((r) => r.id === current) ? current : result.items[0]?.id ?? "");
+      }
+    } catch (e) { if (sequence === revisionLoadSequence.current) { setRevisions([]); setRevisionID(""); setRevisionHasMore(false); setLines([]); setEvents([]); setError(message(e)); } }
+  }, [revisionOffset]);
+  const loadDetails = useCallback(async (targetPeriod: string, targetRevision: string, offset = lineOffset) => {
+    const sequence = ++detailLoadSequence.current;
+    if (!targetPeriod || !targetRevision) { setLines([]); setLineHasMore(false); setEvents([]); return; }
     try {
       const [lineResult, eventResult] = await Promise.all([
-        api<ListResponse<Line>>(path(targetPeriod, "/budget-revisions/" + encodeURIComponent(targetRevision) + "/lines")),
+        api<ListResponse<Line>>(path(targetPeriod, "/budget-revisions/" + encodeURIComponent(targetRevision) + "/lines?limit=100&offset=" + offset)),
         api<ListResponse<Event>>(path(targetPeriod, "/budget-revisions/" + encodeURIComponent(targetRevision) + "/history")),
       ]);
-      setLines(lineResult.items); setEvents(eventResult.items);
-    } catch (e) { setLines([]); setEvents([]); setError(message(e)); }
-  }, []);
+      if (sequence === detailLoadSequence.current) { setLines(lineResult.items); setLineHasMore(lineResult.has_more === true); setEvents(eventResult.items); }
+    } catch (e) { if (sequence === detailLoadSequence.current) { setLines([]); setLineHasMore(false); setEvents([]); setError(message(e)); } }
+  }, [lineOffset]);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
   useEffect(() => { void loadScopeOptions(periodID); }, [periodID, loadScopeOptions]);
   useEffect(() => { setPlanID(""); setPlanOffset(0); setRevisionID(""); setLines([]); setEvents([]); setPlanSearch(""); setPlanScopeFilter("all"); setPlanStatusFilter("all"); setPlanSort("title_asc"); }, [periodID]);
   useEffect(() => { void loadPlans(periodID, planOffset); }, [periodID, planOffset, loadPlans]);
-  useEffect(() => { setRevisionID(""); void loadRevision(periodID, planID); }, [periodID, planID, loadRevision]);
-  useEffect(() => { void loadDetails(periodID, revisionID); }, [periodID, revisionID, loadDetails]);
+  useEffect(() => { setRevisionID(""); setRevisionOffset(0); }, [periodID, planID]);
+  useEffect(() => { void loadRevision(periodID, planID, revisionOffset); }, [periodID, planID, revisionOffset, loadRevision]);
+  useEffect(() => { setLineOffset(0); }, [periodID, revisionID]);
+  useEffect(() => { void loadDetails(periodID, revisionID, lineOffset); }, [periodID, revisionID, lineOffset, loadDetails]);
 
   async function refresh(targetOffset = planOffset) { await loadPlans(periodID, targetOffset); if (planID) await loadRevision(periodID, planID); if (revisionID) await loadDetails(periodID, revisionID); }
   async function mutate(action: () => Promise<unknown>, success: string, targetOffset = planOffset) {
@@ -262,7 +275,7 @@ export default function BudgetWorkspacePage() {
           </div>
           {hasMorePlans && planOffset >= 10000 && <p role="status">Batas penelusuran halaman tercapai; hubungi pengelola Finance untuk daftar yang lebih luas.</p>}
         </section>}
-        {selectedPlan && <section className="member-detail-section"><h2>{selectedPlan.title}</h2><p>{selectedPlan.description}</p><label htmlFor="budget-revision">Revisi</label><select id="budget-revision" value={revisionID} onChange={(e) => setRevisionID(e.target.value)}>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.revision_number} · {labels[r.status] ?? r.status} · {r.currency_code}</option>)}</select>
+        {selectedPlan && <section className="member-detail-section"><h2>{selectedPlan.title}</h2><p>{selectedPlan.description}</p><div className="directory-pagination"><label htmlFor="budget-revision">Revisi · Halaman {Math.floor(revisionOffset / 100) + 1} ({revisions.length} dimuat)</label><div><button type="button" onClick={() => setRevisionOffset((value) => Math.max(0,value-100))} disabled={revisionOffset===0||busy}>Revisi sebelumnya</button><button type="button" onClick={() => setRevisionOffset((value) => value+100)} disabled={!revisionHasMore||busy||revisionOffset>=10000}>Revisi berikutnya</button></div></div><select id="budget-revision" value={revisionID} onChange={(e) => setRevisionID(e.target.value)}>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.revision_number} · {labels[r.status] ?? r.status} · {r.currency_code}</option>)}</select>
           {selectedRevision && <p>Status: <strong>{labels[selectedRevision.status] ?? selectedRevision.status}</strong> · Mata uang: {selectedRevision.currency_code}</p>}
           {selectedRevision && (selectedRevision.status === "draft" || selectedRevision.status === "revision_required") && <>
             <h3>Tambah baris anggaran</h3><form className="auth-form" onSubmit={createLine}>
@@ -278,7 +291,7 @@ export default function BudgetWorkspacePage() {
           {selectedRevision?.status === "approved" || selectedRevision?.status === "rejected" ? <div><label htmlFor="revision-reason">Alasan revisi baru</label><textarea id="revision-reason" value={revisionReason} onChange={(e) => setRevisionReason(e.target.value)} /><button type="button" disabled={busy || !revisionReason.trim()} onClick={() => void mutate(async () => { await api(path(periodID, "/budgets/" + encodeURIComponent(planID) + "/revisions"), { method: "POST", body: JSON.stringify({ change_reason: revisionReason.trim() }) }); setRevisionReason(""); }, "Revisi baru dibuat.")}>Buat revisi</button></div> : null}
           {selectedRevision?.status === "submitted" && !selectedRevision.reviewed_by && <div><label htmlFor="budget-review-reason">Catatan pemeriksaan (opsional)</label><textarea id="budget-review-reason" value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} /><button type="button" disabled={busy} onClick={() => void mutate(() => api(base + "/review", { method: "POST", body: JSON.stringify({ action: "review", reason: reviewReason }) }), "Anggaran ditandai telah diperiksa.")}>Tandai diperiksa</button><button type="button" disabled={busy || !reviewReason.trim()} onClick={() => void mutate(() => api(base + "/review", { method: "POST", body: JSON.stringify({ action: "request_changes", reason: reviewReason }) }), "Perbaikan diminta.")}>Minta perbaikan</button></div>}
           {selectedRevision?.status === "submitted" && !!selectedRevision.reviewed_by && <div><label htmlFor="budget-decision-reason">Alasan keputusan (wajib jika ditolak)</label><textarea id="budget-decision-reason" value={decisionReason} onChange={(e) => setDecisionReason(e.target.value)} /><button type="button" disabled={busy} onClick={() => void mutate(() => api(base + "/decision", { method: "POST", body: JSON.stringify({ decision: "approve", reason: decisionReason }) }), "Anggaran disetujui.")}>Setujui</button><button type="button" disabled={busy || !decisionReason.trim()} onClick={() => void mutate(() => api(base + "/decision", { method: "POST", body: JSON.stringify({ decision: "reject", reason: decisionReason }) }), "Anggaran ditolak.")}>Tolak</button></div>}
-          <h3>Rincian baris</h3>{lines.length === 0 ? <p>Belum ada baris.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Baris</th><th>Kategori</th><th>Deskripsi</th><th>Nominal</th></tr></thead><tbody>{lines.map((l) => <tr key={l.id}><td>{l.line_key}</td><td>{l.category_code}</td><td>{l.description}</td><td>{new Intl.NumberFormat("id-ID").format(BigInt(l.planned_amount))} {selectedRevision?.currency_code ?? ""}</td></tr>)}</tbody></table></div>}
+          <div className="directory-pagination"><h3>Rincian baris · Halaman {Math.floor(lineOffset / 100) + 1} ({lines.length} dimuat)</h3><div><button type="button" onClick={() => setLineOffset((value) => Math.max(0,value-100))} disabled={lineOffset===0||busy}>Baris sebelumnya</button><button type="button" onClick={() => setLineOffset((value) => value+100)} disabled={!lineHasMore||busy||lineOffset>=10000}>Baris berikutnya</button></div></div>{lines.length === 0 ? <p>Belum ada baris.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Baris</th><th>Kategori</th><th>Deskripsi</th><th>Nominal</th></tr></thead><tbody>{lines.map((l) => <tr key={l.id}><td>{l.line_key}</td><td>{l.category_code}</td><td>{l.description}</td><td>{new Intl.NumberFormat("id-ID").format(BigInt(l.planned_amount))} {selectedRevision?.currency_code ?? ""}</td></tr>)}</tbody></table></div>}
           <h3>Riwayat</h3>{events.map((e) => <p key={e.id}><strong>{e.event_type}</strong> · {new Date(e.created_at).toLocaleString("id-ID")} · {e.reason || "—"}</p>)}
         </section>}
         <p className="placement-footnote">Tidak ada nominal, cadence iuran, jatuh tempo, pengecualian, denda, atau role grant yang diasumsikan. Setiap mutasi tunduk pada periode writable, separation of duties, permission API, dan audit immutable.</p>
