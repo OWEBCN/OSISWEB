@@ -113,14 +113,14 @@ export default function OperationsCashbookPage() {
     if (ledgerSort === "number_asc") return a.transaction_number - b.transaction_number || a.id.localeCompare(b.id);
     return b.occurred_at.localeCompare(a.occurred_at) || b.transaction_number - a.transaction_number || a.id.localeCompare(b.id);
   });
-  const ledgerAmountsValid = filteredEntries.every((entry) => /^\\d+$/.test(entry.amount));
+  const ledgerAmountsValid = filteredEntries.every((entry) => /^\d+$/.test(entry.amount));
   const hasLedgerFilters = ledgerSearch.trim() !== "" || ledgerDirection !== "all" || ledgerType !== "all" ||
     ledgerCurrency !== "all" || ledgerAccount !== "all" || ledgerCategory !== "all" || ledgerFrom !== "" || ledgerTo !== "";
   const ledgerSummary = filteredEntries.reduce<Record<string, { incoming: bigint; outgoing: bigint; count: number }>>((summary, entry) => {
     const currency = entry.currency_code;
     const current = summary[currency] ?? { incoming: BigInt(0), outgoing: BigInt(0), count: 0 };
     current.count += 1;
-    if (/^\\d+$/.test(entry.amount)) {
+    if (/^\d+$/.test(entry.amount)) {
       if (entry.direction === "in") current.incoming = current.incoming + BigInt(entry.amount);
       else current.outgoing = current.outgoing + BigInt(entry.amount);
     }
