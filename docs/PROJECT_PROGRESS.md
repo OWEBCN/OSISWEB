@@ -1568,3 +1568,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Dua run perantara menemukan dan memperbaiki (a) target TS yang tidak mendukung literal `0n`—diganti `BigInt(0)`—dan (b) fixture besar yang dipakai bersama tes laporan/pencairan; fixture diisolasi agar perilaku laporan dan pencairan tetap menguji nominal normal. Run final di atas lulus.
 - Tidak ada perubahan schema, business amount cap, currency/minor-unit atau rounding policy, account-code default, permission, role grant, atau payment-provider configuration. Form input tetap memiliki safe-integer validation yang sudah ada; penerimaan full-int64 via browser belum diubah. OWB-163..168, OWB-171..176, dan OWB-179 tetap UNVERIFIED secara keseluruhan karena acceptance sign/currency/rounding/idempotency/reversal/audit/privacy belum seluruhnya dibuktikan oleh perubahan ini.
 - Post-merge push CI run `51749831718` queued pada saat pencatatan; hasilnya harus diverifikasi sebelum menyatakan post-merge pipeline lulus.
+
+
+## 25 Desember 2026 — Follow-up candidate: exact full-range BIGINT write inputs
+
+- PR #575 closed the read-side precision gap. Follow-up source review identified that Budget Line and Fund Request web forms still converted entered amount text through JavaScript `Number` and rejected values above `Number.MAX_SAFE_INTEGER`, despite the API/database using signed `BIGINT`.
+- Candidate branch `fix/finance-bigint-write-inputs` adds a strict JSON integer decoder accepting legacy numeric JSON and exact decimal strings, sends input strings from both web forms, and validates the signed `BIGINT` range using `BigInt` without a business amount cap. PostgreSQL integration coverage checks the maximum signed BIGINT for Budget Line and decimal-string Fund Request input.
+- No currency/minor-unit or rounding policy, schema, account code, role grant, or payment provider is changed. Exact-head CI is required before merge.
