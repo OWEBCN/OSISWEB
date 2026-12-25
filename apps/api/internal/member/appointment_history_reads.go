@@ -24,6 +24,9 @@ type appointmentHistoryItem struct {
 type appointmentHistoryResponse struct {
 	MemberID string                  `json:"member_id"`
 	Items    []appointmentHistoryItem `json:"items"`
+	Limit    int                     `json:"limit"`
+	Offset   int                     `json:"offset"`
+	Total    int                     `json:"total"`
 }
 
 // appointmentHistory is a read-only view of appointment transitions in the
@@ -41,10 +44,32 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound)
 		return
 	}
-
-	var result appointmentHistoryResponse
-	result.MemberID = memberID
-	result.Items = make([]appointmentHistoryItem, 0)
+	limit, err := boundedInt(r.URL.Query().Get("limit"), 100, 1, 100)
+	if err != nil {
+		writeError(w, http.StatusBadRequest)
+		return
+	}
+	offset, err := boundedInt(r.URL.Query().Get("offset"), 0, 0, 10000)
+	if err != nil {
+		writeError(w, http.StatusBadRequest)
+		return
+	}
+	var total int
+	if err := h.db.QueryRowContext(r.Context(), `
+		SELECT COUNT(*)
+		FROM organization.memberships ms
+		JOIN organization.periods p ON p.id=ms.period_id AND (($3::boolean AND p.status='archived') OR (NOT $3::boolean AND p.status='active'))
+		JOIN organization.member_appointments ap ON ap.membership_id=ms.id AND ap.period_id=ms.period_id
+		JOIN organization.positions pos ON pos.id=ap.position_id AND pos.period_id=ap.period_id
+		WHERE ms.member_id=$1::uuid AND ms.period_id=$2::uuid
+		  AND ($3::boolean OR (ms.status='active'
+		    AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		    AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)))
+	`, memberID, scope.PeriodID, archivedRead).Scan(&total); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	result := appointmentHistoryResponse{MemberID: memberID, Items: make([]appointmentHistoryItem, 0), Limit: limit, Offset: offset, Total: total}
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT ap.id::text, ap.public_code, pos.id::text, pos.name,
 		       div.id::text, div.name, ap.status, ap.starts_on, ap.ends_on
@@ -61,7 +86,8 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		    AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
 		    AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)))
 		ORDER BY ap.starts_on ASC NULLS FIRST, ap.id
-	`, memberID, scope.PeriodID, archivedRead)
+		LIMIT $4 OFFSET $5
+	`, memberID, scope.PeriodID, archivedRead, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
