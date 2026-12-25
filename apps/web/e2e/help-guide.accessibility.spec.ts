@@ -16,8 +16,9 @@ test("usage guide exposes named navigation and keyboard-operable sections", asyn
   await expect(loginSection).toHaveAttribute("open", "");
   await expect(loginSection.getByRole("link", { name: "Buka halaman masuk →" })).toBeVisible();
 
-  const guideLinks = page.getByRole("link");
-  await expect(guideLinks.filter({ hasText: "Buka direktori anggota" })).toHaveAttribute("href", "/organization/members");
+  const memberSection = page.locator("details#anggota");
+  await memberSection.locator("summary").click();
+  await expect(memberSection.getByRole("link", { name: "Buka direktori anggota →" })).toHaveAttribute("href", "/organization/members");
 });
 
 test("guide sections remain discoverable without opening disclosures", async ({ page }) => {
