@@ -54,14 +54,14 @@ func TestCashbookIncomeConcurrentIdempotencyCreatesOneLedgerEventAndAudit(t *tes
 
 	const idempotencyKey = "cashbook-income-concurrent-" + "integration"
 	body := `{"amount":"125000","currency_code":"IDR","account_code":"cash-main","category_code":"donation","description":"Concurrent income idempotency test","occurred_at":"2026-12-26T10:30:00Z","idempotency_key":"` + idempotencyKey + `"}`
+	h, err := NewHandler(db, cashbookReadIntegrationSession{userID: actorID},
+		authz.NewService(db), func(next http.Handler) http.Handler { return next })
+	if err != nil {
+		t.Fatalf("create concurrent income handler: %v", err)
+	}
+	mux := http.NewServeMux()
+	h.Register(mux)
 	call := func() *httptest.ResponseRecorder {
-		h, err := NewHandler(db, cashbookReadIntegrationSession{userID: actorID},
-			authz.NewService(db), func(next http.Handler) http.Handler { return next })
-		if err != nil {
-			t.Fatalf("create concurrent income handler: %v", err)
-		}
-		mux := http.NewServeMux()
-		h.Register(mux)
 		req := httptest.NewRequest(http.MethodPost,
 			"/api/v1/operations/periods/"+periodID+"/cashbook/income", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
