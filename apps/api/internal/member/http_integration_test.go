@@ -453,7 +453,7 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 		t.Fatalf("create active period fixture: %v", err)
 	}
 
-	memberCode := fmt.Sprintf("member_archive_%d", time.Now().UnixNano())
+	memberCode := fmt.Sprintf("m_%d", time.Now().UnixNano())
 	var archivedMemberID string
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO organization.members (member_number, full_name, status)
