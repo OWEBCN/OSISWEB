@@ -6,7 +6,7 @@ Proposal only. No schema migration, endpoint, UI, role grant, or production beha
 
 The current `organization.periods` table contains `starts_on`, optional `ends_on`, `status` (`draft`, `active`, `archived`), and created/updated timestamps. It does not contain a dedicated close timestamp or a recorded closing actor. An archive status alone is therefore not a reliable retention clock.
 
-This proposal exists to provide an authoritative basis for the approved financial-evidence retention policy: retain evidence for at least five years after the owning period closes.
+This lifecycle design records the approved financial-evidence retention policy: retain evidence for at least five years after the owning period closes. Retention countdown for legacy archived periods without an evidence-backed close timestamp remains unresolved.
 
 ## Recommended model
 
@@ -50,7 +50,7 @@ If an error is discovered after closure, handle it through a separately authoriz
 
 The actor must be derived from the authenticated server session and checked against the approved role at execution time. Record the actual actor in `closed_by` and the immutable closure audit event. Do not accept an actor identity from the client payload.
 
-Do not grant a new permission to Admin or another role by inference. Map the approved Ketua OSIS and Pembina authority to the narrowest existing authorization mechanism; if the current catalog cannot express it, pause for an explicit permission decision rather than broadening unrelated access.
+The approved Ketua OSIS and Pembina authority is implemented through the narrow dedicated `organization.period.close` permission. It is granted only to `ketua_osis` and `pembina`; Admin, Wakil, and other roles are deliberately excluded.
 
 ## Audit
 
