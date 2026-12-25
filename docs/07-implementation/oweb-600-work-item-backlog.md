@@ -238,7 +238,7 @@
 | OWB-197 | Reconciliation, summaries, and finance reporting | Verify append-only correction/reversal without rewriting original entries; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
 | OWB-198 | Reconciliation, summaries, and finance reporting | Verify source-to-ledger linkage and referential integrity; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
 | OWB-199 | Reconciliation, summaries, and finance reporting | Verify audit actor, immutable event, and failed-audit rollback; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
-| OWB-200 | Reconciliation, summaries, and finance reporting | Verify private response/cache policy and report scope isolation; record code/test/evidence and fix only a proven gap. | [ ] UNVERIFIED |
+| OWB-200 | Reconciliation, summaries, and finance reporting | Verify private response/cache policy and report scope isolation; record code/test/evidence and fix only a proven gap. | [x] PASS — PostgreSQL-backed Budget vs Actual report integration verifies `Cache-Control: no-store`, 403 for a user assigned only to a different period, 403 for an unassigned period, and exact currency/category matching across IDR/USD with reversal-aware actual totals. PR #562 exact-head CI run `51734774102` passed all 3 jobs. Evidence: [finance_budget_actual_report_integration_test.go#L16-L85](../../apps/api/internal/operations/finance_budget_actual_report_integration_test.go#L16-L85), [finance_budget_actual_report.go#L13-L110](../../apps/api/internal/operations/finance_budget_actual_report.go#L13-L110), [PR #562](https://github.com/OWEBCN/OSISWEB/pull/562). |
 
 ## Lane F — Evidence upload, storage & malware scanning
 
