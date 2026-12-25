@@ -6,7 +6,7 @@ import type { FormEvent } from "react";
 type Period = { id: string; period_code: string; name: string; starts_on: string; ends_on?: string; status: string };
 type CashbookEntry = {
   id: string; transaction_number: number; transaction_type: string; direction: "in" | "out";
-  amount: number; currency_code: string; account_code: string; category_code: string;
+  amount: string; currency_code: string; account_code: string; category_code: string;
   description: string; occurred_at: string; created_by: string; created_at: string;
   running_balance: string; source_fund_request_id?: string; reverses_transaction_id?: string;
 };
@@ -46,9 +46,14 @@ function formatDate(value: string): string {
   if (!Number.isFinite(date.getTime())) return value;
   return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
-function formatAmount(value: number | string, currency: string): string {
-  const numeric = typeof value === "string" ? Number(value) : value;
-  return new Intl.NumberFormat("id-ID").format(numeric) + " " + currency;
+function formatAmount(value: number | string | bigint, currency: string): string {
+  const integer = typeof value === "bigint" ? value : BigInt(value);
+  return new Intl.NumberFormat("id-ID").format(integer) + " " + currency;
+}
+function compareIntegerStrings(a: string, b: string): number {
+  const left = BigInt(a);
+  const right = BigInt(b);
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 function errorMessage(cause: unknown): string {
   if (!(cause instanceof ApiError)) return "Terjadi gangguan jaringan. Coba muat ulang.";
@@ -103,27 +108,21 @@ export default function OperationsCashbookPage() {
       (!ledgerTo || (date !== "" && date <= ledgerTo));
   }).sort((a, b) => {
     if (ledgerSort === "oldest") return a.occurred_at.localeCompare(b.occurred_at) || a.transaction_number - b.transaction_number || a.id.localeCompare(b.id);
-    if (ledgerSort === "amount_desc") return b.amount - a.amount || b.transaction_number - a.transaction_number || a.id.localeCompare(b.id);
-    if (ledgerSort === "amount_asc") return a.amount - b.amount || a.transaction_number - b.transaction_number || a.id.localeCompare(b.id);
+    if (ledgerSort === "amount_desc") return compareIntegerStrings(b.amount, a.amount) || b.transaction_number - a.transaction_number || a.id.localeCompare(b.id);
+    if (ledgerSort === "amount_asc") return compareIntegerStrings(a.amount, b.amount) || a.transaction_number - b.transaction_number || a.id.localeCompare(b.id);
     if (ledgerSort === "number_asc") return a.transaction_number - b.transaction_number || a.id.localeCompare(b.id);
     return b.occurred_at.localeCompare(a.occurred_at) || b.transaction_number - a.transaction_number || a.id.localeCompare(b.id);
   });
-  const ledgerAmountsSafe = filteredEntries.every((entry) => Number.isSafeInteger(entry.amount) && entry.amount >= 0);
+  const ledgerAmountsValid = filteredEntries.every((entry) => /^\d+$/.test(entry.amount));
   const hasLedgerFilters = ledgerSearch.trim() !== "" || ledgerDirection !== "all" || ledgerType !== "all" ||
     ledgerCurrency !== "all" || ledgerAccount !== "all" || ledgerCategory !== "all" || ledgerFrom !== "" || ledgerTo !== "";
-  const ledgerSummary = filteredEntries.reduce<Record<string, { incoming: number; outgoing: number; count: number; precisionSafe: boolean }>>((summary, entry) => {
+  const ledgerSummary = filteredEntries.reduce<Record<string, { incoming: bigint; outgoing: bigint; count: number }>>((summary, entry) => {
     const currency = entry.currency_code;
-    const current = summary[currency] ?? { incoming: 0, outgoing: 0, count: 0, precisionSafe: true };
+    const current = summary[currency] ?? { incoming: BigInt(0), outgoing: BigInt(0), count: 0 };
     current.count += 1;
-    if (!Number.isSafeInteger(entry.amount) || entry.amount < 0) current.precisionSafe = false;
-    else if (entry.direction === "in") {
-      const total = current.incoming + entry.amount;
-      if (Number.isSafeInteger(total)) current.incoming = total;
-      else current.precisionSafe = false;
-    } else {
-      const total = current.outgoing + entry.amount;
-      if (Number.isSafeInteger(total)) current.outgoing = total;
-      else current.precisionSafe = false;
+    if (/^\d+$/.test(entry.amount)) {
+      if (entry.direction === "in") current.incoming = current.incoming + BigInt(entry.amount);
+      else current.outgoing = current.outgoing + BigInt(entry.amount);
     }
     summary[currency] = current;
     return summary;
@@ -298,7 +297,7 @@ export default function OperationsCashbookPage() {
             <div className="directory-summary" aria-label="Ringkasan transaksi terlihat">
               <p>Dimuat: <strong>{entries.length}</strong> · Ditampilkan: <strong>{filteredEntries.length}</strong></p>
               {Object.entries(ledgerSummary).sort(([a], [b]) => a.localeCompare(b)).map(([currency, summary]) => (
-                <p key={currency}>{currency} · {summary.count} transaksi · {summary.precisionSafe ? <>Masuk {formatAmount(summary.incoming, currency)} · Keluar {formatAmount(summary.outgoing, currency)}</> : "Total tidak ditampilkan karena nominal melampaui presisi integer browser."}</p>
+                <p key={currency}>{currency} · {summary.count} transaksi · Masuk {formatAmount(summary.incoming, currency)} · Keluar {formatAmount(summary.outgoing, currency)}</p>
               ))}
             </div>
             <div className="auth-form" aria-label="Filter transaksi buku kas">
@@ -311,9 +310,9 @@ export default function OperationsCashbookPage() {
               <label htmlFor="cashbook-from">Dari tanggal</label><input id="cashbook-from" type="date" value={ledgerFrom} onChange={(event) => setLedgerFrom(event.target.value)} />
               <label htmlFor="cashbook-to">Sampai tanggal</label><input id="cashbook-to" type="date" value={ledgerTo} onChange={(event) => setLedgerTo(event.target.value)} />
               <label htmlFor="cashbook-sort">Urutkan</label><select id="cashbook-sort" value={ledgerSort} onChange={(event) => setLedgerSort(event.target.value)}><option value="newest">Terbaru</option><option value="oldest">Terlama</option><option value="amount_desc">Nominal terbesar</option><option value="amount_asc">Nominal terkecil</option><option value="number_asc">Nomor transaksi</option></select>
-              <div><button type="button" onClick={resetLedgerFilters}>Reset filter</button><button type="button" onClick={exportLedgerCSV} disabled={filteredEntries.length === 0 || !ledgerAmountsSafe}>Ekspor CSV ({filteredEntries.length})</button></div>
+              <div><button type="button" onClick={resetLedgerFilters}>Reset filter</button><button type="button" onClick={exportLedgerCSV} disabled={filteredEntries.length === 0 || !ledgerAmountsValid}>Ekspor CSV ({filteredEntries.length})</button></div>
             </div>
-            {!ledgerAmountsSafe && filteredEntries.length > 0 && <p role="alert">Ekspor dinonaktifkan karena ada nominal di luar presisi integer aman browser.</p>}
+            {!ledgerAmountsValid && filteredEntries.length > 0 && <p role="alert">Ekspor dinonaktifkan karena format nominal transaksi tidak valid.</p>}
             {loadingEntries ? <p role="status">Memuat transaksi…</p> : entries.length === 0 && !hasLedgerFilters ? (
               <p className="directory-empty">Belum ada transaksi pada periode ini.</p>
             ) : filteredEntries.length === 0 ? (

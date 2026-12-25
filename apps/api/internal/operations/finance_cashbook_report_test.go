@@ -115,6 +115,19 @@ func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
 		t.Fatalf("create USD income: %v", err)
 	}
 	createCashbookIncomeFixture(t, db, otherPeriodID, otherID, "report_other_"+suffix, "Other period income", 999, now)
+	// PostgreSQL SUM(bigint) must remain exact when a per-currency report
+	// aggregate exceeds the signed BIGINT range.
+	for index, occurredAt := range []time.Time{now.Add(-40 * time.Minute), now.Add(-35 * time.Minute)} {
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO finance.cashbook_transactions(
+				period_id,transaction_type,direction,amount,currency_code,account_code,
+				category_code,description,occurred_at,idempotency_key,created_by
+			) VALUES($1::uuid,'income','in',9223372036854775807,'XTS','vault','precision',
+				'Large exact aggregate',$2,$3,$4::uuid)
+		`, periodID, occurredAt, fmt.Sprintf("report_bigint_%d_%s", index, suffix), ownerID); err != nil {
+			t.Fatalf("create large exact aggregate row %d: %v", index, err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO finance.cashbook_transactions(
 			period_id,transaction_type,direction,amount,currency_code,account_code,
@@ -176,13 +189,13 @@ func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
 		Monthly []struct { Month string `json:"month"`; Currency string `json:"currency_code"`; Amount string `json:"amount"` } `json:"by_month"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil { t.Fatalf("decode report: %v", err) }
-	if payload.PeriodID != periodID || len(payload.Totals) != 3 || len(payload.Breakdown) != 3 || len(payload.Monthly) != 3 {
+	if payload.PeriodID != periodID || len(payload.Totals) != 4 || len(payload.Breakdown) != 4 || len(payload.Monthly) != 4 {
 		t.Fatalf("unexpected report dimensions: period=%s totals=%+v breakdown=%+v monthly=%+v", payload.PeriodID, payload.Totals, payload.Breakdown, payload.Monthly)
 	}
 	got := map[string]string{}
 	for _, row := range payload.Totals { got[row.Currency+":"+row.Direction] = row.Amount }
-	if got["IDR:in"] != "300" || got["IDR:out"] != "50" || got["USD:in"] != "300" {
-		t.Fatalf("currency/direction totals=%v, want IDR in=300, IDR out=50, USD in=300", got)
+	if got["IDR:in"] != "300" || got["IDR:out"] != "50" || got["USD:in"] != "300" || got["XTS:in"] != "18446744073709551614" {
+		t.Fatalf("currency/direction totals=%v, want IDR in=300, IDR out=50, USD in=300, XTS in=18446744073709551614", got)
 	}
 	// The exact aggregate dimensions and amounts above prove that no
 	// other-period transaction contributes to this report. Do not search the
@@ -194,7 +207,7 @@ func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
 	if err := json.Unmarshal(filtered.Body.Bytes(), &filteredPayload); err != nil { t.Fatal(err) }
 	filteredTotals := map[string]string{}
 	for _, row := range filteredPayload.Totals { filteredTotals[row.Currency+":"+row.Direction] = row.Amount }
-	if filteredTotals["IDR:in"] != "200" || filteredTotals["IDR:out"] != "50" || filteredTotals["USD:in"] != "300" {
+	if filteredTotals["IDR:in"] != "200" || filteredTotals["IDR:out"] != "50" || filteredTotals["USD:in"] != "300" || filteredTotals["XTS:in"] != "18446744073709551614" {
 		t.Fatalf("filtered totals=%v, want older IDR income excluded", filteredTotals)
 	}
 	invalid := call(path+"?from=invalid")

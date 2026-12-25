@@ -66,6 +66,17 @@ func TestCashbookListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
 	firstID := createCashbookIncomeFixture(t, db, periodID, ownerID, "cb_read_a1_"+suffix, "First period-A income", 100, now.Add(-2*time.Minute))
 	secondID := createCashbookIncomeFixture(t, db, periodID, ownerID, "cb_read_a2_"+suffix, "Second period-A income", 200, now.Add(-time.Minute))
 	unrelatedID := createCashbookIncomeFixture(t, db, unrelatedPeriodID, otherPeriodUserID, "cb_read_b_"+suffix, "Unrelated period-B income", 999, now)
+	var highPrecisionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'income','in',9007199254740993,'IDR','vault','donation',
+			'Above JavaScript safe integer', $2, $3, $4::uuid)
+		RETURNING id::text
+	`, periodID, now.Add(time.Minute), "cb_read_high_precision_"+suffix, ownerID).Scan(&highPrecisionID); err != nil {
+		t.Fatalf("create high-precision cashbook income fixture: %v", err)
+	}
 
 	var roleID, readPermissionID string
 	if err := db.QueryRowContext(ctx, `
@@ -134,7 +145,7 @@ func TestCashbookListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
 	var listPayload struct {
 		Items []struct {
 			ID              string `json:"id"`
-			Amount          int64  `json:"amount"`
+			Amount          string `json:"amount"`
 			RunningBalance  string `json:"running_balance"`
 			AccountCode     string `json:"account_code"`
 			CurrencyCode    string `json:"currency_code"`
@@ -143,11 +154,12 @@ func TestCashbookListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
 	if err := json.Unmarshal(listed.Body.Bytes(), &listPayload); err != nil {
 		t.Fatalf("decode cashbook list: %v", err)
 	}
-	if len(listPayload.Items) != 2 || listPayload.Items[0].ID != secondID ||
-		listPayload.Items[0].Amount != 200 || listPayload.Items[0].RunningBalance != "300" ||
-		listPayload.Items[1].ID != firstID || listPayload.Items[1].Amount != 100 ||
-		listPayload.Items[1].RunningBalance != "100" {
-		t.Fatalf("period-A cashbook rows=%+v, want two ordered entries with balances 300 and 100", listPayload.Items)
+	if len(listPayload.Items) != 3 || listPayload.Items[0].ID != highPrecisionID ||
+		listPayload.Items[0].Amount != "9007199254740993" || listPayload.Items[0].RunningBalance != "9007199254740993" ||
+		listPayload.Items[1].ID != secondID || listPayload.Items[1].Amount != "200" || listPayload.Items[1].RunningBalance != "300" ||
+		listPayload.Items[2].ID != firstID || listPayload.Items[2].Amount != "100" ||
+		listPayload.Items[2].RunningBalance != "100" {
+		t.Fatalf("period-A cashbook rows=%+v, want exact string amounts including a value above JavaScript safe integer", listPayload.Items)
 	}
 	if strings.Contains(listed.Body.String(), unrelatedID) {
 		t.Fatalf("cashbook list leaked unrelated-period transaction ID: %s", listed.Body.String())
