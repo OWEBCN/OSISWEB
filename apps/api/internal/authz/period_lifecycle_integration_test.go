@@ -21,12 +21,24 @@ func TestArchivedOrganizationPeriodCannotBeReopened(t *testing.T) {
 		t.Fatalf("create draft period: %v", err)
 	}
 
+	// A draft period cannot be closed. Closure requires an active period
+	// and paired, authoritative metadata supplied by the close service.
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
+	`, periodID); err == nil {
+		t.Fatal("draft period must not transition directly to archived")
+	}
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE organization.periods SET status='active' WHERE id=$1::uuid
+	`, periodID); err != nil {
+		t.Fatalf("activate test period: %v", err)
+	}
 	if _, err := f.db.ExecContext(ctx, `
 		UPDATE organization.periods
-		SET status='archived'
+		SET status='archived', closed_at=clock_timestamp(), closed_by=$2::uuid
 		WHERE id=$1::uuid
-	`, periodID); err != nil {
-		t.Fatalf("archive test period: %v", err)
+	`, periodID, f.userID); err != nil {
+		t.Fatalf("archive active test period with closure metadata: %v", err)
 	}
 
 	for _, nextStatus := range []string{"active", "draft"} {
