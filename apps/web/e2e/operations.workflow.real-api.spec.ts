@@ -1169,3 +1169,13 @@ test("real API budget plan workspace filters, summaries, sorting, reset, and CSV
     expect(csv).toContain("Kunci anggaran");
   }
 });
+
+
+test("real API renders the versioned Finance report workflow for an authorized period", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/finance/report-workflow");
+  await expect(page.getByRole("heading", { name: "Workflow Laporan Keuangan" })).toBeVisible();
+  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Daftar laporan" })).toBeVisible();
+  await expect(page.getByText("Belum ada laporan pada periode ini.")).toBeVisible();
+});
