@@ -1784,3 +1784,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - No API, schema, permission, role, data-access, AI provider/action, mascot identity, training/certification, or persisted learning-progress changes.
 - Post-merge push CI for merge SHA `cfcd2682bd3f2be5fe362563441e02b8eb07629e` was not returned by the immediate lookup; post-merge CI is unverified and must be checked again.
 - Milestone M4 remains in progress: this is only the static usage-guide slice, not AI Assistant or PWA. Overall OWEB and Finance MVP remain incomplete. Midtrans stays deferred; dues values and rules remain configurable pending policy decisions. Backlog remains 600 items / 69 PASS / 531 UNVERIFIED until separately reconciled with new acceptance evidence.
+
+
+## 25 Desember 2026 — CI pascamerge PR #590 dan progress snapshot
+
+- PR #590 merge commit `cfcd2682bd3f2be5fe362563441e02b8eb07629e`: exact-head run `51815745567` SUCCESS 3/3. Post-merge push run `51816499253` masih berjalan pada pemeriksaan terakhir: Web SUCCESS; Go API/database menjalankan test; real API/PostgreSQL Browser E2E menjalankan browser tests. Belum 3/3.
+- Pembaruan dokumen progres commit `3edacbdcbf7d55df6661663600a263c3748bfa3c` memicu push run `51816526596`: Web checks telah selesai; Go API/database menjalankan test; Browser E2E sedang menerapkan migrasi. Belum 3/3.
+- Tidak ada PR terbuka pada pemeriksaan terakhir. Jangan membuat klaim post-merge CI selesai sebelum dua run ini selesai.
+- Audit lanjutan menegaskan archive browser umum tidak boleh dibangun dengan menghapus filter active-period dari endpoint lama. Harus ada period-addressed route, exact membership/resource binding, existing permission scope, pagination stabil, dan UI hanya atas data yang memang diizinkan. Period list API dan review queue arsip belum tersedia/diotorisasi.
+- Finance closeout/handover, bank reconciliation, dan period closure tetap tidak aman untuk diaktifkan tanpa policy/authority/trusted Pembina provenance serta bukti writer/worker/database boundary. Midtrans tetap deferred; dues policy tetap configurable dan belum ditetapkan.
