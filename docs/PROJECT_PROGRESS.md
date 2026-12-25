@@ -1861,3 +1861,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - After PR #597 exact-head CI passed 3/3 and merged, the specific acceptance unit **OWB-222** (terminal in-flight scanner exception for the exact valid lease in the finalization-lease lane) was reviewed and promoted from UNVERIFIED to PASS with direct PostgreSQL integration evidence and the merged PR link.
 - Recounted the 600 unique backlog table rows (not historical prose): **70 PASS / 530 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**. This is one row-level acceptance promotion, not a claim that all evidence upload, ClamAV, private-download, retention, or production-operation requirements are complete.
 - The same underlying behavior remains separately tracked in other work items only where their scope includes additional adapter, byte-validation, privacy, or deployment criteria; those rows were not promoted by inference.
+
+
+## 26 Desember 2026 — evidence validation acceptance review
+
+- A separate row-by-row source/test review promoted **OWB-217** and **OWB-218** to PASS. The evidence verifies the 5,000,000-byte limit including unknown Content-Length, PDF/JPEG/PNG allowlist, exact-byte media detection and SHA-256, empty/oversized rejection, spoofed media rejection, malformed PDF/PNG rejection, image decode/dimension bounds, and that only inspected bytes reach the scanner.
+- Evidence is in `apps/api/internal/evidenceupload/handler_test.go`, `apps/api/internal/objectstorage/content_inspection.go`, `apps/api/internal/objectstorage/content_inspection_test.go`, and `apps/api/internal/evidencescan/approved_pipeline.go`; exact-head PR #597 CI run `51819507934` passed all 3 jobs and PR #597 is merged.
+- Recounted the 600 unique backlog table rows: **72 PASS / 528 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**. No additional upload authorization, private download, object reconciliation, ClamAV deployment, or production infrastructure rows were promoted by inference.
