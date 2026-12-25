@@ -19,12 +19,26 @@ func archivePeriodFixtureTx(ctx context.Context, tx *sql.Tx, periodID string) er
 	if status == "archived" {
 		return nil
 	}
+	var displacedActiveID sql.NullString
 	if status == "draft" {
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE organization.periods SET status='draft'
+		// Some test suites share one dedicated database and retain a separate
+		// active fixture period. Temporarily move that period to draft inside
+		// this transaction, promote the target, then restore it after closure.
+		if err := tx.QueryRowContext(ctx, `
+			SELECT id::text FROM organization.periods
 			WHERE status='active' AND id<>$1::uuid
-		`, periodID); err != nil {
-			return fmt.Errorf("free active period slot for test fixture: %w", err)
+			ORDER BY starts_on DESC,period_code DESC
+			LIMIT 1 FOR UPDATE
+		`, periodID).Scan(&displacedActiveID); err != nil && err != sql.ErrNoRows {
+			return fmt.Errorf("resolve active period fixture: %w", err)
+		}
+		if displacedActiveID.Valid {
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE organization.periods SET status='draft'
+				WHERE id=$1::uuid AND status='active'
+			`, displacedActiveID.String); err != nil {
+				return fmt.Errorf("free active period slot for test fixture: %w", err)
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE organization.periods SET status='active'
@@ -43,6 +57,14 @@ func archivePeriodFixtureTx(ctx context.Context, tx *sql.Tx, periodID string) er
 		WHERE id=$1::uuid AND status='active'
 	`, periodID); err != nil {
 		return fmt.Errorf("archive test fixture period: %w", err)
+	}
+	if displacedActiveID.Valid {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE organization.periods SET status='active'
+			WHERE id=$1::uuid AND status='draft'
+		`, displacedActiveID.String); err != nil {
+			return fmt.Errorf("restore active period fixture: %w", err)
+		}
 	}
 	return nil
 }
