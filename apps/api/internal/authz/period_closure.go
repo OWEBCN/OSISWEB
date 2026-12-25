@@ -40,33 +40,30 @@ func (s *AssignmentService) ClosePeriod(ctx context.Context, actorUserID, period
 	defer func() { _ = tx.Rollback() }()
 
 	var status string
-	err = tx.QueryRowContext(auditCtx,
-		"SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE", periodID,
-	).Scan(&status)
+	var closedBy sql.NullString
+	err = tx.QueryRowContext(auditCtx, `
+		SELECT status, closed_by::text FROM organization.periods WHERE id=$1::uuid FOR UPDATE
+	`, periodID).Scan(&status, &closedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, ErrPeriodNotFound
 	}
 	if err != nil {
 		return time.Time{}, fmt.Errorf("lock organization period for closure: %w", err)
 	}
-	if status != "active" {
+
+	// The original closer receives a stable conflict on retry even though
+	// executive authorization is intentionally limited to active appointments.
+	if status == "archived" && closedBy.Valid && closedBy.String == actorUserID {
 		event := auditlog.EventFromContext(auditCtx, "organization.period.close.denied", auditlog.OutcomeDenied)
 		event.EntityType, event.EntityID = "organization_period", periodID
-		if status == "archived" {
-			event.ReasonCode = "period_already_closed"
-		} else {
-			event.ReasonCode = "period_not_active"
-		}
+		event.ReasonCode = "period_already_closed"
 		if err := auditlog.NewWriter(tx).Write(auditCtx, event); err != nil {
-			return time.Time{}, fmt.Errorf("audit invalid period closure state: %w", err)
+			return time.Time{}, fmt.Errorf("audit duplicate period closure: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
-			return time.Time{}, fmt.Errorf("commit invalid period closure audit: %w", err)
+			return time.Time{}, fmt.Errorf("commit duplicate period closure audit: %w", err)
 		}
-		if status == "archived" {
-			return time.Time{}, ErrPeriodAlreadyClosed
-		}
-		return time.Time{}, ErrPeriodNotActive
+		return time.Time{}, ErrPeriodAlreadyClosed
 	}
 
 	decision, err := s.authorization.evaluate(
@@ -87,6 +84,25 @@ func (s *AssignmentService) ClosePeriod(ctx context.Context, actorUserID, period
 			return time.Time{}, fmt.Errorf("commit denied period closure audit: %w", err)
 		}
 		return time.Time{}, ErrPeriodCloseDenied
+	}
+	if status != "active" {
+		event := auditlog.EventFromContext(auditCtx, "organization.period.close.denied", auditlog.OutcomeDenied)
+		event.EntityType, event.EntityID = "organization_period", periodID
+		if status == "archived" {
+			event.ReasonCode = "period_already_closed"
+		} else {
+			event.ReasonCode = "period_not_active"
+		}
+		if err := auditlog.NewWriter(tx).Write(auditCtx, event); err != nil {
+			return time.Time{}, fmt.Errorf("audit invalid period closure state: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return time.Time{}, fmt.Errorf("commit invalid period closure audit: %w", err)
+		}
+		if status == "archived" {
+			return time.Time{}, ErrPeriodAlreadyClosed
+		}
+		return time.Time{}, ErrPeriodNotActive
 	}
 
 	var closedAt time.Time
