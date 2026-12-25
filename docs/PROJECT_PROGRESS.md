@@ -1883,3 +1883,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Row-level review promoted **OWB-219** and **OWB-220** to PASS. OWB-219 is supported by PostgreSQL HTTP tests proving creator/evidence/Fund Request/period/object binding, rejection of mismatched evidence/request IDs, no storage-object ID exposure, and same-period non-creator denial for reads/uploads without mutation. OWB-220 is supported by replay/idempotency/expiry HTTP tests, stale/current finalization-lease takeover tests, and database state-transition/terminal immutability tests.
 - Exact-head PR #597 CI run `51819507934` passed 3/3; PR #597 is merged and its post-merge run `51820079707` also passed 3/3.
 - Recounted 600 unique backlog table rows: **74 PASS / 526 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**. This does not imply production object-storage configuration, private-download deployment, reconciliation operations, or scanner worker operations have been verified.
+
+
+## 26 Desember 2026 — scanner and private-download acceptance review
+
+- Promoted **OWB-223** and **OWB-231** to PASS after reviewing ClamAV protocol and pipeline tests: clean is accepted only for the exact OK response; FOUND is rejected; malformed/incomplete/error replies, unavailable socket, timeout, and byte-limit violations fail closed. Finalization keeps infrastructure errors retryable and content errors terminal.
+- Promoted **OWB-224** and **OWB-240** to PASS after reviewing the private download handler, PostgreSQL HTTP integration tests, cross-period scope tests, and write-once object reconciliation. Evidence confirms clean-only short-lived private download URLs, exact period/request/evidence/version binding, fresh authorization after revocation, no-store and safe headers, issuance audit, denial without capability leakage, and byte-for-byte verification before accepting a write retry.
+- Exact-head PR #597 CI run `51819507934` passed 3/3; post-merge run `51820079707` passed 3/3.
+- Recounted 600 unique backlog table rows: **78 PASS / 522 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**. These are source/test evidence only; they do not establish production R2 credentials/CORS/bucket policy, scanner deployment, object inventory/cleanup operations, or production DB grants.
