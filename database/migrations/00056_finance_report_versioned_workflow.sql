@@ -223,18 +223,10 @@ END;
 $$;
 
 CREATE FUNCTION finance.reject_report_event_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $
-BEGIN
-  RAISE EXCEPTION 'finance report events are append-only';
-END;
-$;
+RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''finance report events are append-only''; END;';
 
 CREATE FUNCTION finance.reject_report_history_truncate()
-RETURNS trigger LANGUAGE plpgsql AS $
-BEGIN
-  RAISE EXCEPTION 'finance report history cannot be truncated';
-END;
-$;
+RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''finance report history cannot be truncated''; END;';
 -- +goose StatementEnd
 
 CREATE TRIGGER finance_reports_identity_guard
