@@ -332,4 +332,28 @@ func TestCreateUploadSessionBindsCreatorEvidenceRequestAndPeriod(t *testing.T) {
 	if sessionCount != 1 || createdAuditCount != 1 {
 		t.Fatalf("close-losing route wrote side effects: sessions=%d audits=%d, want 1 and 1 (pre-existing only)", sessionCount, createdAuditCount)
 	}
+
+
+	// The evidence metadata route must also reject a period already archived,
+	// without creating a metadata row or an audit event.
+	metadataRequest := httptest.NewRequest(http.MethodPost,
+		"/api/v1/operations/periods/"+periodID+"/fund-requests/"+requestB+"/evidence",
+		strings.NewReader(`{"label":"late receipt after close"}`))
+	metadataRequest.AddCookie(&http.Cookie{Name:session.CookieName,Value:"upload-session-creation-integration-session"})
+	metadataResponse:=httptest.NewRecorder()
+	mux.ServeHTTP(metadataResponse,metadataRequest)
+	if metadataResponse.Code!=http.StatusConflict {
+		t.Fatalf("create evidence after period close status=%d body=%s, want 409",metadataResponse.Code,metadataResponse.Body.String())
+	}
+	var evidenceRows,metadataAudits int
+	if err:=db.QueryRowContext(ctx,`
+		SELECT COUNT(*) FROM finance.fund_request_evidence WHERE fund_request_id=$1::uuid AND period_id=$2::uuid
+	`,requestB,periodID).Scan(&evidenceRows);err!=nil{t.Fatalf("count evidence after close: %v",err)}
+	if err:=db.QueryRowContext(ctx,`
+		SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid
+		 AND action='finance.evidence.created' AND entity_type='finance_evidence'
+	`,creatorID).Scan(&metadataAudits);err!=nil{t.Fatalf("count evidence metadata audit after close: %v",err)}
+	if evidenceRows!=1||metadataAudits!=0 {
+		t.Fatalf("closed-period evidence route side effects: rows=%d audits=%d, want 1 pre-existing row and 0 audits",evidenceRows,metadataAudits)
+	}
 }
