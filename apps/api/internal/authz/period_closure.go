@@ -33,7 +33,9 @@ func (s *AssignmentService) ClosePeriod(ctx context.Context, actorUserID, period
 	}
 
 	auditCtx := auditlog.WithActor(ctx, auditlog.Actor{UserID: actorUserID, Type: auditlog.ActorUser})
-	tx, err := s.db.BeginTx(auditCtx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	// READ COMMITTED plus the period row lock gives concurrent close retries a stable
+	// post-wait state (already closed) instead of a serialization-failure response.
+	tx, err := s.db.BeginTx(auditCtx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return time.Time{}, fmt.Errorf("begin period closure transaction: %w", err)
 	}
