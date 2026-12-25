@@ -108,8 +108,11 @@ func TestCashbookIncomeWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 		if err := db.QueryRowContext(ctx, `
 			SELECT EXISTS (
 				SELECT 1 FROM pg_stat_activity
-				WHERE wait_event_type='Lock'
-				  AND query LIKE '%FROM organization.periods WHERE id=%FOR UPDATE%'
+				WHERE pid <> pg_backend_pid()
+				  AND datname = current_database()
+				  AND wait_event_type = 'Lock'
+				  AND query ILIKE '%organization.periods%'
+				  AND query ILIKE '%FOR UPDATE%'
 			)
 		`).Scan(&isWaiting); err != nil {
 			t.Fatalf("inspect Cashbook income period-lock wait: %v", err)
