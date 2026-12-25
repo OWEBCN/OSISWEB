@@ -102,3 +102,18 @@ The in-flight scanner exception was also verified and tightened in PR #597: an e
 - `TestArchivedOrganizationPeriodCannotBeDeleted` and `TestArchivedOrganizationPeriodsCannotBeTruncated` archive a fixture row with valid closure metadata, attempt each destructive SQL operation, assert the guard-specific exception, and verify the archived state plus `closed_at`/`closed_by` remain intact.
 - PR #624 exact-head CI run `51845673180` passed all 3 jobs (Web, Go API/database, Browser E2E + PostgreSQL); merge commit `d2e8a9e5655304b6bdd9eb886cf2c3872c3a0d1d`.
 - Scope remains a database trigger guarantee under normal trigger execution. Do not mark production effective grants/ownership, trigger-disable prevention, or privileged maintenance controls PASS without inspecting the actual selected production deployment.
+
+
+## Current-main reconciliation — 26 December 2026 (PR #644–#645)
+
+The following later changes supersede older snapshot statements above where applicable:
+
+- PR #618 migration `00058_require_active_period_for_archival.sql` permits the archival transition only from `active`; a direct `draft -> archived` UPDATE is rejected even if closure metadata is supplied.
+- PR #621 migration `00059_reject_archived_period_insert.sql` rejects INSERT of rows already marked `archived` or carrying `closed_at`/`closed_by`. Ordinary draft/active provisioning remains a separate authorization and operational concern.
+- PR #624 migration `00060_reject_archived_period_delete.sql` rejects DELETE of archived periods and TRUNCATE while archived periods exist. These are trigger-respecting SQL guarantees, not proof against owner/superuser or disabled-trigger paths.
+- PR #642 maps SQLSTATE `40001` to HTTP `409 Conflict` for the Operations/Cashbook period-lock helper.
+- PR #644 (MERGED; exact-head CI `51853541428` SUCCESS 3/3) adds the same conflict mapping for member mutation and evidence-upload period locks. Generic database failures remain service-unavailable errors.
+- PR #645 (MERGED; exact-head CI `51853668582` SUCCESS 3/3) adds the same mapping for role-assignment period locks. The role-assignment HTTP mapper returns 409 for the period-unavailable domain error and preserves unrelated DB failures.
+- These application error mappings do not modify triggers or broaden database guarantees. They ensure the client receives a conflict response when a serializable transaction loses to a committed closure, rather than treating the expected race as an infrastructure outage.
+
+**Still unproven / not waived:** exhaustive route/worker/trigger/direct-SQL writer inventory; all write-family PostgreSQL close-vs-write integration tests; actual production database table/function ownership and effective grants; trigger-disable/schema-alter/superuser controls; operational scripts and external principals. No production provider, database host, storage bucket, or scanner deployment is selected by these PRs.
