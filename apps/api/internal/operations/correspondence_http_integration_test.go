@@ -139,32 +139,37 @@ func TestSecretariatCorrespondenceHTTPHistoryEnforcesPeriodScopeAndAudit(t *test
 		t.Fatalf("unexpected correspondence creation response: %+v", createdPayload)
 	}
 
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO operations.correspondence_records(
+			period_id,direction,subject,counterparty_name,notes,created_by
+		)
+		SELECT period_id,'incoming','Pagination correspondence ' || n::text,'Fixture sender','pagination fixture',created_by
+		FROM operations.correspondence_records CROSS JOIN generate_series(1,205) AS n
+		WHERE id=$1::uuid
+	`, createdPayload.ID); err != nil {
+		t.Fatalf("create correspondence pagination fixtures: %v", err)
+	}
+
 	duplicate := call(ownerID, true, http.MethodPost, periodPath, body)
 	if duplicate.Code != http.StatusConflict {
 		t.Fatalf("duplicate correspondence reference status=%d body=%s, want 409", duplicate.Code, duplicate.Body.String())
 	}
 
-	listed := call(ownerID, true, http.MethodGet, periodPath, "")
-	if listed.Code != http.StatusOK {
-		t.Fatalf("list correspondence status=%d body=%s, want 200", listed.Code, listed.Body.String())
+	seenCorrespondence:=make(map[string]bool)
+	totalCorrespondence:=0
+	for offset:=0;offset<=200;offset+=100 {
+		listed:=call(ownerID,true,http.MethodGet,periodPath+"?limit=100&offset="+fmt.Sprintf("%d",offset),"")
+		if listed.Code!=http.StatusOK { t.Fatalf("list correspondence offset=%d status=%d body=%s",offset,listed.Code,listed.Body.String()) }
+		if got:=listed.Header().Get("Cache-Control");got!="no-store" { t.Fatalf("correspondence list Cache-Control=%q",got) }
+		var payload struct { Items []struct{ ID string `json:"id"`; PeriodID string `json:"period_id"` } `json:"items"`; Limit int `json:"limit"`; Offset int `json:"offset"`; HasMore bool `json:"has_more"` }
+		if err:=json.Unmarshal(listed.Body.Bytes(),&payload);err!=nil { t.Fatalf("decode correspondence page: %v",err) }
+		if payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200) { t.Fatalf("correspondence pagination metadata=%+v offset=%d",payload,offset) }
+		for _,item:=range payload.Items { if seenCorrespondence[item.ID] { t.Fatalf("duplicate correspondence across pages: %s",item.ID) }; seenCorrespondence[item.ID]=true; totalCorrespondence++; if item.PeriodID!=periodID||item.ID==unrelatedCorrespondenceID { t.Fatalf("correspondence page leaked wrong period: %+v",item) } }
 	}
-	if got := listed.Header().Get("Cache-Control"); got != "no-store" {
-		t.Fatalf("correspondence list Cache-Control=%q, want no-store", got)
-	}
-	var listPayload struct {
-		Items []struct {
-			ID        string `json:"id"`
-			PeriodID  string `json:"period_id"`
-			Reference *string `json:"reference_number"`
-		} `json:"items"`
-	}
-	if err := json.Unmarshal(listed.Body.Bytes(), &listPayload); err != nil {
-		t.Fatalf("decode correspondence list: %v", err)
-	}
-	if len(listPayload.Items) != 1 || listPayload.Items[0].ID != createdPayload.ID ||
-		listPayload.Items[0].PeriodID != periodID || listPayload.Items[0].Reference == nil ||
-		*listPayload.Items[0].Reference != "IN-2026-001" {
-		t.Fatalf("period correspondence list=%+v, want only the created record", listPayload.Items)
+	if totalCorrespondence!=206||!seenCorrespondence[createdPayload.ID] { t.Fatalf("correspondence pagination total=%d, want 206 including created record",totalCorrespondence) }
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"} {
+		invalid:=call(ownerID,true,http.MethodGet,periodPath+query,"")
+		if invalid.Code!=http.StatusBadRequest { t.Fatalf("invalid correspondence pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String()) }
 	}
 
 	historyPath := periodPath + "/" + createdPayload.ID + "/history"
