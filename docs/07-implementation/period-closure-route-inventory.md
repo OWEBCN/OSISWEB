@@ -1481,3 +1481,13 @@ A targeted repository pass inspected the production Go transaction entrypoints r
 ### Audit disposition
 
 The reviewed production API writer families show explicit period-first locking or a database function that acquires that lock; this pass did not establish a new missing API lock in the inspected transaction files. It is **not** sufficient to mark OWB-243 or OWB-244 PASS: complete route-level concurrency coverage, all remaining trigger/function paths, external writer inventory, and actual production DB ownership/privilege evidence remain separate gates.
+
+## Database lifecycle guard update — PR #621 (26 December 2026)
+
+PR #621 is merged at `9bc7a6d9d34220919a8d7e3f93cad7a68fdd66f1`. Migration `00059_reject_archived_period_insert.sql` adds a `BEFORE INSERT` trigger on `organization.periods` and rejects a new row if its status is `archived` or either closure metadata field is populated. This prevents a caller with direct INSERT access from bypassing the authenticated close command by creating an already-archived row with forged-looking metadata.
+
+The guard deliberately does not rewrite or reject pre-existing legacy archived rows with unknown closure metadata. New period rows must be created without closure metadata; archival continues to require the active-to-archived UPDATE path enforced by migration `00058`, with immutable close metadata and finality from `00057`.
+
+PostgreSQL integration coverage attempts direct archived INSERT both without metadata and with `closed_at`/`closed_by`, asserts the lifecycle-trigger error is the reason for rejection, and confirms no row persisted. Existing test fixtures that previously inserted archived rows directly now create a draft and use the lifecycle helper to reach archived state. Exact-head CI `51843848076` passed all three jobs including real-API Browser E2E.
+
+**Remaining boundary:** migrations and integration tests prove the trigger behavior in CI, not effective production role grants, table ownership, superuser/owner bypass resistance, or the absence of external SQL writers. Those remain explicit deployment/security acceptance gates. No new role grant, provider, or operational assumption is introduced.
