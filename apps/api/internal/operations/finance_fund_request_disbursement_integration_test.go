@@ -184,8 +184,8 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 	defer removeCashbookEventFailureTrigger()
 
 	failedCashbookEvent := callDisbursement()
-	if failedCashbookEvent.Code != http.StatusServiceUnavailable {
-		t.Fatalf("disbursement with unavailable Cashbook event storage status=%d body=%s, want 503",
+	if failedCashbookEvent.Code != http.StatusConflict {
+		t.Fatalf("disbursement with unavailable Cashbook event storage status=%d body=%s, want 409",
 			failedCashbookEvent.Code, failedCashbookEvent.Body.String())
 	}
 	var eventFailureStatus string
