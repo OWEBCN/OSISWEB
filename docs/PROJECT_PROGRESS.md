@@ -1550,3 +1550,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Snapshot commit `8f51187cb0e8eea369cb66d09d7a57d8020fb408`, run `51747478044`: SUCCESS 3/3.
 - Ketiga Browser E2E job telah menyelesaikan langkah `Run real API browser tests`; tidak ada job yang tersisa berjalan pada pemeriksaan ini.
 - Audit evidence read boundary mengonfirmasi creator-bound upload-session status (same-period non-creator 404, unrelated-period actor 403), session status `no-store`, tanpa storage object ID; upload content juga creator-bound dan tidak mengubah session atau menulis success audit saat ditolak. Private download mengharuskan fresh authorization, hanya versi clean, no-store/referrer/nosniff, dan audit issuance. OWB-203/208/211/216 tetap UNVERIFIED karena object-storage reconciliation serta bukti object identity end-to-end belum dipetakan tuntas; tidak ada promosi PASS.
+
+
+## 25 Desember 2026 — Candidate PR: exact Budget Line and Fund Request amounts
+
+- Source audit found two additional `BIGINT` read paths still returning JSON numbers: `finance.budget_lines.planned_amount` and `finance.fund_requests.requested_amount`. Their browser workspaces used JavaScript `number` for display, sorting, and aggregation, creating the same precision-loss class fixed for Cashbook in PR #574.
+- Candidate branch `fix/finance-budget-fund-request-bigint-amounts` changes those list response fields to base-10 strings and uses `BigInt` for exact display, sorting, visible totals, and CSV values. Existing safe-integer form input validation remains unchanged.
+- PostgreSQL-backed read integration fixtures use values above `Number.MAX_SAFE_INTEGER` and assert exact decimal-string responses for both resources.
+- No schema, amount cap, currency/minor-unit policy, rounding, account-code default, permission, role grant, or payment-provider setting changes. Exact-head CI and review are required before merge.
