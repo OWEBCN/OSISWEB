@@ -192,6 +192,9 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "password change is temporarily unavailable"})
 		return
 	}
+	// A successful 204 response must be as private as the JSON error paths.
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
 	session.ClearCookie(w)
 	w.WriteHeader(http.StatusNoContent)
 }

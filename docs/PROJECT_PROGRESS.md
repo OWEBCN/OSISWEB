@@ -1897,3 +1897,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Promoted **OWB-235** to PASS. The private evidence download handler requires a freshly authenticated exact period scope and joins the selected version to the exact evidence item, Fund Request, and period before generating a signed URL for the server-held object ID. PostgreSQL HTTP tests verify cross-period substitution denial, clean-only access, current actor audit identity, and permission-revocation denial without issuing another URL/audit.
 - Recounted 600 unique backlog rows: **79 PASS / 521 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**. This is a narrowly scoped authorization proof, not production object-store or hosting verification.
+
+
+## 26 Desember 2026 — authentication request-boundary acceptance review
+
+- Promoted **OWB-005** to PASS based on `authn_test.go` and `handler.go`: malformed/empty JSON, missing or unsupported content type, unknown fields, multiple JSON values/trailing garbage, body above 16 KiB, duplicate top-level/nested keys (including case-insensitive and Unicode simple-fold variants) are rejected; JSON charset parameter is accepted.
+- Promoted **OWB-010** to PASS based on PostgreSQL-backed anonymous HTTP tests: private profile, password change, MFA enrollment/rotation, Admin recovery/search, and Pembina MFA reset endpoints all deny anonymous requests with 401 and no-store headers, do not reveal target identity, and do not mutate the target password hash.
+- These are scoped code/test acceptance results only; they do not prove full password/session lifecycle, recovery approval provenance, or production multi-instance rate limiting.
+- Recounted the 600 unique backlog rows: **81 PASS / 519 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**.
+
+- Additional review promoted **OWB-016** to PASS after adding an assertion to the password-change integration test and fixing the successful 204 response cache policy. The test verifies exact authenticated actor/entity, one immutable success audit event, static non-sensitive reason code, matching server request ID, empty response body, and no-store/no-cache headers. Evidence: `apps/api/internal/authn/handler_recovery_integration_test.go`, `apps/api/internal/authn/recovery.go`.
+- Updated acceptance count: **82 PASS / 518 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**.
+
+- Additional review promoted **OWB-004** to PASS: PostgreSQL session tests verify pending/locked/disabled accounts cannot receive sessions, expired idle/absolute sessions and sessions belonging to newly inactive accounts are rejected, and explicit revoke/revoke-all invalidate the old tokens. Evidence: `apps/api/internal/session/session_test.go`, `apps/api/internal/authn/handler_integration_test.go`.
+- Updated acceptance count: **83 PASS / 517 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**.
