@@ -211,6 +211,38 @@ func TestCashbookAdjustmentPostingIsAtomicPeriodScopedAndIdempotent(t *testing.T
 	if concurrentLedger != 1 || concurrentEvents != 1 || concurrentAudit != 1 {
 		t.Fatalf("concurrent duplicate side effects ledger/event/audit=%d/%d/%d; want 1/1/1", concurrentLedger, concurrentEvents, concurrentAudit)
 	}
+	// Exercise each independent request-field boundary. Invalid payloads must
+	// fail before opening a ledger/event/audit write transaction.
+	invalidCases := []struct {
+		name string
+		old  string
+		new  string
+	}{
+		{"account-empty", `"account_code":"cash-main"`, `"account_code":""`},
+		{"account-too-long", `"account_code":"cash-main"`, `"account_code":"` + strings.Repeat("a", 49) + `"`},
+		{"category-empty", `"category_code":"correction"`, `"category_code":""`},
+		{"category-too-long", `"category_code":"correction"`, `"category_code":"` + strings.Repeat("c", 49) + `"`},
+		{"description-empty", `"description":"Penyesuaian saldo kas"`, `"description":""`},
+		{"description-too-long", `"description":"Penyesuaian saldo kas"`, `"description":"` + strings.Repeat("d", 1401) + `"`},
+		{"reason-too-long", `"reason":"Koreksi berdasarkan berita acara pemeriksaan"`, `"reason":"` + strings.Repeat("r", 501) + `"`},
+		{"timestamp-invalid", `"occurred_at":"2026-12-26T10:30:00Z"`, `"occurred_at":"yesterday"`},
+		{"idempotency-empty", `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":""`},
+		{"idempotency-too-long", `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"` + strings.Repeat("k", 121) + `"`},
+		{"currency-nonalphabetic", `"currency_code":"IDR"`, `"currency_code":"I1R"`},
+		{"amount-decimal", `"amount":"25000"`, `"amount":"25.5"`},
+	}
+	for _, tc := range invalidCases {
+		t.Run("invalid_"+tc.name, func(t *testing.T) {
+			payload := strings.Replace(body, tc.old, tc.new, 1)
+			if tc.name != "idempotency-empty" && tc.name != "idempotency-too-long" {
+				payload = strings.Replace(payload, `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"cashbook-adjustment-invalid-`+tc.name+`"`, 1)
+			}
+			response := call(periodID, actorID, "finance-cashbook-read-integration-session", payload)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("invalid %s status=%d body=%s, want 400", tc.name, response.Code, response.Body.String())
+			}
+		})
+	}
 	invalidDirection := strings.Replace(body, `"direction":"out"`, `"direction":"sideways"`, 1)
 	if response := call(periodID, actorID, "finance-cashbook-read-integration-session", invalidDirection); response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid adjustment direction status=%d body=%s, want 400", response.Code, response.Body.String())
