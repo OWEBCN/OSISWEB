@@ -146,7 +146,7 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		  'schema_version',1,
 		  'period_id',$1::text,
 		  'generated_at',CURRENT_TIMESTAMP,
-		  'report_scope','cashbook',
+		  'report_scope','finance_period',
 		  'cashbook',jsonb_build_object(
 		    'totals',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY currency_code,direction) FROM totals t),'[]'::jsonb),
 		    'by_account_category',COALESCE((SELECT jsonb_agg(to_jsonb(b) ORDER BY currency_code,direction,account_code,category_code) FROM breakdown b),'[]'::jsonb),
