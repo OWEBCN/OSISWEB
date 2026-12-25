@@ -43,8 +43,8 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 		}
 		if _,err:=db.ExecContext(ctx,`INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id) VALUES($1::uuid,$2::uuid,'period',$3::uuid)`,userID,roleID,periodID);err!=nil{t.Fatalf("assign %s: %v",roleCode,err)}
 	}
-	grant(preparer,"finance_report_prepare","finance.report.read","finance.report.prepare")
-	grant(reviewer,"finance_report_review","finance.report.read","finance.report.review")
+	grant(preparer,"finance_report_prepare","finance.report.read","finance.report.prepare","finance.report.review")
+	grant(reviewer,"finance_report_review","finance.report.read","finance.report.review","finance.report.approve")
 	grant(pembina,"finance_report_approve","finance.report.read","finance.report.approve")
 
 	call:=func(userID,method,path,payload string)*httptest.ResponseRecorder{
@@ -67,11 +67,11 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	submitted:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/submit",`{"reason":"Diajukan untuk ditinjau"}`)
 	if submitted.Code!=http.StatusOK{t.Fatalf("submit status=%d body=%s",submitted.Code,submitted.Body.String())}
 	selfReview:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/review",`{"action":"reviewed","reason":"Self review must fail"}`)
-	if selfReview.Code!=http.StatusConflict{t.Fatalf("self-review status=%d body=%s, want 409",selfReview.Code,selfReview.Body.String())}
+	if selfReview.Code!=http.StatusConflict{t.Fatalf("self-review status=%d body=%s, want 409 from database separation guard",selfReview.Code,selfReview.Body.String())}
 	reviewed:=call(reviewer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/review",`{"action":"reviewed","reason":"Ditinjau Ketua"}`)
 	if reviewed.Code!=http.StatusOK{t.Fatalf("Chair review status=%d body=%s",reviewed.Code,reviewed.Body.String())}
 	selfApprove:=call(reviewer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/decision",`{"decision":"approve","reason":"Reviewer cannot approve"}`)
-	if selfApprove.Code!=http.StatusForbidden{t.Fatalf("reviewer decision permission status=%d body=%s, want 403",selfApprove.Code,selfApprove.Body.String())}
+	if selfApprove.Code!=http.StatusConflict{t.Fatalf("reviewer self-approval status=%d body=%s, want 409 from database separation guard",selfApprove.Code,selfApprove.Body.String())}
 	approved:=call(pembina,http.MethodPost,base+"/versions/"+prepared.VersionID+"/decision",`{"decision":"approve","reason":"Disetujui Pembina"}`)
 	if approved.Code!=http.StatusOK{t.Fatalf("Pembina decision status=%d body=%s",approved.Code,approved.Body.String())}
 
