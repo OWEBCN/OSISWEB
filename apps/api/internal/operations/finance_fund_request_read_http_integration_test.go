@@ -26,7 +26,7 @@ func (s fundRequestReadIntegrationSession) Authenticate(_ context.Context, token
 	return session.Principal{UserID: s.userID}, nil
 }
 
-func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix, marker, currency string) string {
+func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix, marker, currency string, requestedAmount int64) string {
 	t.Helper()
 	ctx := context.Background()
 	var planID, revisionID, lineID, requestID string
@@ -77,9 +77,9 @@ func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, s
 		INSERT INTO finance.fund_requests(
 			period_id,budget_plan_id,budget_revision_id,budget_line_id,
 			purpose,category_code,requested_amount,created_by
-		) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'facility',9007199254740993,$6::uuid)
+		) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'facility',$6,$7::uuid)
 		RETURNING id::text
-	`, periodID, planID, revisionID, lineID, "Fund request "+marker, actorID).Scan(&requestID); err != nil {
+	`, periodID, planID, revisionID, lineID, "Fund request "+marker, requestedAmount, actorID).Scan(&requestID); err != nil {
 		t.Fatalf("create %s fund request: %v", marker, err)
 	}
 	if _, err := db.ExecContext(ctx, `
@@ -112,8 +112,8 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 	otherPeriodUserID := createUser("fund_request_read_other_period")
 	periodID := createPeriodLockFixture(t, db, "draft")
 	unrelatedPeriodID := createPeriodLockFixture(t, db, "draft")
-	periodRequestID := createFundRequestReadFixture(t, db, periodID, ownerID, suffix, "period-a", "IDR")
-	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b", "IDR")
+	periodRequestID := createFundRequestReadFixture(t, db, periodID, ownerID, suffix, "period-a", "IDR", 9007199254740993)
+	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b", "IDR", 9007199254740993)
 
 	var roleID, readPermissionID string
 	if err := db.QueryRowContext(ctx, `
