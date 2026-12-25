@@ -433,7 +433,7 @@ func TestMemberDirectoryHTTPRequiresSession(t *testing.T) {
 func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *testing.T) {
 	f := newMemberHTTPFixture(t)
 	ctx := context.Background()
-	code := fmt.Sprintf("member_archive_%d", time.Now().UnixNano())
+	code := fmt.Sprintf("ma_%d", time.Now().UnixNano())
 	var archivedPeriodID string
 	if err := f.db.QueryRowContext(ctx, `
 		INSERT INTO organization.periods (period_code, name, starts_on, status)
@@ -452,7 +452,7 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	`, archivedMemberID, archivedPeriodID).Scan(&membershipID); err != nil {
 		t.Fatalf("create ended archived membership: %v", err)
 	}
-	positionCode := fmt.Sprintf("archive_position_%d", time.Now().UnixNano())
+	positionCode := fmt.Sprintf("ap_%d", time.Now().UnixNano())
 	var positionID string
 	if err := f.db.QueryRowContext(ctx, `
 		INSERT INTO organization.positions (period_id, position_code, name, status)
