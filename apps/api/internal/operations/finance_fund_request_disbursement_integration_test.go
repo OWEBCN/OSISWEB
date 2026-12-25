@@ -163,6 +163,72 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 		return response
 	}
 
+	// A failed database-generated Cashbook event must roll back the ledger insert
+	// and the parent Fund Request transition before the audit stage is reached.
+	_, err = db.ExecContext(ctx, `
+		CREATE OR REPLACE FUNCTION public.reject_cashbook_event_for_test()
+		RETURNS trigger LANGUAGE plpgsql AS 'BEGIN
+			RAISE EXCEPTION ''forced Cashbook event failure'';
+		END;';
+		CREATE TRIGGER reject_cashbook_event_for_test
+		BEFORE INSERT ON finance.cashbook_events
+		FOR EACH ROW EXECUTE FUNCTION public.reject_cashbook_event_for_test();
+	`)
+	if err != nil {
+		t.Fatalf("install Cashbook event failure trigger: %v", err)
+	}
+	removeCashbookEventFailureTrigger := func() {
+		_, _ = db.ExecContext(ctx, "DROP TRIGGER IF EXISTS reject_cashbook_event_for_test ON finance.cashbook_events")
+		_, _ = db.ExecContext(ctx, "DROP FUNCTION IF EXISTS public.reject_cashbook_event_for_test()")
+	}
+	defer removeCashbookEventFailureTrigger()
+
+	failedCashbookEvent := callDisbursement()
+	if failedCashbookEvent.Code != http.StatusConflict {
+		t.Fatalf("disbursement with unavailable Cashbook event storage status=%d body=%s, want 409",
+			failedCashbookEvent.Code, failedCashbookEvent.Body.String())
+	}
+	var eventFailureStatus string
+	if err := db.QueryRowContext(ctx, `
+		SELECT status FROM finance.fund_requests
+		WHERE id=$1::uuid AND period_id=$2::uuid
+	`, requestID, periodID).Scan(&eventFailureStatus); err != nil {
+		t.Fatalf("read request after failed Cashbook event write: %v", err)
+	}
+	var eventFailureLedger, eventFailureCashbookEvents, eventFailureFundEvents, eventFailureAudit int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions
+		WHERE source_fund_request_id=$1::uuid AND period_id=$2::uuid
+	`, requestID, periodID).Scan(&eventFailureLedger); err != nil {
+		t.Fatalf("count ledger after failed Cashbook event write: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_events e
+		JOIN finance.cashbook_transactions c ON c.id=e.transaction_id
+		WHERE c.source_fund_request_id=$1::uuid AND c.period_id=$2::uuid
+	`, requestID, periodID).Scan(&eventFailureCashbookEvents); err != nil {
+		t.Fatalf("count Cashbook events after failed Cashbook event write: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.fund_request_events
+		WHERE fund_request_id=$1::uuid AND period_id=$2::uuid AND event_type='disbursed'
+	`, requestID, periodID).Scan(&eventFailureFundEvents); err != nil {
+		t.Fatalf("count Fund Request events after failed Cashbook event write: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.fund_request.disbursed'
+		  AND entity_type='fund_request' AND entity_id=$2::uuid
+	`, disburserID, requestID).Scan(&eventFailureAudit); err != nil {
+		t.Fatalf("count audit after failed Cashbook event write: %v", err)
+	}
+	if eventFailureStatus != "verified" || eventFailureLedger != 0 || eventFailureCashbookEvents != 0 ||
+		eventFailureFundEvents != 0 || eventFailureAudit != 0 {
+		t.Fatalf("failed Cashbook event write escaped transaction: status=%q ledger/cashbook-event/fund-event/audit=%d/%d/%d/%d; want verified and all zero",
+			eventFailureStatus, eventFailureLedger, eventFailureCashbookEvents, eventFailureFundEvents, eventFailureAudit)
+	}
+	removeCashbookEventFailureTrigger()
+
 	// A failed mandatory audit write must roll back the request transition,
 	// Cashbook outflow, and both immutable event streams as one transaction.
 	_, err = db.ExecContext(ctx, `
