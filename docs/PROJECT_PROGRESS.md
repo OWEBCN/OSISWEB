@@ -1756,3 +1756,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - **PR #587 post-merge push CI** run `51814025492` is queued/in progress at the latest poll; all three jobs are initializing containers. Post-merge CI is not yet verified 3/3.
 - **Finance export status:** Cashbook and Budget vs Actual support CSV, XLSX, and browser-native print/save-as-PDF; immutable versioned report workflow now supports CSV, XLSX, and browser-native print/save-as-PDF. PDF is browser-native print/save-as-PDF, not a server-generated PDF service.
 - This closes the previously identified versioned-report CSV gap only. It does not close dues workflow/policy, bank reconciliation, closeout/handover, object-storage reconciliation, or production operational readiness. Midtrans remains deferred. Backlog last verified remains 600 items / 69 PASS / 531 UNVERIFIED; no backlog item is reclassified by this PR without separate acceptance evidence.
+
+
+## 25 Desember 2026 — M4 in-app usage guide (PR preparation)
+
+- Feature branch `feat/m4-in-app-usage-guide` adds a static `/bantuan` page linked from the home page. It contains practical Indonesian step-by-step guides for sign-in/MFA safety, Proker, division workspace, Finance navigation, Secretariat, and member-data workflows.
+- The guide uses semantic navigation, ordered steps, and native keyboard-operable `details/summary` sections with visible focus styling. It does not create formal training, certificates, learning-progress tracking, AI actions, new permissions, or backend APIs.
+- Content explicitly states that links do not grant access, Cashbook corrections use reversals, and PDF export is browser print/save-as-PDF. Mascot name and AI provider remain undecided.
+- Implementation and documentation are on the feature branch only. PR/CI and merge status are pending.
