@@ -11,7 +11,7 @@ type CashbookEntry = {
   running_balance: string; source_fund_request_id?: string; reverses_transaction_id?: string;
 };
 type CashbookEvent = { id: string; event_type: string; after_state: Record<string, unknown>; actor_user_id: string; created_at: string };
-type ListResponse<T> = { items: T[] };
+type ListResponse<T> = { items: T[]; limit?: number; offset?: number; has_more?: boolean };
 type IncomeDraft = { amount: string; currency_code: string; account_code: string; category_code: string; description: string; occurred_at: string };
 type ReversalDraft = { reason: string; occurred_at: string; confirmed: boolean };
 
@@ -21,6 +21,7 @@ class ApiError extends Error {
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
 const emptyIncome: IncomeDraft = { amount: "", currency_code: "", account_code: "", category_code: "", description: "", occurred_at: "" };
+const CASHBOOK_PAGE_SIZE = 100;
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(API_BASE + path, {
@@ -67,6 +68,8 @@ export default function OperationsCashbookPage() {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [periodID, setPeriodID] = useState("");
   const [entries, setEntries] = useState<CashbookEntry[]>([]);
+  const [entryOffset, setEntryOffset] = useState(0);
+  const [hasMoreEntries, setHasMoreEntries] = useState(false);
   const entryLoadSequence = useRef(0);
   const [income, setIncome] = useState<IncomeDraft>(emptyIncome);
   const [idempotencyKey, setIdempotencyKey] = useState("");
@@ -161,22 +164,26 @@ export default function OperationsCashbookPage() {
     } finally { setLoadingPeriods(false); }
   }, []);
 
-  const loadEntries = useCallback(async (targetPeriodID: string) => {
+  const loadEntries = useCallback(async (targetPeriodID: string, offset = 0) => {
     const sequence = ++entryLoadSequence.current;
-    if (!targetPeriodID) { setEntries([]); setLoadingEntries(false); return; }
+    if (!targetPeriodID) { setEntries([]); setHasMoreEntries(false); setLoadingEntries(false); return; }
     setLoadingEntries(true); setError("");
     try {
-      const response = await apiRequest<ListResponse<CashbookEntry>>("/api/v1/operations/periods/" + encodeURIComponent(targetPeriodID) + "/cashbook");
-      if (sequence === entryLoadSequence.current) setEntries(response.items);
+      const query = "?limit=" + CASHBOOK_PAGE_SIZE + "&offset=" + offset;
+      const response = await apiRequest<ListResponse<CashbookEntry>>("/api/v1/operations/periods/" + encodeURIComponent(targetPeriodID) + "/cashbook" + query);
+      if (sequence === entryLoadSequence.current) {
+        setEntries(response.items);
+        setHasMoreEntries(response.has_more === true);
+      }
     } catch (cause) {
-      if (sequence === entryLoadSequence.current) { setEntries([]); setError(errorMessage(cause)); }
+      if (sequence === entryLoadSequence.current) { setEntries([]); setHasMoreEntries(false); setError(errorMessage(cause)); }
     } finally {
       if (sequence === entryLoadSequence.current) setLoadingEntries(false);
     }
   }, []);
 
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
-  useEffect(() => { void loadEntries(periodID); }, [loadEntries, periodID]);
+  useEffect(() => { void loadEntries(periodID, entryOffset); }, [loadEntries, periodID, entryOffset]);
 
   async function postIncome(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -205,7 +212,8 @@ export default function OperationsCashbookPage() {
         }),
       });
       setIncome(emptyIncome); setIdempotencyKey(""); setNotice("Pemasukan berhasil dicatat ke buku kas.");
-      await loadEntries(periodID);
+      setEntryOffset(0);
+      await loadEntries(periodID, 0);
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setSaving(false); }
   }
@@ -243,7 +251,7 @@ export default function OperationsCashbookPage() {
       setReversalOpen((current) => ({ ...current, [entry.id]: false }));
       setReversalDrafts((current) => { const next = { ...current }; delete next[entry.id]; return next; });
       setReversalKeys((current) => { const next = { ...current }; delete next[entry.id]; return next; });
-      await loadEntries(periodID);
+      await loadEntries(periodID, entryOffset);
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setSaving(false); }
   }
@@ -261,7 +269,7 @@ export default function OperationsCashbookPage() {
           <section className="member-detail-section" aria-label="Pilih periode buku kas">
             <label htmlFor="cashbook-period">Periode</label>
             <select id="cashbook-period" value={periodID} onChange={(event) => {
-              setPeriodID(event.target.value); setHistory({}); setHistoryOpen({}); setReversalOpen({}); setReversalDrafts({}); setReversalKeys({}); setNotice("");
+              setPeriodID(event.target.value); setEntryOffset(0); setHistory({}); setHistoryOpen({}); setReversalOpen({}); setReversalDrafts({}); setReversalKeys({}); setNotice("");
             }}>
               <option value="">Pilih periode…</option>
               {periods.map((period) => <option key={period.id} value={period.id}>{period.period_code} · {period.name} ({period.status})</option>)}
@@ -299,10 +307,11 @@ export default function OperationsCashbookPage() {
           <section className="member-detail-section" aria-label="Daftar transaksi buku kas">
             <div className="directory-pagination">
               <h2>Transaksi</h2>
-              <button type="button" onClick={() => void loadEntries(periodID)} disabled={loadingEntries}>{loadingEntries ? "Memuat…" : "Muat ulang"}</button>
+              <button type="button" onClick={() => void loadEntries(periodID, entryOffset)} disabled={loadingEntries}>{loadingEntries ? "Memuat…" : "Muat ulang"}</button>
             </div>
             <div className="directory-summary" aria-label="Ringkasan transaksi terlihat">
-              <p>Dimuat: <strong>{entries.length}</strong> · Ditampilkan: <strong>{filteredEntries.length}</strong></p>
+              <p>Halaman <strong>{Math.floor(entryOffset / CASHBOOK_PAGE_SIZE) + 1}</strong> · Dimuat: <strong>{entries.length}</strong> · Cocok di halaman ini: <strong>{filteredEntries.length}</strong></p>
+              <p>Filter dan ekspor CSV berlaku pada halaman yang sedang dimuat.</p>
               {Object.entries(ledgerSummary).sort(([a], [b]) => a.localeCompare(b)).map(([currency, summary]) => (
                 <p key={currency}>{currency} · {summary.count} transaksi · Masuk {formatAmount(summary.incoming, currency)} · Keluar {formatAmount(summary.outgoing, currency)}</p>
               ))}
@@ -317,7 +326,12 @@ export default function OperationsCashbookPage() {
               <label htmlFor="cashbook-from">Dari tanggal</label><input id="cashbook-from" type="date" value={ledgerFrom} onChange={(event) => setLedgerFrom(event.target.value)} />
               <label htmlFor="cashbook-to">Sampai tanggal</label><input id="cashbook-to" type="date" value={ledgerTo} onChange={(event) => setLedgerTo(event.target.value)} />
               <label htmlFor="cashbook-sort">Urutkan</label><select id="cashbook-sort" value={ledgerSort} onChange={(event) => setLedgerSort(event.target.value)}><option value="newest">Terbaru</option><option value="oldest">Terlama</option><option value="amount_desc">Nominal terbesar</option><option value="amount_asc">Nominal terkecil</option><option value="number_asc">Nomor transaksi</option></select>
-              <div><button type="button" onClick={resetLedgerFilters}>Reset filter</button><button type="button" onClick={exportLedgerCSV} disabled={filteredEntries.length === 0 || !ledgerAmountsValid}>Ekspor CSV ({filteredEntries.length})</button></div>
+              <div><button type="button" onClick={resetLedgerFilters}>Reset filter</button><button type="button" onClick={exportLedgerCSV} disabled={filteredEntries.length === 0 || !ledgerAmountsValid}>Ekspor CSV halaman ini ({filteredEntries.length})</button></div>
+            </div>
+            <div className="directory-pagination" aria-label="Navigasi halaman transaksi">
+              <button type="button" onClick={() => setEntryOffset((current) => Math.max(0, current - CASHBOOK_PAGE_SIZE))} disabled={loadingEntries || entryOffset === 0}>Sebelumnya</button>
+              <span>Halaman {Math.floor(entryOffset / CASHBOOK_PAGE_SIZE) + 1}</span>
+              <button type="button" onClick={() => setEntryOffset((current) => current + CASHBOOK_PAGE_SIZE)} disabled={loadingEntries || !hasMoreEntries}>Berikutnya</button>
             </div>
             {!ledgerAmountsValid && filteredEntries.length > 0 && <p role="alert">Ekspor dinonaktifkan karena format nominal transaksi tidak valid.</p>}
             {loadingEntries ? <p role="status">Memuat transaksi…</p> : entries.length === 0 && !hasLedgerFilters ? (
