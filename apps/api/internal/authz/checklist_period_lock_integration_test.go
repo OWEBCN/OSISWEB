@@ -65,9 +65,7 @@ func TestChecklistTemplateInstantiationRespectsPeriodLifecycle(t *testing.T) {
 	}
 
 	closedPeriodID, closedProkerID, closedTemplateID := createFixture("checklist_archived")
-	if _, err := f.db.ExecContext(ctx, `
-		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
-	`, closedPeriodID); err != nil {
+	if err := archivePeriodFixture(ctx, f.db, closedPeriodID); err != nil {
 		t.Fatalf("archive checklist period: %v", err)
 	}
 	if err := f.db.QueryRowContext(ctx, `
