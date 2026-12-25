@@ -100,6 +100,12 @@ func TestCashbookIncomeConcurrentIdempotencyCreatesOneLedgerEventAndAudit(t *tes
 		t.Fatalf("concurrent income successes=%d, want exactly 1", successes)
 	}
 
+	// A later retry must deterministically observe the committed idempotency key.
+	retry := call()
+	if retry.Code != http.StatusConflict {
+		t.Fatalf("concurrent income retry status=%d body=%s, want 409", retry.Code, retry.Body.String())
+	}
+
 	var ledgerCount, eventCount, auditCount int
 	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM finance.cashbook_transactions
