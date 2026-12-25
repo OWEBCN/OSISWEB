@@ -1622,3 +1622,19 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Ketiga job terverifikasi completed-success: Web checks (type check, production build, browser E2E), Go API and database checks (migrations, tests, vet), serta Browser E2E dengan Go API dan PostgreSQL nyata (migrations, seeded test account, API readiness, dan real API browser tests).
 - Dengan ini, exact-head CI PR #577 (`51754412086`) dan post-merge push CI (`51755052098`) sama-sama terverifikasi lulus. Lookup workflow berikutnya pada merge SHA tidak menunjukkan run tambahan; status yang dapat diklaim adalah dua run sukses tersebut.
 - Tidak ada perubahan runtime, backlog acceptance, kebijakan Finance, role grant, atau konfigurasi Midtrans/infrastruktur pada pembaruan verifikasi ini.
+
+
+## 25 Desember 2026 — Evidence authorization/object binding audit (OWB-203, OWB-211)
+
+- Read-only source and PostgreSQL integration-test audit verified creator binding for upload-session status reads and content uploads. A same-period actor with the same `finance.fund_request.create` capability but not the session creator receives 404; the session remains in `created`, and no success audit is emitted.
+- Upload-session status reads return no-store metadata and omit the private storage object UUID. An unrelated-period actor receives 403 and cannot infer the session ID.
+- Private-download integration tests verify the exact period → Fund Request → evidence item → evidence version chain, reject cross-period substitutions, deny a caller assigned only to another period, allow only a clean version, return no-store/no-referrer/nosniff, omit storage object identity, and audit the single successful URL issuance. Revoking the caller's permission prevents subsequent URL issuance.
+- The test suite does not establish R2 production availability, object/database orphan reconciliation, backup/restore, or retention/destruction operations. Those remain UNVERIFIED and were not conflated with authorization proof.
+- Backlog items OWB-203 and OWB-211 are marked PASS with direct code/test evidence. No application runtime, permissions, schema, storage provider configuration, or production role grant changed.
+
+
+## 25 Desember 2026 — R2 storage documentation reconciled with implemented API lifecycle
+
+- Replaced the stale 'Required next slices' checklist in `m2.4-r2-storage.md`, which still described authenticated upload sessions, API-gateway byte limits, byte-derived validation, scanner integration, and private downloads as future work even though those slices are already implemented.
+- The revised section separates implemented code paths from the remaining deployment/operations gates: private R2 provisioning and least-privilege token, ClamAV isolation/freshclam/monitoring, target-environment smoke tests, object/database reconciliation, production DB privilege attestation, backup/restore, and retention/legal-hold/dual-approval destruction.
+- Clarified that ClamAV is already the approved scanner choice; deployment and operations—not provider selection—remain gated. No infrastructure values, credentials, worker, role grant, or automatic deletion behavior were introduced.
