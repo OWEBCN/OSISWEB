@@ -167,11 +167,9 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 	// Cashbook outflow, and both immutable event streams as one transaction.
 	_, err = db.ExecContext(ctx, `
 		CREATE OR REPLACE FUNCTION public.reject_fund_request_disbursement_audit_for_test()
-		RETURNS trigger LANGUAGE plpgsql AS $
-		BEGIN
-			RAISE EXCEPTION 'forced Fund Request disbursement audit failure';
-		END;
-		$;
+		RETURNS trigger LANGUAGE plpgsql AS 'BEGIN
+			RAISE EXCEPTION ''forced Fund Request disbursement audit failure'';
+		END;';
 		CREATE TRIGGER reject_fund_request_disbursement_audit_for_test
 		BEFORE INSERT ON audit.events
 		FOR EACH ROW WHEN (NEW.action = 'finance.fund_request.disbursed')
