@@ -210,9 +210,7 @@ func TestPublicOrganizationIdentifiers(t *testing.T) {
 		DELETE FROM organization.period_membership_counters WHERE period_id=$1::uuid
 	`, periodID)
 
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
-	`, periodID); err != nil {
+	if err := archivePeriodFixtureTx(ctx, tx, periodID); err != nil {
 		t.Fatalf("archive test period: %v", err)
 	}
 	assertRejected("archived period membership rejected", `
