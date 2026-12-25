@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
@@ -225,7 +226,7 @@ func (h *Handler) listBudgetLines(w http.ResponseWriter,r *http.Request){
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"));if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
 	rows,err:=h.db.QueryContext(r.Context(),`SELECT l.id::text,l.line_key,l.category_code,l.description,l.planned_amount,l.sort_order FROM finance.budget_lines l INNER JOIN finance.budget_revisions r ON r.id=l.budget_revision_id WHERE r.id=$1::uuid AND r.period_id=$2::uuid ORDER BY l.sort_order,l.line_key LIMIT 500`,revision,s.PeriodID)
 	if err!=nil{writeOperationsError(w,503);return};defer rows.Close();items:=make([]map[string]any,0)
-	for rows.Next(){var id,key,category,desc string;var amount int64;var order int;if err:=rows.Scan(&id,&key,&category,&desc,&amount,&order);err!=nil{writeOperationsError(w,503);return};items=append(items,map[string]any{"id":id,"line_key":key,"category_code":category,"description":desc,"planned_amount":amount,"sort_order":order})}
+	for rows.Next(){var id,key,category,desc string;var amount int64;var order int;if err:=rows.Scan(&id,&key,&category,&desc,&amount,&order);err!=nil{writeOperationsError(w,503);return};items=append(items,map[string]any{"id":id,"line_key":key,"category_code":category,"description":desc,"planned_amount":strconv.FormatInt(amount,10),"sort_order":order})}
 	if rows.Err()!=nil{writeOperationsError(w,503);return};writeOperationsJSON(w,200,map[string]any{"items":items,"limit":500})
 }
 func (h *Handler) createBudgetLine(w http.ResponseWriter,r *http.Request){
@@ -342,7 +343,7 @@ func (h *Handler) deleteBudgetLine(w http.ResponseWriter,r *http.Request){
 		WHERE l.id=$1::uuid AND l.budget_revision_id=$2::uuid AND br.period_id=$3::uuid AND br.status IN ('draft','revision_required') FOR UPDATE OF br,l`,line,revision,s.PeriodID).Scan(&planID,&key,&category,&desc,&amount,&order)
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,409);return};if err!=nil{writeOperationsError(w,503);return}
 	if _,err=tx.ExecContext(r.Context(),`DELETE FROM finance.budget_lines WHERE id=$1::uuid`,line);err!=nil{writeOperationsError(w,409);return}
-	before:=map[string]any{"line_key":key,"category_code":category,"description":desc,"planned_amount":amount,"sort_order":order}
+	before:=map[string]any{"line_key":key,"category_code":category,"description":desc,"planned_amount":strconv.FormatInt(amount,10),"sort_order":order}
 	if err=writeBudgetEvent(r.Context(),tx,planID,revision,s.PeriodID,ev.ActorUserID,"line_removed",before,map[string]any{"removed":true},"");err!=nil{writeOperationsError(w,503);return}
 	ev.EntityType="budget_line";ev.EntityID=line;if err=auditlog.NewWriter(tx).Write(r.Context(),ev);err!=nil{writeOperationsError(w,503);return};if err=tx.Commit();err!=nil{writeOperationsError(w,503);return}
 	writeOperationsJSON(w,200,map[string]string{"id":line,"status":"removed"})
