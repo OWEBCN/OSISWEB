@@ -2,8 +2,8 @@
 
 **Status:** source-level audit slice; not a production database privilege audit.  
 **Baseline:** `main` after PR #225 merge (`b536d67d339c8cd68648e7dafb0a9e835ca16c18`).  
-**Reconciled through:** main after PR #618 merge (`76c14eac5c824d90c64fd0b67e4d9d8624d9f5c5`).  
-**Scope:** source-level review of migrations `00032`–`00058` that define finance, delegation, checklist, member identifier, or period-lifecycle triggers/functions. This remains a source-level audit, not a production DB privilege audit.  
+**Reconciled through:** main after PR #621 merge (`9bc7a6d9d34220919a8d7e3f93cad7a68fdd66f1`).  
+**Scope:** source-level review of migrations `00032`–`00059` that define finance, delegation, checklist, member identifier, or period-lifecycle triggers/functions. This remains a source-level audit, not a production DB privilege audit.  
 **Purpose:** distinguish lifecycle/state-integrity triggers from triggers that actually serialize writes against period closure. This document changes no runtime behavior, schema, permissions, or deployment configuration.
 
 ## Findings
@@ -31,6 +31,15 @@
 - This database trigger checks state and metadata presence, not whether supplied `closed_by` is the authenticated session actor. Actor authorization and audit atomicity remain enforced by the close API. Whether production SQL principals can bypass or impersonate the application path remains unverified until actual production DB ownership/privileges are selected and audited.
 - The update does not prove all period-bound API writers, indirect trigger writers, background processes, or external maintenance scripts use the period-first lock. The full writer inventory and concurrency proof remain open.
 
+
+## Update — PR #621: reject direct insertion of archived periods
+
+- Migration `00059_reject_archived_period_insert.sql` adds `organization.periods_archived_insert_guard`, a `BEFORE INSERT` trigger on `organization.periods`. A newly inserted row is rejected if `status='archived'` or either closure metadata field (`closed_at`, `closed_by`) is non-NULL. New periods must begin without closure metadata; closure must use the approved active-to-archived UPDATE path.
+- The trigger deliberately leaves pre-existing legacy archived rows untouched, including historical rows with NULL/NULL closure metadata. It also leaves ordinary draft/active inserts supported; this is not a period-creation authorization workflow.
+- `apps/api/internal/authz/period_lifecycle_integration_test.go` tests direct archived INSERT both without metadata and with forged-looking `closed_at`/`closed_by`, checks the rejection comes from the lifecycle trigger, and verifies no row persists. Existing evidenceupload/member/operations archived fixtures now create a draft and archive through the lifecycle fixture helper instead of bypassing the state machine.
+- Exact-head PR #621 CI run `51843848076` passed Go API/database, Web, and real-API Browser E2E (3/3); merge commit `9bc7a6d9d34220919a8d7e3f93cad7a68fdd66f1`.
+- The INSERT guard does not authenticate an actor or authorize direct creation of active periods. Source search still finds no normal period-management route; the E2E seed may provision an active test period. Any operational/manual active-period provisioning must be separately controlled and audited. The trigger also cannot prove that a production runtime principal lacks ownership, trigger-disable, schema-alter, superuser, or inherited privilege paths.
+
 ## Concrete conclusions
 
 1. Database triggers in the finance area primarily protect document workflow, evidence state, append-only history, and audit integrity. They do not collectively form a universal parent-period guard.
@@ -38,7 +47,7 @@
 3. Delegation lifecycle and checklist template instantiation already demonstrate period-first DB-level locking. Migration `00050` adds parent-period locks for membership numbering and appointment code assignment; migration `00051` serializes first-time position role-code mapping against archival. Preserve the existing lock order in every future application writer.
 4. Migration `00047` already provides the database no-reopen invariant. Earlier inventory passages that describe the absence of an archived-final trigger are historical observations from before migration `00047`; they must not be read as current-main state.
 5. No trigger reviewed here establishes that production runtime roles cannot bypass these guards by owning tables, disabling triggers, using elevated `SECURITY DEFINER` functions, or writing through a separate principal. This requires a separate production privilege/ownership inspection when the production database and deployment provider are selected. No production infrastructure is selected now.
-6. The migration `00051` regression test covers the trigger-level archive-vs-role-code race; PR #283 adds PostgreSQL concurrency coverage for the Operations `lockWritableProject` and `lockWritableActivity` helper paths. Migration `00058` now rejects draft archival even through direct SQL with supplied metadata. Neither replaces the remaining repository-wide writer inventory or production privilege audit.
+6. The migration `00051` regression test covers the trigger-level archive-vs-role-code race; PR #283 adds PostgreSQL concurrency coverage for the Operations `lockWritableProject` and `lockWritableActivity` helper paths. Migrations `00058` and `00059` now reject draft archival through UPDATE and direct archived/closure-metadata-bearing INSERT respectively. Neither replaces the remaining repository-wide writer inventory or production privilege audit.
 
 ## Required verification before closure runtime work
 
