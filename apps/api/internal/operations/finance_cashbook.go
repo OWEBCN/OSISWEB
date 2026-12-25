@@ -5,6 +5,7 @@ import (
 	"errors"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,7 +79,7 @@ func (h *Handler) listCashbookTransactions(w http.ResponseWriter, r *http.Reques
 		}
 		item := map[string]any{
 			"id": id, "transaction_number": transactionNumber, "transaction_type": transactionType,
-			"direction": direction, "amount": amount, "currency_code": currency,
+			"direction": direction, "amount": strconv.FormatInt(amount, 10), "currency_code": currency,
 			"account_code": account, "category_code": category, "description": description,
 			"occurred_at": occurredAt, "created_by": createdBy, "created_at": createdAt,
 			"running_balance": runningBalance,
