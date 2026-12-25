@@ -101,6 +101,24 @@ BEGIN
   IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
     RAISE EXCEPTION 'finance report version updates must be valid state transitions';
   END IF;
+  IF OLD.submitted_by IS NOT NULL AND (
+       NEW.submitted_by IS DISTINCT FROM OLD.submitted_by
+       OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
+     ) THEN
+    RAISE EXCEPTION 'finance report submitter provenance is immutable';
+  END IF;
+  IF OLD.reviewed_by IS NOT NULL AND (
+       NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
+       OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at
+     ) THEN
+    RAISE EXCEPTION 'finance report reviewer provenance is immutable';
+  END IF;
+  IF OLD.decided_by IS NOT NULL AND (
+       NEW.decided_by IS DISTINCT FROM OLD.decided_by
+       OR NEW.decided_at IS DISTINCT FROM OLD.decided_at
+     ) THEN
+    RAISE EXCEPTION 'finance report decision provenance is immutable';
+  END IF;
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.report_id IS DISTINCT FROM OLD.report_id
      OR NEW.period_id IS DISTINCT FROM OLD.period_id
