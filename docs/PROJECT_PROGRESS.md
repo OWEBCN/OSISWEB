@@ -497,8 +497,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - PR #152–#153 menambahkan font Noto Sans yang dipin dari distribusi resmi dan renderer PDF default dengan dukungan teks Unicode Indonesia serta pagination.
 - PR #155 dan #157 memperkuat independent parsing, penolakan PDF terpotong, ekstraksi teks, kelengkapan record/event, serta pengujian karakter Indonesia dan seluruh halaman.
-- PR #160, #162, #168, #171, #173, dan #174 menambah regression coverage untuk active content, JavaScript, malformed font, pembatalan render, nama/alasan panjang, sanitasi karakter format tak terlihat, batas 100/101 record, additional PDF actions, dan batas output 8 MiB. Batas event 5.000 dan source text 256 KiB juga diuji.
-- PR #179 — `security(authz): enforce independent PDF validation at runtime` telah merged pada commit `7fa9e96692360926cb919147c3a3a3d860c1eac3`; seluruh 3 job CI lulus. Setiap output renderer diproses oleh parser PDF independen; parser error atau validation notice menyebabkan render gagal tertutup.
+- PR #160, #162, #168, #171, #173, dan #174 menambah regression coverage untuk active content, JavaScript, malformed font, pembatalan render, nama/alasan panjang, sanitasi karakter format tak terlihat, batas 100/101 record, additional PDF actions, dan batas output 8 MiB. Batas event 5.000 dan source text 256 KiB juga diuji.- PR #179 — `security(authz): enforce independent PDF validation at runtime` telah merged pada commit `7fa9e96692360926cb919147c3a3a3d860c1eac3`; seluruh 3 job CI lulus. Setiap output renderer diproses oleh parser PDF independen; parser error atau validation notice menyebabkan render gagal tertutup.
 - PR #180 — `docs(authz): reconcile merged PDF export security gates` telah merged pada commit `caff17e48f14bfab3e3027b63f0586ea2cb1ef1c`; seluruh 3 job CI lulus.
 - PR #183 — `fix(authz): keep delegation records together in PDF pagination` telah merged pada commit `4e1e688e8612fc3cf3410ae21c0c72596c0a34c4`; seluruh 3 job CI lulus. Setiap record diperlakukan sebagai blok pagination agar tidak terbelah antarhalaman kecuali record yang luar biasa tinggi.
 - PR #184 — `test(authz): generate delegation PDF visual-review artifact on main` telah merged pada commit `0dce7103f3a4b8df738cc89f863194d4dd767a4b`; CI run `51199393040` lulus 3/3 pada head `228d24f3b09d9beacae8f23d11eda4d7ecbb1e37`.
@@ -998,7 +997,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 
 ## Delegation self-operation and protected permission guard test (24 Desember 2026)
-
 - Added an isolated PostgreSQL integration test proving the database rejects self-delegation and the seeded `access.role_assignment.manage` permission remains non-delegable and cannot be attached to a delegation.
 - The test does not add delegation-management APIs, roles, permission grants, or change delegation policy. OWB-070 remains UNVERIFIED until exact-head CI and the full protected-role invariant review are complete.
 
@@ -1497,3 +1495,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Candidate branch `fix/finance-cashbook-report-consistent-snapshot` changes the handler to execute all three reads in one read-only `REPEATABLE READ` transaction and commits only after all result sets have been consumed.
 - Adds a PostgreSQL integration regression for stable snapshot visibility while a second connection appends a ledger row.
 - This is a consistency fix only; it does not alter accounting policy, currency allowlists, account codes, roles, or production grants. Exact-head CI and review are required before merge.
+
+## 25 Desember 2026 — PR #572 merged: Cashbook report snapshot consistency
+
+- PR #572 merged successfully as `06ee8904ee69d8dbc87ee9eca1e8b963eb537a13` from exact head `db6a1bd5ca81c4a54c6860920e198a04f3956ed7`; GitHub confirms PR state CLOSED and merged.
+- Exact-head CI run `51743991090` completed SUCCESS 3/3: Web checks, Go API/database, and Browser E2E with real Go API/PostgreSQL. The Browser E2E job completed its real-API browser test step successfully.
+- Cashbook report totals, account/category breakdowns, and monthly aggregates now execute in one read-only PostgreSQL REPEATABLE READ transaction. A PostgreSQL integration regression verifies stable snapshot visibility while another connection appends a ledger row.
+- No accounting policy, account-code defaults, currency allowlist, role grants, or production settings were changed. Backlog remains 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE; no additional OWB row is promoted without item-specific evidence mapping.
+- Post-merge workflow lookup for merge commit `06ee8904ee69d8dbc87ee9eca1e8b963eb537a13` returned no matching push run at verification time; do not label post-merge CI passed until a matching run is found and all three jobs are confirmed.
+- PR #571 post-merge run `51743696457` is recorded as successful; verify the job list before relying on it as a 3/3 result.
+- Root `progress.md` remains absent; this file remains the sole progress record.
