@@ -129,6 +129,27 @@ func TestPrivateEvidenceDownloadRejectsCrossPeriodResourceSubstitution(t *testin
 	periodA,requestA,evidenceA,versionA:=createCleanEvidence("a")
 	periodB,requestB,evidenceB,versionB:=createCleanEvidence("b")
 
+	var largeEvidenceID string
+	if err:=tx.QueryRowContext(ctx,`
+		INSERT INTO finance.fund_request_evidence(fund_request_id,period_id,label,created_by,created_at)
+		VALUES($1::uuid,$2::uuid,'Evidence with many versions',$3::uuid,CURRENT_TIMESTAMP + INTERVAL '1 hour')
+		RETURNING id::text
+	`,requestA,periodA,requesterID).Scan(&largeEvidenceID);err!=nil{t.Fatalf("create large evidence item: %v",err)}
+	if _,err:=tx.ExecContext(ctx,`
+		INSERT INTO finance.fund_request_evidence_versions(
+			evidence_id,fund_request_id,period_id,version_number,storage_object_id,
+			original_file_name,media_type,byte_size,checksum_sha256,uploaded_by
+		)
+		SELECT $1::uuid,$2::uuid,$3::uuid,n,gen_random_uuid(),
+		       'history-'||n::text||'.pdf','application/pdf',512,repeat('d',64),$4::uuid
+		FROM generate_series(1,501) AS n
+	`,largeEvidenceID,requestA,periodA,requesterID);err!=nil{t.Fatalf("create 501 evidence versions: %v",err)}
+	if _,err:=tx.ExecContext(ctx,`
+		INSERT INTO finance.fund_request_evidence(fund_request_id,period_id,label,created_by)
+		SELECT $1::uuid,$2::uuid,'Pagination evidence '||n::text,$3::uuid
+		FROM generate_series(1,204) AS n
+	`,requestA,periodA,requesterID);err!=nil{t.Fatalf("create evidence list pagination fixtures: %v",err)}
+
 	var roleID,permissionID string
 	if err:=tx.QueryRowContext(ctx,`
 		INSERT INTO access.roles(role_code,name)
@@ -184,31 +205,35 @@ func TestPrivateEvidenceDownloadRejectsCrossPeriodResourceSubstitution(t *testin
 
 
 	listPath := "/api/v1/operations/periods/" + periodA + "/fund-requests/" + requestA + "/evidence"
-	listRequest := httptest.NewRequest(http.MethodGet, listPath, nil)
-	listRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: "evidence-download-integration-session"})
-	listResponse := httptest.NewRecorder()
-	mux.ServeHTTP(listResponse, listRequest)
-	if listResponse.Code != http.StatusOK || listResponse.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("evidence list status=%d cache=%q body=%s, want 200/no-store", listResponse.Code, listResponse.Header().Get("Cache-Control"), listResponse.Body.String())
+	callEvidenceList:=func(query string)*httptest.ResponseRecorder{
+		request:=httptest.NewRequest(http.MethodGet,listPath+query,nil)
+		request.AddCookie(&http.Cookie{Name:session.CookieName,Value:"evidence-download-integration-session"})
+		response:=httptest.NewRecorder();mux.ServeHTTP(response,request);return response
 	}
-	var evidenceList struct {
-		Items []struct {
-			ID string `json:"id"`
-			Label string `json:"label"`
-			Versions []struct {
-				ID string `json:"id"`
-				FileName string `json:"original_file_name"`
-				ScanStatus string `json:"scan_status"`
-			} `json:"versions"`
-		} `json:"items"`
+	listResponse:=callEvidenceList("")
+	if listResponse.Code!=http.StatusOK||listResponse.Header().Get("Cache-Control")!="no-store"{t.Fatalf("evidence list status=%d cache=%q body=%s, want 200/no-store",listResponse.Code,listResponse.Header().Get("Cache-Control"),listResponse.Body.String())}
+	var evidenceList struct{
+		Items []struct{ID string `json:"id"`;Label string `json:"label"`;Versions []struct{ID string `json:"id"`;FileName string `json:"original_file_name"`;ScanStatus string `json:"scan_status"`} `json:"versions"`} `json:"items"`
+		Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`
 	}
-	if err := json.Unmarshal(listResponse.Body.Bytes(), &evidenceList); err != nil {
-		t.Fatalf("decode evidence list: %v", err)
+	if err:=json.Unmarshal(listResponse.Body.Bytes(),&evidenceList);err!=nil{t.Fatalf("decode evidence list: %v",err)}
+	if len(evidenceList.Items)!=100||evidenceList.Limit!=100||evidenceList.Offset!=0||!evidenceList.HasMore{t.Fatalf("evidence first page metadata/items=%+v",evidenceList)}
+	if evidenceList.Items[0].ID!=largeEvidenceID||len(evidenceList.Items[0].Versions)!=501{t.Fatalf("paged evidence must retain all 501 versions for selected item; id=%s versions=%d",evidenceList.Items[0].ID,len(evidenceList.Items[0].Versions))}
+	if evidenceList.Items[0].Versions[0].FileName!="history-501.pdf"{t.Fatalf("versions must be ordered newest first; first=%+v",evidenceList.Items[0].Versions[0])}
+	seenEvidence:=map[string]bool{}
+	for _,item:=range evidenceList.Items{if seenEvidence[item.ID]{t.Fatalf("duplicate evidence on first page: %s",item.ID)};seenEvidence[item.ID]=true}
+	for offset:=100;offset<=200;offset+=100{
+		page:=callEvidenceList(fmt.Sprintf("?limit=100&offset=%d",offset))
+		if page.Code!=http.StatusOK{t.Fatalf("evidence page offset=%d status=%d body=%s",offset,page.Code,page.Body.String())}
+		var payload struct{Items []struct{ID string `json:"id"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(page.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode evidence page: %v",err)}
+		wantCount:=100;if offset==200{wantCount=6}
+		if len(payload.Items)!=wantCount||payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset==100){t.Fatalf("evidence page offset=%d payload=%+v wantCount=%d",offset,payload,wantCount)}
+		for _,item:=range payload.Items{if seenEvidence[item.ID]{t.Fatalf("duplicate evidence across pages: %s",item.ID)};seenEvidence[item.ID]=true}
 	}
-	if len(evidenceList.Items) != 1 || evidenceList.Items[0].ID != evidenceA ||
-		len(evidenceList.Items[0].Versions) != 1 || evidenceList.Items[0].Versions[0].ID != versionA ||
-		evidenceList.Items[0].Versions[0].ScanStatus != "clean" {
-		t.Fatalf("evidence list=%+v, want only period-A clean version", evidenceList.Items)
+	if len(seenEvidence)!=206||!seenEvidence[evidenceA]{t.Fatalf("evidence pagination collected %d unique items, want 206 including clean evidence",len(seenEvidence))}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
+		invalid:=callEvidenceList(query);if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid evidence pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String())}
 	}
 	if strings.Contains(listResponse.Body.String(), "storage_object_id") ||
 		strings.Contains(listResponse.Body.String(), "checksum_sha256") ||
