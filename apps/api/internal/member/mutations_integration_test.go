@@ -548,10 +548,13 @@ func TestMemberPeriodWriteLockRejectsArchivedPeriod(t *testing.T) {
 	code := fmt.Sprintf("m_arch_%08d", time.Now().UnixNano()%100000000)
 	if err := f.db.QueryRow(`
 		INSERT INTO organization.periods (period_code,name,starts_on,status)
-		VALUES ($1,'Archived member lock test',CURRENT_DATE,'archived')
+		VALUES ($1,'Archived member lock test',CURRENT_DATE,'draft')
 		RETURNING id::text
 	`, code).Scan(&archivedPeriodID); err != nil {
-		t.Fatalf("create archived period: %v", err)
+		t.Fatalf("create member lock period: %v", err)
+	}
+	if err := archivePeriodFixture(context.Background(), f.db, archivedPeriodID); err != nil {
+		t.Fatalf("archive member lock period through lifecycle: %v", err)
 	}
 	tx, err := f.db.Begin()
 	if err != nil { t.Fatal(err) }
