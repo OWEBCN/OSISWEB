@@ -203,14 +203,15 @@ func (h *Handler) createBudgetPlan(w http.ResponseWriter,r *http.Request) {
 }
 func (h *Handler) listBudgetRevisions(w http.ResponseWriter,r *http.Request){
 	s,ok:=authz.ScopeFromContext(r.Context());plan:=strings.TrimSpace(r.PathValue("planID"));if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(plan){writeOperationsError(w,400);return}
-	rows,err:=h.db.QueryContext(r.Context(),`SELECT id::text,revision_number,currency_code,status,change_reason,created_by::text,created_at::text,submitted_by::text,submitted_at::text,reviewed_by::text,reviewed_at::text,decided_by::text,decided_at::text FROM finance.budget_revisions WHERE budget_plan_id=$1::uuid AND period_id=$2::uuid ORDER BY revision_number DESC LIMIT 100`,plan,s.PeriodID)
-	if err!=nil{writeOperationsError(w,503);return};defer rows.Close();items:=make([]map[string]any,0)
+	limit,offset,valid:=budgetPlanListPagination(r);if !valid{writeOperationsError(w,400);return}
+	rows,err:=h.db.QueryContext(r.Context(),`SELECT id::text,revision_number,currency_code,status,change_reason,created_by::text,created_at::text,submitted_by::text,submitted_at::text,reviewed_by::text,reviewed_at::text,decided_by::text,decided_at::text FROM finance.budget_revisions WHERE budget_plan_id=$1::uuid AND period_id=$2::uuid ORDER BY revision_number DESC LIMIT $3 OFFSET $4`,plan,s.PeriodID,limit+1,offset)
+	if err!=nil{writeOperationsError(w,503);return};defer rows.Close();items:=make([]map[string]any,0,limit+1)
 	for rows.Next(){var id,currency,status,reason,creator,created string;var n int;var submittedBy,submittedAt,reviewedBy,reviewedAt,decidedBy,decidedAt sql.NullString
 		if err:=rows.Scan(&id,&n,&currency,&status,&reason,&creator,&created,&submittedBy,&submittedAt,&reviewedBy,&reviewedAt,&decidedBy,&decidedAt);err!=nil{writeOperationsError(w,503);return}
 		x:=map[string]any{"id":id,"revision_number":n,"currency_code":currency,"status":status,"change_reason":reason,"created_by":creator,"created_at":created}
 		for k,v:=range map[string]sql.NullString{"submitted_by":submittedBy,"submitted_at":submittedAt,"reviewed_by":reviewedBy,"reviewed_at":reviewedAt,"decided_by":decidedBy,"decided_at":decidedAt}{if v.Valid{x[k]=v.String}}
 		items=append(items,x)
-	};if rows.Err()!=nil{writeOperationsError(w,503);return};writeOperationsJSON(w,200,map[string]any{"items":items,"limit":100})
+	};if rows.Err()!=nil{writeOperationsError(w,503);return};hasMore:=len(items)>limit;if hasMore{items=items[:limit]};writeOperationsJSON(w,200,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }
 func (h *Handler) createBudgetRevision(w http.ResponseWriter,r *http.Request){
 	s,ok:=authz.ScopeFromContext(r.Context());plan:=strings.TrimSpace(r.PathValue("planID"));if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(plan){writeOperationsError(w,400);return}
@@ -236,10 +237,11 @@ func (h *Handler) createBudgetRevision(w http.ResponseWriter,r *http.Request){
 }
 func (h *Handler) listBudgetLines(w http.ResponseWriter,r *http.Request){
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"));if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
-	rows,err:=h.db.QueryContext(r.Context(),`SELECT l.id::text,l.line_key,l.category_code,l.description,l.planned_amount,l.sort_order FROM finance.budget_lines l INNER JOIN finance.budget_revisions r ON r.id=l.budget_revision_id WHERE r.id=$1::uuid AND r.period_id=$2::uuid ORDER BY l.sort_order,l.line_key LIMIT 500`,revision,s.PeriodID)
-	if err!=nil{writeOperationsError(w,503);return};defer rows.Close();items:=make([]map[string]any,0)
+	limit,offset,valid:=budgetPlanListPagination(r);if !valid{writeOperationsError(w,400);return}
+	rows,err:=h.db.QueryContext(r.Context(),`SELECT l.id::text,l.line_key,l.category_code,l.description,l.planned_amount,l.sort_order FROM finance.budget_lines l INNER JOIN finance.budget_revisions r ON r.id=l.budget_revision_id WHERE r.id=$1::uuid AND r.period_id=$2::uuid ORDER BY l.sort_order,l.line_key LIMIT $3 OFFSET $4`,revision,s.PeriodID,limit+1,offset)
+	if err!=nil{writeOperationsError(w,503);return};defer rows.Close();items:=make([]map[string]any,0,limit+1)
 	for rows.Next(){var id,key,category,desc string;var amount int64;var order int;if err:=rows.Scan(&id,&key,&category,&desc,&amount,&order);err!=nil{writeOperationsError(w,503);return};items=append(items,map[string]any{"id":id,"line_key":key,"category_code":category,"description":desc,"planned_amount":strconv.FormatInt(amount,10),"sort_order":order})}
-	if rows.Err()!=nil{writeOperationsError(w,503);return};writeOperationsJSON(w,200,map[string]any{"items":items,"limit":500})
+	if rows.Err()!=nil{writeOperationsError(w,503);return};hasMore:=len(items)>limit;if hasMore{items=items[:limit]};writeOperationsJSON(w,200,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }
 func (h *Handler) createBudgetLine(w http.ResponseWriter,r *http.Request){
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"));if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
