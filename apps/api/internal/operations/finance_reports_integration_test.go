@@ -26,7 +26,9 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	preparer:=createUser("finance_report_preparer")
 	reviewer:=createUser("finance_report_reviewer")
 	pembina:=createUser("finance_report_pembina")
+	otherReader:=createUser("finance_report_other_reader")
 	periodID:=createPeriodLockFixture(t,db,"draft")
+	otherPeriodID:=createPeriodLockFixture(t,db,"draft")
 
 	permissionCodes:=[]string{"finance.report.read","finance.report.prepare","finance.report.review","finance.report.approve"}
 	permissionIDs:=map[string]string{}
@@ -46,6 +48,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	grant(preparer,"finance_report_prepare","finance.report.read","finance.report.prepare","finance.report.review")
 	grant(reviewer,"finance_report_review","finance.report.read","finance.report.review","finance.report.approve")
 	grant(pembina,"finance_report_approve","finance.report.read","finance.report.approve")
+	grant(otherReader,"finance_report_other_read","finance.report.read")
 
 	call:=func(userID,method,path,payload string)*httptest.ResponseRecorder{
 		t.Helper()
