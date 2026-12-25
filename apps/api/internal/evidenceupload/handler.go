@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 	"unicode"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
@@ -125,11 +127,18 @@ func lockWritableEvidencePeriod(ctx context.Context, tx *sql.Tx, periodID string
 	return nil
 }
 
+func isPeriodSerializationConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "40001"
+}
+
 func writeEvidencePeriodLockError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errEvidencePeriodNotFound):
 		writeError(w, http.StatusNotFound)
 	case errors.Is(err, errEvidencePeriodArchived):
+		writeError(w, http.StatusConflict)
+	case isPeriodSerializationConflict(err):
 		writeError(w, http.StatusConflict)
 	default:
 		writeError(w, http.StatusServiceUnavailable)

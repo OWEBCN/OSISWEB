@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
@@ -88,11 +90,18 @@ func lockChangeRequestWritablePeriod(ctx context.Context, tx *sql.Tx, requestID 
 	return periodID, nil
 }
 
+func isMemberPeriodSerializationConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "40001"
+}
+
 func writeMemberPeriodLockError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errMemberWritablePeriodNotFound):
 		writeError(w, http.StatusNotFound)
 	case errors.Is(err, errMemberWritablePeriodArchived):
+		writeError(w, http.StatusConflict)
+	case isMemberPeriodSerializationConflict(err):
 		writeError(w, http.StatusConflict)
 	default:
 		writeError(w, http.StatusServiceUnavailable)

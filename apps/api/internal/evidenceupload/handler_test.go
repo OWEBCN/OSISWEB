@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/objectstorage"
 )
 
@@ -178,5 +180,21 @@ func TestDecodeJSONRejectsDuplicateKeys(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("status = %d for duplicate-key payload %q, want 400", rec.Code, body)
 		}
+	}
+}
+
+func TestWriteEvidencePeriodLockErrorMapsSerializationConflict(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeEvidencePeriodLockError(rec, &pgconn.PgError{Code: "40001"})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusConflict)
+	}
+}
+
+func TestWriteEvidencePeriodLockErrorKeepsUnexpectedDatabaseErrorsUnavailable(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeEvidencePeriodLockError(rec, errors.New("database unavailable"))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
 	}
 }
