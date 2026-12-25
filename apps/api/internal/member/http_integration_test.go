@@ -531,13 +531,13 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	for _, path := range []string{
 		"/api/v1/organization/periods/" + archivedPeriodID + "/members/" + f.targetID + "/appointment-history",
 		"/api/v1/organization/periods/" + archivedPeriodID + "/members/" + f.targetID + "/membership-change-history",
-	 {
+	} {
 		mismatched := f.request(t, f.pembinaID, path)
 		if mismatched.Code == http.StatusOK || strings.Contains(mismatched.Body.String(), f.targetID) {
 			t.Errorf("mismatched member/period disclosed data: status=%d body=%s", mismatched.Code, mismatched.Body.String())
 		}
 	}
-}
+
 	// Existing executive-role authorization still requires a currently active
 	// appointment; the archive route must not silently widen Ketua access.
 	for _, path := range []string{appointmentPath, changePath} {
