@@ -1682,4 +1682,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #581 post-merge push CI run `51804996410` completed SUCCESS 3/3 (Go API/database, Web checks, Browser E2E with real Go API + PostgreSQL).
 - Main-branch backlog reconciliation commit CI run `51805110973` completed SUCCESS 3/3; progress snapshot commit CI run `51805117369` completed SUCCESS 3/3.
 - Corrected the forward-looking backlog count in the work plan from the stale historical 59/541 to the verified current 69/531. Historical dated entries remain unchanged as records of their original baselines.
-- PR #582 adds non-empty Cashbook and approved Budget fixture data and asserts exact snapshot totals, currency balance, and Budget vs Actual variance. Its exact-head CI run `51805376255` is pending final Browser E2E at the time of this update; do not merge until it completes successfully.
+- PR #582 adds non-empty Cashbook and approved Budget fixture data and asserts exact snapshot totals, currency balance, and Budget vs Actual variance. It merged as `36129ac1502e9b3b9500eb6baffac7e8bcfcabf8` from exact head `bd974208cf136a0bbe028ea225033a05d8c1789d` after exact-head CI run `51805376255` passed 3/3 (Web, Go API/database, real-API Browser E2E). Post-merge push CI run `51806615287` was queued at the time of this update; do not claim it passed until verified.
+
+
+## 25 Desember 2026 — PR #582 merged: non-empty Finance snapshot assertions
+
+- PR #582 merged to `main` as `36129ac1502e9b3b9500eb6baffac7e8bcfcabf8` from exact head `bd974208cf136a0bbe028ea225033a05d8c1789d`.
+- Exact-head CI run `51805376255` completed SUCCESS 3/3: Web checks, Go API/database, and Browser E2E with real Go API + PostgreSQL.
+- The PostgreSQL integration test now seeds one Cashbook income, one Cashbook outflow, and a genuinely approved Budget revision; assertions verify exact income/outflow totals, IDR balance, planned amount, actual amount, and variance in the immutable snapshot.
+- No runtime behavior, schema, authorization, business-policy defaults, or production role grants changed; this is stronger content-level integration evidence.
+- Post-merge push CI run `51806615287` was queued at the time of this update; status must be rechecked.
+- Export gap clarified: the Cashbook aggregate page already has CSV export. Excel/XLSX and PDF export are not implemented on that page. The versioned report workflow currently exposes a snapshot JSON view, not a formal CSV/XLSX/PDF export. Do not mark all report export acceptance complete.
