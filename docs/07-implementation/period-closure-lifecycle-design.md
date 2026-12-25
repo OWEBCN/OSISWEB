@@ -73,3 +73,10 @@ Before a migration is prepared:
 6. Add database constraints/guards and integration tests proving timestamp immutability, atomic audit, idempotency, both authorized roles, rejection of unrelated roles, non-blocking outstanding work, permanent closure, and retention-clock correctness.
 
 No automated evidence deletion may rely on period archive status until this lifecycle is implemented, migrated safely, and verified.
+
+
+## Implementation update — initial closeout slice
+
+The current branch implements immutable `closed_at`/`closed_by` metadata, a one-way database guard, a dedicated `organization.period.close` permission for Ketua OSIS and Pembina only, an authorized active-period list, an audited period-close API, and an organization period-close UI. The handler derives actor identity from the session, takes the period row lock before authorization/state mutation, and commits the state transition and audit event atomically. Existing legacy archived rows remain without inferred closure timestamps.
+
+The implementation does not yet provide double-entry closing journals, period handover records, archived change-request review, generic archive browsing, automated evidence destruction, or proof that every period-bound writer/background job is serialized against closure. These remain explicit acceptance gates.
