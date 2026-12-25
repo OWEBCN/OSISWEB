@@ -113,6 +113,12 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 	periodID := createPeriodLockFixture(t, db, "draft")
 	unrelatedPeriodID := createPeriodLockFixture(t, db, "draft")
 	periodRequestID := createFundRequestReadFixture(t, db, periodID, ownerID, suffix, "period-a", "IDR", 9007199254740993)
+
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO finance.fund_request_events(fund_request_id,period_id,actor_user_id,event_type,after_state,reason)
+		SELECT $1::uuid,$2::uuid,$3::uuid,'pagination_event',jsonb_build_object('index',n),'history pagination fixture'
+		FROM generate_series(1,205) AS n
+	`,periodRequestID,periodID,ownerID);err!=nil{t.Fatalf("create fund-request history pagination fixtures: %v",err)}
 	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b", "IDR", 9007199254740993)
 	// Add enough same-period requests to exercise three bounded pages without
 	// multiplying the expensive budget-plan/revision fixture setup.
@@ -248,27 +254,21 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 	}
 
 	historyPath := periodPath + "/fund-requests/" + periodRequestID + "/history"
-	history := call(ownerID, true, http.MethodGet, historyPath)
-	if history.Code != http.StatusOK {
-		t.Fatalf("fund-request history status=%d body=%s, want 200", history.Code, history.Body.String())
+	seenEvents:=make(map[string]bool)
+	totalEvents:=0
+	for offset:=0;offset<=200;offset+=100{
+		history:=call(ownerID,true,http.MethodGet,historyPath+"?limit=100&offset="+fmt.Sprintf("%d",offset))
+		if history.Code!=http.StatusOK{t.Fatalf("fund-request history offset=%d status=%d body=%s",offset,history.Code,history.Body.String())}
+		if got:=history.Header().Get("Cache-Control");got!="no-store"{t.Fatalf("fund-request history Cache-Control=%q",got)}
+		var payload struct{Items []struct{ID string `json:"id"`;EventType string `json:"event_type"`;ActorID string `json:"actor_user_id"`;After map[string]any `json:"after_state"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(history.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode fund-request history page: %v",err)}
+		if payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200){t.Fatalf("fund-request history metadata=%+v offset=%d",payload,offset)}
+		for _,event:=range payload.Items{if seenEvents[event.ID]{t.Fatalf("duplicate fund-request event across pages: %s",event.ID)};seenEvents[event.ID]=true;totalEvents++;if event.EventType=="created"&&(event.ActorID!=ownerID||event.After["purpose"]!="Fund request period-a"){t.Fatalf("created fund-request event=%+v",event)}}
 	}
-	if got := history.Header().Get("Cache-Control"); got != "no-store" {
-		t.Fatalf("fund-request history Cache-Control=%q, want no-store", got)
-	}
-	var historyPayload struct {
-		Items []struct {
-			EventType string         `json:"event_type"`
-			ActorID   string         `json:"actor_user_id"`
-			After     map[string]any `json:"after_state"`
-		} `json:"items"`
-	}
-	if err := json.Unmarshal(history.Body.Bytes(), &historyPayload); err != nil {
-		t.Fatalf("decode fund-request history: %v", err)
-	}
-	if len(historyPayload.Items) != 1 || historyPayload.Items[0].EventType != "created" ||
-		historyPayload.Items[0].ActorID != ownerID ||
-		historyPayload.Items[0].After["purpose"] != "Fund request period-a" {
-		t.Fatalf("fund-request history=%+v, want one period-A created event", historyPayload.Items)
+	if totalEvents!=206{t.Fatalf("fund-request history returned %d unique events, want 206",totalEvents)}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
+		invalid:=call(ownerID,true,http.MethodGet,historyPath+query)
+		if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid fund-request history pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String())}
 	}
 
 	unrelatedHistory := call(ownerID, true, http.MethodGet,
