@@ -639,6 +639,22 @@ test("real API renders budget versus actual with dual permission and category cu
   await expect(page.getByRole("heading", { name: "Ringkasan per mata uang" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Rincian kategori" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ekspor CSV" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cetak / Simpan PDF" })).toBeVisible();
+  const excelButton = page.getByRole("button", { name: "Ekspor Excel (.xlsx)" });
+  await expect(excelButton).toBeVisible();
+  if (report.data.items.length > 0) {
+    const downloadPromise = page.waitForEvent("download");
+    await excelButton.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("laporan-budget-vs-actual.xlsx");
+    const stream = await download.createReadStream();
+    expect(stream).not.toBeNull();
+    let header = "";
+    for await (const chunk of stream!) header += chunk.toString("latin1");
+    expect(header.startsWith("PK")).toBe(true);
+  } else {
+    await expect(excelButton).toBeDisabled();
+  }
 });
 
 test("real API budget workspace selects canonical period-scoped division and Proker scopes", async ({ page }) => {
