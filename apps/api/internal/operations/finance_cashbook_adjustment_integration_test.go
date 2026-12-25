@@ -211,6 +211,90 @@ func TestCashbookAdjustmentPostingIsAtomicPeriodScopedAndIdempotent(t *testing.T
 	if concurrentLedger != 1 || concurrentEvents != 1 || concurrentAudit != 1 {
 		t.Fatalf("concurrent duplicate side effects ledger/event/audit=%d/%d/%d; want 1/1/1", concurrentLedger, concurrentEvents, concurrentAudit)
 	}
+	// Exercise each independent request-field boundary. Invalid payloads must
+	// fail before opening a ledger/event/audit write transaction.
+	invalidCases := []struct {
+		name string
+		old  string
+		new  string
+	}{
+		{"account-empty", `"account_code":"cash-main"`, `"account_code":""`},
+		{"account-too-long", `"account_code":"cash-main"`, `"account_code":"` + strings.Repeat("a", 49) + `"`},
+		{"category-empty", `"category_code":"correction"`, `"category_code":""`},
+		{"category-too-long", `"category_code":"correction"`, `"category_code":"` + strings.Repeat("c", 49) + `"`},
+		{"description-empty", `"description":"Penyesuaian saldo kas"`, `"description":""`},
+		{"description-too-long", `"description":"Penyesuaian saldo kas"`, `"description":"` + strings.Repeat("d", 1401) + `"`},
+		{"reason-too-long", `"reason":"Koreksi berdasarkan berita acara pemeriksaan"`, `"reason":"` + strings.Repeat("r", 501) + `"`},
+		{"timestamp-invalid", `"occurred_at":"2026-12-26T10:30:00Z"`, `"occurred_at":"yesterday"`},
+		{"idempotency-empty", `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":""`},
+		{"idempotency-too-long", `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"` + strings.Repeat("k", 121) + `"`},
+		{"currency-nonalphabetic", `"currency_code":"IDR"`, `"currency_code":"I1R"`},
+		{"amount-decimal", `"amount":"25000"`, `"amount":"25.5"`},
+		{"direction-null", `"direction":"out"`, `"direction":null`},
+		{"amount-null", `"amount":"25000"`, `"amount":null`},
+		{"currency-null", `"currency_code":"IDR"`, `"currency_code":null`},
+		{"account-null", `"account_code":"cash-main"`, `"account_code":null`},
+		{"category-null", `"category_code":"correction"`, `"category_code":null`},
+		{"description-null", `"description":"Penyesuaian saldo kas"`, `"description":null`},
+		{"reason-null", `"reason":"Koreksi berdasarkan berita acara pemeriksaan"`, `"reason":null`},
+		{"timestamp-null", `"occurred_at":"2026-12-26T10:30:00Z"`, `"occurred_at":null`},
+		{"idempotency-null", `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":null`},
+		{"currency-too-long", `"currency_code":"IDR"`, `"currency_code":"IDRR"`},
+	}
+	for _, tc := range invalidCases {
+		t.Run("invalid_"+tc.name, func(t *testing.T) {
+			payload := strings.Replace(body, tc.old, tc.new, 1)
+			if tc.name != "idempotency-empty" && tc.name != "idempotency-too-long" {
+				payload = strings.Replace(payload, `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"cashbook-adjustment-invalid-`+tc.name+`"`, 1)
+			}
+			response := call(periodID, actorID, "finance-cashbook-read-integration-session", payload)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("invalid %s status=%d body=%s, want 400", tc.name, response.Code, response.Body.String())
+			}
+		})
+	}
+	positiveCases := []struct {
+		name string
+		old  string
+		new  string
+	}{
+		{"minimum-amount", `"amount":"25000"`, `"amount":"1"`},
+		{"maximum-account-code", `"account_code":"cash-main"`, `"account_code":"` + strings.Repeat("a", 48) + `"`},
+		{"maximum-category-code", `"category_code":"correction"`, `"category_code":"` + strings.Repeat("c", 48) + `"`},
+		{"maximum-description", `"description":"Penyesuaian saldo kas"`, `"description":"` + strings.Repeat("d", 1400) + `"`},
+		{"maximum-reason", `"reason":"Koreksi berdasarkan berita acara pemeriksaan"`, `"reason":"` + strings.Repeat("r", 500) + `"`},
+		{"maximum-idempotency-key", `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"` + strings.Repeat("k", 120) + `"`},
+		{"lowercase-currency-normalized", `"currency_code":"IDR"`, `"currency_code":"idr"`},
+		{"rfc3339-nanosecond-timestamp", `"occurred_at":"2026-12-26T10:30:00Z"`, `"occurred_at":"2026-12-26T10:30:00.123456789Z"`},
+	}
+	for _, tc := range positiveCases {
+		t.Run("valid_"+tc.name, func(t *testing.T) {
+			payload := strings.Replace(body, tc.old, tc.new, 1)
+			if tc.name != "maximum-idempotency-key" {
+				payload = strings.Replace(payload, `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"cashbook-adjustment-valid-`+tc.name+`"`, 1)
+			}
+			response := call(periodID, actorID, "finance-cashbook-read-integration-session", payload)
+			if response.Code != http.StatusCreated {
+				t.Fatalf("valid %s status=%d body=%s, want 201", tc.name, response.Code, response.Body.String())
+			}
+		})
+	}
+	var invalidLedgerCount, invalidEventCount, invalidAuditCount int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM finance.cashbook_transactions WHERE period_id=$1::uuid", periodID).Scan(&invalidLedgerCount); err != nil {
+		t.Fatalf("count ledger after invalid adjustment matrix: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM finance.cashbook_events WHERE period_id=$1::uuid", periodID).Scan(&invalidEventCount); err != nil {
+		t.Fatalf("count events after invalid adjustment matrix: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.cashbook.adjusted'
+	`, actorID).Scan(&invalidAuditCount); err != nil {
+		t.Fatalf("count audit after invalid adjustment matrix: %v", err)
+	}
+	if invalidLedgerCount != 11 || invalidEventCount != 11 || invalidAuditCount != 11 {
+		t.Fatalf("invalid adjustment requests caused side effects ledger/event/audit=%d/%d/%d; want 11/11/11", invalidLedgerCount, invalidEventCount, invalidAuditCount)
+	}
 	invalidDirection := strings.Replace(body, `"direction":"out"`, `"direction":"sideways"`, 1)
 	if response := call(periodID, actorID, "finance-cashbook-read-integration-session", invalidDirection); response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid adjustment direction status=%d body=%s, want 400", response.Code, response.Body.String())
