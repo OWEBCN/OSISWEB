@@ -24,6 +24,7 @@ CREATE TABLE finance.report_versions (
     status VARCHAR(24) NOT NULL DEFAULT 'draft',
     report_data JSONB NOT NULL,
     change_reason TEXT NOT NULL DEFAULT '',
+    transition_reason TEXT NOT NULL DEFAULT '',
     created_by UUID NOT NULL REFERENCES identity.users(id) ON DELETE RESTRICT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     submitted_by UUID REFERENCES identity.users(id) ON DELETE RESTRICT,
@@ -172,7 +173,7 @@ BEGIN
     v_type := 'version_created';
     v_before := NULL;
     v_after := jsonb_build_object('version_number', NEW.version_number, 'status', NEW.status);
-    v_reason := NEW.change_reason;
+    v_reason := COALESCE(NULLIF(NEW.transition_reason,''),NEW.change_reason);
   ELSE
     IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
       RETURN NEW;
@@ -187,7 +188,7 @@ BEGIN
     END;
     v_before := jsonb_build_object('status', OLD.status);
     v_after := jsonb_build_object('status', NEW.status, 'version_number', NEW.version_number);
-    v_reason := NEW.change_reason;
+    v_reason := COALESCE(NULLIF(NEW.transition_reason,''),NEW.change_reason);
   END IF;
   INSERT INTO finance.report_events(
     report_id, report_version_id, period_id, actor_user_id, event_type,
