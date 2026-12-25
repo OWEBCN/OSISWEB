@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `5f54d07fa52d53d3270c096837650b3336e457c8` (base terkini PR #562 saat audit).
+- **Main terakhir diverifikasi:** `d6035689d318276102e85a40b419709e96a343ea` (main terkini saat audit; perubahan terakhir adalah rekonsiliasi progres).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -14,8 +14,8 @@
 - **PR #555:** evidence image dimension overflow guard merged; exact-head run `51658098822` lulus 3/3.
 - **PR #557:** Fund Request Workspace controls merged; exact-head run `51660276795` dan post-merge run `51661018348` lulus 3/3.
 - **PR #559:** Cashbook Ledger Workspace merged; exact-head run `51661994469` dan post-merge run `51666319902` lulus 3/3.
-- **PR #562:** Budget Plan Workspace controls masih OPEN dan mergeable, head terbaru `2b3d25ff01cf934ad39b6e9461f16a667b770317`, base `5f54d07fa52d53d3270c096837650b3336e457c8`. Exact-head run `51666749948` pada head sebelumnya `602e1f42fe735741b4a01f2d1935ae428a3feaae` lulus 3/3; setelah penghapusan duplikat root `progress.md`, validasi ulang head terbaru berjalan pada run `51734774102` (queued saat snapshot ini ditulis). Belum merged; belum ada review tercatat.
-- **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
+- **PR #562:** Budget Plan Workspace controls masih OPEN dan mergeable, head terbaru `2b3d25ff01cf934ad39b6e9461f16a667b770317`, base `5f54d07fa52d53d3270c096837650b3336e457c8`. Exact-head run `51666749948` pada head sebelumnya `602e1f42fe735741b4a01f2d1935ae428a3feaae` lulus 3/3; setelah penghapusan duplikat root `progress.md`, validasi ulang head terbaru berjalan pada run `51734774102`: Web dan Go API/database sudah SUCCESS, Browser E2E masih IN_PROGRESS saat audit. Belum merged; belum ada review tercatat.
+- **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu dokumen progres; hasil konsolidasi kini dipelihara hanya di `docs/PROJECT_PROGRESS.md` (file root `progress.md` sudah dihapus). Merge historis `9613eb6198004685f3ad458626e5d9d169f08427`.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
 - **Cashbook UI:** PR #533 merged sebagai `0e83746b4e3ced147560e5ac3d9e17889018e872`; exact-head CI run `51624146258` dan post-merge run `51624799941` lulus 3/3.
@@ -1356,3 +1356,38 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Branch PR #562 juga menghapus file root `progress.md`, agar merge fitur Budget Plan tidak menghidupkan kembali duplikat yang telah dihapus dari `main`.
 - Head PR #562 berubah menjadi `2b3d25ff01cf934ad39b6e9461f16a667b770317`; PR tetap OPEN dan mergeable setelah penghapusan tersebut.
 - Exact-head CI baru untuk head ini adalah run `51734774102`, masih QUEUED saat pencatatan. Run lama `51666749948` tetap bukti untuk head sebelumnya saja dan tidak menggantikan validasi exact-head terbaru.
+
+
+## 25 Desember 2026 — Audit paralel lintas workstream (source-backed snapshot)
+
+**Baseline repository:** `main` pada `d6035689d318276102e85a40b419709e96a343ea`. Ini merupakan audit sumber kode dan dokumen; bukan klaim bahwa seluruh 600 unit telah selesai.
+
+### Temuan yang sudah ada di runtime
+
+- **M5 basic probes:** `GET /healthz` (liveness) dan `GET /readyz` (PostgreSQL readiness, timeout 2 detik) sudah terdaftar di `apps/api/cmd/api/main.go`; test `apps/api/cmd/api/main_test.go` mencakup sehat, DB tersedia, dan DB tidak tersedia. Ini belum membuktikan metrics, alert routing, log retention, production monitoring, atau operational ownership.
+- **Authentication/MFA:** route MFA verification, enrollment start/confirm, recovery-code rotation, serta recovery routes sudah terdaftar di `apps/api/internal/authn/handler.go`. Keberadaan route tidak otomatis membuktikan seluruh UX, expiry/replay, lifecycle password, atau 600 acceptance checks.
+- **Finance period locking:** handler Budget Plan dan Fund Request menggunakan `lockWritablePeriod` di dalam transaksi sebelum child-row locks/mutasi. Evidence upload memiliki `lockWritableEvidencePeriod` untuk period-first write path. Ini adalah kontrol aplikasi/test environment; privilege/ownership database produksi tetap belum diverifikasi.
+- **M2.5 calendar:** proyeksi kalender Proker baca-saja, filter, sorting, dan iCalendar export telah ada. Source tetap memakai route canonical dan permission yang ada; bukan generic calendar/event aggregator.
+- **M2.6:** Division Operational Portfolio dan Division Event Readiness telah merged sebagai fondasi/overview. Itu bukan penyelesaian workflow khusus seluruh HUMAS, PSDM, MENFOKOM, KESBUD, dan BUMF.
+- **Finance workspaces:** Cashbook, Fund Request, dan Budget Plan workspace sudah tersedia pada jalur implementasi terbaru. PR #562 masih perlu exact-head Browser E2E dan review sebelum merge.
+
+### Temuan yang belum menjadi runtime lengkap atau masih gated
+
+- **M2.5:** domain Meetings/Minutes, generic activity feed, notification delivery, global search, dan shared archive belum memiliki kontrak runtime lengkap. Scope, owner, visibility, channel/recipient, retention, legal hold, dan audit masih perlu keputusan yang relevan sebelum write/delivery/index dibuat.
+- **M2.6:** workflow khusus tiap divisi masih membutuhkan proses nyata, role/authority, field visibility, audit, dan dependency map; jangan membuat CRUD duplikat dari canonical Proker/member/Finance.
+- **M3:** katalog permission mengenal `recruitment.apply`, tetapi audit source belum menemukan applicant handler/page/table runtime lengkap. AspiWa belum ditemukan sebagai runtime. Public membership/portal tetap menunggu allowlist data dan publication approval.
+- **M4:** tutorial/onboarding runtime dan service worker/PWA belum ditemukan dalam pencarian source ini. AI assistant belum memiliki provider/action yang dipilih; tidak boleh bypass authenticated API atau permission server.
+- **M5 operations:** backup PostgreSQL + private object, restore drill, approved RPO/RTO, production DB privilege attestation, R2 private bucket/credential, ClamAV worker/signature updater, alerting, dan named incident owner belum dibuktikan pada environment produksi.
+- **Accessibility:** belum ada audit otomatis menyeluruh lintas layar; statusnya tetap perlu dibuktikan dengan keyboard, semantic labels, focus, responsive/zoom, dan real-API E2E per modul.
+
+### Backlog reconciliation
+
+- Matrix tetap 600 ID unik, 11 lane; hasil parser baris work-item saat audit: **39 PASS, 561 UNVERIFIED, 0 BLOCKED/FAILED**.
+- Tidak ada status yang dinaikkan hanya berdasarkan pencarian nama file. UNVERIFIED berarti bukti per acceptance unit belum lengkap, bukan bukti fitur tidak ada.
+- Pekerjaan audit berikutnya adalah menautkan setiap unit ke route/handler, schema/migration, permission/scope, integration/browser test, exact-head CI, dan residual gate; setelah itu hanya proven gaps menjadi implementation packages.
+- Jalur paralel aktif: (1) backlog evidence reconciliation, (2) Finance/security operational gates, (3) M2.5 discovery dan read-only foundations, (4) M2.6 workflow discovery per divisi, (5) M3 privacy-safe recruitment/public boundary, (6) M4 tutorial/PWA design boundary, (7) M5 recovery/observability/accessibility evidence. Shared migrations/authz/router changes tetap diserialkan.
+
+### PR/CI status saat snapshot
+
+- PR #562 head `2b3d25ff01cf934ad39b6e9461f16a667b770317`, base `5f54d07fa52d53d3270c096837650b3336e457c8`, masih OPEN dan mergeable. Run `51734774102`: Web checks dan Go API/database SUCCESS; Browser E2E masih IN_PROGRESS. Belum boleh merge sampai E2E lulus pada head yang sama dan review selesai.
+- Branch audit ini hanya mengubah dokumentasi sumber progres dan readiness checklist; tidak mengubah runtime, permission, migration, role grant, atau konfigurasi produksi.
