@@ -81,18 +81,30 @@ func writeBudgetEvent(ctx context.Context, tx *sql.Tx, planID,revisionID,periodI
 
 func (h *Handler) listBudgetPlans(w http.ResponseWriter,r *http.Request) {
 	s,ok:=authz.ScopeFromContext(r.Context()); if !ok || s.Type!=authz.ScopePeriod || !validOperationsUUID(s.PeriodID) { writeOperationsError(w,503); return }
+	limit,offset,valid:=budgetPlanListPagination(r)
+	if !valid { writeOperationsError(w,http.StatusBadRequest); return }
 	rows,err:=h.db.QueryContext(r.Context(),`SELECT p.id::text,p.period_id::text,p.scope_type,p.division_id::text,p.proker_id::text,p.plan_key,p.title,p.description,p.created_at::text,
 		COALESCE((SELECT max(br.revision_number) FROM finance.budget_revisions br WHERE br.budget_plan_id=p.id),0),
 		COALESCE((SELECT br.status FROM finance.budget_revisions br WHERE br.budget_plan_id=p.id ORDER BY br.revision_number DESC LIMIT 1),'')
-		FROM finance.budget_plans p WHERE p.period_id=$1::uuid ORDER BY p.created_at DESC,p.id LIMIT 300`,s.PeriodID)
+		FROM finance.budget_plans p WHERE p.period_id=$1::uuid ORDER BY p.created_at DESC,p.id DESC LIMIT $2 OFFSET $3`,s.PeriodID,limit+1,offset)
 	if err!=nil {writeOperationsError(w,503);return}; defer rows.Close()
-	items:=make([]map[string]any,0)
+	items:=make([]map[string]any,0,limit+1)
 	for rows.Next(){ var id,period,scope,key,title,desc,created,status string; var division,proker sql.NullString; var revision int
 		if err:=rows.Scan(&id,&period,&scope,&division,&proker,&key,&title,&desc,&created,&revision,&status);err!=nil{writeOperationsError(w,503);return}
 		x:=map[string]any{"id":id,"period_id":period,"scope_type":scope,"plan_key":key,"title":title,"description":desc,"created_at":created,"latest_revision":revision,"latest_status":status}
 		if division.Valid{x["division_id"]=division.String};if proker.Valid{x["proker_id"]=proker.String};items=append(items,x)
 	}
-	if rows.Err()!=nil{writeOperationsError(w,503);return};writeOperationsJSON(w,200,map[string]any{"items":items,"limit":300})
+	if rows.Err()!=nil{writeOperationsError(w,503);return}
+	hasMore:=len(items)>limit
+	if hasMore { items=items[:limit] }
+	writeOperationsJSON(w,200,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
+}
+
+func budgetPlanListPagination(r *http.Request)(limit,offset int,ok bool){
+	limit,offset=100,0
+	if raw:=r.URL.Query().Get("limit");raw!=""{parsed,err:=strconv.Atoi(raw);if err!=nil||parsed<1||parsed>100{return 0,0,false};limit=parsed}
+	if raw:=r.URL.Query().Get("offset");raw!=""{parsed,err:=strconv.Atoi(raw);if err!=nil||parsed<0||parsed>10000{return 0,0,false};offset=parsed}
+	return limit,offset,true
 }
 func (h *Handler) listBudgetScopes(w http.ResponseWriter, r *http.Request) {
 	s, ok := authz.ScopeFromContext(r.Context())
