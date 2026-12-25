@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `5f54d07fa52d53d3270c096837650b3336e457c8` (base terkini PR #562 saat audit).
+- **Main terakhir diverifikasi:** `f6f6eee63c447e4bcdc3382cec069b540e16c6bd` (main setelah PR #565 merged).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -14,8 +14,8 @@
 - **PR #555:** evidence image dimension overflow guard merged; exact-head run `51658098822` lulus 3/3.
 - **PR #557:** Fund Request Workspace controls merged; exact-head run `51660276795` dan post-merge run `51661018348` lulus 3/3.
 - **PR #559:** Cashbook Ledger Workspace merged; exact-head run `51661994469` dan post-merge run `51666319902` lulus 3/3.
-- **PR #562:** Budget Plan Workspace controls masih OPEN dan mergeable, head terbaru `2b3d25ff01cf934ad39b6e9461f16a667b770317`, base `5f54d07fa52d53d3270c096837650b3336e457c8`. Exact-head run `51666749948` pada head sebelumnya `602e1f42fe735741b4a01f2d1935ae428a3feaae` lulus 3/3; setelah penghapusan duplikat root `progress.md`, validasi ulang head terbaru berjalan pada run `51734774102` (queued saat snapshot ini ditulis). Belum merged; belum ada review tercatat.
-- **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
+- **PR #562:** Budget Plan Workspace controls masih OPEN dan mergeable, head terbaru `2b3d25ff01cf934ad39b6e9461f16a667b770317`, base `5f54d07fa52d53d3270c096837650b3336e457c8`. Exact-head run `51666749948` pada head sebelumnya `602e1f42fe735741b4a01f2d1935ae428a3feaae` lulus 3/3; setelah penghapusan duplikat root `progress.md`, validasi ulang head terbaru berjalan pada run `51734774102`: Web dan Go API/database sudah SUCCESS, Browser E2E masih IN_PROGRESS saat audit. Belum merged; belum ada review tercatat.
+- **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu dokumen progres; hasil konsolidasi kini dipelihara hanya di `docs/PROJECT_PROGRESS.md` (file root `progress.md` sudah dihapus). Merge historis `9613eb6198004685f3ad458626e5d9d169f08427`.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
 - **Cashbook UI:** PR #533 merged sebagai `0e83746b4e3ced147560e5ac3d9e17889018e872`; exact-head CI run `51624146258` dan post-merge run `51624799941` lulus 3/3.
@@ -72,7 +72,7 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Riwayat histori
 2. Kembangkan M2.5 dari sumber kanonis yang sudah ada; kalender saat ini hanya proyeksi baca-saja awal.
 3. Lanjutkan M2.6, M3, M4, dan M5 secara paralel pada area yang independen, dengan kontrak shared migration/authorization/router tetap diserialisasi.
 4. Pertahankan exact-head CI, review terhadap base terkini, dan post-merge CI sebagai syarat setiap merge.
-5. Verifikasi ulang backlog 600 work-item; angka terakhir yang tercatat adalah 39 PASS dan 561 UNVERIFIED. UNVERIFIED berarti bukti belum lengkap, bukan bug terkonfirmasi.
+5. Verifikasi ulang backlog 600 work-item; angka terakhir yang tercatat adalah 59 PASS dan 541 UNVERIFIED. UNVERIFIED berarti bukti belum lengkap, bukan bug terkonfirmasi.
 
 
 ---
@@ -1356,3 +1356,66 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Branch PR #562 juga menghapus file root `progress.md`, agar merge fitur Budget Plan tidak menghidupkan kembali duplikat yang telah dihapus dari `main`.
 - Head PR #562 berubah menjadi `2b3d25ff01cf934ad39b6e9461f16a667b770317`; PR tetap OPEN dan mergeable setelah penghapusan tersebut.
 - Exact-head CI baru untuk head ini adalah run `51734774102`, masih QUEUED saat pencatatan. Run lama `51666749948` tetap bukti untuk head sebelumnya saja dan tidak menggantikan validasi exact-head terbaru.
+
+
+## 25 Desember 2026 — Audit paralel lintas workstream (source-backed snapshot)
+
+**Baseline repository:** `main` pada `d6035689d318276102e85a40b419709e96a343ea`. Ini merupakan audit sumber kode dan dokumen; bukan klaim bahwa seluruh 600 unit telah selesai.
+
+### Temuan yang sudah ada di runtime
+
+- **M5 basic probes:** `GET /healthz` (liveness) dan `GET /readyz` (PostgreSQL readiness, timeout 2 detik) sudah terdaftar di `apps/api/cmd/api/main.go`; test `apps/api/cmd/api/main_test.go` mencakup sehat, DB tersedia, dan DB tidak tersedia. Ini belum membuktikan metrics, alert routing, log retention, production monitoring, atau operational ownership.
+- **Authentication/MFA:** route MFA verification, enrollment start/confirm, recovery-code rotation, serta recovery routes sudah terdaftar di `apps/api/internal/authn/handler.go`. Keberadaan route tidak otomatis membuktikan seluruh UX, expiry/replay, lifecycle password, atau 600 acceptance checks.
+- **Finance period locking:** handler Budget Plan dan Fund Request menggunakan `lockWritablePeriod` di dalam transaksi sebelum child-row locks/mutasi. Evidence upload memiliki `lockWritableEvidencePeriod` untuk period-first write path. Ini adalah kontrol aplikasi/test environment; privilege/ownership database produksi tetap belum diverifikasi.
+- **M2.5 calendar:** proyeksi kalender Proker baca-saja, filter, sorting, dan iCalendar export telah ada. Source tetap memakai route canonical dan permission yang ada; bukan generic calendar/event aggregator.
+- **M2.6:** Division Operational Portfolio dan Division Event Readiness telah merged sebagai fondasi/overview. Itu bukan penyelesaian workflow khusus seluruh HUMAS, PSDM, MENFOKOM, KESBUD, dan BUMF.
+- **Finance workspaces:** Cashbook, Fund Request, dan Budget Plan workspace sudah tersedia pada jalur implementasi terbaru. PR #562 telah merged setelah exact-head CI 3/3.
+
+### Temuan yang belum menjadi runtime lengkap atau masih gated
+
+- **M2.5:** domain Meetings/Minutes, generic activity feed, notification delivery, global search, dan shared archive belum memiliki kontrak runtime lengkap. Scope, owner, visibility, channel/recipient, retention, legal hold, dan audit masih perlu keputusan yang relevan sebelum write/delivery/index dibuat.
+- **M2.6:** workflow khusus tiap divisi masih membutuhkan proses nyata, role/authority, field visibility, audit, dan dependency map; jangan membuat CRUD duplikat dari canonical Proker/member/Finance.
+- **M3:** katalog permission mengenal `recruitment.apply`, tetapi audit source belum menemukan applicant handler/page/table runtime lengkap. AspiWa belum ditemukan sebagai runtime. Public membership/portal tetap menunggu allowlist data dan publication approval.
+- **M4:** tutorial/onboarding runtime dan service worker/PWA belum ditemukan dalam pencarian source ini. AI assistant belum memiliki provider/action yang dipilih; tidak boleh bypass authenticated API atau permission server.
+- **M5 operations:** backup PostgreSQL + private object, restore drill, approved RPO/RTO, production DB privilege attestation, R2 private bucket/credential, ClamAV worker/signature updater, alerting, dan named incident owner belum dibuktikan pada environment produksi.
+- **Accessibility:** belum ada audit otomatis menyeluruh lintas layar; statusnya tetap perlu dibuktikan dengan keyboard, semantic labels, focus, responsive/zoom, dan real-API E2E per modul.
+
+### Backlog reconciliation
+
+- Matrix tetap 600 ID unik, 11 lane; hasil parser baris work-item setelah rekonsiliasi autentikasi: **49 PASS, 551 UNVERIFIED, 0 BLOCKED/FAILED**. Sepuluh tambahan PASS terbukti oleh integration test dan real-API E2E untuk password change, MFA, account recovery, session cookie/logout, invalid-login redaction, dan login audit; bukti dan exact-head CI ditautkan pada OWB-009, 011, 013, 017, 019, 025, 033, 034, 035, dan 040.
+- Tidak ada status yang dinaikkan hanya berdasarkan pencarian nama file. UNVERIFIED berarti bukti per acceptance unit belum lengkap, bukan bukti fitur tidak ada.
+- Pekerjaan audit berikutnya adalah menautkan setiap unit ke route/handler, schema/migration, permission/scope, integration/browser test, exact-head CI, dan residual gate; setelah itu hanya proven gaps menjadi implementation packages.
+- Jalur paralel aktif: (1) backlog evidence reconciliation, (2) Finance/security operational gates, (3) M2.5 discovery dan read-only foundations, (4) M2.6 workflow discovery per divisi, (5) M3 privacy-safe recruitment/public boundary, (6) M4 tutorial/PWA design boundary, (7) M5 recovery/observability/accessibility evidence. Shared migrations/authz/router changes tetap diserialkan.
+
+### PR/CI status saat snapshot
+
+- PR #562 merged pada commit `e87c33e25012beb06b8e2ad49be2d278cddc2579` setelah run `51734774102` lulus 3/3 pada exact head `2b3d25ff01cf934ad39b6e9461f16a667b770317`.
+- Branch audit ini hanya mengubah dokumentasi sumber progres dan readiness checklist; tidak mengubah runtime, permission, migration, role grant, atau konfigurasi produksi.
+
+
+- **PR #563 (reconciliation docs):** branch audit awal berbasis main sebelum PR #562 merge, ditutup sebagai superseded dan dipindahkan ke branch berbasis main terbaru agar CI dan diff tidak memakai base lama.
+
+
+- Rekonsiliasi autentikasi backlog menambahkan 10 PASS yang ditautkan ke test/API evidence dan exact-head CI run `51734774102`; 551 item tetap UNVERIFIED sampai seluruh acceptance unit punya bukti sendiri.
+
+
+## 25 Desember 2026 — Koreksi sumber-to-ledger disbursement dan backlog Finance
+
+- Pernyataan historis sebelum PR #523 yang menyebut Fund Request disbursement tidak membuat Cashbook ledger row kini **superseded**. PR #523 (`23a37a168890283f012492e58c7ab81f091d20a8`) sudah menambahkan transaksi serializable dan period-first: status request, satu Cashbook outflow tertaut, Cashbook event, Fund Request event, dan audit event commit bersama.
+- Source saat ini: `apps/api/internal/operations/finance_fund_request.go#L618-L695`. Integration test: `apps/api/internal/operations/finance_fund_request_disbursement_integration_test.go#L17-L253`, membuktikan tepat satu outflow, sumber/period/currency/actor, event dan audit, serta duplicate sequential request tidak membuat side effect kedua.
+- Exact-head CI run `51734774102` pada PR #562 head `2b3d25ff01cf934ad39b6e9461f16a667b770317` lulus 3/3 dan mencakup Go integration suite serta real-API Browser E2E.
+- Backlog menambahkan PASS untuk OWB-174, OWB-177, OWB-178, dan OWB-182. Total terkini menjadi **59 PASS, 541 UNVERIFIED, 0 BLOCKED/FAILED**. OWB-180 tetap UNVERIFIED karena tes saat ini membuktikan duplicate sequential rejection, belum concurrent race; OWB-183 tetap UNVERIFIED karena fault-injection rollback untuk kegagalan audit/Cashbook event belum dibuktikan.
+- Ini membuktikan internal ledger posting, bukan transfer bank eksternal. Account-code policy, concurrent duplicate/fault-injection coverage, production role grants, effective DB privileges, backup/restore, private storage/scanner operations, dan release readiness tetap terbuka.
+
+
+- Rekonsiliasi evidence upload/content inspection menambahkan PASS untuk OWB-209, OWB-210, OWB-213, OWB-214, OWB-215, dan OWB-221 berdasarkan byte-level validation, period-first/finalization lease tests, dan ClamAV fail-closed tests. Total terbaru: **59 PASS / 541 UNVERIFIED / 0 BLOCKED/FAILED**.
+
+
+- Reconciliation also corrected stale implementation inventories: m2.4-finance-core.md, m2.4-finance-evidence.md, and period-closure-route-inventory.md now distinguish historical pre-PR findings from current merged source. The period-first evidence path is PR #218; atomic Fund Request → Cashbook posting is PR #523. Production role/privilege, storage/scanner, backup/restore, and close-authority gates remain open.
+
+
+## 25 Desember 2026 — PR #562/#565 merge dan post-merge validation
+
+- PR #562 Budget Plan Workspace merged sebagai `e87c33e25012beb06b8e2ad49be2d278cddc2579`. Exact-head CI `51734774102` dan post-merge CI `51735469530` keduanya SUCCESS 3/3 (Web, Go API/database, Browser E2E).
+- PR #565 concurrent Fund Request disbursement regression merged sebagai `f6f6eee63c447e4bcdc3382cec069b540e16c6bd`. Exact-head CI `51736197981` SUCCESS 3/3. Post-merge CI `51736777361` masih berjalan pada saat pencatatan; OWB-180 tetap UNVERIFIED sampai post-merge CI lulus.
+- PR #564 audit docs ditutup sebagai superseded karena main maju ketika PR #565 merged. Perubahan dokumentasi yang sama dipindahkan ke branch baru berbasis main terbaru untuk menghindari stale base.
