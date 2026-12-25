@@ -62,7 +62,7 @@ type IssueHistory = { event_type: string; actor_user_id: string; before_state?: 
 type Activity = { id: string; proker_id: string; title: string; concept: string; starts_at: string | null; ends_at: string | null; venue: string; status: string; readiness_percent: number; updated_at: string };
 type ActivityNeed = { id: string; item_name: string; description: string; quantity: number | null; unit: string | null; status: string; responsible_membership_id: string | null; updated_at: string };
 type RundownItem = { id: string; title: string; description: string; starts_at: string | null; ends_at: string | null; location: string; sort_order: number; updated_at: string };
-type ListResponse<T> = { items: T[] };
+type ListResponse<T> = { items: T[]; limit?: number; offset?: number; has_more?: boolean };
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
 
