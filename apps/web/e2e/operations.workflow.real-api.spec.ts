@@ -1079,6 +1079,7 @@ test("real API calendar workspace exposes scoped filters, sorting, summaries, an
   await to.fill("2026-12-31");
   await expect(from).toHaveAttribute("max", "2026-12-31");
   await page.getByLabel("Cari").fill("OWEB-CALENDAR-NO-MATCH");
+  await expect(page.getByRole("button", { name: "Ekspor kalender (.ics)" })).toBeDisabled();
   await page.getByRole("button", { name: "Reset filter" }).click();
   await expect(kind).toHaveValue("all");
   await expect(proker).toHaveValue("all");
@@ -1087,6 +1088,26 @@ test("real API calendar workspace exposes scoped filters, sorting, summaries, an
   await expect(from).toHaveValue("");
   await expect(to).toHaveValue("");
   await expect(page.getByLabel("Cari")).toHaveValue("");
+
+  const countText = await page.getByRole("status").last().innerText();
+  const visibleCount = Number.parseInt(countText, 10);
+  if (visibleCount > 0) {
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Ekspor kalender (.ics)" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("oweb-proker.ics");
+    const stream = await download.createReadStream();
+    expect(stream).not.toBeNull();
+    let ical = "";
+    for await (const chunk of stream!) ical += chunk.toString("utf8");
+    expect(ical).toContain("BEGIN:VCALENDAR");
+    expect(ical).toContain("VERSION:2.0");
+    expect(ical).toContain("END:VCALENDAR");
+    expect(ical.match(/BEGIN:VEVENT/g)?.length).toBe(visibleCount);
+    expect(ical).not.toMatch(/DESCRIPTION:.*(saldo|bukti pembayaran|catatan coaching)/i);
+  } else {
+    await expect(page.getByRole("button", { name: "Ekspor kalender (.ics)" })).toBeDisabled();
+  }
 });
 
 test("real API renders the cashbook report and exports CSV for an authorized period", async ({ page }) => {
