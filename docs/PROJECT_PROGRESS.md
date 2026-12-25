@@ -1702,3 +1702,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Existing Cashbook CSV export was already present. PR #583 adds a scoped XLSX export endpoint with three worksheets, exact decimal-string amounts, inline-string cells (formula-injection resistance), filter parity, and a 10,000 aggregate-row cap. It adds browser print/save-as-PDF controls with print styles; PDF is produced by the user's browser print flow, not a server-side PDF service.
 - Tests added for XLSX package structure, large exact aggregates, inert formula-like strings, period authorization/no-store, and browser download. This increment does not yet add XLSX/PDF for Budget vs Actual or exports for the versioned report workflow.
 - Current backlog count remains 600 items / 69 PASS / 531 UNVERIFIED. No work-item status is changed by this export implementation until merged and evidenced.
+
+
+## 25 Desember 2026 — PR #583 merged: Cashbook Excel and browser PDF export
+
+- PR #583 (https://github.com/OWEBCN/OSISWEB/pull/583) merged to main as `2dcc8ae252fd1b751e69077d747882af71216a32` from exact head `3b226606d35803fb4379c3db607132dbeefe7743`; GitHub confirmed CLOSED and merged.
+- Exact-head CI run `51807172672` completed SUCCESS 3/3: Web checks, Go API/database checks, and real API + PostgreSQL Browser E2E. The Browser E2E includes XLSX download verification; all jobs completed successfully.
+- The Cashbook report now supports scoped XLSX export with Summary, Account/Category, and Monthly sheets; decimal amounts remain exact text, cells are inert inline strings, visible filters are applied, and exports are bounded to 10,000 aggregate rows. The browser UI also offers print/save-as-PDF; this is native browser print, not a server-side PDF generator.
+- No schema, business-policy defaults, permission grants, role grants, or infrastructure configuration changed. Export for Budget vs Actual and the versioned report workflow remains outstanding.
+- Post-merge push CI run `51808403154` was queued/in progress at verification time. Do not claim post-merge CI success until all three jobs complete successfully.
+- Backlog remains 600 work items / 69 PASS / 531 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. No acceptance status is raised by this export increment alone.
