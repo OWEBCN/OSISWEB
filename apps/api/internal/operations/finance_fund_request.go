@@ -18,13 +18,13 @@ type fundRequestCreateInput struct {
 	BudgetLineID     string `json:"budget_line_id"`
 	Purpose          string `json:"purpose"`
 	CategoryCode     string `json:"category_code"`
-	RequestedAmount  int64  `json:"requested_amount"`
+	RequestedAmount  int64JSON `json:"requested_amount"`
 }
 
 type fundRequestUpdateInput struct {
 	Purpose         string `json:"purpose"`
 	CategoryCode    string `json:"category_code"`
-	RequestedAmount int64  `json:"requested_amount"`
+	RequestedAmount int64JSON `json:"requested_amount"`
 }
 
 type fundRequestReviewInput struct {
@@ -154,7 +154,7 @@ func (h *Handler) createFundRequest(w http.ResponseWriter, r *http.Request) {
 	input.CategoryCode = strings.TrimSpace(input.CategoryCode)
 	if !validOperationsUUID(input.BudgetRevisionID) || !validOperationsUUID(input.BudgetLineID) ||
 		input.Purpose == "" || len(input.Purpose) > 4000 || input.CategoryCode == "" ||
-		len(input.CategoryCode) > 48 || input.RequestedAmount <= 0 {
+		len(input.CategoryCode) > 48 || int64(input.RequestedAmount) <= 0 {
 		writeOperationsError(w, http.StatusBadRequest)
 		return
 	}
@@ -191,7 +191,7 @@ func (h *Handler) createFundRequest(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
-	if input.RequestedAmount > plannedAmount {
+	if int64(input.RequestedAmount) > plannedAmount {
 		writeOperationsError(w, http.StatusConflict)
 		return
 	}
@@ -203,7 +203,7 @@ func (h *Handler) createFundRequest(w http.ResponseWriter, r *http.Request) {
 		VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8::uuid)
 		RETURNING id::text`,
 		periodID, planID, input.BudgetRevisionID, input.BudgetLineID, input.Purpose,
-		input.CategoryCode, input.RequestedAmount, actor.ActorUserID).Scan(&requestID)
+		input.CategoryCode, int64(input.RequestedAmount), actor.ActorUserID).Scan(&requestID)
 	if err != nil {
 		writeOperationsError(w, http.StatusConflict)
 		return
@@ -212,7 +212,7 @@ func (h *Handler) createFundRequest(w http.ResponseWriter, r *http.Request) {
 		"created", nil, map[string]any{
 			"budget_revision_id": input.BudgetRevisionID, "budget_line_id": input.BudgetLineID,
 			"purpose": input.Purpose, "category_code": input.CategoryCode,
-			"requested_amount": strconv.FormatInt(input.RequestedAmount,10), "evidence_status": "waiting_for_evidence", "status": "draft",
+			"requested_amount": strconv.FormatInt(int64(input.RequestedAmount),10), "evidence_status": "waiting_for_evidence", "status": "draft",
 		}, ""); err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
@@ -246,7 +246,7 @@ func (h *Handler) updateFundRequest(w http.ResponseWriter, r *http.Request) {
 	input.Purpose = strings.TrimSpace(input.Purpose)
 	input.CategoryCode = strings.TrimSpace(input.CategoryCode)
 	if input.Purpose == "" || len(input.Purpose) > 4000 || input.CategoryCode == "" ||
-		len(input.CategoryCode) > 48 || input.RequestedAmount <= 0 {
+		len(input.CategoryCode) > 48 || int64(input.RequestedAmount) <= 0 {
 		writeOperationsError(w, http.StatusBadRequest)
 		return
 	}
@@ -286,12 +286,12 @@ func (h *Handler) updateFundRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err = tx.ExecContext(r.Context(), `
 		UPDATE finance.fund_requests SET purpose=$2,category_code=$3,requested_amount=$4
-		WHERE id=$1::uuid`, requestID, input.Purpose, input.CategoryCode, input.RequestedAmount); err != nil {
+		WHERE id=$1::uuid`, requestID, input.Purpose, input.CategoryCode, int64(input.RequestedAmount)); err != nil {
 		writeOperationsError(w, http.StatusConflict)
 		return
 	}
 	before := map[string]any{"purpose": beforePurpose, "category_code": beforeCategory, "requested_amount": strconv.FormatInt(beforeAmount,10)}
-	after := map[string]any{"purpose": input.Purpose, "category_code": input.CategoryCode, "requested_amount": strconv.FormatInt(input.RequestedAmount,10)}
+	after := map[string]any{"purpose": input.Purpose, "category_code": input.CategoryCode, "requested_amount": strconv.FormatInt(int64(input.RequestedAmount),10)}
 	if err = writeFundRequestEvent(r.Context(), tx, requestID, periodID, actor.ActorUserID, "updated", before, after, ""); err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
