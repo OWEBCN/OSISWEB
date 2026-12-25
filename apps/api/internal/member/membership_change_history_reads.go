@@ -40,8 +40,8 @@ type membershipChangeHistoryResponse struct {
 	Total int `json:"total"`
 }
 
-// membershipChangeHistory exposes the current-period request and immutable
-// transition timeline only to actors already authorized to read member records.
+// membershipChangeHistory exposes the request and immutable transition
+// timeline for the resolved active or explicitly addressed archived period.
 func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request) {
 	scope, ok := authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) {
