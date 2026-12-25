@@ -1840,8 +1840,8 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 ## 26 Desember 2026 — CI reconciliation update
 
 - PR #595 post-merge push run `51819354666` has now completed SUCCESS 3/3 (Web, Go API/database, real API + PostgreSQL Browser E2E). The calendar regression is therefore verified both on exact PR head and after merge.
-- PR #597 exact-head run `51819507934`: Web SUCCESS and Go API/database SUCCESS; real API + PostgreSQL Browser E2E is still IN_PROGRESS at `Run real API browser tests`. PR #597 remains OPEN and unmerged; do not bypass this last required check.
-- Main push run `51819537510` for the current progress/documentation commit: Web SUCCESS and Go API/database SUCCESS; Browser E2E remains IN_PROGRESS. It is not yet 3/3.
+- PR #597 exact-head run `51819507934` subsequently completed SUCCESS 3/3 and PR #597 merged as `c4f40c4ac55c3893adcfbc96bb4157deb602f604`. The in-flight scanner rejection regression passed the real API + PostgreSQL Browser E2E; see the following dated merge entry for full details.
+- Main push run `51819537510` for the earlier progress/documentation commit completed SUCCESS 3/3. Later push runs `51819964298`, `51820079707`, and `51820115059` were still running their Browser E2E jobs at the last poll; Web and Go jobs had completed successfully for each.
 - The duplicate/obsolete PR #596 attempt was closed and the intended implementation plus tests and audit updates were replayed on current main in PR #597. The first PR #597 base also remains closed; the current mainline-based PR is the only active implementation.
 - No new backlog acceptance PASS is claimed. Last verified acceptance counts remain 600 total / 69 PASS / 531 UNVERIFIED. Root `progress.md` remains absent; `docs/PROJECT_PROGRESS.md` is the single authoritative progress record.
 
