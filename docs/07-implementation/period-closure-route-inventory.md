@@ -1509,3 +1509,12 @@ PostgreSQL integration coverage attempts direct archived INSERT both without met
 - PostgreSQL SQLSTATE `40001` is now translated to `409 Conflict` by `writeWritablePeriodLockError`; unrelated database failures continue to map to 503. This avoids reporting a close-won lifecycle race as a generic service outage.
 - PR #642 exact-head CI run `51852438867` passed Web, Go API/database, and real-API Browser E2E (3/3); merge commit `e114c183c8a4b1206057c46a251b94f321b0b36c`.
 - This is evidence for two Cashbook writer families only. It does not close the route/worker inventory, prove other module writers, or establish production trigger/ownership/privilege resistance. OWB-243 and OWB-251 remain UNVERIFIED until the broader family matrix is proven.
+
+
+## Addendum — 26 Desember 2026: serialization conflict response for period-bound writers
+
+- PR #642 sebelumnya menambahkan pemetaan SQLSTATE PostgreSQL `40001` menjadi HTTP `409 Conflict` untuk Cashbook Operations write paths yang diuji.
+- PR #644 (MERGED; merge commit `6a89575cfd0d81ae00dff07a7d5dc8215895bef8`; exact-head CI `51853541428` SUCCESS 3/3) menambahkan pemetaan yang sama pada member mutations dan evidence-upload period lock. Unit tests memastikan `40001` menghasilkan 409 dan error database generik tetap 503.
+- PR #645 (MERGED; merge commit `b12888ca8c581b071cfe4ca75b828d125b179159`; exact-head CI `51853668582` SUCCESS 3/3) menambahkan pemetaan pada role-assignment period lock; test memastikan domain error menjadi HTTP 409 dan error database generik tetap terbungkus/terpropagasi.
+- Hasilnya: response contract untuk serialization conflict kini konsisten pada jalur Cashbook yang diuji (#642), member mutations, evidence upload (#644), dan role-assignment create/revoke lock (#645). Error selain SQLSTATE `40001` tidak disamarkan sebagai konflik periode.
+- **Batas bukti penting:** unit/error-mapper tests tidak membuktikan semua mutating endpoint, worker, trigger, retry loop, atau direct SQL sudah memakai lock order yang sama. Tidak ada klaim bahwa inventory writer lengkap atau production least-privilege sudah selesai. Lanjutkan audit per write family dan uji PostgreSQL concurrency untuk setiap keluarga yang belum terbukti.
