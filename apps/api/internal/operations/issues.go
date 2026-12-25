@@ -47,6 +47,7 @@ func(h *Handler)getProkerIssueHistory(w http.ResponseWriter,r *http.Request){
 // listProkerIssueEligibleMembers returns only active membership IDs and names
 // from the Proker's own period. It intentionally excludes contact/member-number data.
 func (h *Handler) listProkerIssueEligibleMembers(w http.ResponseWriter,r *http.Request) {
+	w.Header().Set("Cache-Control","no-store")
 	s,ok:=authz.ScopeFromContext(r.Context())
 	if !ok || s.Type!=authz.ScopeProject || !validOperationsUUID(s.ProjectID) { writeOperationsError(w,http.StatusBadRequest); return }
 	limit,offset,valid:=eligibleMembersListPagination(r);if !valid{writeOperationsError(w,http.StatusBadRequest);return}
