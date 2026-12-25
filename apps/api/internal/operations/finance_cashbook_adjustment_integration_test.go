@@ -230,6 +230,16 @@ func TestCashbookAdjustmentPostingIsAtomicPeriodScopedAndIdempotent(t *testing.T
 		{"idempotency-too-long", `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"` + strings.Repeat("k", 121) + `"`},
 		{"currency-nonalphabetic", `"currency_code":"IDR"`, `"currency_code":"I1R"`},
 		{"amount-decimal", `"amount":"25000"`, `"amount":"25.5"`},
+		{"direction-null", `"direction":"out"`, `"direction":null`},
+		{"amount-null", `"amount":"25000"`, `"amount":null`},
+		{"currency-null", `"currency_code":"IDR"`, `"currency_code":null`},
+		{"account-null", `"account_code":"cash-main"`, `"account_code":null`},
+		{"category-null", `"category_code":"correction"`, `"category_code":null`},
+		{"description-null", `"description":"Penyesuaian saldo kas"`, `"description":null`},
+		{"reason-null", `"reason":"Koreksi berdasarkan berita acara pemeriksaan"`, `"reason":null`},
+		{"timestamp-null", `"occurred_at":"2026-12-26T10:30:00Z"`, `"occurred_at":null`},
+		{"idempotency-null", `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":null`},
+		{"currency-too-long", `"currency_code":"IDR"`, `"currency_code":"IDRR"`},
 	}
 	for _, tc := range invalidCases {
 		t.Run("invalid_"+tc.name, func(t *testing.T) {
