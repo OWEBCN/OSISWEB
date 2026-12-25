@@ -29,7 +29,7 @@ func TestFundRequestCreationSerializesWithPeriodArchival(t *testing.T) {
 		t.Fatalf("create fund-request actor: %v", err)
 	}
 	periodID := createPeriodLockFixture(t, db, "draft")
-	existingRequestID := createFundRequestReadFixture(t, db, periodID, actorID, suffix, "close-race", "IDR")
+	existingRequestID := createFundRequestReadFixture(t, db, periodID, actorID, suffix, "close-race", "IDR", 1000)
 
 	var revisionID, lineID string
 	if err := db.QueryRowContext(ctx, `
