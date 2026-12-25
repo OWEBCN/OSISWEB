@@ -78,6 +78,7 @@ export default function OrganizationStructurePage() {
       <section className="auth-card directory-card" aria-labelledby="structure-title">
         <a className="auth-brand" href="/">OWEB</a>
         <a className="directory-back-link" href="/organization/members">← Kembali ke direktori anggota</a>
+        <nav aria-label="Tata kelola organisasi"><a href="/organization/periods">Penutupan periode</a></nav>
         <p className="auth-eyebrow">Organisasi · Struktur</p>
         <h1 id="structure-title">Struktur organisasi</h1>
         <p className="auth-description">
