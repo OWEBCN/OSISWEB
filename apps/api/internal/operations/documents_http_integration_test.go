@@ -162,6 +162,12 @@ func TestSecretariatDocumentHTTPFlowEnforcesPeriodScopeAndAudit(t *testing.T) {
 		t.Fatalf("unexpected first document version response: %+v", versionPayload)
 	}
 
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO operations.document_versions(document_id,version_number,file_name,media_type,byte_size,checksum_sha256,metadata_note,recorded_by)
+		SELECT $1::uuid,n,'metadata-'||n::text||'.pdf','application/pdf',2048,repeat('b',64),'Version pagination fixture',$2::uuid
+		FROM generate_series(2,205) AS n
+	`,documentID,ownerID);err!=nil{t.Fatalf("create document version pagination fixtures: %v",err)}
+
 	seenDocuments:=make(map[string]bool)
 	totalDocuments:=0
 	for offset:=0;offset<=200;offset+=100 {
@@ -186,19 +192,22 @@ func TestSecretariatDocumentHTTPFlowEnforcesPeriodScopeAndAudit(t *testing.T) {
 	if got := versions.Header().Get("Cache-Control"); got != "no-store" {
 		t.Fatalf("document version list Cache-Control=%q, want no-store", got)
 	}
-	var historyPayload struct {
-		Items []struct {
-			ID         string `json:"id"`
-			Version    int    `json:"version_number"`
-			RecordedBy string `json:"recorded_by"`
-		} `json:"items"`
+	seenVersions:=make(map[string]bool)
+	versionTotal:=0
+	for offset:=0;offset<=200;offset+=100{
+		page:=call(ownerID,true,http.MethodGet,periodPath+"/documents/"+documentID+"/versions?limit=100&offset="+fmt.Sprintf("%d",offset),"")
+		if page.Code!=http.StatusOK{t.Fatalf("document versions offset=%d status=%d body=%s",offset,page.Code,page.Body.String())}
+		if got:=page.Header().Get("Cache-Control");got!="no-store"{t.Fatalf("document version page Cache-Control=%q",got)}
+		var payload struct{Items []struct{ID string `json:"id"`;Version int `json:"version_number"`;RecordedBy string `json:"recorded_by"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(page.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode document version page: %v",err)}
+		wantCount:=100;if offset==200{wantCount=5}
+		if len(payload.Items)!=wantCount||payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200){t.Fatalf("document version page offset=%d payload=%+v wantCount=%d",offset,payload,wantCount)}
+		for _,item:=range payload.Items{if seenVersions[item.ID]{t.Fatalf("duplicate document version across pages: %s",item.ID)};seenVersions[item.ID]=true;versionTotal++;if item.ID==versionPayload.ID&&(item.Version!=1||item.RecordedBy!=ownerID){t.Fatalf("original document version=%+v",item)}}
 	}
-	if err := json.Unmarshal(versions.Body.Bytes(), &historyPayload); err != nil {
-		t.Fatalf("decode document version history: %v", err)
-	}
-	if len(historyPayload.Items) != 1 || historyPayload.Items[0].ID != versionPayload.ID ||
-		historyPayload.Items[0].Version != 1 || historyPayload.Items[0].RecordedBy != ownerID {
-		t.Fatalf("document version history=%+v, want one version recorded by authenticated actor %s", historyPayload.Items, ownerID)
+	if versionTotal!=205||!seenVersions[versionPayload.ID]{t.Fatalf("document version pagination total=%d, want 205 including original version",versionTotal)}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
+		invalid:=call(ownerID,true,http.MethodGet,periodPath+"/documents/"+documentID+"/versions"+query,"")
+		if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid document version pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String())}
 	}
 
 	denied := call(otherPeriodUserID, true, http.MethodGet, periodPath+"/documents", "")
