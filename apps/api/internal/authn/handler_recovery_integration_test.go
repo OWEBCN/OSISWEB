@@ -168,16 +168,24 @@ func TestUserPasswordChangeRevokesSessionsAndRequiresNewLogin(t *testing.T) {
 		SELECT actor_user_id::text,actor_type,action,entity_type,entity_id::text,outcome,reason_code,request_id,actor_label
 		FROM audit.events
 		WHERE action='auth.password.changed' AND entity_type='user' AND entity_id=$1::uuid
-	`, userID).Scan(&actorID,&actorType,&action,&entityType,&entityID,&outcome,&reasonCode,&requestID,&actorLabel); err != nil {
+	`, userID).Scan(
+		&actorID, &actorType, &action, &entityType, &entityID,
+		&outcome, &reasonCode, &requestID, &actorLabel,
+	); err != nil {
 		t.Fatalf("read password-change audit event: %v", err)
 	}
-	if actorID != userID || actorType != string(auditlog.ActorUser) || action != "auth.password.changed" || entityType != "user" || entityID != userID || outcome != string(auditlog.OutcomeSuccess) || reasonCode != "user_initiated_change" {
-		t.Fatalf("unexpected password-change audit actor/event: actor=%q type=%q action=%q entity=%q/%q outcome=%q reason=%q", actorID,actorType,action,entityType,entityID,outcome,reasonCode)
+	if actorID != userID || actorType != string(auditlog.ActorUser) || action != "auth.password.changed" ||
+		entityType != "user" || entityID != userID || outcome != string(auditlog.OutcomeSuccess) ||
+		reasonCode != "user_initiated_change" {
+		t.Fatalf(
+			"unexpected password-change audit actor/event: actor=%q type=%q action=%q entity=%q/%q outcome=%q reason=%q",
+			actorID, actorType, action, entityType, entityID, outcome, reasonCode,
+		)
 	}
 	if !requestID.Valid || requestID.String == "" || requestID.String != response.Header().Get(auditlog.RequestIDHeader) {
-		t.Fatalf("password-change audit request ID=%#v does not match response request ID %q", requestID,response.Header().Get(auditlog.RequestIDHeader))
+		t.Fatalf("password-change audit request ID=%#v does not match response request ID %q", requestID, response.Header().Get(auditlog.RequestIDHeader))
 	}
-	if actorLabel.Valid && (strings.Contains(actorLabel.String,oldPassword) || strings.Contains(actorLabel.String,newPassword)) {
+	if actorLabel.Valid && (strings.Contains(actorLabel.String, oldPassword) || strings.Contains(actorLabel.String, newPassword)) {
 		t.Fatal("password-change audit actor label leaked credential material")
 	}
 	cleared := getSessionCookie(t, response)
