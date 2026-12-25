@@ -30,7 +30,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	periodID:=createPeriodLockFixture(t,db,"draft")
 	otherPeriodID:=createPeriodLockFixture(t,db,"draft")
 
-	permissionCodes:=[]string{"finance.report.read","finance.report.prepare","finance.report.review","finance.report.approve"}
+	permissionCodes:=[]string{"finance.report.read","finance.report.prepare","finance.report.review","finance.report.approve","finance.budget.read","finance.cashbook.read"}
 	permissionIDs:=map[string]string{}
 	for _,code:=range permissionCodes{
 		var id string
@@ -45,7 +45,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 		}
 		if _,err:=db.ExecContext(ctx,`INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id) VALUES($1::uuid,$2::uuid,'period',$3::uuid)`,userID,roleID,periodID);err!=nil{t.Fatalf("assign %s: %v",roleCode,err)}
 	}
-	grant(preparer,"finance_report_prepare","finance.report.read","finance.report.prepare","finance.report.review")
+	grant(preparer,"finance_report_prepare","finance.report.read","finance.report.prepare","finance.report.review","finance.budget.read","finance.cashbook.read")
 	grant(reviewer,"finance_report_review","finance.report.read","finance.report.review","finance.report.approve")
 	grant(pembina,"finance_report_approve","finance.report.read","finance.report.approve")
 	var otherRoleID string
@@ -103,6 +103,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if err:=json.Unmarshal(versions.Body.Bytes(),&versionPayload);err!=nil{t.Fatalf("decode versions: %v",err)}
 	if len(versionPayload.Items)!=2||versionPayload.Items[0].ID!=corrected.VersionID||versionPayload.Items[0].Status!="approved"||versionPayload.Items[1].ID!=prepared.VersionID||versionPayload.Items[1].Status!="revision_required"{t.Fatalf("version history=%+v",versionPayload.Items)}
 	if versionPayload.Items[0].Data["report_scope"]!="cashbook"{t.Fatalf("server-generated report snapshot scope=%v",versionPayload.Items[0].Data["report_scope"])}
+	if _,ok:=versionPayload.Items[0].Data["budget_vs_actual"];!ok{t.Fatalf("report snapshot must include approved budget versus actual data")}
 	if _,ok:=versionPayload.Items[0].Data["omissions"];!ok{t.Fatalf("report snapshot must disclose unimplemented dues/payment section")}
 
 	history:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/history","")
