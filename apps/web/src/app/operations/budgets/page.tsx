@@ -172,14 +172,15 @@ export default function BudgetWorkspacePage() {
   }, []);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
   useEffect(() => { void loadScopeOptions(periodID); }, [periodID, loadScopeOptions]);
-  useEffect(() => { setPlanID(""); setPlanOffset(0); setRevisionID(""); setLines([]); setEvents([]); setPlanSearch(""); setPlanScopeFilter("all"); setPlanStatusFilter("all"); setPlanSort("title_asc"); setPlanOffset(0); void loadPlans(periodID, 0); }, [periodID, loadPlans]);
+  useEffect(() => { setPlanID(""); setPlanOffset(0); setRevisionID(""); setLines([]); setEvents([]); setPlanSearch(""); setPlanScopeFilter("all"); setPlanStatusFilter("all"); setPlanSort("title_asc"); }, [periodID]);
+  useEffect(() => { void loadPlans(periodID, planOffset); }, [periodID, planOffset, loadPlans]);
   useEffect(() => { setRevisionID(""); void loadRevision(periodID, planID); }, [periodID, planID, loadRevision]);
   useEffect(() => { void loadDetails(periodID, revisionID); }, [periodID, revisionID, loadDetails]);
 
-  async function refresh() { await loadPlans(periodID, planOffset); if (planID) await loadRevision(periodID, planID); if (revisionID) await loadDetails(periodID, revisionID); }
-  async function mutate(action: () => Promise<unknown>, success: string) {
+  async function refresh(targetOffset = planOffset) { await loadPlans(periodID, targetOffset); if (planID) await loadRevision(periodID, planID); if (revisionID) await loadDetails(periodID, revisionID); }
+  async function mutate(action: () => Promise<unknown>, success: string, targetOffset = planOffset) {
     if (busy) return; setBusy(true); setError(""); setNotice("");
-    try { await action(); setNotice(success); await refresh(); }
+    try { await action(); setNotice(success); if (targetOffset !== planOffset) setPlanOffset(targetOffset); await refresh(targetOffset); }
     catch (e) { setError(message(e)); }
     finally { setBusy(false); }
   }
@@ -194,7 +195,7 @@ export default function BudgetWorkspacePage() {
         title: draft.title.trim(), description: draft.description.trim(), currency_code: draft.currency_code.trim().toUpperCase(),
       }) });
       setPlanDraft(emptyPlan);
-    }, "Anggaran dibuat.");
+    }, "Anggaran dibuat.", 0);
   }
   async function createLine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!periodID || !revisionID) return;
