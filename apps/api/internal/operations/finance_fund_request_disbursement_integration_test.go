@@ -106,6 +106,65 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 		_ = tx.Rollback()
 		t.Fatalf("record independent Treasurer verification: %v", err)
 	}
+	// The database trigger must independently bind a disbursement's currency
+	// to the approved budget revision, not only match its amount and request state.
+	var requestedAmount int64
+	if err := tx.QueryRowContext(ctx, `
+		SELECT requested_amount FROM finance.fund_requests WHERE id=$1::uuid
+	`, requestID).Scan(&requestedAmount); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("read requested amount for currency guard: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT cashbook_disbursement_currency_guard"); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("create disbursement currency guard savepoint: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_requests
+		SET status='disbursed',disbursed_by=$2::uuid,disbursed_at=CURRENT_TIMESTAMP,
+		    disbursement_reference='currency-guard-test'
+		WHERE id=$1::uuid
+	`, requestID, disburserID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("prepare disbursed request for currency guard: %v", err)
+	}
+	_, currencyMismatchErr := tx.ExecContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,source_fund_request_id,created_by
+		) VALUES($1::uuid,'fund_disbursement','out',$2,'IDR','cash','facility',
+			'Mismatched budget currency must be rejected',CURRENT_TIMESTAMP,$3,$4::uuid,$5::uuid)
+	`, periodID, requestedAmount, "cashbook-currency-mismatch-"+suffix, requestID, disburserID)
+	if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT cashbook_disbursement_currency_guard"); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("rollback currency guard probe: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT cashbook_disbursement_currency_guard"); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("release currency guard savepoint: %v", err)
+	}
+	var restoredStatus string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT status FROM finance.fund_requests WHERE id=$1::uuid
+	`, requestID).Scan(&restoredStatus); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("read request state after currency mismatch rollback: %v", err)
+	}
+	var mismatchedLedgerRows int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions WHERE source_fund_request_id=$1::uuid
+	`, requestID).Scan(&mismatchedLedgerRows); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("count ledger rows after currency mismatch rollback: %v", err)
+	}
+	if restoredStatus != "verified" || mismatchedLedgerRows != 0 {
+		_ = tx.Rollback()
+		t.Fatalf("currency mismatch rollback left request status=%q and ledger rows=%d; want verified and zero", restoredStatus, mismatchedLedgerRows)
+	}
+	if currencyMismatchErr == nil {
+		_ = tx.Rollback()
+		t.Fatal("cashbook disbursement with currency different from its USD budget revision was accepted")
+	}
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("commit fund-request workflow fixture: %v", err)
 	}
