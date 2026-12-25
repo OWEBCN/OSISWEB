@@ -1600,3 +1600,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Candidate branch `fix/finance-cashbook-bigint-income-input` reuses the strict `int64JSON` decoder for Cashbook income, sends the raw amount as a decimal string, and validates positive digits plus the signed BIGINT maximum using `BigInt` in the browser.
 - PostgreSQL integration adds exact persistence coverage for `9223372036854775807` and rejects `9223372036854775808`; existing period lock, authorization, idempotency, audit, and no-store assertions remain in place.
 - No schema, currency/minor-unit or rounding policy, account-code default, role grant, or payment-provider configuration changes. Exact-head CI is required before merge.
+
+
+## 25 Desember 2026 — PR #577 expanded: Cashbook BIGINT browser E2E
+
+- Added real-API browser coverage that rejects `9223372036854775808` in the form before submission and successfully posts `9223372036854775807` as an exact decimal string, then checks the exact formatted ledger row.
+- The integration test remains responsible for exact PostgreSQL persistence and API overflow rejection; browser coverage verifies the form does not round or submit out-of-range values.
