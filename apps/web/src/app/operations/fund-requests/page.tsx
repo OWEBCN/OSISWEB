@@ -135,12 +135,14 @@ export default function FundRequestWorkspacePage() {
   }
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!periodID) return;
-    const amount = Number(draft.requested_amount);
-    if (!Number.isSafeInteger(amount) || amount <= 0) { setError("Nominal harus bilangan bulat positif."); return; }
+    const amountText = draft.requested_amount.trim();
+    let amount: bigint;
+    try { amount = BigInt(amountText); } catch { setError("Nominal harus bilangan bulat positif."); return; }
+    if (amount <= BigInt(0) || amount > BigInt("9223372036854775807")) { setError("Nominal harus integer positif dalam rentang BIGINT."); return; }
     await mutate("new", async () => {
       await api(periodPath(periodID, "/fund-requests"), { method: "POST", body: JSON.stringify({
         budget_revision_id: draft.budget_revision_id.trim(), budget_line_id: draft.budget_line_id.trim(),
-        purpose: draft.purpose.trim(), category_code: draft.category_code.trim(), requested_amount: amount,
+        purpose: draft.purpose.trim(), category_code: draft.category_code.trim(), requested_amount: amountText,
       }) });
       setDraft(emptyDraft);
     }, "Permintaan dana dibuat sebagai draft.");
@@ -272,7 +274,7 @@ export default function FundRequestWorkspacePage() {
             </details>
             <label htmlFor="fund-purpose">Keperluan</label><textarea id="fund-purpose" maxLength={4000} required value={draft.purpose} onChange={(e) => setDraft((x) => ({ ...x, purpose: e.target.value }))} />
             <label htmlFor="fund-category">Kode kategori</label><input id="fund-category" maxLength={48} required value={draft.category_code} onChange={(e) => setDraft((x) => ({ ...x, category_code: e.target.value }))} />
-            <label htmlFor="fund-amount">Nominal (integer)</label><input id="fund-amount" type="number" min="1" step="1" required value={draft.requested_amount} onChange={(e) => setDraft((x) => ({ ...x, requested_amount: e.target.value }))} />
+            <label htmlFor="fund-amount">Nominal (integer)</label><input id="fund-amount" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={19} required value={draft.requested_amount} onChange={(e) => setDraft((x) => ({ ...x, requested_amount: e.target.value }))} />
             <button type="submit" disabled={!!busyID}>Buat draft</button>
           </form>
         </section>}

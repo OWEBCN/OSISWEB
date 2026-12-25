@@ -142,6 +142,10 @@ func TestBudgetLineHTTPRejectsNonPositiveAmountsAndInvalidSortOrder(t *testing.T
 	if valid.Code != http.StatusCreated {
 		t.Fatalf("valid minimum amount status=%d body=%s, want 201", valid.Code, valid.Body.String())
 	}
+	maximum := call(`{"line_key":"maximum","category_code":"facility","description":"Maximum BIGINT amount","planned_amount":"9223372036854775807","sort_order":1}`)
+	if maximum.Code != http.StatusCreated {
+		t.Fatalf("maximum BIGINT string amount status=%d body=%s, want 201", maximum.Code, maximum.Body.String())
+	}
 	if got := valid.Header().Get("Cache-Control"); got != "no-store" {
 		t.Fatalf("budget line create Cache-Control=%q, want no-store", got)
 	}
@@ -162,7 +166,7 @@ func TestBudgetLineHTTPRejectsNonPositiveAmountsAndInvalidSortOrder(t *testing.T
 	`, actorID).Scan(&auditCount); err != nil {
 		t.Fatalf("count successful budget audit: %v", err)
 	}
-	if lineCount != 1 || amount != 1 || eventCount != 1 || auditCount != 1 {
-		t.Fatalf("valid request persisted line=%d amount=%d event=%d audit=%d, want 1/1/1/1", lineCount, amount, eventCount, auditCount)
+	if lineCount != 2 || amount != 9223372036854775807 || eventCount != 2 || auditCount != 2 {
+		t.Fatalf("valid requests persisted line=%d max_amount=%d event=%d audit=%d, want 2/MAX_INT64/2/2", lineCount, amount, eventCount, auditCount)
 	}
 }

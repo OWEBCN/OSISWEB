@@ -29,7 +29,7 @@ type budgetLineRequest struct {
 	LineKey string `json:"line_key"`
 	CategoryCode string `json:"category_code"`
 	Description string `json:"description"`
-	PlannedAmount int64 `json:"planned_amount"`
+	PlannedAmount int64JSON `json:"planned_amount"`
 	SortOrder int `json:"sort_order"`
 }
 type budgetReviewRequest struct { Action string `json:"action"`; Reason string `json:"reason"` }
@@ -232,7 +232,7 @@ func (h *Handler) listBudgetLines(w http.ResponseWriter,r *http.Request){
 func (h *Handler) createBudgetLine(w http.ResponseWriter,r *http.Request){
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"));if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
 	var q budgetLineRequest;if !decodeBudgetJSON(w,r,&q){return};q.LineKey=strings.TrimSpace(q.LineKey);q.CategoryCode=strings.TrimSpace(q.CategoryCode);q.Description=strings.TrimSpace(q.Description)
-	if q.LineKey==""||len(q.LineKey)>64||q.CategoryCode==""||len(q.CategoryCode)>48||q.Description==""||len(q.Description)>2000||q.PlannedAmount<=0||q.SortOrder<0||q.SortOrder>1000000{writeOperationsError(w,400);return}
+	if q.LineKey==""||len(q.LineKey)>64||q.CategoryCode==""||len(q.CategoryCode)>48||q.Description==""||len(q.Description)>2000||int64(q.PlannedAmount)<=0||q.SortOrder<0||q.SortOrder>1000000{writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.line_created");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
 	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
@@ -244,9 +244,9 @@ func (h *Handler) createBudgetLine(w http.ResponseWriter,r *http.Request){
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,409);return};if err!=nil{writeOperationsError(w,503);return}
 	var id string
 	err=tx.QueryRowContext(r.Context(),`INSERT INTO finance.budget_lines(budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount,sort_order)
-		VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8) RETURNING id::text`,revision,planID,s.PeriodID,q.LineKey,q.CategoryCode,q.Description,q.PlannedAmount,q.SortOrder).Scan(&id)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8) RETURNING id::text`,revision,planID,s.PeriodID,q.LineKey,q.CategoryCode,q.Description,int64(q.PlannedAmount),q.SortOrder).Scan(&id)
 	if err!=nil{writeOperationsError(w,409);return}
-	if err=writeBudgetEvent(r.Context(),tx,planID,revision,s.PeriodID,ev.ActorUserID,"line_added",nil,map[string]any{"line_key":q.LineKey,"category_code":q.CategoryCode,"description":q.Description,"planned_amount":strconv.FormatInt(q.PlannedAmount,10),"sort_order":q.SortOrder},"");err!=nil{writeOperationsError(w,503);return}
+	if err=writeBudgetEvent(r.Context(),tx,planID,revision,s.PeriodID,ev.ActorUserID,"line_added",nil,map[string]any{"line_key":q.LineKey,"category_code":q.CategoryCode,"description":q.Description,"planned_amount":strconv.FormatInt(int64(q.PlannedAmount),10),"sort_order":q.SortOrder},"");err!=nil{writeOperationsError(w,503);return}
 	ev.EntityType="budget_line";ev.EntityID=id;if err=auditlog.NewWriter(tx).Write(r.Context(),ev);err!=nil{writeOperationsError(w,503);return};if err=tx.Commit();err!=nil{writeOperationsError(w,503);return}
 	writeOperationsJSON(w,201,map[string]string{"id":id})
 }
@@ -308,7 +308,7 @@ func (h *Handler) updateBudgetLine(w http.ResponseWriter,r *http.Request){
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"));line:=strings.TrimSpace(r.PathValue("lineID"))
 	if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision)||!validOperationsUUID(line){writeOperationsError(w,400);return}
 	var q budgetLineRequest;if !decodeBudgetJSON(w,r,&q){return};q.LineKey=strings.TrimSpace(q.LineKey);q.CategoryCode=strings.TrimSpace(q.CategoryCode);q.Description=strings.TrimSpace(q.Description)
-	if q.LineKey==""||len(q.LineKey)>64||q.CategoryCode==""||len(q.CategoryCode)>48||q.Description==""||len(q.Description)>2000||q.PlannedAmount<=0||q.SortOrder<0||q.SortOrder>1000000{writeOperationsError(w,400);return}
+	if q.LineKey==""||len(q.LineKey)>64||q.CategoryCode==""||len(q.CategoryCode)>48||q.Description==""||len(q.Description)>2000||int64(q.PlannedAmount)<=0||q.SortOrder<0||q.SortOrder>1000000{writeOperationsError(w,400);return}
 	ev,ok:=budgetActor(r,"finance.budget.line_updated");if !ok{writeOperationsError(w,401);return}
 	tx,err:=h.db.BeginTx(r.Context(),&sql.TxOptions{Isolation:sql.LevelSerializable});if err!=nil{writeOperationsError(w,503);return};defer tx.Rollback()
 	if err := lockWritablePeriod(r.Context(), tx, s.PeriodID); err != nil {
@@ -320,9 +320,9 @@ func (h *Handler) updateBudgetLine(w http.ResponseWriter,r *http.Request){
 		FROM finance.budget_lines l INNER JOIN finance.budget_revisions br ON br.id=l.budget_revision_id
 		WHERE l.id=$1::uuid AND l.budget_revision_id=$2::uuid AND br.period_id=$3::uuid AND br.status IN ('draft','revision_required') FOR UPDATE OF br,l`,line,revision,s.PeriodID).Scan(&planID,&oldKey,&oldCategory,&oldDesc,&oldAmount,&oldOrder)
 	if errors.Is(err,sql.ErrNoRows){writeOperationsError(w,409);return};if err!=nil{writeOperationsError(w,503);return}
-	if _,err=tx.ExecContext(r.Context(),`UPDATE finance.budget_lines SET line_key=$2,category_code=$3,description=$4,planned_amount=$5,sort_order=$6 WHERE id=$1::uuid`,line,q.LineKey,q.CategoryCode,q.Description,q.PlannedAmount,q.SortOrder);err!=nil{writeOperationsError(w,409);return}
+	if _,err=tx.ExecContext(r.Context(),`UPDATE finance.budget_lines SET line_key=$2,category_code=$3,description=$4,planned_amount=$5,sort_order=$6 WHERE id=$1::uuid`,line,q.LineKey,q.CategoryCode,q.Description,int64(q.PlannedAmount),q.SortOrder);err!=nil{writeOperationsError(w,409);return}
 	before:=map[string]any{"line_key":oldKey,"category_code":oldCategory,"description":oldDesc,"planned_amount":strconv.FormatInt(oldAmount,10),"sort_order":oldOrder}
-	after:=map[string]any{"line_key":q.LineKey,"category_code":q.CategoryCode,"description":q.Description,"planned_amount":strconv.FormatInt(q.PlannedAmount,10),"sort_order":q.SortOrder}
+	after:=map[string]any{"line_key":q.LineKey,"category_code":q.CategoryCode,"description":q.Description,"planned_amount":strconv.FormatInt(int64(q.PlannedAmount),10),"sort_order":q.SortOrder}
 	if err=writeBudgetEvent(r.Context(),tx,planID,revision,s.PeriodID,ev.ActorUserID,"line_updated",before,after,"");err!=nil{writeOperationsError(w,503);return}
 	ev.EntityType="budget_line";ev.EntityID=line;if err=auditlog.NewWriter(tx).Write(r.Context(),ev);err!=nil{writeOperationsError(w,503);return};if err=tx.Commit();err!=nil{writeOperationsError(w,503);return}
 	writeOperationsJSON(w,200,map[string]string{"id":line,"status":"updated"})
