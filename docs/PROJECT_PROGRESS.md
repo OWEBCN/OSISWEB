@@ -14,7 +14,7 @@
 - **PR #555:** evidence image dimension overflow guard merged; exact-head run `51658098822` lulus 3/3.
 - **PR #557:** Fund Request Workspace controls merged; exact-head run `51660276795` dan post-merge run `51661018348` lulus 3/3.
 - **PR #559:** Cashbook Ledger Workspace merged; exact-head run `51661994469` dan post-merge run `51666319902` lulus 3/3.
-- **PR #562:** Budget Plan Workspace controls masih OPEN, head `602e1f42fe735741b4a01f2d1935ae428a3feaae`, base `5f54d07fa52d53d3270c096837650b3336e457c8`; exact-head run `51666749948` lulus 3/3 (Web, Browser E2E + Go API/PostgreSQL, Go API/database). Belum merged; belum ada review tercatat.
+- **PR #562:** Budget Plan Workspace controls masih OPEN dan mergeable, head terbaru `2b3d25ff01cf934ad39b6e9461f16a667b770317`, base `5f54d07fa52d53d3270c096837650b3336e457c8`. Exact-head run `51666749948` pada head sebelumnya `602e1f42fe735741b4a01f2d1935ae428a3feaae` lulus 3/3; setelah penghapusan duplikat root `progress.md`, validasi ulang head terbaru berjalan pada run `51734774102` (queued saat snapshot ini ditulis). Belum merged; belum ada review tercatat.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu `progress.md`; merge `9613eb6198004685f3ad458626e5d9d169f08427`, exact-head dan post-merge CI lulus 3/3.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
@@ -1349,3 +1349,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 3. Sebelum menulis status, verifikasi repository, branch/base/head, PR state, exact-head CI, dan post-merge CI yang relevan. Status lama tidak boleh dibiarkan terlihat sebagai status terbaru tanpa penanda superseded.
 4. Backlog 600 item hanya boleh diubah menjadi PASS setelah bukti kode/test/PR/CI dapat ditautkan; UNVERIFIED bukan sinonim BLOCKED atau FAILED.
 5. Jangan membuat jumlah PR sebagai target artifisial. Pecah pekerjaan berdasarkan deliverable produk yang koheren, risiko, dependency, dan jalur validasi.
+
+
+## 25 Desember 2026 — Penyelarasan branch PR #562 dengan sumber progres tunggal
+
+- Branch PR #562 juga menghapus file root `progress.md`, agar merge fitur Budget Plan tidak menghidupkan kembali duplikat yang telah dihapus dari `main`.
+- Head PR #562 berubah menjadi `2b3d25ff01cf934ad39b6e9461f16a667b770317`; PR tetap OPEN dan mergeable setelah penghapusan tersebut.
+- Exact-head CI baru untuk head ini adalah run `51734774102`, masih QUEUED saat pencatatan. Run lama `51666749948` tetap bukti untuk head sebelumnya saja dan tidak menggantikan validasi exact-head terbaru.
