@@ -46,7 +46,7 @@ func createBudgetReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix
 	}
 	if err:=db.QueryRowContext(ctx,`
 		INSERT INTO finance.budget_lines(budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount,sort_order)
-		VALUES($1::uuid,$2::uuid,$3::uuid,'line-a','facility','Budget read fixture line',9007199254740993,1)
+		VALUES($1::uuid,$2::uuid,$3::uuid,'line-a','facility','Budget read fixture line',250000,1)
 		RETURNING id::text
 	`,revisionID,planID,periodID).Scan(&lineID);err!=nil{
 		t.Fatalf("create %s budget line: %v",marker,err)
@@ -78,6 +78,7 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 	periodID:=createPeriodLockFixture(t,db,"draft")
 	otherPeriodID:=createPeriodLockFixture(t,db,"draft")
 	planID,revisionID,lineID:=createBudgetReadFixture(t,db,periodID,ownerID,suffix,"period-a")
+	if _,err:=db.ExecContext(ctx,"UPDATE finance.budget_lines SET planned_amount=9007199254740993 WHERE id=$1::uuid",lineID);err!=nil{t.Fatalf("set exact large budget amount: %v",err)}
 	otherPlanID,otherRevisionID,_:=createBudgetReadFixture(t,db,otherPeriodID,otherPeriodUserID,suffix,"period-b")
 
 	var roleID,permissionID string
