@@ -52,7 +52,125 @@ func TestFinanceEvidenceUploadSessionDatabaseLifecycle(t *testing.T) {
 	).Scan(&lineID); err != nil {
 		t.Fatalf("create budget line: %v", err)
 	}
-	if err := archivePeriodFixtureTx(ctx, tx, periodID); err != nil {
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE finance.budget_revisions SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
+		revisionID, userID,
+	); err != nil {
+		t.Fatalf("submit budget revision: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE finance.budget_revisions SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
+		revisionID, userID,
+	); err != nil {
+		t.Fatalf("review budget revision: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE finance.budget_revisions SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
+		revisionID, userID,
+	); err != nil {
+		t.Fatalf("approve budget revision: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_requests(period_id,budget_plan_id,budget_revision_id,budget_line_id,purpose,category_code,requested_amount,created_by)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Upload session lifecycle','facility',500,$5::uuid)
+		RETURNING id::text
+	`, periodID, planID, revisionID, lineID, userID).Scan(&requestID); err != nil {
+		t.Fatalf("create fund request: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx,
+		"INSERT INTO finance.fund_request_evidence(fund_request_id,period_id,label,created_by) VALUES($1::uuid,$2::uuid,'Receipt',$3::uuid) RETURNING id::text",
+		requestID, periodID, userID,
+	).Scan(&evidenceID); err != nil {
+		t.Fatalf("create evidence item: %v", err)
+	}
+
+	assertRejected := func(name, query string, args ...any) {
+		t.Helper()
+		if _, err := tx.ExecContext(ctx, "SAVEPOINT upload_session_guard"); err != nil {
+			t.Fatalf("%s: create savepoint: %v", name, err)
+		}
+		_, operationErr := tx.ExecContext(ctx, query, args...)
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT upload_session_guard"); err != nil {
+			t.Fatalf("%s: rollback savepoint: %v", name, err)
+		}
+		if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT upload_session_guard"); err != nil {
+			t.Fatalf("%s: release savepoint: %v", name, err)
+		}
+		if operationErr == nil {
+			t.Fatalf("%s: expected upload session guard to reject operation", name)
+		}
+	}
+
+	const objectID = "11111111-1111-4111-8111-111111111111"
+	const sessionID = "22222222-2222-4222-8222-222222222222"
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO finance.fund_request_evidence_upload_sessions(
+			id,evidence_id,fund_request_id,period_id,storage_object_id,original_file_name,created_by,expires_at
+		) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,'receipt.pdf',$6::uuid,CURRENT_TIMESTAMP+INTERVAL '10 minutes')
+	`, sessionID, evidenceID, requestID, periodID, objectID, userID); err != nil {
+		t.Fatalf("create upload session in created state: %v", err)
+	}
+
+	assertRejected("created cannot skip directly to completed",
+		"UPDATE finance.fund_request_evidence_upload_sessions SET state='completed',completed_version_id=gen_random_uuid() WHERE id=$1::uuid",
+		sessionID)
+	assertRejected("finalizing requires a lease",
+		"UPDATE finance.fund_request_evidence_upload_sessions SET state='finalizing' WHERE id=$1::uuid",
+		sessionID)
+
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE finance.fund_request_evidence_upload_sessions SET state='uploaded',uploaded_at=CURRENT_TIMESTAMP WHERE id=$1::uuid",
+		sessionID,
+	); err != nil {
+		t.Fatalf("transition created to uploaded: %v", err)
+	}
+	assertRejected("finalizing requires a period-bound start timestamp",
+		`UPDATE finance.fund_request_evidence_upload_sessions
+		 SET state='finalizing',finalization_token='33333333-3333-4333-8333-333333333333'::uuid,
+		     finalization_lease_until=CURRENT_TIMESTAMP+INTERVAL '2 minutes'
+		 WHERE id=$1::uuid`,
+		sessionID)
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='finalizing',finalization_token='33333333-3333-4333-8333-333333333333'::uuid,
+		    finalization_lease_until=CURRENT_TIMESTAMP+INTERVAL '2 minutes',
+		    finalization_started_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, sessionID); err != nil {
+		t.Fatalf("transition uploaded to finalizing with period-bound lease: %v", err)
+	}
+	assertRejected("finalization start timestamp is immutable for a lease",
+		`UPDATE finance.fund_request_evidence_upload_sessions
+		 SET finalization_started_at=CURRENT_TIMESTAMP+INTERVAL '1 second'
+		 WHERE id=$1::uuid`,
+		sessionID)
+	const rejectedObjectID = "66666666-6666-4666-8666-666666666666"
+	const rejectedSessionID = "77777777-7777-4777-8777-777777777777"
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO finance.fund_request_evidence_upload_sessions(
+			id,evidence_id,fund_request_id,period_id,storage_object_id,original_file_name,created_by,expires_at
+		) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,'rejected.pdf',$6::uuid,CURRENT_TIMESTAMP+INTERVAL '10 minutes')
+	`, rejectedSessionID, evidenceID, requestID, periodID, rejectedObjectID, userID); err != nil {
+		t.Fatalf("create second upload session before archival: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='uploaded',uploaded_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, rejectedSessionID); err != nil {
+		t.Fatalf("mark second upload session uploaded: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='finalizing',finalization_token='88888888-8888-4888-8888-888888888888'::uuid,
+		    finalization_lease_until=CURRENT_TIMESTAMP+INTERVAL '2 minutes',
+		    finalization_started_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, rejectedSessionID); err != nil {
+		t.Fatalf("start second scanner lease before archival: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
 		t.Fatalf("archive period while scanner lease is in flight: %v", err)
 	}
 
