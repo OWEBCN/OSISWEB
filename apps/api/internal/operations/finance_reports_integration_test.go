@@ -76,11 +76,20 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if submitted.Code!=http.StatusOK{t.Fatalf("submit status=%d body=%s",submitted.Code,submitted.Body.String())}
 	selfReview:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/review",`{"action":"reviewed","reason":"Self review must fail"}`)
 	if selfReview.Code!=http.StatusConflict{t.Fatalf("self-review status=%d body=%s, want 409 from database separation guard",selfReview.Code,selfReview.Body.String())}
-	reviewed:=call(reviewer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/review",`{"action":"reviewed","reason":"Ditinjau Ketua"}`)
+	revision:=call(reviewer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/review",`{"action":"revision_required","reason":"Lengkapi rincian sebelum persetujuan"}`)
+	if revision.Code!=http.StatusOK{t.Fatalf("Chair revision request status=%d body=%s",revision.Code,revision.Body.String())}
+	newVersion:=call(preparer,http.MethodPost,base+"/"+prepared.ReportID+"/versions",`{"change_reason":"Koreksi setelah review Ketua"}`)
+	if newVersion.Code!=http.StatusCreated{t.Fatalf("new report version status=%d body=%s",newVersion.Code,newVersion.Body.String())}
+	var corrected struct{VersionID string `json:"version_id"`;VersionNumber int `json:"version_number"`}
+	if err:=json.Unmarshal(newVersion.Body.Bytes(),&corrected);err!=nil{t.Fatalf("decode corrected version: %v",err)}
+	if corrected.VersionID==""||corrected.VersionNumber!=2{t.Fatalf("unexpected corrected version: %+v",corrected)}
+	submittedAgain:=call(preparer,http.MethodPost,base+"/versions/"+corrected.VersionID+"/submit",`{"reason":"Versi koreksi diajukan"}`)
+	if submittedAgain.Code!=http.StatusOK{t.Fatalf("corrected report submit status=%d body=%s",submittedAgain.Code,submittedAgain.Body.String())}
+	reviewed:=call(reviewer,http.MethodPost,base+"/versions/"+corrected.VersionID+"/review",`{"action":"reviewed","reason":"Koreksi ditinjau Ketua"}`)
 	if reviewed.Code!=http.StatusOK{t.Fatalf("Chair review status=%d body=%s",reviewed.Code,reviewed.Body.String())}
-	selfApprove:=call(reviewer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/decision",`{"decision":"approve","reason":"Reviewer cannot approve"}`)
+	selfApprove:=call(reviewer,http.MethodPost,base+"/versions/"+corrected.VersionID+"/decision",`{"decision":"approve","reason":"Reviewer cannot approve"}`)
 	if selfApprove.Code!=http.StatusConflict{t.Fatalf("reviewer self-approval status=%d body=%s, want 409 from database separation guard",selfApprove.Code,selfApprove.Body.String())}
-	approved:=call(pembina,http.MethodPost,base+"/versions/"+prepared.VersionID+"/decision",`{"decision":"approve","reason":"Disetujui Pembina"}`)
+	approved:=call(pembina,http.MethodPost,base+"/versions/"+corrected.VersionID+"/decision",`{"decision":"approve","reason":"Disetujui Pembina"}`)
 	if approved.Code!=http.StatusOK{t.Fatalf("Pembina decision status=%d body=%s",approved.Code,approved.Body.String())}
 
 	versions:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/versions","")
@@ -90,7 +99,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if crossPeriod.Code!=http.StatusForbidden{t.Fatalf("cross-period report read status=%d body=%s, want 403",crossPeriod.Code,crossPeriod.Body.String())}
 	var versionPayload struct{Items []struct{ID string `json:"id"`;Status string `json:"status"`;Data map[string]any `json:"report_data"`} `json:"items"`}
 	if err:=json.Unmarshal(versions.Body.Bytes(),&versionPayload);err!=nil{t.Fatalf("decode versions: %v",err)}
-	if len(versionPayload.Items)!=1||versionPayload.Items[0].ID!=prepared.VersionID||versionPayload.Items[0].Status!="approved"{t.Fatalf("version history=%+v",versionPayload.Items)}
+	if len(versionPayload.Items)!=2||versionPayload.Items[0].ID!=corrected.VersionID||versionPayload.Items[0].Status!="approved"||versionPayload.Items[1].ID!=prepared.VersionID||versionPayload.Items[1].Status!="revision_required"{t.Fatalf("version history=%+v",versionPayload.Items)}
 	if versionPayload.Items[0].Data["report_scope"]!="cashbook"{t.Fatalf("server-generated report snapshot scope=%v",versionPayload.Items[0].Data["report_scope"])}
 	if _,ok:=versionPayload.Items[0].Data["omissions"];!ok{t.Fatalf("report snapshot must disclose unimplemented dues/payment section")}
 
@@ -98,14 +107,14 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if history.Code!=http.StatusOK{t.Fatalf("report history status=%d body=%s",history.Code,history.Body.String())}
 	var events struct{Items []struct{Type string `json:"event_type"`;Actor string `json:"actor_user_id"`} `json:"items"`}
 	if err:=json.Unmarshal(history.Body.Bytes(),&events);err!=nil{t.Fatalf("decode report history: %v",err)}
-	if len(events.Items)!=4{t.Fatalf("report event count=%d events=%+v, want version_created, submitted, reviewed, approved",len(events.Items),events.Items)}
-	wantTypes:=[]string{"version_created","submitted","reviewed","approved"}
-	wantActors:=[]string{preparer,preparer,reviewer,pembina}
+	if len(events.Items)!=7{t.Fatalf("report event count=%d events=%+v, want two versions with revision, review, and approval history",len(events.Items),events.Items)}
+	wantTypes:=[]string{"version_created","submitted","revision_requested","version_created","submitted","reviewed","approved"}
+	wantActors:=[]string{preparer,preparer,reviewer,preparer,preparer,reviewer,pembina}
 	for i,want:=range wantTypes{if events.Items[i].Type!=want||events.Items[i].Actor!=wantActors[i]{t.Fatalf("event[%d]=%+v, want type=%s actor=%s",i,events.Items[i],want,wantActors[i])}}
 
 	var auditCount int
-	if err:=db.QueryRowContext(ctx,`SELECT COUNT(*) FROM audit.events WHERE entity_type='finance_report' AND entity_id=$1::uuid AND action IN ('finance.report.prepared','finance.report.submitted','finance.report.reviewed','finance.report.decided')`,prepared.ReportID).Scan(&auditCount);err!=nil{t.Fatalf("count audit events: %v",err)}
-	if auditCount!=4{t.Fatalf("audit event count=%d, want 4",auditCount)}
+	if err:=db.QueryRowContext(ctx,`SELECT COUNT(*) FROM audit.events WHERE entity_type='finance_report' AND entity_id=$1::uuid AND action IN ('finance.report.prepared','finance.report.submitted','finance.report.reviewed','finance.report.version_created','finance.report.decided')`,prepared.ReportID).Scan(&auditCount);err!=nil{t.Fatalf("count audit events: %v",err)}
+	if auditCount!=7{t.Fatalf("audit event count=%d, want 7",auditCount)}
 	if _,err:=db.ExecContext(ctx,`UPDATE finance.report_versions SET report_data='{}'::jsonb WHERE id=$1::uuid`,prepared.VersionID);err==nil{t.Fatal("database allowed rewriting immutable report snapshot")}
 	if _,err:=db.ExecContext(ctx,`DELETE FROM finance.report_versions WHERE id=$1::uuid`,prepared.VersionID);err==nil{t.Fatal("database allowed deleting financial report version")}
 	if _,err:=db.ExecContext(ctx,"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid",periodID);err!=nil{t.Fatalf("archive fixture period: %v",err)}
