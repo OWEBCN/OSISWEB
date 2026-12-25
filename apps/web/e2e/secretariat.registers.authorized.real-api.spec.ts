@@ -21,10 +21,10 @@ test("real API renders Secretariat registers for a scoped reader", async ({ page
     response.url().endsWith("/api/v1/operations/secretariat/overview"),
   );
   const correspondencePromise = page.waitForResponse((response) =>
-    response.url().includes("/api/v1/operations/periods/") && response.url().endsWith("/correspondence"),
+    response.url().includes("/api/v1/operations/periods/") && new URL(response.url()).pathname.endsWith("/correspondence"),
   );
   const documentsPromise = page.waitForResponse((response) =>
-    response.url().includes("/api/v1/operations/periods/") && response.url().endsWith("/documents"),
+    response.url().includes("/api/v1/operations/periods/") && new URL(response.url()).pathname.endsWith("/documents"),
   );
   await page.goto("/operations/secretariat/registers");
   const [overviewResponse, correspondenceResponse, documentsResponse] = await Promise.all([

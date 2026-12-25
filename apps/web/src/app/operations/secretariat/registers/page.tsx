@@ -42,6 +42,10 @@ export default function SecretariatRegistersPage() {
   const [periodID, setPeriodID] = useState("");
   const [correspondence, setCorrespondence] = useState<Correspondence[]>([]);
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [correspondenceOffset, setCorrespondenceOffset] = useState(0);
+  const [correspondenceHasMore, setCorrespondenceHasMore] = useState(false);
+  const [documentOffset, setDocumentOffset] = useState(0);
+  const [documentHasMore, setDocumentHasMore] = useState(false);
   const [history, setHistory] = useState<Record<string, EventRecord[]>>({});
   const [versions, setVersions] = useState<Record<string, VersionRecord[]>>({});
   const [error, setError] = useState("");
@@ -142,12 +146,14 @@ export default function SecretariatRegistersPage() {
   const refresh = useCallback(async () => {
     if (!periodID) return;
     const [letters, files] = await Promise.all([
-      request<{ items: Correspondence[] }>(`${base}/correspondence`),
-      request<{ items: DocumentRecord[] }>(`${base}/documents`),
+      request<{ items: Correspondence[]; has_more?: boolean }>(base + "/correspondence?limit=100&offset=" + correspondenceOffset),
+      request<{ items: DocumentRecord[]; has_more?: boolean }>(base + "/documents?limit=100&offset=" + documentOffset),
     ]);
     setCorrespondence(letters.items);
+    setCorrespondenceHasMore(letters.has_more === true);
     setDocuments(files.items);
-  }, [periodID, base]);
+    setDocumentHasMore(files.has_more === true);
+  }, [periodID, base, correspondenceOffset, documentOffset]);
 
   useEffect(() => {
     let active = true;
@@ -239,7 +245,7 @@ export default function SecretariatRegistersPage() {
           <h1>Register Surat & Dokumen</h1>
           <p>Register metadata terbatas pada periode aktif. Nomor surat tidak dibuat otomatis dan berkas fisik belum diunggah.</p>
           <div className="directory-pagination" aria-label="Ringkasan register">
-            <span>{correspondence.length} surat · {incomingCount} masuk · {outgoingCount} keluar · {documents.length} dokumen</span>
+            <span>{correspondence.length} surat · {incomingCount} masuk · {outgoingCount} keluar · {documents.length} dokumen · Halaman surat {Math.floor(correspondenceOffset / 100) + 1}, dokumen {Math.floor(documentOffset / 100) + 1}</span>
             <button type="button" onClick={resetRegisterFilters}>Reset semua filter</button>
           </div>
         </header>
@@ -266,7 +272,9 @@ export default function SecretariatRegistersPage() {
         </section>
 
         <section className="member-detail-section">
-          <div className="directory-pagination"><h2>Daftar surat ({filteredCorrespondence.length} dari {correspondence.length})</h2><button type="button" onClick={() => void refresh()} disabled={busy}>Muat ulang</button></div>
+          <div className="directory-pagination"><h2>Daftar surat ({filteredCorrespondence.length} cocok dari {correspondence.length} dimuat)</h2><button type="button" onClick={() => void refresh()} disabled={busy}>Muat ulang</button></div>
+          <p>Filter, urutan, ringkasan, dan ekspor CSV berlaku pada halaman surat yang sedang dimuat.</p>
+          <div className="directory-pagination"><button type="button" onClick={() => setCorrespondenceOffset((value) => Math.max(0,value-100))} disabled={correspondenceOffset===0||busy}>Surat sebelumnya</button><button type="button" onClick={() => setCorrespondenceOffset((value) => value+100)} disabled={!correspondenceHasMore||busy||correspondenceOffset>=10000}>Surat berikutnya</button></div>
           <div className="auth-form">
             <label>Cari surat<input value={correspondenceQuery} onChange={(event) => setCorrespondenceQuery(event.target.value)} placeholder="Nomor, perihal, pihak, atau status" /></label>
             <label htmlFor="register-direction-filter">Filter arah<select id="register-direction-filter" value={correspondenceFilter} onChange={(event) => setCorrespondenceFilter(event.target.value as "all" | "incoming" | "outgoing")}>
@@ -305,7 +313,9 @@ export default function SecretariatRegistersPage() {
         </section>
 
         <section className="member-detail-section">
-          <div className="directory-pagination"><h2>Daftar dokumen ({filteredDocuments.length} dari {documents.length})</h2><button type="button" onClick={() => exportRegisterCSV("documents")} disabled={filteredDocuments.length === 0}>Ekspor CSV dokumen</button></div>
+          <div className="directory-pagination"><h2>Daftar dokumen ({filteredDocuments.length} cocok dari {documents.length} dimuat)</h2><button type="button" onClick={() => exportRegisterCSV("documents")} disabled={filteredDocuments.length === 0}>Ekspor CSV dokumen</button></div>
+          <p>Filter, urutan, kategori, dan ekspor CSV berlaku pada halaman dokumen yang sedang dimuat.</p>
+          <div className="directory-pagination"><button type="button" onClick={() => setDocumentOffset((value) => Math.max(0,value-100))} disabled={documentOffset===0||busy}>Dokumen sebelumnya</button><button type="button" onClick={() => setDocumentOffset((value) => value+100)} disabled={!documentHasMore||busy||documentOffset>=10000}>Dokumen berikutnya</button></div>
           <div className="auth-form">
             <label htmlFor="register-document-search">Cari dokumen<input id="register-document-search" value={documentQuery} onChange={(event) => setDocumentQuery(event.target.value)} placeholder="Judul, kategori, atau deskripsi" /></label>
             <label htmlFor="register-document-category">Kategori<select id="register-document-category" value={documentCategoryFilter} onChange={(event) => setDocumentCategoryFilter(event.target.value)}>
