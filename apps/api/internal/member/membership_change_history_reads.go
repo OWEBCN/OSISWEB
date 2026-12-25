@@ -35,10 +35,13 @@ type membershipChangeHistoryItem struct {
 type membershipChangeHistoryResponse struct {
 	MemberID string `json:"member_id"`
 	Items []membershipChangeHistoryItem `json:"items"`
+	Limit int `json:"limit"`
+	Offset int `json:"offset"`
+	Total int `json:"total"`
 }
 
-// membershipChangeHistory exposes the current-period request and immutable
-// transition timeline only to actors already authorized to read member records.
+// membershipChangeHistory exposes the request and immutable transition
+// timeline for the resolved active or explicitly addressed archived period.
 func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request) {
 	scope, ok := authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type != authz.ScopePeriod || !validUUID(scope.PeriodID) {
@@ -51,9 +54,39 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound)
 		return
 	}
-
-	result := membershipChangeHistoryResponse{MemberID: memberID, Items: make([]membershipChangeHistoryItem, 0)}
-	rows, err := h.db.QueryContext(r.Context(), `
+	limit, err := boundedInt(r.URL.Query().Get("limit"), 100, 1, 100)
+	if err != nil {
+		writeError(w, http.StatusBadRequest)
+		return
+	}
+	offset, err := boundedInt(r.URL.Query().Get("offset"), 0, 0, 10000)
+	if err != nil {
+		writeError(w, http.StatusBadRequest)
+		return
+	}
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer tx.Rollback()
+	var total int
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT COUNT(*)
+		FROM organization.member_change_requests cr
+		JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id
+		JOIN organization.periods p ON p.id=ms.period_id
+		WHERE ms.member_id=$1::uuid AND ms.period_id=$2::uuid
+		  AND (($3::boolean AND p.status='archived') OR (NOT $3::boolean AND p.status='active'))
+		  AND ($3::boolean OR (ms.status='active'
+		    AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		    AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)))
+	`, memberID, scope.PeriodID, archivedRead).Scan(&total); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	result := membershipChangeHistoryResponse{MemberID: memberID, Items: make([]membershipChangeHistoryItem, 0), Limit: limit, Offset: offset, Total: total}
+	rows, err := tx.QueryContext(r.Context(), `
 		SELECT cr.id::text, cr.requested_changes, cr.reason, cr.status,
 		       cr.decision_reason, cr.created_at, cr.updated_at,
 		       cr.submitted_at, cr.decided_at, cr.applied_at
@@ -67,8 +100,8 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		    AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
 		    AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)))
 		ORDER BY cr.created_at DESC, cr.id DESC
-		LIMIT 100
-	`, memberID, scope.PeriodID, archivedRead)
+		LIMIT $4 OFFSET $5
+	`, memberID, scope.PeriodID, archivedRead, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
@@ -108,7 +141,7 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 	// Load events only after closing the request cursor. This also works with
 	// pools configured for a single database connection in integration tests.
 	for index := range result.Items {
-		eventRows, err := h.db.QueryContext(r.Context(), `
+		eventRows, err := tx.QueryContext(r.Context(), `
 			SELECT event_type, from_status, to_status, reason, created_at
 			FROM organization.member_change_request_events
 			WHERE request_id=$1::uuid
@@ -136,6 +169,10 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 			return
 		}
 		_ = eventRows.Close()
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
 	}
 	writeJSON(w, http.StatusOK, result)
 }

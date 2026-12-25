@@ -86,3 +86,16 @@ This is a route-contract proposal, not an authorization approval or instruction 
 ## Explicit non-changes
 
 This contract does not change runtime code, schema, permissions, role grants, UI, production infrastructure, or retention policy. It does not approve a global archive browser, new roles, or broader member/request visibility. It does not change the approved final/no-reopen closure policy.
+
+
+## Bounded pagination for member history reads
+
+The active-period and explicit archived-period appointment-history and membership-change-history GET routes support the same bounded offset contract:
+
+- Optional `limit` defaults to 100 and must be an integer from 1 through 100.
+- Optional `offset` defaults to 0 and must be an integer from 0 through 10,000.
+- Responses include `limit`, `offset`, and the exact filtered `total` alongside `items`.
+- Appointment rows sort by effective start date ascending (NULL first), then immutable appointment ID. Change requests sort by creation time descending, then immutable request ID.
+- The count query uses the same exact member/period and active-versus-archived predicates as the row query.
+- Invalid pagination parameters return 400. Existing authentication, `member.read`, period scope, archived-state requirement, resource binding, read-only behavior, and private no-store headers are unchanged.
+- The member detail UI requests 25 rows at a time and exposes independent keyboard-accessible previous/next controls for the two history lists.

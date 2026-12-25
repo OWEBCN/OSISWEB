@@ -26,7 +26,7 @@ type AppointmentHistoryItem = {
   ends_on: string | null;
 };
 
-type AppointmentHistory = { member_id: string; items: AppointmentHistoryItem[] };
+type AppointmentHistory = { member_id: string; items: AppointmentHistoryItem[]; limit: number; offset: number; total: number };
 type MembershipChangeEvent = {
   event_type: string;
   from_status: string | null;
@@ -47,9 +47,10 @@ type MembershipChangeItem = {
   applied_at: string | null;
   events: MembershipChangeEvent[];
 };
-type MembershipChangeHistory = { member_id: string; items: MembershipChangeItem[] };
+type MembershipChangeHistory = { member_id: string; items: MembershipChangeItem[]; limit: number; offset: number; total: number };
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
+const HISTORY_PAGE_SIZE = 25;
 
 async function request<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -116,6 +117,10 @@ export default function MemberDetailPage() {
   const [member, setMember] = useState<Member | null>(null);
   const [history, setHistory] = useState<AppointmentHistoryItem[]>([]);
   const [membershipHistory, setMembershipHistory] = useState<MembershipChangeItem[]>([]);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [membershipHistoryPage, setMembershipHistoryPage] = useState(0);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [membershipHistoryTotal, setMembershipHistoryTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -125,20 +130,22 @@ export default function MemberDetailPage() {
     setError("");
     Promise.all([
       request<Member>(`/api/v1/organization/members/${encodeURIComponent(memberID)}`),
-      request<AppointmentHistory>(`/api/v1/organization/members/${encodeURIComponent(memberID)}/appointment-history`),
-      request<MembershipChangeHistory>(`/api/v1/organization/members/${encodeURIComponent(memberID)}/membership-change-history`),
+      request<AppointmentHistory>(`/api/v1/organization/members/${encodeURIComponent(memberID)}/appointment-history?limit=${HISTORY_PAGE_SIZE}&offset=${historyPage * HISTORY_PAGE_SIZE}`),
+      request<MembershipChangeHistory>(`/api/v1/organization/members/${encodeURIComponent(memberID)}/membership-change-history?limit=${HISTORY_PAGE_SIZE}&offset=${membershipHistoryPage * HISTORY_PAGE_SIZE}`),
     ]).then(([memberResult, historyResult, membershipHistoryResult]) => {
       if (cancelled) return;
       setMember(memberResult);
       setHistory(historyResult.items);
+      setHistoryTotal(historyResult.total);
       setMembershipHistory(membershipHistoryResult.items);
+      setMembershipHistoryTotal(membershipHistoryResult.total);
     }).catch((cause) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Gagal memuat detail anggota.");
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [memberID]);
+  }, [memberID, historyPage, membershipHistoryPage]);
 
   return (
     <main className="auth-page directory-page">
@@ -191,6 +198,11 @@ export default function MemberDetailPage() {
                   ))}
                 </ol>
               )}
+              <nav className="member-history-pagination" aria-label="Navigasi halaman riwayat jabatan">
+                <button type="button" onClick={() => setHistoryPage((page) => Math.max(0, page - 1))} disabled={historyPage === 0}>Sebelumnya</button>
+                <span>Halaman {historyPage + 1} dari {Math.max(1, Math.ceil(historyTotal / HISTORY_PAGE_SIZE))} · {historyTotal} catatan</span>
+                <button type="button" onClick={() => setHistoryPage((page) => page + 1)} disabled={(historyPage + 1) * HISTORY_PAGE_SIZE >= historyTotal}>Berikutnya</button>
+              </nav>
             </section>
 
             <section className="member-detail-section">
@@ -224,6 +236,11 @@ export default function MemberDetailPage() {
                   ))}
                 </ol>
               )}
+              <nav className="member-history-pagination" aria-label="Navigasi halaman riwayat perubahan keanggotaan">
+                <button type="button" onClick={() => setMembershipHistoryPage((page) => Math.max(0, page - 1))} disabled={membershipHistoryPage === 0}>Sebelumnya</button>
+                <span>Halaman {membershipHistoryPage + 1} dari {Math.max(1, Math.ceil(membershipHistoryTotal / HISTORY_PAGE_SIZE))} · {membershipHistoryTotal} catatan</span>
+                <button type="button" onClick={() => setMembershipHistoryPage((page) => page + 1)} disabled={(membershipHistoryPage + 1) * HISTORY_PAGE_SIZE >= membershipHistoryTotal}>Berikutnya</button>
+              </nav>
             </section>
           </>
         )}

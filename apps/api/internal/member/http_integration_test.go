@@ -547,6 +547,37 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 		t.Fatalf("authorized archived membership history status=%d body=%s", change.Code, change.Body.String())
 	}
 
+	// Both archive history resources expose bounded, stable offset pagination.
+	appointmentPage := f.request(t, f.pembinaID, appointmentPath+"?limit=1&offset=0")
+	appointmentPastEnd := f.request(t, f.pembinaID, appointmentPath+"?limit=1&offset=1")
+	if appointmentPage.Code != http.StatusOK || !strings.Contains(appointmentPage.Body.String(), `"limit":1`) ||
+		!strings.Contains(appointmentPage.Body.String(), `"offset":0`) || !strings.Contains(appointmentPage.Body.String(), `"total":1`) ||
+		strings.Count(appointmentPage.Body.String(), `"appointment_id"`) != 1 {
+		t.Fatalf("archived appointment page metadata/content invalid: status=%d body=%s", appointmentPage.Code, appointmentPage.Body.String())
+	}
+	if appointmentPastEnd.Code != http.StatusOK || !strings.Contains(appointmentPastEnd.Body.String(), `"total":1`) ||
+		!strings.Contains(appointmentPastEnd.Body.String(), `"items":[]`) {
+		t.Fatalf("archived appointment page past end invalid: status=%d body=%s", appointmentPastEnd.Code, appointmentPastEnd.Body.String())
+	}
+	changeFirstPage := f.request(t, f.pembinaID, changePath+"?limit=1&offset=0")
+	changeSecondPage := f.request(t, f.pembinaID, changePath+"?limit=1&offset=1")
+	if changeFirstPage.Code != http.StatusOK || changeSecondPage.Code != http.StatusOK ||
+		!strings.Contains(changeFirstPage.Body.String(), `"total":2`) || !strings.Contains(changeSecondPage.Body.String(), `"total":2`) ||
+		strings.Count(changeFirstPage.Body.String(), `"request_id"`) != 1 || strings.Count(changeSecondPage.Body.String(), `"request_id"`) != 1 {
+		t.Fatalf("archived membership history pagination invalid: first=%s second=%s", changeFirstPage.Body.String(), changeSecondPage.Body.String())
+	}
+	firstContainsPrimary := strings.Contains(changeFirstPage.Body.String(), requestID)
+	secondContainsPrimary := strings.Contains(changeSecondPage.Body.String(), requestID)
+	if firstContainsPrimary == secondContainsPrimary {
+		t.Fatalf("stable pagination must place the same request on exactly one page: first=%s second=%s", changeFirstPage.Body.String(), changeSecondPage.Body.String())
+	}
+	for _, invalidPath := range []string{appointmentPath+"?limit=101", changePath+"?offset=-1"} {
+		invalid := f.request(t, f.pembinaID, invalidPath)
+		if invalid.Code != http.StatusBadRequest {
+			t.Errorf("invalid pagination must fail with 400: path=%s status=%d body=%s", invalidPath, invalid.Code, invalid.Body.String())
+		}
+	}
+
 	minePath := "/api/v1/organization/periods/" + archivedPeriodID + "/member-change-requests/mine"
 	mine := f.request(t, f.ketuaID, minePath+"?limit=10&offset=0")
 	if mine.Code != http.StatusOK || !strings.Contains(mine.Body.String(), requestID) ||

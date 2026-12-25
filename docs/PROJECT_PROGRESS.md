@@ -1793,3 +1793,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Tidak ada PR terbuka pada pemeriksaan terakhir. Jangan membuat klaim post-merge CI selesai sebelum dua run ini selesai.
 - Audit lanjutan menegaskan archive browser umum tidak boleh dibangun dengan menghapus filter active-period dari endpoint lama. Harus ada period-addressed route, exact membership/resource binding, existing permission scope, pagination stabil, dan UI hanya atas data yang memang diizinkan. Period list API dan review queue arsip belum tersedia/diotorisasi.
 - Finance closeout/handover, bank reconciliation, dan period closure tetap tidak aman untuk diaktifkan tanpa policy/authority/trusted Pembina provenance serta bukti writer/worker/database boundary. Midtrans tetap deferred; dues policy tetap configurable dan belum ditetapkan.
+
+
+## 25 Desember 2026 — bounded member-history pagination (PR preparation)
+
+- Branch `fix/member-history-stable-pagination` extends the existing appointment-history and membership-change-history GET responses with `limit`, `offset`, and filtered `total`; maximum page size is 100 and offset is bounded to 10,000. Invalid values return HTTP 400.
+- Both routes preserve the existing active-period or exact archived-period scope, exact member/period binding, `member.read` authorization, read-only behavior, and `no-store`/ `no-cache` headers. No role, permission, data visibility, or schema changes.
+- Appointment ordering remains deterministic by start date then appointment ID; membership requests remain ordered by created time then request ID. Count, page rows, and (for membership history) immutable events are read inside one read-only PostgreSQL REPEATABLE READ transaction to prevent count/page/event drift within a response.
+- The member detail UI requests 25 rows per history list and adds independent previous/next controls with keyboard focus styling and navigation landmarks.
+- PostgreSQL integration coverage checks page metadata, past-end behavior, no duplicate request across adjacent pages, and invalid bounds. Browser E2E checks both pagination controls in the empty-history state.
+- **Status:** implementation on branch; exact-head CI and review/merge are pending. This is not yet counted as an acceptance PASS. A general archive browser/catalog remains a separate, policy-scoped capability and is not implied by this pagination work.
