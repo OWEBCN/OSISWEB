@@ -70,6 +70,6 @@ export default function FinanceReportWorkflowPage(){
   </div></>}
   {versions.map(v=><article key={v.id} className="member-detail-section"><h3>Versi {v.version_number} · {statusLabel(v.status)}</h3><p>{v.change_reason}</p><details><summary>Lihat snapshot laporan</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(v.report_data,null,2)}</pre></details></article>)}</section>
   <section className="member-detail-section" aria-label="Riwayat keputusan"><h2>Riwayat keputusan</h2>{events.map(e=><p key={e.id}><strong>{e.event_type}</strong> · {e.actor_user_id} · {new Date(e.created_at).toLocaleString("id-ID")} {e.reason&&"· "+e.reason}</p>)}</section></>}
-  <p className="placement-footnote">Snapshot mencakup agregasi Cashbook, saldo per mata uang, dan Budget vs Actual dari revisi anggaran yang disetujui. Data iuran/status pembayaran anggota belum dimasukkan karena workflow dan kebijakannya belum tersedia. Akses tiap tindakan tetap ditentukan API; halaman ini tidak memberikan izin.</p>
+  <p className="placement-footnote">Snapshot mencakup agregasi Cashbook, saldo per mata uang, dan Budget vs Actual dari revisi anggaran yang disetujui. Data iuran/status pembayaran anggota dan rekonsiliasi bank belum dimasukkan karena workflow dan kebijakannya belum tersedia. Akses tiap tindakan tetap ditentukan API; halaman ini tidak memberikan izin.</p>
  </section><footer className="auth-footer">OWEB · Versi pengembangan</footer></main>;
 }
