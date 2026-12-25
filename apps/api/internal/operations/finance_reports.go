@@ -79,16 +79,17 @@ func (h *Handler) listFinanceReportVersions(w http.ResponseWriter,r *http.Reques
 	w.Header().Set("Cache-Control","no-store")
 	scope,ok:=authz.ScopeFromContext(r.Context());reportID:=strings.TrimSpace(r.PathValue("reportID"))
 	if !ok||scope.Type!=authz.ScopePeriod||!validOperationsUUID(scope.PeriodID)||!validOperationsUUID(reportID){writeOperationsError(w,400);return}
+	limit,offset,valid:=financeReportListPagination(r);if !valid{writeOperationsError(w,400);return}
 	rows,err:=h.db.QueryContext(r.Context(),`
 		SELECT id::text,version_number,status,change_reason,created_by::text,created_at::text,
 		       submitted_by::text,submitted_at::text,reviewed_by::text,reviewed_at::text,
 		       decided_by::text,decided_at::text,report_data
 		FROM finance.report_versions
 		WHERE report_id=$1::uuid AND period_id=$2::uuid
-		ORDER BY version_number DESC LIMIT 100
-	`,reportID,scope.PeriodID)
+		ORDER BY version_number DESC LIMIT $3 OFFSET $4
+	`,reportID,scope.PeriodID,limit+1,offset)
 	if err!=nil{writeOperationsError(w,503);return};defer rows.Close()
-	items:=make([]map[string]any,0)
+	items:=make([]map[string]any,0,limit+1)
 	for rows.Next(){
 		var id,status,reason,creator,created string
 		var number int
@@ -103,23 +104,25 @@ func (h *Handler) listFinanceReportVersions(w http.ResponseWriter,r *http.Reques
 		items=append(items,item)
 	}
 	if rows.Err()!=nil{writeOperationsError(w,503);return}
+	hasMore:=len(items)>limit;if hasMore{items=items[:limit]}
 	if len(items)==0{writeOperationsError(w,404);return}
-	writeOperationsJSON(w,200,map[string]any{"report_id":reportID,"period_id":scope.PeriodID,"items":items,"limit":100})
+	writeOperationsJSON(w,200,map[string]any{"report_id":reportID,"period_id":scope.PeriodID,"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }
 
 func (h *Handler) listFinanceReportEvents(w http.ResponseWriter,r *http.Request) {
 	w.Header().Set("Cache-Control","no-store")
 	scope,ok:=authz.ScopeFromContext(r.Context());reportID:=strings.TrimSpace(r.PathValue("reportID"))
 	if !ok||scope.Type!=authz.ScopePeriod||!validOperationsUUID(scope.PeriodID)||!validOperationsUUID(reportID){writeOperationsError(w,400);return}
+	limit,offset,valid:=financeReportListPagination(r);if !valid{writeOperationsError(w,400);return}
 	rows,err:=h.db.QueryContext(r.Context(),`
 		SELECT id::text,report_version_id::text,event_type,actor_user_id::text,
 		       before_state,after_state,reason,created_at::text
 		FROM finance.report_events
 		WHERE report_id=$1::uuid AND period_id=$2::uuid
-		ORDER BY created_at,id LIMIT 500
-	`,reportID,scope.PeriodID)
+		ORDER BY created_at,id LIMIT $3 OFFSET $4
+	`,reportID,scope.PeriodID,limit+1,offset)
 	if err!=nil{writeOperationsError(w,503);return};defer rows.Close()
-	items:=make([]map[string]any,0)
+	items:=make([]map[string]any,0,limit+1)
 	for rows.Next(){
 		var id,versionID,eventType,actor,reason,created string
 		var before,after []byte
@@ -130,8 +133,9 @@ func (h *Handler) listFinanceReportEvents(w http.ResponseWriter,r *http.Request)
 		items=append(items,map[string]any{"id":id,"report_version_id":versionID,"event_type":eventType,"actor_user_id":actor,"before_state":beforeValue,"after_state":afterValue,"reason":reason,"created_at":created})
 	}
 	if rows.Err()!=nil{writeOperationsError(w,503);return}
+	hasMore:=len(items)>limit;if hasMore{items=items[:limit]}
 	if len(items)==0{writeOperationsError(w,404);return}
-	writeOperationsJSON(w,200,map[string]any{"report_id":reportID,"period_id":scope.PeriodID,"items":items,"limit":500})
+	writeOperationsJSON(w,200,map[string]any{"report_id":reportID,"period_id":scope.PeriodID,"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }
 
 // financeReportSnapshot builds a server-owned point-in-time snapshot. The

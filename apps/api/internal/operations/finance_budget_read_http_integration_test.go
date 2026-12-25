@@ -194,6 +194,28 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 		t.Fatalf("budget history=%+v, want one period-A create event by the fixture actor",historyPayload.Items)
 	}
 
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO finance.budget_events(budget_plan_id,budget_revision_id,period_id,actor_user_id,event_type,after_state,reason)
+		SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,'created',jsonb_build_object('fixture',n),'Budget history pagination fixture'
+		FROM generate_series(1,205) AS n
+	`,planID,revisionID,periodID,ownerID);err!=nil{t.Fatalf("create budget history pagination fixtures: %v",err)}
+	historyIDs:=make(map[string]bool)
+	historyTotal:=0
+	for offset:=0;offset<=200;offset+=100{
+		page:=call(ownerID,true,http.MethodGet,basePath+fmt.Sprintf("/budget-revisions/%s/history?limit=100&offset=%d",revisionID,offset))
+		if page.Code!=http.StatusOK{t.Fatalf("budget history page offset=%d status=%d body=%s",offset,page.Code,page.Body.String())}
+		var payload struct{Items []struct{ID string `json:"id"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(page.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode budget history page: %v",err)}
+		wantCount:=100;if offset==200{wantCount=6}
+		if len(payload.Items)!=wantCount||payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset==0||offset==100){t.Fatalf("budget history page metadata offset=%d payload=%+v wantCount=%d",offset,payload,wantCount)}
+		for _,item:=range payload.Items{if historyIDs[item.ID]{t.Fatalf("duplicate budget event across pages: %s",item.ID)};historyIDs[item.ID]=true;historyTotal++}
+	}
+	if historyTotal!=206{t.Fatalf("budget event history total=%d, want 206",historyTotal)}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
+		invalid:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/history"+query)
+		if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid budget history pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String())}
+	}
+
 	crossRevision:=call(ownerID,true,http.MethodGet,basePath+"/budgets/"+otherPlanID+"/revisions")
 	if crossRevision.Code!=http.StatusOK{t.Fatalf("cross-period plan revisions status=%d body=%s",crossRevision.Code,crossRevision.Body.String())}
 	var crossRevisionPayload struct{Items []json.RawMessage `json:"items"`}

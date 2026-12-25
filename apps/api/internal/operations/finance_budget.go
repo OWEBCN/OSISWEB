@@ -364,13 +364,15 @@ func (h *Handler) deleteBudgetLine(w http.ResponseWriter,r *http.Request){
 }
 
 func (h *Handler) listBudgetEvents(w http.ResponseWriter,r *http.Request){
+	w.Header().Set("Cache-Control","no-store")
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"))
 	if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
+	limit,offset,valid:=budgetPlanListPagination(r);if !valid{writeOperationsError(w,400);return}
 	rows,err:=h.db.QueryContext(r.Context(),`SELECT e.id::text,e.event_type,e.before_state,e.after_state,e.reason,e.actor_user_id::text,e.created_at::text
 		FROM finance.budget_events e INNER JOIN finance.budget_revisions br ON br.id=e.budget_revision_id
-		WHERE e.budget_revision_id=$1::uuid AND e.period_id=$2::uuid ORDER BY e.created_at DESC,e.id DESC LIMIT 200`,revision,s.PeriodID)
+		WHERE e.budget_revision_id=$1::uuid AND e.period_id=$2::uuid ORDER BY e.created_at DESC,e.id DESC LIMIT $3 OFFSET $4`,revision,s.PeriodID,limit+1,offset)
 	if err!=nil{writeOperationsError(w,503);return};defer rows.Close()
-	items:=make([]map[string]any,0)
+	items:=make([]map[string]any,0,limit+1)
 	for rows.Next(){var id,kind,reason,actor,created string;var before,after []byte
 		if err:=rows.Scan(&id,&kind,&before,&after,&reason,&actor,&created);err!=nil{writeOperationsError(w,503);return}
 		item:=map[string]any{"id":id,"event_type":kind,"reason":reason,"actor_user_id":actor,"created_at":created}
@@ -378,5 +380,7 @@ func (h *Handler) listBudgetEvents(w http.ResponseWriter,r *http.Request){
 		var value any;if err:=json.Unmarshal(after,&value);err!=nil{writeOperationsError(w,503);return};item["after_state"]=value
 		items=append(items,item)
 	}
-	if rows.Err()!=nil{writeOperationsError(w,503);return};writeOperationsJSON(w,200,map[string]any{"items":items,"limit":200})
+	if rows.Err()!=nil{writeOperationsError(w,503);return}
+	hasMore:=len(items)>limit;if hasMore{items=items[:limit]}
+	writeOperationsJSON(w,200,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }

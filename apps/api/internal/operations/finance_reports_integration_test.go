@@ -205,6 +205,46 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	wantActors:=[]string{preparer,preparer,reviewer,preparer,preparer,reviewer,pembina}
 	for i,want:=range wantTypes{if events.Items[i].Type!=want||events.Items[i].Actor!=wantActors[i]{t.Fatalf("event[%d]=%+v, want type=%s actor=%s",i,events.Items[i],want,wantActors[i])}}
 
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO finance.report_versions(report_id,period_id,version_number,status,report_data,change_reason,created_by,last_actor_user_id)
+		SELECT $1::uuid,$2::uuid,n,'draft','{}'::jsonb,'Pagination integration fixture',$3::uuid,$3::uuid
+		FROM generate_series(3,205) AS n
+	`,prepared.ReportID,periodID,preparer);err!=nil{t.Fatalf("create report version pagination fixtures: %v",err)}
+	versionIDs:=make(map[string]bool)
+	versionTotal:=0
+	for offset:=0;offset<=200;offset+=100{
+		page:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/versions?limit=100&offset="+fmt.Sprintf("%d",offset),"")
+		if page.Code!=http.StatusOK{t.Fatalf("report version page offset=%d status=%d body=%s",offset,page.Code,page.Body.String())}
+		var payload struct{Items []struct{ID string `json:"id"`;Number int `json:"version_number"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(page.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode report version page: %v",err)}
+		wantCount:=100;if offset==200{wantCount=5}
+		if len(payload.Items)!=wantCount||payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200){t.Fatalf("report version page metadata offset=%d payload=%+v wantCount=%d",offset,payload,wantCount)}
+		for _,item:=range payload.Items{if versionIDs[item.ID]{t.Fatalf("duplicate report version across pages: %s",item.ID)};versionIDs[item.ID]=true;versionTotal++}
+	}
+	if versionTotal!=205{t.Fatalf("report version pagination total=%d, want 205",versionTotal)}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
+		invalid:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/versions"+query,"")
+		if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid report version pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String())}
+	}
+	eventIDs:=make(map[string]bool)
+	eventTotal:=0
+	for offset:=0;offset<=200;offset+=100{
+		page:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/history?limit=100&offset="+fmt.Sprintf("%d",offset),"")
+		if page.Code!=http.StatusOK{t.Fatalf("report event page offset=%d status=%d body=%s",offset,page.Code,page.Body.String())}
+		var payload struct{Items []struct{ID string `json:"id"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(page.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode report event page: %v",err)}
+		wantCount:=100;if offset==200{wantCount=10}
+		if len(payload.Items)!=wantCount||payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200){t.Fatalf("report event page metadata offset=%d payload=%+v wantCount=%d",offset,payload,wantCount)}
+		for _,item:=range payload.Items{if eventIDs[item.ID]{t.Fatalf("duplicate report event across pages: %s",item.ID)};eventIDs[item.ID]=true;eventTotal++}
+	}
+	if eventTotal!=210{t.Fatalf("report event pagination total=%d, want 210",eventTotal)}
+	for _,endpoint:=range []string{"/versions","/history"}{
+		for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
+			invalid:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+endpoint+query,"")
+			if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid report pagination %s%s status=%d body=%s",endpoint,query,invalid.Code,invalid.Body.String())}
+		}
+	}
+
 	var auditCount int
 	if err:=db.QueryRowContext(ctx,`SELECT COUNT(*) FROM audit.events WHERE entity_type='finance_report' AND entity_id=$1::uuid AND action IN ('finance.report.prepared','finance.report.submitted','finance.report.reviewed','finance.report.version_created','finance.report.decided')`,prepared.ReportID).Scan(&auditCount);err!=nil{t.Fatalf("count audit events: %v",err)}
 	if auditCount!=7{t.Fatalf("audit event count=%d, want 7",auditCount)}
