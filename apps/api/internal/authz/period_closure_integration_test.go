@@ -29,6 +29,7 @@ func TestPeriodClosureIsAuthorizedAtomicFinalAndAudited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	otherUserID := createAssignmentTarget(t, f.db)
 	actorCtx := auditlog.WithActor(ctx, auditlog.Actor{UserID: f.userID, Type: auditlog.ActorUser})
 	closedAt, err := service.ClosePeriod(actorCtx, f.userID, periodID)
 	if err != nil {
@@ -66,17 +67,14 @@ func TestPeriodClosureIsAuthorizedAtomicFinalAndAudited(t *testing.T) {
 	for _, query := range []string{
 		"UPDATE organization.periods SET status='active' WHERE id=$1::uuid",
 		"UPDATE organization.periods SET closed_at=clock_timestamp() WHERE id=$1::uuid",
-		"UPDATE organization.periods SET closed_by=$2::uuid WHERE id=$1::uuid",
 	} {
-		var err error
-		if query == "UPDATE organization.periods SET closed_by=$2::uuid WHERE id=$1::uuid" {
-			_, err = f.db.ExecContext(ctx, query, periodID, f.userID)
-		} else {
-			_, err = f.db.ExecContext(ctx, query, periodID)
-		}
-		if err == nil {
+		if _, err := f.db.ExecContext(ctx, query, periodID); err == nil {
 			t.Errorf("closed period accepted forbidden mutation: %s", query)
 		}
+	}
+	if _, err := f.db.ExecContext(ctx,
+		"UPDATE organization.periods SET closed_by=$2::uuid WHERE id=$1::uuid", periodID, otherUserID); err == nil {
+		t.Error("closed period accepted a different closing actor")
 	}
 	var auditCount int
 	if err := f.db.QueryRowContext(ctx, `
