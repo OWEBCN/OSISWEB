@@ -23,6 +23,11 @@ func (h *Handler) listCashbookTransactions(w http.ResponseWriter, r *http.Reques
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
+	limit, offset, valid := cashbookListPagination(r)
+	if !valid {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
 
 	rows, err := h.db.QueryContext(r.Context(), `
 		WITH ledger AS (
@@ -53,9 +58,9 @@ func (h *Handler) listCashbookTransactions(w http.ResponseWriter, r *http.Reques
 		       account_code,category_code,description,occurred_at,created_by,created_at,
 		       source_fund_request_id,reverses_transaction_id,running_balance
 		FROM ledger
-		ORDER BY occurred_at DESC,transaction_number DESC
-		LIMIT 300
-	`, scope.PeriodID)
+		ORDER BY occurred_at DESC,transaction_number DESC,id DESC
+		LIMIT $2 OFFSET $3
+	`, scope.PeriodID, limit+1, offset)
 	if err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
@@ -96,10 +101,34 @@ func (h *Handler) listCashbookTransactions(w http.ResponseWriter, r *http.Reques
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
 
 	writeOperationsJSON(w, http.StatusOK, map[string]any{
-		"period_id": strings.TrimSpace(scope.PeriodID), "items": items, "limit": 300,
+		"period_id": strings.TrimSpace(scope.PeriodID), "items": items,
+		"limit": limit, "offset": offset, "has_more": hasMore,
 	})
+}
+
+func cashbookListPagination(r *http.Request) (limit, offset int, ok bool) {
+	limit, offset = 100, 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > 100 {
+			return 0, 0, false
+		}
+		limit = parsed
+	}
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > 10000 {
+			return 0, 0, false
+		}
+		offset = parsed
+	}
+	return limit, offset, true
 }
 
 // listCashbookTransactionEvents exposes the immutable event automatically
