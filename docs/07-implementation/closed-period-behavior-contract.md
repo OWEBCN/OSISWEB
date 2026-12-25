@@ -40,7 +40,7 @@ These are examples, not a complete inventory of every period-bound handler. A ro
 
 ### No dedicated closure workflow found
 
-The reviewed period schema and the searched API paths did not reveal a dedicated period-close endpoint or UI workflow. The role-management page uses period catalog data for scope selection; it is not itself a closure workflow.
+At the initial design review, the period schema and API had no dedicated close endpoint or UI. The implementation update below now records the initial close endpoint and UI; repository-wide writer coverage and post-close workflows remain open.
 
 ## Required behavior contract
 
@@ -69,7 +69,7 @@ Use `closed_at + INTERVAL '5 years'` for the financial-evidence minimum retentio
 - Evaluate the actor's current authenticated identity and approved role at execution time.
 - Either role can close independently; do not require a second signature.
 - Do not grant closure authority to Admin, other officers, or system actors by inference.
-- If the current authorization catalog cannot express the two approved roles narrowly, stop for a separate authorization design decision; do not broaden an unrelated permission.
+- The implementation uses a dedicated `organization.period.close` permission granted only to `ketua_osis` and `pembina`; it does not broaden unrelated permissions.
 
 ### Outstanding work
 
@@ -114,4 +114,4 @@ No production hosting, database privilege, R2, scanner deployment, or backup con
 
 The current implementation branch adds migration `00057_period_closure_metadata_and_authority.sql`, the `organization.period.close` permission mapped only to `ketua_osis` and `pembina`, and the authenticated routes `GET /api/v1/organization/periods/closable` and `POST /api/v1/organization/periods/{periodID}/close`. The close transaction locks the period row first, evaluates the existing scoped authorization engine, changes only `active -> archived`, records database-generated `closed_at` and session-derived `closed_by`, and writes `organization.period.closed` in the same transaction. A database trigger prevents reopening or changing closure metadata. Legacy archived periods retain NULL closure metadata; no date is inferred or backfilled. A dedicated `/organization/periods` page presents the action only for periods returned by the authorized API.
 
-This is not yet the full period closeout/handover capability. The route/write-family inventory, post-close outstanding-work workflows, book closing, adjustment journals, archive/retention/hold/destruction, and production evidence gates remain separate work. The branch must pass exact-head Web, Go API/database, and real-API Browser E2E before merge, followed by post-merge CI.
+This is not yet the full period closeout/handover capability. The route/write-family inventory, post-close outstanding-work workflows, book closing, adjustment journals, archive/retention/hold/destruction, and production evidence gates remain separate work. PR #616 must pass exact-head Web, Go API/database, and real-API Browser E2E before merge, followed by post-merge CI.
