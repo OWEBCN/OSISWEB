@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
@@ -34,6 +35,8 @@ func decodeDocumentJSON(w http.ResponseWriter, r *http.Request, target any) bool
 func (h *Handler) listDocuments(w http.ResponseWriter,r *http.Request) {
 	scope,ok:=authz.ScopeFromContext(r.Context())
 	if !ok || scope.Type!=authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	limit,offset,valid:=documentListPagination(r)
+	if !valid { writeOperationsError(w,http.StatusBadRequest); return }
 	rows,err:=h.db.QueryContext(r.Context(),`
 		SELECT d.id::text,d.period_id::text,d.correspondence_id::text,d.title,d.category,d.description,
 		       d.created_at::text,COUNT(v.id)::int,COALESCE(MAX(v.version_number),0)::int
@@ -42,11 +45,11 @@ func (h *Handler) listDocuments(w http.ResponseWriter,r *http.Request) {
 		WHERE d.period_id=$1::uuid
 		GROUP BY d.id
 		ORDER BY d.created_at DESC,d.id
-		LIMIT 500
-	`,scope.PeriodID)
+		LIMIT $2 OFFSET $3
+	`,scope.PeriodID,limit+1,offset)
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer rows.Close()
-	items:=make([]map[string]any,0)
+	items:=make([]map[string]any,0,limit+1)
 	for rows.Next() {
 		var id,periodID,title,category,description,createdAt string
 		var correspondenceID sql.NullString
@@ -57,8 +60,17 @@ func (h *Handler) listDocuments(w http.ResponseWriter,r *http.Request) {
 		items=append(items,item)
 	}
 	if err:=rows.Err(); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
+	hasMore:=len(items)>limit
+	if hasMore { items=items[:limit] }
 	w.Header().Set("Cache-Control","no-store")
-	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":500})
+	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
+}
+
+func documentListPagination(r *http.Request) (limit,offset int,ok bool) {
+	limit,offset=100,0
+	if raw:=r.URL.Query().Get("limit"); raw!="" { parsed,err:=strconv.Atoi(raw); if err!=nil||parsed<1||parsed>100 { return 0,0,false }; limit=parsed }
+	if raw:=r.URL.Query().Get("offset"); raw!="" { parsed,err:=strconv.Atoi(raw); if err!=nil||parsed<0||parsed>10000 { return 0,0,false }; offset=parsed }
+	return limit,offset,true
 }
 
 func (h *Handler) createDocument(w http.ResponseWriter,r *http.Request) {
