@@ -1988,3 +1988,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Fixture test evidenceupload/member/operations yang sebelumnya membuat archived period langsung kini membuat draft lalu memakai lifecycle helper. Ini mempertahankan guard produksi dan membuat tes mengikuti state machine resmi.
 - Post-merge push CI run `51845009871` selesai SUCCESS 3/3 (Web, Go API/database, Browser E2E dengan PostgreSQL).
 - Scope ini menutup bypass INSERT, bukan bukti lengkap hak akses database produksi atau ketiadaan external SQL writer. Backlog tetap 91 PASS / 509 UNVERIFIED; tidak ada item otomatis dipromosikan dari merge ini.
+
+
+## 26 Desember 2026 — PR #624/#625 merged; period archive deletion guards
+
+- PR #625 documentation reconciliation merged as `1463e55c71e503dd5b0139aac6305d9bde3d0246`; exact-head CI run `51845579300` passed Web, Go API/database, and Browser E2E 3/3.
+- PR #624 database finality guard merged as `d2e8a9e5655304b6bdd9eb886cf2c3872c3a0d1d` from exact head `61c12eb5c373a94fd12f32ca1f6f008096d650dd`; exact-head run `51845673180` passed 3/3.
+- Migration `00060_reject_archived_period_delete.sql` rejects row-level DELETE of archived periods and separately rejects TRUNCATE on `organization.periods` while any archived row exists. PostgreSQL tests assert both operations fail specifically at the lifecycle guard and that `status`, `closed_at`, and `closed_by` remain intact.
+- These guards preserve historical rows against ordinary trigger-respecting SQL paths. They do not establish protection against table owners/superusers, trigger disabling, schema alteration, replication/restore, or other elevated maintenance paths; production privilege/ownership review remains a deployment gate.
+- PR #624's push-triggered post-merge CI was not returned by the workflow lookup; do not label a post-merge run successful without an actual run result. PR #625 post-merge push run `51846121783` had Web SUCCESS while Go API/database and Browser E2E were still running at this snapshot.
+- Backlog row OWB-241 remains one PASS row with expanded evidence for migrations `00057`–`00060`; the total remains **91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT APPLICABLE**. No other backlog row is promoted by these schema tests.
