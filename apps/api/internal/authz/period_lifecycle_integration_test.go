@@ -87,6 +87,39 @@ func TestArchivedOrganizationPeriodCannotBeDeleted(t *testing.T) {
 	}
 }
 
+
+func TestArchivedOrganizationPeriodsCannotBeTruncated(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE organization.periods
+		SET status='archived', closed_at=clock_timestamp(), closed_by=$2::uuid
+		WHERE id=$1::uuid AND status='active'
+	`, f.periodID, f.userID); err != nil {
+		t.Fatalf("archive active fixture period: %v", err)
+	}
+
+	if _, err := f.db.ExecContext(ctx, "TRUNCATE TABLE organization.periods CASCADE"); err == nil {
+		t.Fatal("database allowed archived period history to be truncated")
+	} else if !strings.Contains(err.Error(), "periods containing archived rows cannot be truncated") {
+		t.Fatalf("TRUNCATE failed for an unexpected reason, not the lifecycle guard: %v", err)
+	}
+
+	var status string
+	var closedAt sql.NullTime
+	var closedBy sql.NullString
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT status,closed_at,closed_by::text
+		FROM organization.periods WHERE id=$1::uuid
+	`, f.periodID).Scan(&status, &closedAt, &closedBy); err != nil {
+		t.Fatalf("read archived period after rejected TRUNCATE: %v", err)
+	}
+	if status != "archived" || !closedAt.Valid || !closedBy.Valid {
+		t.Fatalf("archived period after rejected TRUNCATE status=%q closed_at_valid=%v closed_by_valid=%v", status, closedAt.Valid, closedBy.Valid)
+	}
+}
+
 func TestArchivedOrganizationPeriodCannotBeReopened(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
