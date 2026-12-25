@@ -80,6 +80,19 @@ func TestBudgetActualReportUsesLatestApprovedRevisionAndExactCurrencyCategory(t 
 	if got["USD:facility"].planned!="250000"||got["USD:facility"].actual!="10000"||got["USD:facility"].variance!="240000" {t.Fatalf("USD facility mixed currency: %+v",got["USD:facility"])}
 	if got["IDR:transport"].planned!="0"||got["IDR:transport"].actual!="30000"||got["IDR:transport"].variance!="-30000"||got["IDR:transport"].budget||!got["IDR:transport"].hasActual {t.Fatalf("unbudgeted actual missing: %+v",got["IDR:transport"])}
 	if got["IDR:reversed_expense"].actual!="0"||!got["IDR:reversed_expense"].hasActual {t.Fatalf("reversed expense was not netted: %+v",got["IDR:reversed_expense"])}
+	callExport:=func(user,period,query string)*httptest.ResponseRecorder{
+		t.Helper()
+		h,err:=NewHandler(db,budgetReadIntegrationSession{userID:user},authz.NewService(db),func(next http.Handler)http.Handler{return next});if err!=nil{t.Fatal(err)}
+		m:=http.NewServeMux();h.Register(m)
+		req:=httptest.NewRequest(http.MethodGet,"/api/v1/operations/periods/"+period+"/budgets/actuals/export.xlsx"+query,nil)
+		req.AddCookie(&http.Cookie{Name:session.CookieName,Value:"finance-budget-read-integration-session"})
+		rec:=httptest.NewRecorder();m.ServeHTTP(rec,req);return rec
+	}
+	exported:=callExport(ownerID,periodID,"?currency=IDR&coverage=budget")
+	if exported.Code!=http.StatusOK{t.Fatalf("Budget vs Actual XLSX export status=%d body=%s",exported.Code,exported.Body.String())}
+	if exported.Header().Get("Cache-Control")!="no-store"||!strings.Contains(exported.Header().Get("Content-Type"),"spreadsheetml.sheet")||exported.Body.Len()<2||string(exported.Body.Bytes()[:2])!="PK"{t.Fatalf("invalid XLSX export headers/body: headers=%v length=%d",exported.Header(),exported.Body.Len())}
+	if invalid:=callExport(ownerID,periodID,"?coverage=unknown");invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid export filter status=%d want 400",invalid.Code)}
+	if denied:=callExport(otherID,periodID,"");denied.Code!=http.StatusForbidden{t.Fatalf("cross-period XLSX export status=%d want 403",denied.Code)}
 	if cross:=call(otherID,periodID);cross.Code!=http.StatusForbidden {t.Fatalf("cross-period status=%d want 403",cross.Code)}
 	if leaked:=call(ownerID,otherPeriodID);leaked.Code!=http.StatusForbidden {t.Fatalf("unassigned period status=%d want 403",leaked.Code)}
 }
