@@ -1382,7 +1382,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 ### Backlog reconciliation
 
-- Matrix tetap 600 ID unik, 11 lane; hasil parser baris work-item saat audit: **39 PASS, 561 UNVERIFIED, 0 BLOCKED/FAILED**.
+- Matrix tetap 600 ID unik, 11 lane; hasil parser baris work-item setelah rekonsiliasi autentikasi: **49 PASS, 551 UNVERIFIED, 0 BLOCKED/FAILED**. Sepuluh tambahan PASS terbukti oleh integration test dan real-API E2E untuk password change, MFA, account recovery, session cookie/logout, invalid-login redaction, dan login audit; bukti dan exact-head CI ditautkan pada OWB-009, 011, 013, 017, 019, 025, 033, 034, 035, dan 040.
 - Tidak ada status yang dinaikkan hanya berdasarkan pencarian nama file. UNVERIFIED berarti bukti per acceptance unit belum lengkap, bukan bukti fitur tidak ada.
 - Pekerjaan audit berikutnya adalah menautkan setiap unit ke route/handler, schema/migration, permission/scope, integration/browser test, exact-head CI, dan residual gate; setelah itu hanya proven gaps menjadi implementation packages.
 - Jalur paralel aktif: (1) backlog evidence reconciliation, (2) Finance/security operational gates, (3) M2.5 discovery dan read-only foundations, (4) M2.6 workflow discovery per divisi, (5) M3 privacy-safe recruitment/public boundary, (6) M4 tutorial/PWA design boundary, (7) M5 recovery/observability/accessibility evidence. Shared migrations/authz/router changes tetap diserialkan.
@@ -1394,3 +1394,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 
 - **PR #563 (reconciliation docs):** branch audit awal berbasis main sebelum PR #562 merge, ditutup sebagai superseded dan dipindahkan ke branch berbasis main terbaru agar CI dan diff tidak memakai base lama.
+
+
+- Rekonsiliasi autentikasi backlog menambahkan 10 PASS yang ditautkan ke test/API evidence dan exact-head CI run `51734774102`; 551 item tetap UNVERIFIED sampai seluruh acceptance unit punya bukti sendiri.
