@@ -47,9 +47,10 @@ func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, s
 	if err := db.QueryRowContext(ctx, `
 		INSERT INTO finance.budget_lines(
 			budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount
-		) VALUES($1::uuid,$2::uuid,$3::uuid,'read-fixture','facility','Fund request read fixture',9007199254740994)
+		) VALUES($1::uuid,$2::uuid,$3::uuid,'read-fixture','facility','Fund request read fixture',
+			GREATEST(9007199254740994::bigint,$4::bigint))
 		RETURNING id::text
-	`, revisionID, planID, periodID).Scan(&lineID); err != nil {
+	`, revisionID, planID, periodID, requestedAmount).Scan(&lineID); err != nil {
 		t.Fatalf("create %s budget line: %v", marker, err)
 	}
 	if _, err := db.ExecContext(ctx, `

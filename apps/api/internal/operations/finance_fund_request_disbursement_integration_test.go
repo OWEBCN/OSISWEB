@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -41,7 +42,7 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 	verifierID := createUser("fund_disbursement_verifier")
 	disburserID := createUser("fund_disbursement_treasurer")
 	periodID := createPeriodLockFixture(t, db, "draft")
-	requestID := createFundRequestReadFixture(t, db, periodID, creatorID, suffix, "atomic-disbursement", "USD", 1000)
+	requestID := createFundRequestReadFixture(t, db, periodID, creatorID, suffix, "atomic-disbursement", "USD", 9223372036854775807)
 
 	// Prepare a genuinely clean evidence version and complete the required
 	// submit -> review -> Pembina decision -> Treasurer verification workflow.
@@ -188,6 +189,12 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 		VALUES($1::uuid,$2::uuid)
 	`, roleID, permissionID); err != nil {
 		t.Fatalf("grant test-only disbursement permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id)
+		SELECT $1::uuid,id FROM access.permissions WHERE permission_code='finance.cashbook.read'
+	`, roleID); err != nil {
+		t.Fatalf("grant test-only Cashbook read permission: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
@@ -402,9 +409,9 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 		SELECT COUNT(*) FROM finance.cashbook_transactions
 		WHERE source_fund_request_id=$1::uuid AND period_id=$2::uuid
 		  AND transaction_type='fund_disbursement' AND direction='out'
-		  AND amount=1000 AND currency_code='USD'
+		  AND amount=$4 AND currency_code='USD'
 		  AND account_code='cash-main' AND created_by=$3::uuid
-	`, requestID, periodID, disburserID).Scan(&ledgerCount); err != nil {
+	`, requestID, periodID, disburserID, requestedAmount).Scan(&ledgerCount); err != nil {
 		t.Fatalf("count linked cashbook outflow: %v", err)
 	}
 	if err := db.QueryRowContext(ctx, `
@@ -430,6 +437,33 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 	if ledgerCount != 1 || cashbookEventCount != 1 || fundRequestEventCount != 1 || auditCount != 1 {
 		t.Fatalf("disbursement side effects ledger/cashbook-event/fund-event/audit=%d/%d/%d/%d; want 1/1/1/1",
 			ledgerCount, cashbookEventCount, fundRequestEventCount, auditCount)
+	}
+
+	// The real Cashbook read API must serialize the full BIGINT as an exact
+	// decimal string, not a JSON number that a browser would round.
+	readRequest := httptest.NewRequest(http.MethodGet,
+		"/api/v1/operations/periods/"+periodID+"/cashbook", nil).WithContext(ctx)
+	readRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-fund-request-read-integration-session"})
+	readResponse := httptest.NewRecorder()
+	mux.ServeHTTP(readResponse, readRequest)
+	if readResponse.Code != http.StatusOK {
+		t.Fatalf("read disbursed Cashbook ledger status=%d body=%s, want 200", readResponse.Code, readResponse.Body.String())
+	}
+	var cashbookPayload struct {
+		Items []struct {
+			Amount       string `json:"amount"`
+			CurrencyCode   string `json:"currency_code"`
+			RunningBalance string `json:"running_balance"`
+		} `json:"items"`
+	}
+	if err := json.NewDecoder(readResponse.Body).Decode(&cashbookPayload); err != nil {
+		t.Fatalf("decode Cashbook ledger response: %v", err)
+	}
+	if len(cashbookPayload.Items) != 1 ||
+		cashbookPayload.Items[0].Amount != "9223372036854775807" ||
+		cashbookPayload.Items[0].CurrencyCode != "USD" ||
+		cashbookPayload.Items[0].RunningBalance != "-9223372036854775807" {
+		t.Fatalf("Cashbook read amount/currency=%+v; want exact BIGINT decimal string and USD", cashbookPayload.Items)
 	}
 
 	// A repeated API request must fail closed and must not duplicate any
