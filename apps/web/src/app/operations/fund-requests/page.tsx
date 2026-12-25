@@ -221,7 +221,7 @@ export default function FundRequestWorkspacePage() {
     counts[item.status] = (counts[item.status] ?? 0) + 1;
     return counts;
   }, {});
-  const visibleAmount = filteredItems.reduce((total, item) => total + BigInt(item.requested_amount), 0n);
+  const visibleAmount = filteredItems.reduce((total, item) => total + BigInt(item.requested_amount), BigInt(0));
   const hasRequestFilters = requestSearch.trim() !== "" || requestStatus !== "all" || evidenceStatus !== "all";
   function exportRequestsCSV() {
     const fields = ["Keperluan", "Kategori", "Nominal", "Status", "Status bukti", "Dibuat"];
