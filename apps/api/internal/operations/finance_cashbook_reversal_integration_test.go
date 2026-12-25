@@ -98,6 +98,39 @@ func TestCashbookReversalIsExactSingleAppendOnlyOffset(t *testing.T) {
 		return res
 	}
 	body := "{\"reason\":\"Duplicate income entry correction\",\"occurred_at\":\"2026-12-24T11:15:00Z\",\"idempotency_key\":\"cashbook-reversal-001\"}"
+	invalidCases := []struct {
+		name string
+		old  string
+		new  string
+	}{
+		{"empty-reason", `"reason":"Duplicate income entry correction"`, `"reason":""`},
+		{"oversized-reason", `"reason":"Duplicate income entry correction"`, `"reason":"` + strings.Repeat("r", 1901) + `"`},
+		{"invalid-timestamp", `"occurred_at":"2026-12-24T11:15:00Z"`, `"occurred_at":"yesterday"`},
+		{"empty-idempotency", `"idempotency_key":"cashbook-reversal-001"`, `"idempotency_key":""`},
+		{"oversized-idempotency", `"idempotency_key":"cashbook-reversal-001"`, `"idempotency_key":"` + strings.Repeat("k", 121) + `"`},
+	}
+	for _, tc := range invalidCases {
+		t.Run("invalid_"+tc.name, func(t *testing.T) {
+			payload := strings.Replace(body, tc.old, tc.new, 1)
+			if tc.name != "empty-idempotency" && tc.name != "oversized-idempotency" {
+				payload = strings.Replace(payload, `"idempotency_key":"cashbook-reversal-001"`, `"idempotency_key":"cashbook-reversal-invalid-`+tc.name+`"`, 1)
+			}
+			response := call(periodID, originalID, actorID, "finance-cashbook-read-integration-session", payload)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("invalid %s status=%d body=%s, want 400", tc.name, response.Code, response.Body.String())
+			}
+		})
+	}
+	var invalidReversalCount int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions
+		WHERE period_id=$1::uuid AND reverses_transaction_id=$2::uuid
+	`, periodID, originalID).Scan(&invalidReversalCount); err != nil {
+		t.Fatalf("count reversal after invalid payload matrix: %v", err)
+	}
+	if invalidReversalCount != 0 {
+		t.Fatalf("invalid reversal requests created %d ledger rows, want 0", invalidReversalCount)
+	}
 	first := call(periodID, originalID, actorID, "finance-cashbook-read-integration-session", body)
 	if first.Code != http.StatusCreated {
 		t.Fatalf("reversal status=%d body=%s, want 201", first.Code, first.Body.String())
