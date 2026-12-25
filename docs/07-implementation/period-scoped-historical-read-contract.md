@@ -9,7 +9,7 @@
 
 | Source | Current behavior | Compatibility gap |
 |---|---|---|
-| `member/http.go` — `memberPeriodScope` | Resolves a member's period by joining membership/member and requiring `period.status='active'`, `membership.status='active'`, and `member.status='active'`. | Cannot resolve a closed period or a member whose membership ended. |
+| `member/http.go` — `memberPeriodScope` | Ordinary member detail/operational routes resolve only an active period and active membership/member. Explicit archived-history routes use separate period/member-bound resolvers. | Do not broaden this operational resolver; archived history is limited to the three explicit read routes below. |
 | `member/http.go` — directory/detail/list | Operational directory and detail SQL require active period and active membership/member. | Keep these as current operational views; do not silently convert them into archive browsing. |
 | `member/appointment_history_reads.go` | Legacy convenience route remains current-period; explicit `/periods/{periodID}/members/{memberID}/appointment-history` route binds an archived period to that exact member's persisted membership. | Archived history is available under existing `member.read`; ended historical facts are preserved. The operational route remains active-period scoped. |
 | `member/membership_change_history_reads.go` | Legacy convenience route remains current-period; explicit `/periods/{periodID}/members/{memberID}/membership-change-history` route binds an archived period to the exact persisted membership. | Archived timeline is available under existing `member.read`; ended/inactive membership facts remain historical facts, not current eligibility. |
