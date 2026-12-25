@@ -117,3 +117,22 @@ The following later changes supersede older snapshot statements above where appl
 - These application error mappings do not modify triggers or broaden database guarantees. They ensure the client receives a conflict response when a serializable transaction loses to a committed closure, rather than treating the expected race as an infrastructure outage.
 
 **Still unproven / not waived:** exhaustive route/worker/trigger/direct-SQL writer inventory; all write-family PostgreSQL close-vs-write integration tests; actual production database table/function ownership and effective grants; trigger-disable/schema-alter/superuser controls; operational scripts and external principals. No production provider, database host, storage bucket, or scanner deployment is selected by these PRs.
+
+
+## Writer-family evidence reconciliation — 26 December 2026
+
+The current code and test surface was rechecked after PR #644/#645. Keep the following distinctions explicit:
+
+| Writer family | Current implementation evidence | Concurrency evidence / remaining gap |
+|---|---|---|
+| Member and membership mutations | `member/mutations.go` resolves and locks the authoritative period row with `FOR UPDATE` before membership/member/change-request locks; PostgreSQL serialization conflicts map to HTTP 409. | `mutations_integration_test.go` includes `TestMemberPeriodWriteLockSerializesOnPeriodRow`: it holds the period lock, starts the writer, archives first, and asserts the member lock resumes with archived denial. This is helper/lock-path coverage, not a real HTTP race for every mutation handler. |
+| Evidence upload/session/finalization | `evidenceupload/handler.go` uses period-first lock for user-initiated creation, upload confirmation/finalization and lease operations; terminal scanner completion has the exact pre-archive lease exception. SQLSTATE `40001` maps to 409 for ordinary evidence writes. | Existing finalization lease and period-lock tests cover selected lifecycle cases, but do not establish close-vs-write HTTP race coverage for every metadata/session/upload/finalization route or external-object orphan reconciliation. Add deterministic route-level races and verify no untrusted object/session/version/audit side effects survive when close wins. |
+| Organization role-assignment create/revoke | `authz/assignments.go` locks the resolved period before assignment insert/revoke child-row work; `40001` maps to the period-unavailable domain error and HTTP 409. | PR #645 tests SQLSTATE/domain-to-HTTP mapping. No equivalent deterministic close-vs-create/revoke PostgreSQL concurrency test was identified in the current reviewed test surface. Add one for each mutation path before treating the family as concurrency-proven. |
+| Operations/Cashbook | Operations resource writers have family-specific period-first locks. Cashbook income and exact income reversal have real HTTP close-vs-write tests; Cashbook adjustment has archived-period and concurrency coverage. | The PR #642 tests specifically prove close wins over income/reversal without ledger/reversal/audit side effects. Do not extrapolate that proof to all Operations routes or every Cashbook posting type. |
+
+**Next verification batch (no policy/permission expansion):**
+1. Add real PostgreSQL HTTP close-vs-write races for role-assignment create and revoke; assert 409 and zero assignment/revocation/audit side effects when close wins.
+2. Add real PostgreSQL HTTP close-vs-write races for evidence metadata/session creation and finalization; assert no session/version/evidence/audit mutation when close wins. For bytes already written to external storage before the database race is lost, prove a traceable orphan/reconciliation outcome rather than marking it trusted.
+3. Enumerate each Operations and Finance mutation route against the period-lock helper and its own concurrency test. Existing helper tests are not substitutes for route-level side-effect assertions.
+4. Keep scanner terminal completion of an exact pre-existing in-flight lease as a separately tested security exception; do not allow it to authorize new uploads or retries after closure.
+5. Complete SQL function/trigger, scheduled job, CLI/script, external principal, and production effective-grant inventories only when their source/deployment identity is available. No selected production target means production least-privilege cannot yet be verified.
