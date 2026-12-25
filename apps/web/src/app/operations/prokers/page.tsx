@@ -435,8 +435,17 @@ export default function ProkerPage() {
   async function loadEligibleMembers(item: Proker, scope: "roles" | "committee" | "issues" | "tasks" | "activities") {
     const cacheKey = item.id + ":" + scope;
     if (eligibleMembersByProker[cacheKey]) return;
-    const result = await apiRequest<ListResponse<EligibleMember>>("/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/eligible-members/" + scope);
-    setEligibleMembersByProker((current) => ({ ...current, [cacheKey]: result.items }));
+    const url = "/api/v1/operations/prokers/" + encodeURIComponent(item.id) + "/eligible-members/" + scope;
+    const all: EligibleMember[] = [];
+    for (let offset = 0; offset <= 10000; offset += 100) {
+      const result = await apiRequest<ListResponse<EligibleMember>>(url + "?limit=100&offset=" + offset);
+      all.push(...result.items);
+      if (!result.has_more) {
+        setEligibleMembersByProker((current) => ({ ...current, [cacheKey]: all }));
+        return;
+      }
+      if (offset >= 10000) throw new Error("Daftar anggota aktif melebihi batas pengambilan aman; hasil tidak ditampilkan sebagian.");
+    }
   }
   async function loadRoles(item: Proker) { const result=await apiRequest<ListResponse<ProkerRole>>("/api/v1/operations/prokers/"+encodeURIComponent(item.id)+"/roles");setRolesByProker((current)=>({...current,[item.id]:result.items})); }
   async function toggleRoles(item: Proker) { const opening=!rolesOpen[item.id];setRolesOpen((current)=>({...current,[item.id]:opening}));if(opening){try{await loadEligibleMembers(item,"roles");if(!rolesByProker[item.id])await loadRoles(item);}catch(cause){setError(cause instanceof Error?cause.message:"Peran Proker gagal dimuat.");setRolesOpen((current)=>({...current,[item.id]:false}));}}}
