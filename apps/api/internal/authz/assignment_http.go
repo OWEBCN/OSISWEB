@@ -44,6 +44,8 @@ func (h *AssignmentHTTPHandler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/admin/role-assignments", h.originWrap(http.HandlerFunc(h.create)))
 	mux.Handle("POST /api/v1/admin/role-assignments/{assignmentID}/revoke", h.originWrap(http.HandlerFunc(h.revoke)))
 	h.registerCatalogRoutes(mux)
+	mux.Handle("GET /api/v1/organization/periods/closable", h.originWrap(http.HandlerFunc(h.listClosablePeriods)))
+	mux.Handle("POST /api/v1/organization/periods/{periodID}/close", h.originWrap(http.HandlerFunc(h.closePeriod)))
 }
 
 type createAssignmentRequest struct {
