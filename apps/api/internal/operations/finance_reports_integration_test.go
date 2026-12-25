@@ -65,6 +65,8 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	base:="/api/v1/operations/periods/"+periodID+"/finance-reports"
 	periodCatalog:=call(preparer,http.MethodGet,"/api/v1/operations/finance/periods?permission=finance.report.read","")
 	if periodCatalog.Code!=http.StatusOK||!strings.Contains(periodCatalog.Body.String(),periodID){t.Fatalf("report period catalog status=%d body=%s, want authorized period",periodCatalog.Code,periodCatalog.Body.String())}
+	deniedPrepare:=call(otherReader,http.MethodPost,base,`{"report_key":"unauthorized","title":"Unauthorized","change_reason":"No prepare grant"}`)
+	if deniedPrepare.Code!=http.StatusForbidden{t.Fatalf("read-only actor prepare status=%d body=%s, want 403",deniedPrepare.Code,deniedPrepare.Body.String())}
 	created:=call(preparer,http.MethodPost,base,`{"report_key":"period-cashbook","title":"Laporan Keuangan Periode","change_reason":"Penyusunan awal"}`)
 	if created.Code!=http.StatusCreated{t.Fatalf("prepare status=%d body=%s",created.Code,created.Body.String())}
 	if created.Header().Get("Cache-Control")!="no-store"{t.Fatalf("prepare Cache-Control=%q",created.Header().Get("Cache-Control"))}
