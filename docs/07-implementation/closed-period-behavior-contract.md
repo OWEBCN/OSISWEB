@@ -94,7 +94,7 @@ A separate follow-up audit must identify how users can continue to read and, whe
 
 ## Legacy archived periods
 
-Existing archived periods have no authoritative close timestamp in the current schema. Do not backfill from `ends_on`, `updated_at`, or migration time. Until an evidence-based backfill policy is separately approved and applied, those periods are not eligible for automated financial-evidence destruction based on a calculated five-year date.
+Legacy archived periods may have no authoritative close timestamp because they predate migration `00057`. Do not backfill from `ends_on`, `updated_at`, or migration time. Until an evidence-based backfill policy is separately approved and applied, those specific rows are not eligible for automated financial-evidence destruction based on a calculated five-year date.
 
 ## Remaining work and verification gates
 
