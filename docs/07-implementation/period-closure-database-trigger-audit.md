@@ -3,7 +3,7 @@
 **Status:** source-level audit slice; not a production database privilege audit.  
 **Baseline:** `main` after PR #225 merge (`b536d67d339c8cd68648e7dafb0a9e835ca16c18`).  
 **Reconciled through:** main after PR #621 merge (`9bc7a6d9d34220919a8d7e3f93cad7a68fdd66f1`).  
-**Scope:** source-level review of migrations `00032`–`00059` that define finance, delegation, checklist, member identifier, or period-lifecycle triggers/functions. This remains a source-level audit, not a production DB privilege audit.  
+**Scope:** source-level review of migrations `00032`–`00060` that define finance, delegation, checklist, member identifier, or period-lifecycle triggers/functions. This remains a source-level audit, not a production DB privilege audit.  
 **Purpose:** distinguish lifecycle/state-integrity triggers from triggers that actually serialize writes against period closure. This document changes no runtime behavior, schema, permissions, or deployment configuration.
 
 ## Findings
@@ -90,3 +90,15 @@ The earlier migration inventory through `00052` is a historical snapshot. Curren
 | `00056_finance_report_versioned_workflow.sql` | Adds period-bound immutable Finance report snapshots, workflow provenance, and retained report history. | The migration does not itself implement closure; current report writer handlers use `lockWritablePeriod` before report/version locks. Production direct-DML privileges remain unverified. |
 
 The in-flight scanner exception was also verified and tightened in PR #597: an exact, already-started lease may commit its terminal rejection after archival; a lease release/retry remains blocked after archival. See the current route-inventory addendum and `apps/api/internal/evidenceupload/finalization_lease_takeover_integration_test.go`. This does not remove the trusted Pembina provenance, full writer audit, or production privilege gates.
+
+
+
+## Update — 26 December 2026: migration 00060 archived period DELETE/TRUNCATE protection (PR #624)
+
+| Migration / database object | What the database guard does | Period-close conclusion |
+|---|---|---|
+| `00060_reject_archived_period_delete.sql` — archived period DELETE and TRUNCATE guards | A `BEFORE DELETE FOR EACH ROW` trigger rejects deletion when `OLD.status='archived'`. A separate `BEFORE TRUNCATE FOR EACH STATEMENT` trigger rejects truncation of `organization.periods` whenever at least one archived row exists. | Preserves archived period rows and their closure metadata against ordinary trigger-respecting DELETE and TRUNCATE/TRUNCATE CASCADE statements, including periods without child-row FK references. It does not establish resistance to owner/superuser, disabled-trigger, schema-owner, replication, or restore paths. |
+
+- `TestArchivedOrganizationPeriodCannotBeDeleted` and `TestArchivedOrganizationPeriodsCannotBeTruncated` archive a fixture row with valid closure metadata, attempt each destructive SQL operation, assert the guard-specific exception, and verify the archived state plus `closed_at`/`closed_by` remain intact.
+- PR #624 exact-head CI run `51845673180` passed all 3 jobs (Web, Go API/database, Browser E2E + PostgreSQL); merge commit `d2e8a9e5655304b6bdd9eb886cf2c3872c3a0d1d`.
+- Scope remains a database trigger guarantee under normal trigger execution. Do not mark production effective grants/ownership, trigger-disable prevention, or privileged maintenance controls PASS without inspecting the actual selected production deployment.
