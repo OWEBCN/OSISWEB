@@ -2048,3 +2048,15 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - The race exposed PostgreSQL SQLSTATE `40001` from serializable transactions that wait behind a committed period closure. `writeWritablePeriodLockError` now maps this lifecycle serialization conflict to 409 instead of generic 503. Other database failures remain 503; period-first locking and serializable transactions are unchanged.
 - Scope is deliberately narrow: these tests prove Cashbook income and income-reversal writers, not every Operations, member, assignment, background-worker, or direct-SQL writer. OWB-243 and OWB-251 remain UNVERIFIED with partial evidence only; production DB ownership/privilege and trigger-bypass review remain open.
 - OWB-179 also remains UNVERIFIED: PR #641 proves BIGINT-max exact serialization, but currency minor-unit/rounding policy has not been approved. Overall backlog remains 91 PASS / 509 UNVERIFIED.
+
+
+## 26 Desember 2026 — PR #649 merged; evidence upload close-wins coverage expanded
+
+- PR #649 merged to `main` as `424269540262a9101491e02d1eb5baf8a9055abd` from exact head `03776e07663a9f28e47be1f1d5e66de422b47f66`.
+- Exact-head CI run `51857304540` completed SUCCESS 3/3: Web checks, Go API/database checks, and Browser E2E with Go API + PostgreSQL.
+- The PostgreSQL integration coverage in the PR includes deterministic close-wins behavior for upload-session creation and upload-content handling, plus metadata assertions for the losing request. The upload-content test uses a controlled transport and verifies the external object PUT is not issued after the close lock wins; session state and success audit remain unchanged.
+- Scope is limited to the paths and fixtures asserted by these tests. It does not prove the confirmUploaded route, every finalization/lease transition, scanner completion exception, or every evidence writer.
+- PR #650 is merged as `fccfdeefc7362768238041f5f7736ac026895653`; exact-head CI run `51856624385` completed SUCCESS 3/3. It routes terminal expiry/rejection and lease-release errors through the evidence period-lock response mapper, preserving HTTP 409 for archived/serialization conflicts and 503 for unrelated database failures.
+- Post-merge run for PR #649, `51857949598`, was queued when this documentation update was prepared; do not call it successful until all three jobs complete.
+- Backlog evidence counts remain **91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT APPLICABLE**. These are acceptance-row evidence counts, not a project-completion percentage. No broad acceptance row is promoted by these narrowly scoped tests.
+- Root `progress.md` remains absent; this file remains the single authoritative progress record. Finance Core, full period-close writer proof, and release readiness remain incomplete.
