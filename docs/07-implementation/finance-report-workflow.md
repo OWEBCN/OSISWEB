@@ -36,6 +36,6 @@ All read responses are no-store and period-scoped. Writes acquire the authoritat
 
 ## Current boundary
 
-This first increment snapshots Cashbook totals, account/category breakdowns, and per-currency balances. It deliberately labels the report scope as cashbook and explicitly records that dues/member payment status is omitted. The dues workflow and its amount, cadence, due-date, exemption, late-fee, and account policy are not invented here. Bank reconciliation, report calendar/export formats, role grants, and production database privileges are not changed or claimed complete.
+This increment snapshots Cashbook totals, account/category breakdowns, per-currency balances, and Budget vs Actual using the latest approved budget revision per plan with exact currency/category matching. It labels the report scope as finance_period and explicitly records that dues/member payment status is omitted. The dues workflow and its amount, cadence, due-date, exemption, late-fee, and account policy are not invented here. Bank reconciliation, report calendar/export formats, role grants, and production database privileges are not changed or claimed complete.
 
 The workspace is available at /operations/finance/report-workflow. The existing read-only Cashbook report remains available separately.
