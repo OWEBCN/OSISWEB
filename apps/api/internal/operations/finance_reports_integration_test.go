@@ -136,6 +136,8 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if got:=financeReportCSVCell("=HYPERLINK(\"https://example.invalid\")");got!="'=HYPERLINK(\"https://example.invalid\")"{t.Fatalf("formula-like CSV cell not neutralized: %q",got)}
 	if got:=financeReportCSVCell("  +SUM(1,2)");got!="'  +SUM(1,2)"{t.Fatalf("whitespace-prefixed formula not neutralized: %q",got)}
 	if got:=financeReportCSVCell("18446744073709551614");got!="18446744073709551614"{t.Fatalf("exact numeric cell changed: %q",got)}
+	if got:=financeReportCSVCell("-250000");got!="-250000"{t.Fatalf("negative exact numeric cell changed: %q",got)}
+	if got:=financeReportCSVCell("-cmd|' /C calc'!A0");got!="'-cmd|' /C calc'!A0"{t.Fatalf("minus-prefixed formula not neutralized: %q",got)}
 
 
 	if versions.Header().Get("Cache-Control")!="no-store"{t.Fatalf("versions Cache-Control=%q, want no-store",versions.Header().Get("Cache-Control"))}
