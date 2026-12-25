@@ -77,6 +77,21 @@ func TestCashbookListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
 	`, periodID, now.Add(time.Minute), "cb_read_high_precision_"+suffix, ownerID).Scan(&highPrecisionID); err != nil {
 		t.Fatalf("create high-precision cashbook income fixture: %v", err)
 	}
+	// More than one page of older entries proves that paging reaches the full
+	// period ledger without changing balances in the existing cash account.
+	for i := 0; i < 101; i++ {
+		_, err := db.ExecContext(ctx, `
+			INSERT INTO finance.cashbook_transactions(
+				period_id,transaction_type,direction,amount,currency_code,account_code,
+				category_code,description,occurred_at,idempotency_key,created_by
+			) VALUES($1::uuid,'income','in',1,'IDR','history-page','donation',$2,$3,$4,$5::uuid)
+		`, periodID, fmt.Sprintf("Historical page row %03d", i),
+			now.Add(-3*time.Minute-time.Duration(i)*time.Second),
+			fmt.Sprintf("cb_read_page_%s_%03d", suffix, i), ownerID)
+		if err != nil {
+			t.Fatalf("create historical cashbook page fixture %d: %v", i, err)
+		}
+	}
 
 	var roleID, readPermissionID string
 	if err := db.QueryRowContext(ctx, `
@@ -150,19 +165,51 @@ func TestCashbookListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
 			AccountCode     string `json:"account_code"`
 			CurrencyCode    string `json:"currency_code"`
 		} `json:"items"`
+		Limit int `json:"limit"`
+		Offset int `json:"offset"`
+		HasMore bool `json:"has_more"`
 	}
 	if err := json.Unmarshal(listed.Body.Bytes(), &listPayload); err != nil {
 		t.Fatalf("decode cashbook list: %v", err)
 	}
-	if len(listPayload.Items) != 3 || listPayload.Items[0].ID != highPrecisionID ||
+	if len(listPayload.Items) != 100 || listPayload.Limit != 100 || listPayload.Offset != 0 || !listPayload.HasMore ||
+		listPayload.Items[0].ID != highPrecisionID ||
 		listPayload.Items[0].Amount != "9007199254740993" || listPayload.Items[0].RunningBalance != "9007199254740993" ||
 		listPayload.Items[1].ID != secondID || listPayload.Items[1].Amount != "200" || listPayload.Items[1].RunningBalance != "300" ||
 		listPayload.Items[2].ID != firstID || listPayload.Items[2].Amount != "100" ||
 		listPayload.Items[2].RunningBalance != "100" {
-		t.Fatalf("period-A cashbook rows=%+v, want exact string amounts including a value above JavaScript safe integer", listPayload.Items)
+		t.Fatalf("first cashbook page=%+v, want 100 stable rows, more=true, and exact BIGINT values", listPayload)
 	}
 	if strings.Contains(listed.Body.String(), unrelatedID) {
 		t.Fatalf("cashbook list leaked unrelated-period transaction ID: %s", listed.Body.String())
+	}
+	secondPage := call(ownerID, true, http.MethodGet, periodPath+"/cashbook?limit=100&offset=100")
+	if secondPage.Code != http.StatusOK {
+		t.Fatalf("cashbook second page status=%d body=%s, want 200", secondPage.Code, secondPage.Body.String())
+	}
+	var secondPagePayload struct {
+		Items []struct { ID string `json:"id"` } `json:"items"`
+		Limit int `json:"limit"`
+		Offset int `json:"offset"`
+		HasMore bool `json:"has_more"`
+	}
+	if err := json.Unmarshal(secondPage.Body.Bytes(), &secondPagePayload); err != nil {
+		t.Fatalf("decode second cashbook page: %v", err)
+	}
+	if len(secondPagePayload.Items) != 4 || secondPagePayload.Limit != 100 || secondPagePayload.Offset != 100 || secondPagePayload.HasMore {
+		t.Fatalf("second cashbook page=%+v, want remaining four rows and has_more=false", secondPagePayload)
+	}
+	seen := map[string]bool{}
+	for _, item := range listPayload.Items { seen[item.ID] = true }
+	for _, item := range secondPagePayload.Items {
+		if seen[item.ID] { t.Fatalf("cashbook pagination duplicated transaction %s", item.ID) }
+		seen[item.ID] = true
+	}
+	for _, invalidPath := range []string{periodPath+"/cashbook?limit=101", periodPath+"/cashbook?limit=0", periodPath+"/cashbook?offset=10001", periodPath+"/cashbook?offset=-1"} {
+		invalid := call(ownerID, true, http.MethodGet, invalidPath)
+		if invalid.Code != http.StatusBadRequest {
+			t.Fatalf("invalid cashbook pagination %q status=%d body=%s, want 400", invalidPath, invalid.Code, invalid.Body.String())
+		}
 	}
 
 	historyPath := periodPath + "/cashbook/" + firstID + "/history"
