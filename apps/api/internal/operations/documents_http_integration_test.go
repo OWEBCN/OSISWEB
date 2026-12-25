@@ -268,7 +268,7 @@ func TestSecretariatDocumentHTTPFlowEnforcesPeriodScopeAndAudit(t *testing.T) {
 	`, documentID).Scan(&finalVersions); err != nil {
 		t.Fatalf("count versions after archived write denial: %v", err)
 	}
-	if finalVersions != 1 {
-		t.Fatalf("document versions after archived write denial=%d, want 1", finalVersions)
+	if finalVersions != 205 {
+		t.Fatalf("document versions after archived write denial=%d, want 205 existing pagination fixtures and no extra archived write", finalVersions)
 	}
 }
