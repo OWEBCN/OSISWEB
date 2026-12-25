@@ -2,10 +2,22 @@
 
 > **Satu-satunya sumber progres OWEB.** Dokumen ini (`docs/PROJECT_PROGRESS.md`) adalah sumber utama untuk snapshot, keputusan, status PR/CI, backlog, blocker, dan riwayat implementasi. Semua pembaruan wajib dilakukan di sini; jangan membuat atau memelihara salinan progres di lokasi lain.
 
+## Gelombang pagination operasional — PR #600–#605 (26 Desember 2026)
+
+- **PR #600 (MERGED):** pagination server-side Cashbook ledger, stable ordering, bounded pages, running balance dihitung atas ledger lengkap sebelum page slicing; exact-head run `51824169532` lulus 3/3. Merge `1776e2da07728c6e81b69b972b1db6d8353228e4`.
+- **PR #601 (MERGED):** pagination server-side katalog budget plans; exact-head dan post-merge run `51826296585` lulus 3/3. Merge `536fbc2029b9e8252848535754dada8a750b349c`.
+- **PR #602 (MERGED):** pagination server-side inbox Fund Request; exact-head run `51827126911` lulus 3/3 dan post-merge push run `51827677625` lulus 3/3. Merge `4458cfe8bdad48e5d8574a0171506fe82e9fdc3a`.
+- **PR #603 (MERGED):** correspondence dan document register pagination; exact-head run `51828016931` lulus 3/3. Merge `7fd48d869e1a7bbce7f533727934e9efac2dff2a`; post-merge push run `51828661975` lulus 3/3. Run lama `51827262330` gagal pada Browser E2E karena benturan nilai `reference_number` fixture yang unik; head terbaru memperbaiki tes dan lulus.
+- **PR #604 (MERGED):** pagination katalog workflow laporan keuangan; exact-head run `51827360462` lulus 3/3. Merge `ab2e6c75fa679c9471655d03f80ce6469e170210`; post-merge run `51828021878` lulus 3/3.
+- **PR #605 (MERGED):** pagination riwayat event Fund Request (endpoint history, bukan inbox); exact-head run `51828105825` lulus 3/3. Merge `a293cb00aa40ad4dd6e3b4576ead836483dc1cbc`; post-merge push run `51828696952` lulus 3/3.
+- **PR #606 (MERGED):** pagination budget revisions dan lines; exact-head run `51828355985` lulus 3/3. Merge `fbc7aecbacf3a6d9394de07bfef3f9acbdb5bb48`; post-merge run `51829031345` Web dan Go lulus, Browser E2E masih berjalan pada snapshot ini.
+- Pagination katalog dan detail masih menyisakan budget revision events, report versions/events (sedang dikerjakan PR #608), correspondence attachments/history, evidence metadata+versions, serta eligibility candidate list. Jangan mengubah `LIMIT` secara membabi buta; evidence versions harus tetap dikelompokkan utuh per evidence.
+- Post-merge CI harus diverifikasi terpisah dari exact-head CI. Status yang masih berjalan tidak boleh ditandai selesai.
+
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #598 merge sebagai `1776e2da07728c6e81b69b972b1db6d8353228e4` (26 Desember 2026), dari exact head `829149f16bfd0b7e7f77d62c7e646554df94c8bb`. Exact-head CI run `51822017809` dan post-merge push run `51822634280` keduanya SUCCESS 3/3 (Web, Go API/database, real API/PostgreSQL Browser E2E). PR #598 mengamankan respons sukses perubahan password dengan `Cache-Control: no-store` dan `no-cache`, serta PostgreSQL integration test untuk audit actor/entity/request ID, body kosong, dan pencabutan sesi target. PR #590 dan pekerjaan sesudahnya tetap tercatat dalam riwayat.
+- **Main terakhir diverifikasi:** PR #606 merge sebagai `fbc7aecbacf3a6d9394de07bfef3f9acbdb5bb48` (26 Desember 2026). Exact-head CI PR #606 run `51828355985` lulus 3/3; post-merge run `51829031345` Web dan Go lulus sementara Browser E2E masih berjalan pada snapshot ini. PR #603 post-merge run `51828661975` dan PR #605 post-merge run `51828696952` masing-masing lulus 3/3. PR #604 post-merge run `51828021878` dan PR #602 post-merge run `51827677625` lulus 3/3. PR #600 dan #601 tetap terverifikasi pada snapshot sebelumnya.
 - **Tanggal:** 26 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
