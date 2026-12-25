@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `4f94956f79f2c24864ef0da6cdbd303e1e059200` (PR #574 merge). PR #574 exact-head CI `51746766197` dan post-merge push CI `51747265129` masing-masing SUCCESS 3/3. Progress-doc CI untuk commit `20086448a396c91585cdb087c0d2fbb670132fdc` (run `51747302201`) dan snapshot CI berikutnya (run `51747478044`) masih berjalan pada pemeriksaan terakhir.
+- **Main terakhir diverifikasi:** `8f51187cb0e8eea369cb66d09d7a57d8020fb408` (progress snapshot; PR #574 merge `4f94956f79f2c24864ef0da6cdbd303e1e059200`). PR #574 exact-head `51746766197`, post-merge `51747265129`, progress update `51747302201`, dan snapshot validation `51747478044` semuanya SUCCESS 3/3.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1541,3 +1541,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Push workflow run `51747265129` untuk merge commit `4f94956f79f2c24864ef0da6cdbd303e1e059200` selesai dengan SUCCESS 3/3: Web checks, Go API/database, dan Browser E2E dengan Go API + PostgreSQL nyata.
 - Run `51747302201` untuk commit progress `20086448a396c91585cdb087c0d2fbb670132fdc` dan run `51747478044` untuk snapshot berikutnya masih menjalankan Browser E2E; Go API/database dan Web checks telah selesai SUCCESS pada keduanya ketika diverifikasi.
 - Tidak ada perubahan runtime atau promosi backlog pada pembaruan status ini.
+
+
+## 25 Desember 2026 — Post-merge dan progress CI seluruhnya lulus
+
+- PR #574 post-merge push run `51747265129`: SUCCESS 3/3 (Web, Go API/database, real-API Browser E2E).
+- Progress commit `20086448a396c91585cdb087c0d2fbb670132fdc`, run `51747302201`: SUCCESS 3/3.
+- Snapshot commit `8f51187cb0e8eea369cb66d09d7a57d8020fb408`, run `51747478044`: SUCCESS 3/3.
+- Ketiga Browser E2E job telah menyelesaikan langkah `Run real API browser tests`; tidak ada job yang tersisa berjalan pada pemeriksaan ini.
+- Audit evidence read boundary mengonfirmasi creator-bound upload-session status (same-period non-creator 404, unrelated-period actor 403), session status `no-store`, tanpa storage object ID; upload content juga creator-bound dan tidak mengubah session atau menulis success audit saat ditolak. Private download mengharuskan fresh authorization, hanya versi clean, no-store/referrer/nosniff, dan audit issuance. OWB-203/208/211/216 tetap UNVERIFIED karena object-storage reconciliation serta bukti object identity end-to-end belum dipetakan tuntas; tidak ada promosi PASS.
