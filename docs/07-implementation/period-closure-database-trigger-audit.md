@@ -2,7 +2,7 @@
 
 **Status:** source-level audit slice; not a production database privilege audit.  
 **Baseline:** `main` after PR #225 merge (`b536d67d339c8cd68648e7dafb0a9e835ca16c18`).  
-**Reconciled through:** main after PR #621 merge (`9bc7a6d9d34220919a8d7e3f93cad7a68fdd66f1`).  
+**Reconciled through:** main after PR #647 merge (`0351f1ac1862b4c117083fb339b2536a5bffd8eb`).  
 **Scope:** source-level review of migrations `00032`–`00060` that define finance, delegation, checklist, member identifier, or period-lifecycle triggers/functions. This remains a source-level audit, not a production DB privilege audit.  
 **Purpose:** distinguish lifecycle/state-integrity triggers from triggers that actually serialize writes against period closure. This document changes no runtime behavior, schema, permissions, or deployment configuration.
 
@@ -136,3 +136,13 @@ The current code and test surface was rechecked after PR #644/#645. Keep the fol
 3. Enumerate each Operations and Finance mutation route against the period-lock helper and its own concurrency test. Existing helper tests are not substitutes for route-level side-effect assertions.
 4. Keep scanner terminal completion of an exact pre-existing in-flight lease as a separately tested security exception; do not allow it to authorize new uploads or retries after closure.
 5. Complete SQL function/trigger, scheduled job, CLI/script, external principal, and production effective-grant inventories only when their source/deployment identity is available. No selected production target means production least-privilege cannot yet be verified.
+
+
+## Addendum — 26 Desember 2026: role-assignment close-wins service concurrency (PR #647)
+
+- PR #647 menambahkan `TestAssignRoleCloseWinsWithoutAssignmentOrAuditSideEffects` dan `TestRevokeRoleAssignmentCloseWinsWithoutRevocationSideEffects` pada `authz/assignments_integration_test.go`.
+- Kedua tes menggunakan PostgreSQL nyata: transaksi penutup memegang row lock `organization.periods`; service mutation dibuktikan menunggu lock; transaksi penutup mengarsipkan periode dan commit; operasi create/revoke harus kembali dengan `ErrAssignmentPeriodUnavailable`.
+- Assertions memverifikasi create tidak menyimpan assignment maupun `authz.role_assignment.created` audit event; revoke tidak mengisi `revoked_at` dan tidak menulis `authz.role_assignment.revoked` audit event.
+- Exact-head CI run `51855005482` lulus 3/3 (Web, Go API/database, Browser E2E); PR merged sebagai `0351f1ac1862b4c117083fb339b2536a5bffd8eb`.
+- Ini adalah bukti service-level PostgreSQL concurrency, bukan HTTP route-level test. Klaim lama di bagian writer-family table dan next verification batch yang menyatakan tes close-vs-create/revoke belum ada kini superseded; tetap uji route HTTP jika nantinya ada jalur route berbeda yang melewati service tersebut.
+- Bukti ini tidak menyelesaikan evidence-upload metadata/session/finalization race, seluruh Operations/Finance mutation route matrix, external writer inventory, atau production DB effective grants/ownership. Tidak ada role policy atau permission baru.
