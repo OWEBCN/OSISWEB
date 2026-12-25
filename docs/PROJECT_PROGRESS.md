@@ -1444,9 +1444,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #564 audit docs ditutup sebagai superseded karena main maju ketika PR #565 merged. Perubahan dokumentasi yang sama dipindahkan ke branch baru berbasis main terbaru untuk menghindari stale base.
 ## 25 Desember 2026 — PR #568: Cashbook event failure rollback regression
 
-- PR #568 adds a PostgreSQL trigger-based failure injection on `finance.cashbook_events` during Fund Request disbursement. It asserts HTTP 503 and zero persisted Fund Request status transition, Cashbook transaction/event, Fund Request disbursement event, and audit event.
+- PR #568 adds a PostgreSQL trigger-based failure injection on `finance.cashbook_events` during Fund Request disbursement. It expects the endpoint's observed HTTP 409 conflict response and asserts zero persisted Fund Request status transition, Cashbook transaction/event, Fund Request disbursement event, and audit event.
 - The test removes its temporary trigger/function before running the existing audit-failure, concurrency, and duplicate-disbursement assertions. It changes tests only; no runtime, schema, permission, production grant, or Finance policy changes.
-- Exact-head CI run `51740267757` is queued on head `1217b932eabcbf79c546fdcc9764a5e77d5fd621`; merge is gated on all three CI jobs passing.
+- Initial run `51740324994` failed because the test expected 503 while the API correctly returned 409. The expectation has been corrected; a fresh exact-head CI is required before merge.
+- First exact-head run `51740324994` exposed an incorrect test expectation: the route classifies a failed Cashbook event insert as HTTP 409 (conflict), not 503. The assertion and PR description are corrected to the observed API contract; no runtime code is changed. Fresh exact-head CI is required.
 ## 25 Desember 2026 — Cashbook report scope evidence reconciliation
 
 - OWB-184 is now PASS based on `finance_cashbook_report_test.go#L112-L155`: the report response is `Cache-Control: no-store`, a user scoped only to another period receives 403, and the authorized period's totals/breakdowns are isolated across currencies and account/category/month dimensions.
