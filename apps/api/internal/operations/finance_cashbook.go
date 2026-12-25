@@ -162,7 +162,7 @@ func (h *Handler) listCashbookTransactionEvents(w http.ResponseWriter, r *http.R
 // codes are explicit caller inputs; this does not invent a chart of accounts,
 // dues policy, or payment-provider reconciliation.
 type cashbookIncomeInput struct {
-	Amount int64 `json:"amount"`
+	Amount int64JSON `json:"amount"`
 	CurrencyCode string `json:"currency_code"`
 	AccountCode string `json:"account_code"`
 	CategoryCode string `json:"category_code"`
@@ -186,7 +186,7 @@ func (h *Handler) postCashbookIncome(w http.ResponseWriter, r *http.Request) {
 	input.Description = strings.TrimSpace(input.Description)
 	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
 	occurredAt, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(input.OccurredAt))
-	if input.Amount <= 0 || len(input.CurrencyCode) != 3 || !isUpperAlpha(input.CurrencyCode) ||
+	if int64(input.Amount) <= 0 || len(input.CurrencyCode) != 3 || !isUpperAlpha(input.CurrencyCode) ||
 		input.AccountCode == "" || len(input.AccountCode) > 48 ||
 		input.CategoryCode == "" || len(input.CategoryCode) > 48 ||
 		input.Description == "" || len(input.Description) > 2000 ||
@@ -218,7 +218,7 @@ func (h *Handler) postCashbookIncome(w http.ResponseWriter, r *http.Request) {
 		) VALUES($1::uuid,'income','in',$2,$3,$4,$5,$6,$7,$8,$9::uuid)
 		ON CONFLICT (period_id,idempotency_key) DO NOTHING
 		RETURNING id::text,transaction_number
-	`, scope.PeriodID, input.Amount, input.CurrencyCode, input.AccountCode,
+	`, scope.PeriodID, int64(input.Amount), input.CurrencyCode, input.AccountCode,
 		input.CategoryCode, input.Description, occurredAt, input.IdempotencyKey,
 		actor.ActorUserID).Scan(&transactionID, &transactionNumber)
 	if errors.Is(err, sql.ErrNoRows) {
