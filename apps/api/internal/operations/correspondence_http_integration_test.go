@@ -196,6 +196,28 @@ func TestSecretariatCorrespondenceHTTPHistoryEnforcesPeriodScopeAndAudit(t *test
 		t.Fatalf("correspondence history=%+v, want one created event for authenticated actor and period", historyPayload.Items)
 	}
 
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO operations.correspondence_events(correspondence_id,actor_user_id,event_type,after_state,reason)
+		SELECT $1::uuid,$2::uuid,'updated',jsonb_build_object('fixture',n),'Correspondence history pagination fixture'
+		FROM generate_series(1,205) AS n
+	`,createdPayload.ID,ownerID);err!=nil{t.Fatalf("create correspondence event pagination fixtures: %v",err)}
+	eventIDs:=make(map[string]bool)
+	eventTotal:=0
+	for offset:=0;offset<=200;offset+=100{
+		page:=call(ownerID,true,http.MethodGet,historyPath+"?limit=100&offset="+fmt.Sprintf("%d",offset),"")
+		if page.Code!=http.StatusOK{t.Fatalf("correspondence history page offset=%d status=%d body=%s",offset,page.Code,page.Body.String())}
+		var payload struct{Items []struct{ID string `json:"id"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(page.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode correspondence history page: %v",err)}
+		wantCount:=100;if offset==200{wantCount=6}
+		if len(payload.Items)!=wantCount||payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200){t.Fatalf("correspondence history page offset=%d payload=%+v wantCount=%d",offset,payload,wantCount)}
+		for _,item:=range payload.Items{if eventIDs[item.ID]{t.Fatalf("duplicate correspondence event across pages: %s",item.ID)};eventIDs[item.ID]=true;eventTotal++}
+	}
+	if eventTotal!=206{t.Fatalf("correspondence history total=%d, want 206",eventTotal)}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
+		invalid:=call(ownerID,true,http.MethodGet,historyPath+query,"")
+		if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid correspondence history pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String())}
+	}
+
 	denied := call(otherPeriodUserID, true, http.MethodGet, periodPath, "")
 	if denied.Code != http.StatusForbidden {
 		t.Fatalf("unrelated-period correspondence list status=%d body=%s, want 403", denied.Code, denied.Body.String())

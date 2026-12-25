@@ -189,12 +189,15 @@ func (h *Handler) createCorrespondence(w http.ResponseWriter, r *http.Request) {
 
 
 func (h *Handler) listCorrespondenceHistory(w http.ResponseWriter,r *http.Request) {
+	w.Header().Set("Cache-Control","no-store")
 	scope,ok:=authz.ScopeFromContext(r.Context())
 	recordID:=strings.TrimSpace(r.PathValue("correspondenceID"))
 	if !ok || scope.Type!=authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) || !validOperationsUUID(recordID) {
 		writeOperationsError(w,http.StatusBadRequest)
 		return
 	}
+	limit,offset,valid:=correspondenceListPagination(r)
+	if !valid { writeOperationsError(w,http.StatusBadRequest); return }
 	rows,err:=h.db.QueryContext(r.Context(),`
 		SELECT e.id::text,e.event_type,e.before_state,e.after_state,e.reason,
 		       e.actor_user_id::text,
@@ -203,11 +206,11 @@ func (h *Handler) listCorrespondenceHistory(w http.ResponseWriter,r *http.Reques
 		INNER JOIN operations.correspondence_records c ON c.id=e.correspondence_id
 		WHERE c.id=$1::uuid AND c.period_id=$2::uuid
 		ORDER BY e.created_at DESC,e.id DESC
-		LIMIT 200
-	`,recordID,scope.PeriodID)
+		LIMIT $3 OFFSET $4
+	`,recordID,scope.PeriodID,limit+1,offset)
 	if err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer rows.Close()
-	items:=make([]map[string]any,0)
+	items:=make([]map[string]any,0,limit+1)
 	for rows.Next() {
 		var id,eventType,actorID,createdAt,reason string
 		var beforeState,afterState []byte
@@ -227,6 +230,7 @@ func (h *Handler) listCorrespondenceHistory(w http.ResponseWriter,r *http.Reques
 		items=append(items,item)
 	}
 	if err:=rows.Err(); err!=nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
-	w.Header().Set("Cache-Control","no-store")
-	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":200})
+	hasMore:=len(items)>limit
+	if hasMore { items=items[:limit] }
+	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }

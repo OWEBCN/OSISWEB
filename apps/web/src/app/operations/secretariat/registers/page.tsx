@@ -48,6 +48,10 @@ export default function SecretariatRegistersPage() {
   const [documentHasMore, setDocumentHasMore] = useState(false);
   const [history, setHistory] = useState<Record<string, EventRecord[]>>({});
   const [versions, setVersions] = useState<Record<string, VersionRecord[]>>({});
+  const [historyOffset, setHistoryOffset] = useState<Record<string, number>>({});
+  const [historyHasMore, setHistoryHasMore] = useState<Record<string, boolean>>({});
+  const [versionOffset, setVersionOffset] = useState<Record<string, number>>({});
+  const [versionHasMore, setVersionHasMore] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -213,25 +217,29 @@ export default function SecretariatRegistersPage() {
         metadata_note: versionNote,
       });
       setFileName(""); setByteSize(""); setChecksum(""); setVersionNote("");
-      await refresh(); await loadVersions(versionDocumentID);
+      await refresh(); await loadVersions(versionDocumentID, 0);
       setNotice("Metadata versi berhasil dicatat; sistem belum menyimpan file fisik.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Versi gagal dicatat."); }
     finally { setBusy(false); }
   }
 
-  async function loadHistory(id: string) {
+  async function loadHistory(id: string, offset = historyOffset[id] ?? 0) {
     setError("");
     try {
-      const result = await request<{ items: EventRecord[] }>(`${base}/correspondence/${id}/history`);
+      const result = await request<{ items: EventRecord[]; has_more?: boolean }>(`${base}/correspondence/${id}/history?limit=100&offset=${offset}`);
       setHistory((current) => ({ ...current, [id]: result.items }));
+      setHistoryOffset((current) => ({ ...current, [id]: offset }));
+      setHistoryHasMore((current) => ({ ...current, [id]: result.has_more === true }));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Riwayat gagal dimuat."); }
   }
 
-  async function loadVersions(id: string) {
+  async function loadVersions(id: string, offset = versionOffset[id] ?? 0) {
     setError("");
     try {
-      const result = await request<{ items: VersionRecord[] }>(`${base}/documents/${id}/versions`);
+      const result = await request<{ items: VersionRecord[]; has_more?: boolean }>(`${base}/documents/${id}/versions?limit=100&offset=${offset}`);
       setVersions((current) => ({ ...current, [id]: result.items }));
+      setVersionOffset((current) => ({ ...current, [id]: offset }));
+      setVersionHasMore((current) => ({ ...current, [id]: result.has_more === true }));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Versi gagal dimuat."); }
   }
 
@@ -292,8 +300,9 @@ export default function SecretariatRegistersPage() {
               <tbody>{filteredCorrespondence.map((item) => <tr key={item.id}>
                 <td>{item.direction === "incoming" ? "Masuk" : "Keluar"}</td><td>{item.reference_number ?? "—"}</td>
                 <td>{item.subject}</td><td>{item.counterparty_name || "—"}</td><td>{item.correspondence_date ?? "—"}</td><td>{item.status}</td>
-                <td><button type="button" onClick={() => void loadHistory(item.id)}>Lihat riwayat</button>
-                  {history[item.id]?.map((entry) => <p key={entry.id}>{entry.event_type} · {new Date(entry.created_at).toLocaleString("id-ID")}</p>)}</td>
+                <td><button type="button" onClick={() => void loadHistory(item.id,0)}>Lihat riwayat</button>
+                  {history[item.id]?.map((entry) => <p key={entry.id}>{entry.event_type} · {new Date(entry.created_at).toLocaleString("id-ID")}</p>)}
+                  {history[item.id] && <div className="directory-pagination"><button type="button" onClick={() => void loadHistory(item.id,Math.max(0,(historyOffset[item.id] ?? 0)-100))} disabled={(historyOffset[item.id] ?? 0)===0}>Riwayat sebelumnya</button><button type="button" onClick={() => void loadHistory(item.id,(historyOffset[item.id] ?? 0)+100)} disabled={!historyHasMore[item.id]||(historyOffset[item.id] ?? 0)>=10000}>Riwayat berikutnya</button></div>}</td>
               </tr>)}</tbody>
             </table></div>
           )}
@@ -329,14 +338,15 @@ export default function SecretariatRegistersPage() {
             <div style={{ overflowX: "auto" }}><table><thead><tr><th>Judul</th><th>Kategori</th><th>Versi</th><th>Riwayat versi</th></tr></thead>
               <tbody>{filteredDocuments.map((item) => <tr key={item.id}><td>{item.title}</td><td>{item.category}</td>
                 <td>{item.version_count} versi · terbaru {item.latest_version || "—"}</td>
-                <td><button type="button" onClick={() => { setVersionDocumentID(item.id); void loadVersions(item.id); }}>Lihat versi</button>
+                <td><button type="button" onClick={() => { setVersionDocumentID(item.id); void loadVersions(item.id,0); }}>Lihat versi</button>
                   {versions[item.id]?.map((version) => <p key={version.id}>
                     v{version.version_number} · {version.file_name} · {version.media_type}
                     {version.byte_size !== undefined ? " · " + version.byte_size.toLocaleString("id-ID") + " byte" : ""}
                     {version.recorded_at ? " · " + new Date(version.recorded_at).toLocaleString("id-ID") : ""}
                     {version.checksum_sha256 ? " · SHA-256 " + version.checksum_sha256 : ""}
                     {version.metadata_note ? " · " + version.metadata_note : ""}
-                  </p>)}</td>
+                  </p>)}
+                  {versions[item.id] && <div className="directory-pagination"><button type="button" onClick={() => void loadVersions(item.id,Math.max(0,(versionOffset[item.id] ?? 0)-100))} disabled={(versionOffset[item.id] ?? 0)===0}>Versi sebelumnya</button><button type="button" onClick={() => void loadVersions(item.id,(versionOffset[item.id] ?? 0)+100)} disabled={!versionHasMore[item.id]||(versionOffset[item.id] ?? 0)>=10000}>Versi berikutnya</button></div>}</td>
               </tr>)}</tbody>
             </table></div>
           )}
