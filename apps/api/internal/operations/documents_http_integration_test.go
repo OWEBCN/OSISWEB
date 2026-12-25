@@ -137,6 +137,15 @@ func TestSecretariatDocumentHTTPFlowEnforcesPeriodScopeAndAudit(t *testing.T) {
 		t.Fatalf("document creation returned invalid ID: %v", createdPayload)
 	}
 
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO operations.document_records(period_id,title,category,description,created_by)
+		SELECT period_id,'Pagination document ' || n::text,'memo','pagination fixture',created_by
+		FROM operations.document_records CROSS JOIN generate_series(1,205) AS n
+		WHERE id=$1::uuid
+	`, documentID); err != nil {
+		t.Fatalf("create document pagination fixtures: %v", err)
+	}
+
 	versionBody := `{"file_name":"minutes.pdf","media_type":"application/pdf","byte_size":2048,"checksum_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","metadata_note":"First metadata version"}`
 	versionResponse := call(ownerID, true, http.MethodPost, periodPath+"/documents/"+documentID+"/versions", versionBody)
 	if versionResponse.Code != http.StatusCreated {
@@ -153,23 +162,21 @@ func TestSecretariatDocumentHTTPFlowEnforcesPeriodScopeAndAudit(t *testing.T) {
 		t.Fatalf("unexpected first document version response: %+v", versionPayload)
 	}
 
-	listed := call(ownerID, true, http.MethodGet, periodPath+"/documents", "")
-	if listed.Code != http.StatusOK {
-		t.Fatalf("list documents status=%d body=%s, want 200", listed.Code, listed.Body.String())
+	seenDocuments:=make(map[string]bool)
+	totalDocuments:=0
+	for offset:=0;offset<=200;offset+=100 {
+		listed:=call(ownerID,true,http.MethodGet,periodPath+"/documents?limit=100&offset="+fmt.Sprintf("%d",offset),"")
+		if listed.Code!=http.StatusOK { t.Fatalf("list documents offset=%d status=%d body=%s",offset,listed.Code,listed.Body.String()) }
+		if got:=listed.Header().Get("Cache-Control"); got!="no-store" { t.Fatalf("document list Cache-Control=%q",got) }
+		var payload struct { Items []struct{ ID string `json:"id"` } `json:"items"`; Limit int `json:"limit"`; Offset int `json:"offset"`; HasMore bool `json:"has_more"` }
+		if err:=json.Unmarshal(listed.Body.Bytes(),&payload);err!=nil { t.Fatalf("decode document page: %v",err) }
+		if payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200) { t.Fatalf("document pagination metadata=%+v offset=%d",payload,offset) }
+		for _,item:=range payload.Items { if seenDocuments[item.ID] { t.Fatalf("duplicate document across pages: %s",item.ID) }; seenDocuments[item.ID]=true; totalDocuments++; if item.ID==unrelatedDocumentID { t.Fatal("document list leaked unrelated period") } }
 	}
-	if got := listed.Header().Get("Cache-Control"); got != "no-store" {
-		t.Fatalf("document list Cache-Control=%q, want no-store", got)
-	}
-	var listPayload struct {
-		Items []struct {
-			ID string `json:"id"`
-		} `json:"items"`
-	}
-	if err := json.Unmarshal(listed.Body.Bytes(), &listPayload); err != nil {
-		t.Fatalf("decode document list: %v", err)
-	}
-	if len(listPayload.Items) != 1 || listPayload.Items[0].ID != documentID {
-		t.Fatalf("period document list=%+v, want only document %s", listPayload.Items, documentID)
+	if totalDocuments!=206||!seenDocuments[documentID] { t.Fatalf("document pagination total=%d, want 206 including created document",totalDocuments) }
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"} {
+		invalid:=call(ownerID,true,http.MethodGet,periodPath+"/documents"+query,"")
+		if invalid.Code!=http.StatusBadRequest { t.Fatalf("invalid document pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String()) }
 	}
 
 	versions := call(ownerID, true, http.MethodGet, periodPath+"/documents/"+documentID+"/versions", "")
