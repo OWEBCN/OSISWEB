@@ -18,7 +18,7 @@ The approved technology baseline does not imply a production hosting provider. P
 - docs — requirements, architecture, security, QA, operations, decisions, and runbooks
 - infrastructure/docker — local PostgreSQL Compose definition
 - .github/workflows — CI workflows
-- progress.md — authoritative rolling implementation status
+- docs/PROJECT_PROGRESS.md — single authoritative implementation status, decisions, PR/CI history, backlog, and blockers
 
 ## Requirements
 - Node.js >=26.0.0 and <27 (root package.json)
@@ -66,8 +66,8 @@ Run from the repository root:
 GitHub Actions additionally runs isolated real-API browser E2E against PostgreSQL. Follow CONTRIBUTING.md and module-specific test instructions before opening a PR.
 
 ## Project status and delivery rules
-- progress.md is the authoritative rolling record for verified repository state, merged work, open PRs, CI evidence, decisions, blockers, and next tasks.
-- docs/README.md is the documentation index. docs/PROJECT_PROGRESS.md is chronological implementation history, not a competing live status source.
+- docs/PROJECT_PROGRESS.md is the sole authoritative rolling record for verified repository state, merged work, open PRs, CI evidence, decisions, blockers, and next tasks.
+- docs/README.md is the documentation index. Do not create or maintain a duplicate root progress.md.
 - The 600-item backlog is a verification matrix, not a claim that 600 defects exist or a target number of PRs. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
 - Changes affecting permissions, data lifecycle, period closure, audit, or finance require approved policy and backend/database tests. UI visibility is not an authorization boundary.
 - Production deployment, object-storage credentials/bucket/CORS, scanner deployment, and production database privileges remain gated by explicit infrastructure selection and operational verification.
