@@ -87,6 +87,34 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if err:=json.Unmarshal(created.Body.Bytes(),&prepared);err!=nil{t.Fatalf("decode prepare response: %v",err)}
 	if prepared.ReportID==""||prepared.VersionID==""||prepared.Status!="draft"{t.Fatalf("unexpected prepared report: %+v",prepared)}
 
+	// Exercise the bounded report catalog without creating hundreds of full
+	// workflow versions; each identity remains period-scoped and immutable.
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO finance.reports(period_id,report_key,title,created_by)
+		SELECT $1::uuid,'pagination-' || $2 || '-' || n::text,'Pagination report ' || n::text,$3::uuid
+		FROM generate_series(1,205) AS n
+	`,periodID,suffix,preparer);err!=nil{t.Fatalf("create report pagination fixtures: %v",err)}
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO finance.reports(period_id,report_key,title,created_by)
+		VALUES($1::uuid,$2,'Other period report',$3::uuid)
+	`,otherPeriodID,"other-pagination-"+suffix,otherReader);err!=nil{t.Fatalf("create unrelated-period report fixture: %v",err)}
+	seenReports:=make(map[string]bool)
+	totalReports:=0
+	for offset:=0;offset<=200;offset+=100{
+		listed:=call(preparer,http.MethodGet,base+"?limit=100&offset="+fmt.Sprintf("%d",offset),"")
+		if listed.Code!=http.StatusOK{t.Fatalf("report list offset=%d status=%d body=%s",offset,listed.Code,listed.Body.String())}
+		if listed.Header().Get("Cache-Control")!="no-store"{t.Fatalf("report list Cache-Control=%q",listed.Header().Get("Cache-Control"))}
+		var payload struct{Items []struct{ID string `json:"id"`;Key string `json:"report_key"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(listed.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode report list page: %v",err)}
+		if payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200){t.Fatalf("report pagination metadata=%+v offset=%d",payload,offset)}
+		for _,item:=range payload.Items{if seenReports[item.ID]{t.Fatalf("duplicate report across pages: %s",item.ID)};seenReports[item.ID]=true;totalReports++;if item.Key=="other-pagination-"+suffix{t.Fatal("report list leaked unrelated period")}}
+	}
+	if totalReports!=206{t.Fatalf("report list returned %d unique items, want 206",totalReports)}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
+		invalid:=call(preparer,http.MethodGet,base+query,"")
+		if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid report pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String())}
+	}
+
 	if _,err:=db.ExecContext(ctx,"DROP TRIGGER IF EXISTS finance_report_audit_failure_test ON audit.events");err!=nil{t.Fatalf("clear audit failure trigger: %v",err)}
 	if _,err:=db.ExecContext(ctx,"DROP FUNCTION IF EXISTS public.finance_report_audit_failure_test()");err!=nil{t.Fatalf("clear audit failure function: %v",err)}
 	if _,err:=db.ExecContext(ctx,"CREATE FUNCTION public.finance_report_audit_failure_test() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF NEW.action = ''finance.report.submitted'' THEN RAISE EXCEPTION ''injected report audit failure''; END IF; RETURN NEW; END;'");err!=nil{t.Fatalf("create audit failure function: %v",err)}
