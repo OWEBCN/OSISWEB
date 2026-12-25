@@ -198,3 +198,25 @@ func TestWriteEvidencePeriodLockErrorKeepsUnexpectedDatabaseErrorsUnavailable(t 
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
 	}
 }
+
+
+func TestWriteEvidencePeriodLockErrorMapsWrappedLifecycleConflicts(t *testing.T) {
+	tests := []struct {
+		name string
+		err error
+		wantStatus int
+	}{
+		{name: "wrapped archived period", err: errors.Join(errEvidencePeriodArchived, errors.New("lock upload session period")), wantStatus: http.StatusConflict},
+		{name: "wrapped serialization conflict", err: errors.Join(&pgconn.PgError{Code: "40001"}, errors.New("commit serializable transaction")), wantStatus: http.StatusConflict},
+		{name: "wrapped database failure", err: errors.Join(errors.New("database unavailable"), errors.New("commit upload session")), wantStatus: http.StatusServiceUnavailable},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			writeEvidencePeriodLockError(recorder, test.err)
+			if recorder.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d (error: %v)", recorder.Code, test.wantStatus, test.err)
+			}
+		})
+	}
+}

@@ -270,7 +270,7 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 	if preflightExpired {
 		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.upload.expired", auditlog.OutcomeFailure, "upload_session_expired"
 		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "expired", "upload_session_expired", event); err != nil {
-			writeError(w, http.StatusServiceUnavailable)
+			writeEvidencePeriodLockError(w, err)
 			return
 		}
 		writeError(w, http.StatusGone)
@@ -287,7 +287,7 @@ func (h *Handler) uploadContent(w http.ResponseWriter, r *http.Request) {
 			}
 			event.Action, event.Outcome, event.ReasonCode = "finance.evidence.upload.rejected", auditlog.OutcomeFailure, code
 			if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "rejected", code, event); err != nil {
-				writeError(w, http.StatusServiceUnavailable)
+				writeEvidencePeriodLockError(w, err)
 				return
 			}
 			writeError(w, status)
@@ -428,7 +428,7 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 	if expired {
 		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.upload.expired", auditlog.OutcomeFailure, "upload_session_expired"
 		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "expired", "upload_session_expired", event); err != nil {
-			writeError(w, http.StatusServiceUnavailable); return
+			writeEvidencePeriodLockError(w, err); return
 		}
 		writeError(w, http.StatusGone); return
 	}
@@ -445,7 +445,7 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 		event.Outcome = auditlog.OutcomeFailure
 		event.ReasonCode = "empty_object"
 		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "rejected", "empty_object", event); err != nil {
-			writeError(w, http.StatusServiceUnavailable); return
+			writeEvidencePeriodLockError(w, err); return
 		}
 		writeError(w, http.StatusUnprocessableEntity); return
 	}
@@ -454,7 +454,7 @@ func (h *Handler) confirmUploaded(w http.ResponseWriter, r *http.Request) {
 		event.Outcome = auditlog.OutcomeFailure
 		event.ReasonCode = "file_too_large"
 		if err := h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "rejected", "file_too_large", event); err != nil {
-			writeError(w, http.StatusServiceUnavailable); return
+			writeEvidencePeriodLockError(w, err); return
 		}
 		writeError(w, http.StatusRequestEntityTooLarge); return
 	}
@@ -553,7 +553,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		} else {
 			expireErr = h.finishUploadSession(r.Context(), sessionID, event.ActorUserID, "expired", "upload_session_expired", event)
 		}
-		if expireErr != nil { writeError(w, http.StatusServiceUnavailable); return }
+		if expireErr != nil { writeEvidencePeriodLockError(w, expireErr); return }
 		writeError(w, http.StatusGone)
 		return
 	}
@@ -626,7 +626,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 		// convert an unavailable or incomplete scan into a rejection or clean result.
 		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.failed", auditlog.OutcomeFailure, "verification_unavailable"
 		if err := h.releaseFinalizationLease(r.Context(), sessionID, token, event); err != nil {
-			writeError(w, http.StatusServiceUnavailable); return
+			writeEvidencePeriodLockError(w, err); return
 		}
 		writeError(w, http.StatusServiceUnavailable)
 		return
@@ -663,7 +663,7 @@ func (h *Handler) finalizeUpload(w http.ResponseWriter, r *http.Request) {
 	if (requestStatus != "draft" && requestStatus != "revision_required") || requestEvidenceStatus != "waiting_for_evidence" {
 		_ = tx.Rollback()
 		event.Action, event.Outcome, event.ReasonCode = "finance.evidence.finalization.denied", auditlog.OutcomeFailure, "request_not_waiting_for_evidence"
-		if err := h.releaseFinalizationLease(r.Context(), sessionID, token, event); err != nil { writeError(w, http.StatusServiceUnavailable); return }
+		if err := h.releaseFinalizationLease(r.Context(), sessionID, token, event); err != nil { writeEvidencePeriodLockError(w, err); return }
 		writeError(w, http.StatusConflict); return
 	}
 	var lockedID string
