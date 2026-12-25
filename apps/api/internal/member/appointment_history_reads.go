@@ -3,6 +3,7 @@ package member
 import (
 	"database/sql"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
@@ -35,6 +36,7 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	memberID := r.PathValue("memberID")
+	archivedRead := strings.TrimSpace(r.PathValue("periodID")) != ""
 	if !validUUID(memberID) {
 		writeError(w, http.StatusNotFound)
 		return
@@ -47,7 +49,7 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		SELECT ap.id::text, ap.public_code, pos.id::text, pos.name,
 		       div.id::text, div.name, ap.status, ap.starts_on, ap.ends_on
 		FROM organization.memberships ms
-		JOIN organization.periods p ON p.id=ms.period_id AND p.status='active'
+		JOIN organization.periods p ON p.id=ms.period_id AND (($3::boolean AND p.status='archived') OR (NOT $3::boolean AND p.status='active'))
 		JOIN organization.member_appointments ap
 		  ON ap.membership_id=ms.id AND ap.period_id=ms.period_id
 		JOIN organization.positions pos
@@ -55,11 +57,11 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN organization.divisions div
 		  ON div.id=ap.division_id AND div.period_id=ap.period_id
 		WHERE ms.member_id=$1::uuid AND ms.period_id=$2::uuid
-		  AND ms.status='active'
-		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
-		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
+		  AND ($3::boolean OR (ms.status='active'
+		    AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		    AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)))
 		ORDER BY ap.starts_on ASC NULLS FIRST, ap.id
-	`, memberID, scope.PeriodID)
+	`, memberID, scope.PeriodID, archivedRead)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return

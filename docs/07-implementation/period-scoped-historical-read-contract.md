@@ -1,6 +1,6 @@
 # Period-Scoped Historical Read Compatibility Contract
 
-**Status:** source-backed design/audit; implementation not included.  
+**Status:** partially implemented by PR #586; the full historical-read contract and period-closure gates remain incomplete.  
 **Baseline:** `main` after PR #227 merge (`850cfa39c92d97c5830399c28cbe2eba6e7af705`).  
 **Scope:** member, appointment, membership-change, change-request, and division-placement read paths.  
 **Security invariant:** closing a period must not erase authorized historical facts, and historical access must not become a cross-period directory or a new permission grant.
@@ -16,6 +16,17 @@
 | `member/change_request_reads.go` | Personal list resolves the single active period and constrains to submitter; shared review queue uses active-period scope and active-period SQL. | No explicit period-addressed historical request view. Personal submitter restriction must remain intact. |
 | `member/division_placement_reads.go` | Member/placement lookups require active period and active membership; candidate and option lookups are operational. | These are current placement tools, not historical placement records. Do not repurpose them as archive readers. |
 | `member/mutations.go` | Mutation eligibility checks active period/membership/member. | Keep these mutation gates; historical read support must not make an archived record writable. |
+
+## Implemented slice — PR #586 (pending CI/merge)
+
+The following explicit, read-only routes are added without changing current operational routes:
+
+- `GET /api/v1/organization/periods/{periodID}/members/{memberID}/appointment-history`
+- `GET /api/v1/organization/periods/{periodID}/members/{memberID}/membership-change-history`
+
+Both routes require the existing `member.read` permission and resolve authorization scope from the exact persisted archived period/member membership pair. The resolver rejects malformed IDs, non-archived periods, and member/period mismatches. The handlers include ended membership/appointment rows and associated immutable request events only on these explicit archive paths. Current member directory/detail/placement/mutation and legacy current-period history routes retain their existing active-period and effective-date behavior. No new permission, role grant, or executive-role exception is added. PostgreSQL integration coverage is included for exact-period Pembina access, denial to a Pembina assigned only in another period, mismatch denial, and no-store headers.
+
+This is only the member appointment/membership-change slice. It does not add a general archive browser, period list API, archived change-request review queue, or period-close endpoint. Ketua/Wakil authority still follows its existing active-appointment checks; do not infer archive access for those roles. Pagination and remaining historical resource families are still to be audited.
 
 ## Required read contract
 

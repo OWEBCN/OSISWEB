@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
@@ -45,6 +46,7 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		return
 	}
 	memberID := r.PathValue("memberID")
+	archivedRead := strings.TrimSpace(r.PathValue("periodID")) != ""
 	if !validUUID(memberID) {
 		writeError(w, http.StatusNotFound)
 		return
@@ -60,12 +62,13 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		  ON ms.id=cr.membership_id AND ms.period_id=cr.period_id
 		JOIN organization.periods p ON p.id=ms.period_id
 		WHERE ms.member_id=$1::uuid AND ms.period_id=$2::uuid
-		  AND ms.status='active' AND p.status='active'
-		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
-		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
+		  AND (($3::boolean AND p.status='archived') OR (NOT $3::boolean AND p.status='active'))
+		  AND ($3::boolean OR (ms.status='active'
+		    AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		    AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)))
 		ORDER BY cr.created_at DESC, cr.id DESC
 		LIMIT 100
-	`, memberID, scope.PeriodID)
+	`, memberID, scope.PeriodID, archivedRead)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
