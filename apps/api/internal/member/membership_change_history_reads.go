@@ -35,6 +35,9 @@ type membershipChangeHistoryItem struct {
 type membershipChangeHistoryResponse struct {
 	MemberID string `json:"member_id"`
 	Items []membershipChangeHistoryItem `json:"items"`
+	Limit int `json:"limit"`
+	Offset int `json:"offset"`
+	Total int `json:"total"`
 }
 
 // membershipChangeHistory exposes the current-period request and immutable
@@ -51,8 +54,32 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound)
 		return
 	}
-
-	result := membershipChangeHistoryResponse{MemberID: memberID, Items: make([]membershipChangeHistoryItem, 0)}
+	limit, err := boundedInt(r.URL.Query().Get("limit"), 100, 1, 100)
+	if err != nil {
+		writeError(w, http.StatusBadRequest)
+		return
+	}
+	offset, err := boundedInt(r.URL.Query().Get("offset"), 0, 0, 10000)
+	if err != nil {
+		writeError(w, http.StatusBadRequest)
+		return
+	}
+	var total int
+	if err := h.db.QueryRowContext(r.Context(), `
+		SELECT COUNT(*)
+		FROM organization.member_change_requests cr
+		JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id
+		JOIN organization.periods p ON p.id=ms.period_id
+		WHERE ms.member_id=$1::uuid AND ms.period_id=$2::uuid
+		  AND (($3::boolean AND p.status='archived') OR (NOT $3::boolean AND p.status='active'))
+		  AND ($3::boolean OR (ms.status='active'
+		    AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
+		    AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)))
+	`, memberID, scope.PeriodID, archivedRead).Scan(&total); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	result := membershipChangeHistoryResponse{MemberID: memberID, Items: make([]membershipChangeHistoryItem, 0), Limit: limit, Offset: offset, Total: total}
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT cr.id::text, cr.requested_changes, cr.reason, cr.status,
 		       cr.decision_reason, cr.created_at, cr.updated_at,
@@ -67,8 +94,8 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		    AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
 		    AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)))
 		ORDER BY cr.created_at DESC, cr.id DESC
-		LIMIT 100
-	`, memberID, scope.PeriodID, archivedRead)
+		LIMIT $4 OFFSET $5
+	`, memberID, scope.PeriodID, archivedRead, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
