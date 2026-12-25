@@ -109,28 +109,49 @@ BEGIN
   END IF;
   IF NOT (
     (OLD.status = 'draft' AND NEW.status IN ('draft','submitted'))
-    OR (OLD.status = 'submitted' AND NEW.status IN ('submitted','reviewed','revision_required','rejected'))
-    OR (OLD.status = 'reviewed' AND NEW.status IN ('reviewed','approved','revision_required','rejected'))
+    OR (OLD.status = 'submitted' AND NEW.status IN ('submitted','reviewed','revision_required'))
+    OR (OLD.status = 'reviewed' AND NEW.status IN ('reviewed','approved','rejected','revision_required'))
     OR (OLD.status IN ('revision_required','approved','rejected') AND NEW.status = OLD.status)
   ) THEN
     RAISE EXCEPTION 'invalid finance report status transition';
   END IF;
-  IF NEW.status = 'submitted' AND NEW.status IS DISTINCT FROM OLD.status
-     AND (NEW.submitted_by IS NULL OR NEW.submitted_at IS NULL) THEN
-    RAISE EXCEPTION 'submitted report requires submitter and timestamp';
+  IF NEW.status = 'submitted' AND NEW.status IS DISTINCT FROM OLD.status THEN
+    IF NEW.submitted_by IS NULL OR NEW.submitted_at IS NULL
+       OR NEW.submitted_by IS DISTINCT FROM NEW.created_by
+       OR NEW.last_actor_user_id IS DISTINCT FROM NEW.submitted_by THEN
+      RAISE EXCEPTION 'submitted report requires its preparer and timestamp';
+    END IF;
   END IF;
-  IF NEW.status = 'reviewed' AND NEW.status IS DISTINCT FROM OLD.status
-     AND (NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL) THEN
-    RAISE EXCEPTION 'reviewed report requires reviewer and timestamp';
+  IF NEW.status = 'reviewed' AND NEW.status IS DISTINCT FROM OLD.status THEN
+    IF NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL
+       OR NEW.reviewed_by IS NOT DISTINCT FROM NEW.submitted_by
+       OR NEW.last_actor_user_id IS DISTINCT FROM NEW.reviewed_by THEN
+      RAISE EXCEPTION 'report review requires a distinct reviewer and timestamp';
+    END IF;
   END IF;
-  IF NEW.status IN ('approved','rejected','revision_required')
-     AND NEW.status IS DISTINCT FROM OLD.status
-     AND (NEW.decided_by IS NULL OR NEW.decided_at IS NULL) THEN
-    RAISE EXCEPTION 'final report decision requires actor and timestamp';
+  IF NEW.status = 'revision_required' AND NEW.status IS DISTINCT FROM OLD.status THEN
+    IF OLD.status = 'submitted' THEN
+      IF NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL
+         OR NEW.reviewed_by IS NOT DISTINCT FROM NEW.submitted_by
+         OR NEW.last_actor_user_id IS DISTINCT FROM NEW.reviewed_by THEN
+        RAISE EXCEPTION 'Chair revision request requires a distinct reviewer and timestamp';
+      END IF;
+    ELSE
+      IF NEW.decided_by IS NULL OR NEW.decided_at IS NULL
+         OR NEW.decided_by IS NOT DISTINCT FROM NEW.submitted_by
+         OR NEW.decided_by IS NOT DISTINCT FROM NEW.reviewed_by
+         OR NEW.last_actor_user_id IS DISTINCT FROM NEW.decided_by THEN
+        RAISE EXCEPTION 'Pembina revision request requires a distinct decision-maker and timestamp';
+      END IF;
+    END IF;
   END IF;
-  IF NEW.last_actor_user_id IS DISTINCT FROM OLD.last_actor_user_id
-     AND NEW.last_actor_user_id IS NULL THEN
-    RAISE EXCEPTION 'finance report transition requires actor';
+  IF NEW.status IN ('approved','rejected') AND NEW.status IS DISTINCT FROM OLD.status THEN
+    IF NEW.decided_by IS NULL OR NEW.decided_at IS NULL
+       OR NEW.decided_by IS NOT DISTINCT FROM NEW.submitted_by
+       OR NEW.decided_by IS NOT DISTINCT FROM NEW.reviewed_by
+       OR NEW.last_actor_user_id IS DISTINCT FROM NEW.decided_by THEN
+      RAISE EXCEPTION 'final report decision requires Pembina distinct from preparer and reviewer';
+    END IF;
   END IF;
   NEW.updated_at := CURRENT_TIMESTAMP;
   RETURN NEW;
