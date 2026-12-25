@@ -79,6 +79,16 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 	otherPeriodID:=createPeriodLockFixture(t,db,"draft")
 	planID,revisionID,lineID:=createBudgetReadFixture(t,db,periodID,ownerID,suffix,"period-a")
 	if _,err:=db.ExecContext(ctx,"UPDATE finance.budget_lines SET planned_amount=9007199254740993 WHERE id=$1::uuid",lineID);err!=nil{t.Fatalf("set exact large budget amount: %v",err)}
+
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO finance.budget_revisions(budget_plan_id,period_id,revision_number,currency_code,created_by)
+		SELECT $1::uuid,$2::uuid,n+1,'IDR',$3::uuid FROM generate_series(1,205) AS n
+	`,planID,periodID,ownerID);err!=nil{t.Fatalf("create budget revision pagination fixtures: %v",err)}
+	if _,err:=db.ExecContext(ctx,`
+		INSERT INTO finance.budget_lines(budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount,sort_order)
+		SELECT $1::uuid,$2::uuid,$3::uuid,'pagination-line-'||n::text,'facility','Budget line pagination fixture',1,n+1
+		FROM generate_series(1,205) AS n
+	`,revisionID,planID,periodID);err!=nil{t.Fatalf("create budget line pagination fixtures: %v",err)}
 	// Create enough additional period-A plans to exercise multiple pages.
 	for i:=0;i<301;i++{
 		if _,err:=db.ExecContext(ctx,`INSERT INTO finance.budget_plans(period_id,scope_type,plan_key,title,description,created_by)
@@ -150,21 +160,31 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 		if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid budget pagination %q status=%d body=%s, want 400",invalidPath,invalid.Code,invalid.Body.String())}
 	}
 
-	revisions:=call(ownerID,true,http.MethodGet,basePath+"/budgets/"+planID+"/revisions")
-	if revisions.Code!=http.StatusOK{t.Fatalf("budget revision list status=%d body=%s",revisions.Code,revisions.Body.String())}
-	var revisionPayload struct{Items []struct{ID string `json:"id"`;Number int `json:"revision_number"`} `json:"items"`}
-	if err:=json.Unmarshal(revisions.Body.Bytes(),&revisionPayload);err!=nil{t.Fatalf("decode budget revisions: %v",err)}
-	if len(revisionPayload.Items)!=1||revisionPayload.Items[0].ID!=revisionID||revisionPayload.Items[0].Number!=1{
-		t.Fatalf("budget revisions=%+v, want period-A revision only",revisionPayload.Items)
+	revisionIDs:=make(map[string]bool)
+	revisionTotal:=0
+	for offset:=0;offset<=200;offset+=100{
+		revisions:=call(ownerID,true,http.MethodGet,basePath+"/budgets/"+planID+"/revisions?limit=100&offset="+fmt.Sprintf("%d",offset))
+		if revisions.Code!=http.StatusOK{t.Fatalf("budget revision page offset=%d status=%d body=%s",offset,revisions.Code,revisions.Body.String())}
+		var payload struct{Items []struct{ID string `json:"id"`;Number int `json:"revision_number"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(revisions.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode budget revision page: %v",err)}
+		if payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200){t.Fatalf("budget revision pagination metadata=%+v offset=%d",payload,offset)}
+		for _,item:=range payload.Items{if revisionIDs[item.ID]{t.Fatalf("duplicate budget revision across pages: %s",item.ID)};revisionIDs[item.ID]=true;revisionTotal++;if item.ID==revisionID&&item.Number!=1{t.Fatalf("original budget revision number=%d, want 1",item.Number)}}
 	}
+	if revisionTotal!=206||!revisionIDs[revisionID]{t.Fatalf("budget revisions total=%d, want 206 including original revision",revisionTotal)}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{invalid:=call(ownerID,true,http.MethodGet,basePath+"/budgets/"+planID+"/revisions"+query);if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid budget revision pagination %q status=%d",query,invalid.Code)}}
 
-	lines:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/lines")
-	if lines.Code!=http.StatusOK{t.Fatalf("budget line list status=%d body=%s",lines.Code,lines.Body.String())}
-	var linePayload struct{Items []struct{ID string `json:"id"`;Amount string `json:"planned_amount"`} `json:"items"`}
-	if err:=json.Unmarshal(lines.Body.Bytes(),&linePayload);err!=nil{t.Fatalf("decode budget lines: %v",err)}
-	if len(linePayload.Items)!=1||linePayload.Items[0].ID!=lineID||linePayload.Items[0].Amount!="9007199254740993"{
-		t.Fatalf("budget lines=%+v, want period-A line only",linePayload.Items)
+	lineIDs:=make(map[string]bool)
+	lineTotal:=0
+	for offset:=0;offset<=200;offset+=100{
+		lines:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/lines?limit=100&offset="+fmt.Sprintf("%d",offset))
+		if lines.Code!=http.StatusOK{t.Fatalf("budget line page offset=%d status=%d body=%s",offset,lines.Code,lines.Body.String())}
+		var payload struct{Items []struct{ID string `json:"id"`;Amount string `json:"planned_amount"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
+		if err:=json.Unmarshal(lines.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode budget line page: %v",err)}
+		if payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200){t.Fatalf("budget line pagination metadata=%+v offset=%d",payload,offset)}
+		for _,item:=range payload.Items{if lineIDs[item.ID]{t.Fatalf("duplicate budget line across pages: %s",item.ID)};lineIDs[item.ID]=true;lineTotal++;if item.ID==lineID&&item.Amount!="9007199254740993"{t.Fatalf("exact budget amount=%s",item.Amount)}}
 	}
+	if lineTotal!=206||!lineIDs[lineID]{t.Fatalf("budget lines total=%d, want 206 including original line",lineTotal)}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{invalid:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/lines"+query);if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid budget line pagination %q status=%d",query,invalid.Code)}}
 
 	history:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/history")
 	if history.Code!=http.StatusOK{t.Fatalf("budget revision history status=%d body=%s",history.Code,history.Body.String())}
