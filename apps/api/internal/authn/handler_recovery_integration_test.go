@@ -144,6 +144,41 @@ func TestUserPasswordChangeRevokesSessionsAndRequiresNewLogin(t *testing.T) {
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("password change status = %d, body = %s", response.Code, response.Body.String())
 	}
+	if response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("Pragma") != "no-cache" {
+		t.Fatalf("successful password change cache headers: Cache-Control=%q Pragma=%q", response.Header().Get("Cache-Control"), response.Header().Get("Pragma"))
+	}
+	if response.Body.Len() != 0 {
+		t.Fatalf("successful password change must not return credential data: %q", response.Body.String())
+	}
+	var auditCount int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE action='auth.password.changed' AND entity_type='user' AND entity_id=$1::uuid
+	`, userID).Scan(&auditCount); err != nil {
+		t.Fatalf("count password-change audit events: %v", err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("password-change audit event count=%d, want exactly one", auditCount)
+	}
+	var actorID, actorType, action, entityType, entityID, outcome, reasonCode string
+	var requestID sql.NullString
+	var actorLabel sql.NullString
+	if err := db.QueryRowContext(ctx, `
+		SELECT actor_user_id::text,actor_type,action,entity_type,entity_id::text,outcome,reason_code,request_id,actor_label
+		FROM audit.events
+		WHERE action='auth.password.changed' AND entity_type='user' AND entity_id=$1::uuid
+	`, userID).Scan(&actorID,&actorType,&action,&entityType,&entityID,&outcome,&reasonCode,&requestID,&actorLabel); err != nil {
+		t.Fatalf("read password-change audit event: %v", err)
+	}
+	if actorID != userID || actorType != string(auditlog.ActorUser) || action != "auth.password.changed" || entityType != "user" || entityID != userID || outcome != string(auditlog.OutcomeSuccess) || reasonCode != "user_initiated_change" {
+		t.Fatalf("unexpected password-change audit actor/event: actor=%q type=%q action=%q entity=%q/%q outcome=%q reason=%q", actorID,actorType,action,entityType,entityID,outcome,reasonCode)
+	}
+	if !requestID.Valid || requestID.String == "" || requestID.String != response.Header().Get(auditlog.RequestIDHeader) {
+		t.Fatalf("password-change audit request ID=%#v does not match response request ID %q", requestID,response.Header().Get(auditlog.RequestIDHeader))
+	}
+	if actorLabel.Valid && (strings.Contains(actorLabel.String,oldPassword) || strings.Contains(actorLabel.String,newPassword)) {
+		t.Fatal("password-change audit actor label leaked credential material")
+	}
 	cleared := getSessionCookie(t, response)
 	if cleared.MaxAge != -1 || cleared.Value != "" {
 		t.Fatal("password change must clear the current session cookie")
