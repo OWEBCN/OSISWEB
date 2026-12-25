@@ -1428,3 +1428,9 @@ Earlier sections above record findings at their historical review baselines. The
 - The application transaction is the current period-first enforcement boundary for the reviewed routes. Production API/migration/scanner role separation, table ownership, trigger-disable/bypass resistance, and direct SQL writer inventory remain unverified until checked against the target production environment.
 - The historical statements in sections 3.5, 5.x, and the PR #217 update that say evidence routes lack period-first locking are superseded by PR #218 and the current handler/test evidence. The historical statements that Fund Request disbursement does not create a Cashbook ledger row are superseded by PR #523.
 - Period-close runtime is still gated: trusted persisted Pembina provenance tied to the target period, approved close authority, explicit archived-period historical-read boundaries, full cross-package writer/trigger inventory, close-vs-writer tests, and production privilege proof must be complete first.
+
+## Update — 25 Desember 2026: Cashbook disbursement currency guard
+
+- Migration `00055_finance_cashbook_disbursement_currency_guard.sql` extends the existing `finance.guard_cashbook_transaction` trigger. For `fund_disbursement`, it now reads the linked Fund Request and its budget revision and rejects any Cashbook currency mismatch, while retaining completed-request and exact-amount checks.
+- The guard is database-enforced so direct SQL cannot post a ledger row in a different currency from its approved source revision. It does not introduce a supported-currency allowlist, account-code policy, or production role grant.
+- PostgreSQL integration regression in `finance_fund_request_disbursement_integration_test.go` attempts an IDR Cashbook row for a USD budget request and verifies rejection inside a savepoint, restoring the request to its prior verified state. Merge/acceptance remains gated on exact-head CI.
