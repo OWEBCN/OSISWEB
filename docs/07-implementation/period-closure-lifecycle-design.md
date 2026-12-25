@@ -80,3 +80,10 @@ No automated evidence deletion may rely on period archive status until this life
 Merged PR #616 implements immutable `closed_at`/`closed_by` metadata, an API-enforced active-only transition, a database finality/metadata guard, a dedicated `organization.period.close` permission for Ketua OSIS and Pembina only, an authorized active-period list, an audited period-close API, and an organization period-close UI. The handler derives actor identity from the session, rejects non-active periods, takes the period row lock before authorization/state mutation, and commits the state transition and audit event atomically. The database trigger independently requires paired closure metadata and prevents reopening or metadata replacement. Existing legacy archived rows remain without inferred closure timestamps.
 
 The implementation does not yet provide double-entry closing journals, period handover records, archived change-request review, generic archive browsing, automated evidence destruction, or proof that every period-bound writer/background job is serialized against closure. These remain explicit acceptance gates.
+
+## Database enforcement update — PR #618 and PR #621
+
+- Migration `00058_require_active_period_for_archival.sql` enforces that an `UPDATE` to `archived` can only originate from an `active` row. Supplying `closed_at` and `closed_by` on a `draft -> archived` update does not bypass the state machine.
+- Migration `00059_reject_archived_period_insert.sql` rejects new period rows created as `archived` and rejects closure metadata on any newly inserted period. A new period must be created in a non-archived state and can be closed only by the approved authenticated close command.
+- Existing legacy archived rows are not rewritten and retain NULL close metadata when their actual close timestamp cannot be established. No retention date may be inferred for those rows.
+- PostgreSQL integration tests cover both bypass attempts; PR #618 and PR #621 exact-head CI passed 3/3 each. These schema guards complement the API authorization/audit transaction; they do not prove production database privileges or external writer inventory.
