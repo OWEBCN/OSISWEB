@@ -14,6 +14,7 @@ type CashbookEvent = { id: string; event_type: string; after_state: Record<strin
 type ListResponse<T> = { items: T[]; limit?: number; offset?: number; has_more?: boolean };
 type IncomeDraft = { amount: string; currency_code: string; account_code: string; category_code: string; description: string; occurred_at: string };
 type ReversalDraft = { reason: string; occurred_at: string; confirmed: boolean };
+type AdjustmentDraft = { amount: string; direction: "in" | "out"; currency_code: string; account_code: string; category_code: string; description: string; reason: string; occurred_at: string };
 
 class ApiError extends Error {
   constructor(readonly status: number) { super("Permintaan gagal (HTTP " + status + ")."); }
@@ -21,6 +22,7 @@ class ApiError extends Error {
 
 const API_BASE = (process.env.NEXT_PUBLIC_OWEB_API_URL ?? "").replace(/\/$/, "");
 const emptyIncome: IncomeDraft = { amount: "", currency_code: "", account_code: "", category_code: "", description: "", occurred_at: "" };
+const emptyAdjustment: AdjustmentDraft = { amount: "", direction: "out", currency_code: "", account_code: "", category_code: "", description: "", reason: "", occurred_at: "" };
 const CASHBOOK_PAGE_SIZE = 100;
 const CASHBOOK_MAX_OFFSET = 10000;
 
@@ -73,6 +75,8 @@ export default function OperationsCashbookPage() {
   const [hasMoreEntries, setHasMoreEntries] = useState(false);
   const entryLoadSequence = useRef(0);
   const [income, setIncome] = useState<IncomeDraft>(emptyIncome);
+  const [adjustment, setAdjustment] = useState<AdjustmentDraft>(emptyAdjustment);
+  const [adjustmentKey, setAdjustmentKey] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [history, setHistory] = useState<Record<string, CashbookEvent[]>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
@@ -219,6 +223,43 @@ export default function OperationsCashbookPage() {
     finally { setSaving(false); }
   }
 
+  async function postAdjustment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!periodID || saving) return;
+    const amountText = adjustment.amount.trim();
+    const occurredAt = new Date(adjustment.occurred_at);
+    let amount: bigint;
+    try {
+      if (!/^[0-9]+$/.test(amountText)) throw new Error("invalid integer");
+      amount = BigInt(amountText);
+    } catch {
+      setError("Nominal penyesuaian harus bilangan bulat positif dalam rentang BIGINT."); return;
+    }
+    if (amount <= BigInt(0) || amount > BigInt("9223372036854775807") ||
+        !Number.isFinite(occurredAt.getTime()) || !adjustment.reason.trim()) {
+      setError("Isi nominal positif, alasan, dan waktu transaksi yang valid."); return;
+    }
+    const key = adjustmentKey || "cashbook-adjustment-" + crypto.randomUUID();
+    setAdjustmentKey(key); setSaving(true); setError(""); setNotice("");
+    try {
+      const result = await apiRequest<{ transaction_number: number }>(
+        "/api/v1/operations/periods/" + encodeURIComponent(periodID) + "/cashbook/adjustments",
+        { method: "POST", body: JSON.stringify({
+          amount: amount.toString(), direction: adjustment.direction,
+          currency_code: adjustment.currency_code.trim().toUpperCase(),
+          account_code: adjustment.account_code.trim(), category_code: adjustment.category_code.trim(),
+          description: adjustment.description.trim(), reason: adjustment.reason.trim(),
+          occurred_at: occurredAt.toISOString(), idempotency_key: key,
+        }) },
+      );
+      setAdjustment(emptyAdjustment); setAdjustmentKey("");
+      setNotice("Penyesuaian buku kas berhasil dicatat sebagai transaksi #" + result.transaction_number + ". Riwayat sebelumnya tetap dipertahankan.");
+      setEntryOffset(0);
+      await loadEntries(periodID, 0);
+    } catch (cause) { setError(errorMessage(cause)); }
+    finally { setSaving(false); }
+  }
+
   async function toggleHistory(transactionID: string) {
     const opening = !historyOpen[transactionID];
     setHistoryOpen((current) => ({ ...current, [transactionID]: opening }));
@@ -300,6 +341,34 @@ export default function OperationsCashbookPage() {
               <label htmlFor="cashbook-occurred-at">Waktu transaksi</label>
               <input id="cashbook-occurred-at" type="datetime-local" required value={income.occurred_at} onChange={(event) => setIncome((current) => ({ ...current, occurred_at: event.target.value }))} />
               <button type="submit" disabled={saving}>{saving ? "Menyimpan…" : "Catat pemasukan"}</button>
+            </form>
+          </section>
+        )}
+
+        {selectedPeriod && selectedPeriod.status !== "archived" && (
+          <section className="member-detail-section" aria-label="Catat penyesuaian buku kas">
+            <h2>Catat penyesuaian</h2>
+            <p className="auth-note">Penyesuaian menambahkan satu transaksi masuk atau keluar ke ledger. Ini bukan jurnal debit/kredit berpasangan. Alasan, kode akun, kategori, dan mata uang wajib diisi eksplisit; transaksi yang sudah dicatat tidak dapat diedit atau dihapus.</p>
+            <form className="auth-form" onSubmit={postAdjustment}>
+              <label htmlFor="cashbook-adjustment-amount">Nominal</label>
+              <input id="cashbook-adjustment-amount" type="text" inputMode="numeric" pattern="[0-9]*" required value={adjustment.amount} onChange={(event) => setAdjustment((current) => ({ ...current, amount: event.target.value }))} />
+              <label htmlFor="cashbook-adjustment-direction">Arah penyesuaian</label>
+              <select id="cashbook-adjustment-direction" value={adjustment.direction} onChange={(event) => setAdjustment((current) => ({ ...current, direction: event.target.value as "in" | "out" }))}>
+                <option value="in">Masuk</option><option value="out">Keluar</option>
+              </select>
+              <label htmlFor="cashbook-adjustment-currency">Mata uang (kode ISO)</label>
+              <input id="cashbook-adjustment-currency" maxLength={3} minLength={3} required value={adjustment.currency_code} onChange={(event) => setAdjustment((current) => ({ ...current, currency_code: event.target.value.toUpperCase() }))} />
+              <label htmlFor="cashbook-adjustment-account">Kode akun</label>
+              <input id="cashbook-adjustment-account" maxLength={48} required value={adjustment.account_code} onChange={(event) => setAdjustment((current) => ({ ...current, account_code: event.target.value }))} />
+              <label htmlFor="cashbook-adjustment-category">Kode kategori</label>
+              <input id="cashbook-adjustment-category" maxLength={48} required value={adjustment.category_code} onChange={(event) => setAdjustment((current) => ({ ...current, category_code: event.target.value }))} />
+              <label htmlFor="cashbook-adjustment-description">Keterangan</label>
+              <textarea id="cashbook-adjustment-description" maxLength={1400} required value={adjustment.description} onChange={(event) => setAdjustment((current) => ({ ...current, description: event.target.value }))} />
+              <label htmlFor="cashbook-adjustment-reason">Alasan penyesuaian</label>
+              <textarea id="cashbook-adjustment-reason" maxLength={500} required value={adjustment.reason} onChange={(event) => setAdjustment((current) => ({ ...current, reason: event.target.value }))} />
+              <label htmlFor="cashbook-adjustment-time">Waktu transaksi</label>
+              <input id="cashbook-adjustment-time" type="datetime-local" required value={adjustment.occurred_at} onChange={(event) => setAdjustment((current) => ({ ...current, occurred_at: event.target.value }))} />
+              <button type="submit" disabled={saving}>{saving ? "Menyimpan…" : "Catat penyesuaian"}</button>
             </form>
           </section>
         )}
