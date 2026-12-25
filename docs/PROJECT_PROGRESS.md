@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `e422ac8009cacdc05d216d7d35b0c5aaf9fd4c74` (PR #569 merged; post-merge CI run `51742553662` is in progress).
+- **Main terakhir diverifikasi:** `14535f4b1a0b5093e306bab8fe9f8067ec887cb3` (PR #571 merged; exact-head CI run `51742970302` passed 3/3; post-merge run has not yet been returned by workflow lookup).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -20,7 +20,7 @@
 - **Backlog current status:** 600 unique work items; 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. OWB-180 is PASS on concurrent disbursement; OWB-183 is PASS on audit-failure rollback; OWB-184 is PASS on Cashbook report no-store and cross-period scope isolation; OWB-200 is PASS on Budget vs Actual report privacy, period scope, and currency/category isolation. UNVERIFIED is not a confirmed defect.
 - **PR #567:** Audit-write failure rollback regression merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`. Exact-head run `51738712051` and post-merge run `51739840988` passed all 3 jobs; OWB-183 is PASS.
 - **PR #568:** Cashbook event failure rollback regression merged as `76164615282c15fadf2a5da02ab99987e9e5617e` from exact head `cd5f1dcdd45478dae60912ac5cdb9a8a9326fb8b`. Exact-head CI run `51740660534` passed all 3 jobs (Web, Go API/database, real-API Browser E2E); post-merge push run `51741292230` passed all 3 jobs.
-- **PR #569:** Cashbook amount/currency/schema constraint integration coverage merged as `e422ac8009cacdc05d216d7d35b0c5aaf9fd4c74` from exact head `b7df6c23f4498620f4c5e0219dfdb2ea1946830d`. Exact-head run `51741881227` passed all 3 jobs; post-merge run `51742553662` is still in progress.
+- **PR #569:** Cashbook amount/currency/schema constraint integration coverage merged as `e422ac8009cacdc05d216d7d35b0c5aaf9fd4c74` from exact head `b7df6c23f4498620f4c5e0219dfdb2ea1946830d`. Exact-head run `51741881227` and post-merge run `51742553662` passed all 3 jobs.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu dokumen progres; hasil konsolidasi kini dipelihara hanya di `docs/PROJECT_PROGRESS.md` (file root `progress.md` sudah dihapus). Merge historis `9613eb6198004685f3ad458626e5d9d169f08427`.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
@@ -1478,3 +1478,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - OWB-200 is PASS based on Budget vs Actual report `no-store`, cross-period authorization, currency/category isolation, and reversal-aware actuals. Backlog count: 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE.
 - PR #570 was closed as superseded because its base moved while PR #569 merged. The same currency-guard implementation was recreated on current `main` as PR #571 (`fix/finance-cashbook-disbursement-currency-guard-main`) to ensure the exact base and full CI are validated.
 - PR #571 contains migration `00055`, a database trigger currency-match guard, its PostgreSQL rollback regression, and the period-closure inventory update. Earlier-head CI run `51742894735` is queued; the latest head adds an explicit post-rollback state/ledger assertion and requires fresh exact-head CI before merge.
+
+
+## 25 Desember 2026 — PR #571 merged: Cashbook disbursement currency integrity
+
+- PR #571 merged as `14535f4b1a0b5093e306bab8fe9f8067ec887cb3` from exact head `5b19d05c88a29b7e41264471d647567466c41939`; GitHub confirms PR state CLOSED and merged.
+- Exact-head workflow run `51742970302` completed SUCCESS 3/3: Web checks, Go API/database, and Browser E2E with real Go API/PostgreSQL. The browser suite completed the real-API test step successfully.
+- Migration `00055` now enforces that a Fund Request Cashbook disbursement matches the currency of its linked approved budget revision, in addition to existing source/status/amount/period and append-only/reversal invariants. The PostgreSQL regression verifies mismatched-currency rejection and savepoint rollback.
+- Post-merge workflow lookup for merge commit `14535f4b1a0b5093e306bab8fe9f8067ec887cb3` returned no run at the time of this update; do not label post-merge CI passed until a matching run is found and all 3 jobs are confirmed.
+- PR #569 post-merge run `51742553662` is confirmed SUCCESS 3/3.
+- Backlog remains 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. PR #571 closes an invariant gap, but no additional backlog row is promoted without item-specific evidence mapping.
+- Root `progress.md` remains absent; this file remains the sole progress record.
