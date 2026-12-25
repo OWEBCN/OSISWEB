@@ -223,11 +223,18 @@ END;
 $$;
 
 CREATE FUNCTION finance.reject_report_event_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
   RAISE EXCEPTION 'finance report events are append-only';
 END;
-$$;
+$;
+
+CREATE FUNCTION finance.reject_report_history_truncate()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  RAISE EXCEPTION 'finance report history cannot be truncated';
+END;
+$;
 -- +goose StatementEnd
 
 CREATE TRIGGER finance_reports_identity_guard
@@ -242,9 +249,15 @@ FOR EACH ROW EXECUTE FUNCTION finance.record_report_version_event();
 CREATE TRIGGER finance_report_events_no_update_delete
 BEFORE UPDATE OR DELETE ON finance.report_events
 FOR EACH ROW EXECUTE FUNCTION finance.reject_report_event_mutation();
+CREATE TRIGGER finance_reports_no_truncate
+BEFORE TRUNCATE ON finance.reports
+FOR EACH STATEMENT EXECUTE FUNCTION finance.reject_report_history_truncate();
+CREATE TRIGGER finance_report_versions_no_truncate
+BEFORE TRUNCATE ON finance.report_versions
+FOR EACH STATEMENT EXECUTE FUNCTION finance.reject_report_history_truncate();
 CREATE TRIGGER finance_report_events_no_truncate
 BEFORE TRUNCATE ON finance.report_events
-FOR EACH STATEMENT EXECUTE FUNCTION finance.reject_report_event_mutation();
+FOR EACH STATEMENT EXECUTE FUNCTION finance.reject_report_history_truncate();
 
 INSERT INTO access.permissions(permission_code, resource, action, description, is_delegable)
 VALUES
@@ -273,10 +286,13 @@ WHERE p.permission_code IN ('finance.report.read','finance.report.prepare','fina
   AND NOT EXISTS (SELECT 1 FROM access.role_permissions rp WHERE rp.permission_id=p.id)
   AND NOT EXISTS (SELECT 1 FROM access.delegation_permissions dp WHERE dp.permission_id=p.id);
 DROP TRIGGER IF EXISTS finance_report_events_no_truncate ON finance.report_events;
+DROP TRIGGER IF EXISTS finance_report_versions_no_truncate ON finance.report_versions;
+DROP TRIGGER IF EXISTS finance_reports_no_truncate ON finance.reports;
 DROP TRIGGER IF EXISTS finance_report_events_no_update_delete ON finance.report_events;
 DROP TRIGGER IF EXISTS finance_report_versions_event ON finance.report_versions;
 DROP TRIGGER IF EXISTS finance_report_versions_guard ON finance.report_versions;
 DROP TRIGGER IF EXISTS finance_reports_identity_guard ON finance.reports;
+DROP FUNCTION IF EXISTS finance.reject_report_history_truncate();
 DROP FUNCTION IF EXISTS finance.reject_report_event_mutation();
 DROP FUNCTION IF EXISTS finance.record_report_version_event();
 DROP FUNCTION IF EXISTS finance.guard_report_version();
