@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
@@ -239,12 +238,12 @@ func (h *Handler) transitionFinanceReport(w http.ResponseWriter,r *http.Request,
 		result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='reviewed',reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid WHERE id=$1::uuid AND status='submitted'`,versionID,actor.ActorUserID)
 	case "revision_required":
 		if oldStatus=="submitted" {
-			result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='revision_required',reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid,change_reason=$3 WHERE id=$1::uuid AND status='submitted'`,versionID,actor.ActorUserID,reason)
+			result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='revision_required',reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid,transition_reason=$3 WHERE id=$1::uuid AND status='submitted'`,versionID,actor.ActorUserID,reason)
 		} else {
-			result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='revision_required',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid,change_reason=$3 WHERE id=$1::uuid AND status='reviewed'`,versionID,actor.ActorUserID,reason)
+			result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='revision_required',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid,transition_reason=$3 WHERE id=$1::uuid AND status='reviewed'`,versionID,actor.ActorUserID,reason)
 		}
 	case "approved","rejected":
-		result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status=$2,decided_by=$3::uuid,decided_at=CURRENT_TIMESTAMP,last_actor_user_id=$3::uuid,change_reason=$4 WHERE id=$1::uuid AND status='reviewed'`,versionID,next,actor.ActorUserID,reason)
+		result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status=$2,decided_by=$3::uuid,decided_at=CURRENT_TIMESTAMP,last_actor_user_id=$3::uuid,transition_reason=$4 WHERE id=$1::uuid AND status='reviewed'`,versionID,next,actor.ActorUserID,reason)
 	}
 	if err!=nil{writeOperationsError(w,409);return}
 	affected,err:=result.RowsAffected();if err!=nil||affected!=1{writeOperationsError(w,409);return}
@@ -259,5 +258,3 @@ func (h *Handler) submitFinanceReport(w http.ResponseWriter,r *http.Request){h.t
 func (h *Handler) reviewFinanceReport(w http.ResponseWriter,r *http.Request){h.transitionFinanceReport(w,r,"review")}
 func (h *Handler) decideFinanceReport(w http.ResponseWriter,r *http.Request){h.transitionFinanceReport(w,r,"decision")}
 
-var _ = context.Canceled
-var _ = time.RFC3339Nano
