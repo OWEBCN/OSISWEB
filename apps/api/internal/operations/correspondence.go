@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
@@ -52,6 +53,8 @@ func (h *Handler) listCorrespondence(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
+	limit,offset,valid:=correspondenceListPagination(r)
+	if !valid { writeOperationsError(w,http.StatusBadRequest); return }
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id::text,period_id::text,direction,reference_number,subject,counterparty_name,
 		       correspondence_date::text,received_at::text,sent_at::text,status,notes,
@@ -59,14 +62,14 @@ func (h *Handler) listCorrespondence(w http.ResponseWriter, r *http.Request) {
 		FROM operations.correspondence_records
 		WHERE period_id=$1::uuid
 		ORDER BY correspondence_date DESC NULLS LAST,created_at DESC,id
-		LIMIT 500
-	`, scope.PeriodID)
+		LIMIT $2 OFFSET $3
+	`, scope.PeriodID,limit+1,offset)
 	if err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
 	defer rows.Close()
-	records := make([]correspondenceRecord, 0)
+	records := make([]correspondenceRecord, 0, limit+1)
 	for rows.Next() {
 		var item correspondenceRecord
 		var reference, correspondenceDate, receivedAt, sentAt sql.NullString
@@ -85,8 +88,17 @@ func (h *Handler) listCorrespondence(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
+	hasMore:=len(records)>limit
+	if hasMore { records=records[:limit] }
 	w.Header().Set("Cache-Control","no-store")
-	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":records,"limit":500})
+	writeOperationsJSON(w,http.StatusOK,map[string]any{"items":records,"limit":limit,"offset":offset,"has_more":hasMore})
+}
+
+func correspondenceListPagination(r *http.Request) (limit,offset int,ok bool) {
+	limit,offset=100,0
+	if raw:=r.URL.Query().Get("limit"); raw!="" { parsed,err:=strconv.Atoi(raw); if err!=nil||parsed<1||parsed>100 { return 0,0,false }; limit=parsed }
+	if raw:=r.URL.Query().Get("offset"); raw!="" { parsed,err:=strconv.Atoi(raw); if err!=nil||parsed<0||parsed>10000 { return 0,0,false }; offset=parsed }
+	return limit,offset,true
 }
 
 func (h *Handler) createCorrespondence(w http.ResponseWriter, r *http.Request) {
