@@ -566,7 +566,11 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	if invalid := f.request(t, f.ketuaID, "/api/v1/organization/periods/"+f.periodID+"/member-change-requests/mine"); invalid.Code != http.StatusNotFound {
 		t.Errorf("active period must not use archived personal-history route: status=%d body=%s", invalid.Code, invalid.Body.String())
 	}
-	if invalid := f.request(t, f.ketuaID, "/api/v1/organization/periods/"+draftPeriodID+"/member-change-requests/mine"); invalid.Code != http.StatusNotFound {
+	var draftPeriodIDForHistory string
+	if err := f.db.QueryRowContext(ctx, "SELECT period_id::text FROM organization.memberships WHERE member_id=$1::uuid", f.outsideID).Scan(&draftPeriodIDForHistory); err != nil {
+		t.Fatalf("lookup draft period for archived personal-history denial: %v", err)
+	}
+	if invalid := f.request(t, f.ketuaID, "/api/v1/organization/periods/"+draftPeriodIDForHistory+"/member-change-requests/mine"); invalid.Code != http.StatusNotFound {
 		t.Errorf("draft period must not use archived personal-history route: status=%d body=%s", invalid.Code, invalid.Body.String())
 	}
 	if invalid := f.request(t, f.ketuaID, "/api/v1/organization/periods/not-a-uuid/member-change-requests/mine"); invalid.Code != http.StatusNotFound {
