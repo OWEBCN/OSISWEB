@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #581 merge `fe64846e0581329889e182ef515608d3f100ed1a` (25 Desember 2026), setelah PR #579 `aad2444f0d64233a1228867e659c1758d6635c4b`. Exact-head CI run `51770095131` SUCCESS 3/3; post-merge push CI run `51804996410` masih berjalan saat snapshot ini ditulis.
+- **Main terakhir diverifikasi:** PR #581 merge `fe64846e0581329889e182ef515608d3f100ed1a` (25 Desember 2026), setelah PR #579 `aad2444f0d64233a1228867e659c1758d6635c4b`. Exact-head CI run `51770095131` SUCCESS 3/3; post-merge push CI run `51804996410` SUCCESS 3/3. Pembaruan backlog dan progress di main juga lulus CI masing-masing: `51805110973` dan `51805117369`, keduanya SUCCESS 3/3.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -81,7 +81,7 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Riwayat histori
 2. Kembangkan M2.5 dari sumber kanonis yang sudah ada; kalender saat ini hanya proyeksi baca-saja awal.
 3. Lanjutkan M2.6, M3, M4, dan M5 secara paralel pada area yang independen, dengan kontrak shared migration/authorization/router tetap diserialisasi.
 4. Pertahankan exact-head CI, review terhadap base terkini, dan post-merge CI sebagai syarat setiap merge.
-5. Verifikasi ulang backlog 600 work-item; angka terakhir yang tercatat adalah 59 PASS dan 541 UNVERIFIED. UNVERIFIED berarti bukti belum lengkap, bukan bug terkonfirmasi.
+5. Verifikasi ulang backlog 600 work-item; angka terakhir yang tercatat adalah 69 PASS dan 531 UNVERIFIED. UNVERIFIED berarti bukti belum lengkap, bukan bug terkonfirmasi.
 
 
 ---
@@ -1675,3 +1675,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Backlog di `main` sekarang 600 item: 69 PASS / 531 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. OWB-193, OWB-194, OWB-199 kini terhitung pada main setelah merge.
 - Batas yang masih terbuka: snapshot belum memasukkan dues/member payment dan bank reconciliation; CSV/Excel/PDF export belum diselesaikan; belum ada bukti snapshot content assertions dengan dataset Cashbook/Budget non-empty; closeout/handover dan production operational readiness belum selesai. Midtrans tetap ditunda.
 - PR #580 tetap closed tanpa merge; perbaikan selector digabung lewat PR #581. Tidak ada klaim bahwa seluruh Finance MVP atau seluruh proyek OWEB selesai.
+
+
+## 25 Desember 2026 — Post-merge CI and documentation CI confirmed
+
+- PR #581 post-merge push CI run `51804996410` completed SUCCESS 3/3 (Go API/database, Web checks, Browser E2E with real Go API + PostgreSQL).
+- Main-branch backlog reconciliation commit CI run `51805110973` completed SUCCESS 3/3; progress snapshot commit CI run `51805117369` completed SUCCESS 3/3.
+- Corrected the forward-looking backlog count in the work plan from the stale historical 59/541 to the verified current 69/531. Historical dated entries remain unchanged as records of their original baselines.
+- PR #582 adds non-empty Cashbook and approved Budget fixture data and asserts exact snapshot totals, currency balance, and Budget vs Actual variance. Its exact-head CI run `51805376255` is pending final Browser E2E at the time of this update; do not merge until it completes successfully.
