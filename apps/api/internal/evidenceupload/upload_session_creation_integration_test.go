@@ -266,4 +266,94 @@ func TestCreateUploadSessionBindsCreatorEvidenceRequestAndPeriod(t *testing.T) {
 	if sessionCount != 1 || createdAuditCount != 1 {
 		t.Fatalf("mismatched binding changed records: sessions=%d successful audit=%d, want 1 each", sessionCount, createdAuditCount)
 	}
+
+	// Prove the real HTTP route loses cleanly when archival already owns the
+	// authoritative period lock. No upload-session row or success audit may leak.
+	db.SetMaxOpenConns(8)
+	closer, err := db.BeginTx(ctx, nil)
+	if err != nil { t.Fatalf("begin close-wins transaction: %v", err) }
+	defer func() { _ = closer.Rollback() }()
+	var closeStatus string
+	if err := closer.QueryRowContext(ctx, `
+		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
+	`, periodID).Scan(&closeStatus); err != nil {
+		t.Fatalf("lock period before upload-session request: %v", err)
+	}
+	if closeStatus != "draft" { t.Fatalf("period status=%q, want draft", closeStatus) }
+
+	raceResponse := make(chan *httptest.ResponseRecorder, 1)
+	go func() { raceResponse <- call(requestA, evidenceA) }()
+	deadline := time.Now().Add(5 * time.Second)
+	writerWaiting := false
+	for time.Now().Before(deadline) {
+		var waiting bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM pg_stat_activity
+				WHERE state='active' AND wait_event_type='Lock'
+				  AND query ILIKE '%SELECT status FROM organization.periods%'
+			)
+		`).Scan(&waiting); err != nil {
+			t.Fatalf("inspect upload-session route lock wait: %v", err)
+		}
+		if waiting { writerWaiting = true; break }
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !writerWaiting { t.Fatal("upload-session HTTP route did not wait for period row lock") }
+	if err := archivePeriodFixtureTx(ctx, closer, periodID); err != nil {
+		t.Fatalf("archive period while upload-session route waits: %v", err)
+	}
+	if err := closer.Commit(); err != nil { t.Fatalf("commit period archival: %v", err) }
+	select {
+	case response := <-raceResponse:
+		if response.Code != http.StatusConflict {
+			t.Fatalf("upload-session route after close won status=%d body=%s, want 409", response.Code, response.Body.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("upload-session route did not resume after archival")
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.fund_request_evidence_upload_sessions
+		WHERE fund_request_id=$1::uuid AND period_id=$2::uuid
+	`, requestA, periodID).Scan(&sessionCount); err != nil {
+		t.Fatalf("count upload sessions after close-wins race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.evidence.upload_session.created'
+		  AND entity_type='finance_evidence_upload_session'
+		  AND entity_id IN (
+			SELECT id FROM finance.fund_request_evidence_upload_sessions
+			WHERE fund_request_id=$2::uuid AND period_id=$3::uuid
+		  )
+	`, creatorID, requestA, periodID).Scan(&createdAuditCount); err != nil {
+		t.Fatalf("count upload-session audits after close-wins race: %v", err)
+	}
+	if sessionCount != 1 || createdAuditCount != 1 {
+		t.Fatalf("close-losing route wrote side effects: sessions=%d audits=%d, want 1 and 1 (pre-existing only)", sessionCount, createdAuditCount)
+	}
+
+
+	// The evidence metadata route must also reject a period already archived,
+	// without creating a metadata row or an audit event.
+	metadataRequest := httptest.NewRequest(http.MethodPost,
+		"/api/v1/operations/periods/"+periodID+"/fund-requests/"+requestB+"/evidence",
+		strings.NewReader(`{"label":"late receipt after close"}`))
+	metadataRequest.AddCookie(&http.Cookie{Name:session.CookieName,Value:"upload-session-creation-integration-session"})
+	metadataResponse:=httptest.NewRecorder()
+	mux.ServeHTTP(metadataResponse,metadataRequest)
+	if metadataResponse.Code!=http.StatusConflict {
+		t.Fatalf("create evidence after period close status=%d body=%s, want 409",metadataResponse.Code,metadataResponse.Body.String())
+	}
+	var evidenceRows,metadataAudits int
+	if err:=db.QueryRowContext(ctx,`
+		SELECT COUNT(*) FROM finance.fund_request_evidence WHERE fund_request_id=$1::uuid AND period_id=$2::uuid
+	`,requestB,periodID).Scan(&evidenceRows);err!=nil{t.Fatalf("count evidence after close: %v",err)}
+	if err:=db.QueryRowContext(ctx,`
+		SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid
+		 AND action='finance.evidence.created' AND entity_type='finance_evidence'
+	`,creatorID).Scan(&metadataAudits);err!=nil{t.Fatalf("count evidence metadata audit after close: %v",err)}
+	if evidenceRows!=1||metadataAudits!=0 {
+		t.Fatalf("closed-period evidence route side effects: rows=%d audits=%d, want 1 pre-existing row and 0 audits",evidenceRows,metadataAudits)
+	}
 }
