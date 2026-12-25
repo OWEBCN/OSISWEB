@@ -98,6 +98,9 @@ BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'finance report versions are retained as financial history';
   END IF;
+  IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
+    RAISE EXCEPTION 'finance report version updates must be valid state transitions';
+  END IF;
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.report_id IS DISTINCT FROM OLD.report_id
      OR NEW.period_id IS DISTINCT FROM OLD.period_id
