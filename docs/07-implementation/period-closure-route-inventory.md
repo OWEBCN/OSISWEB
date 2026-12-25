@@ -1446,9 +1446,9 @@ Earlier sections above record findings at their historical review baselines. The
 - PostgreSQL integration coverage in `finalization_lease_takeover_integration_test.go` verifies the post-archive release denial and successful audited terminal rejection for the exact in-flight lease. This is narrow scanner-completion coverage, not a period-close command or a proof of production database privileges.
 
 
-## Addendum — 26 Desember 2026: Cashbook adjustment route (PR #614 pending CI)
+## Addendum — 26 Desember 2026: Cashbook adjustment route (PR #614 merged)
 
-The new `POST /api/v1/operations/periods/{periodID}/cashbook/adjustments` handler uses the existing `finance.cashbook.adjust` permission and calls `lockWritablePeriod` before inserting its append-only adjustment row. It commits the ledger row and audit event in a serializable transaction; the existing database trigger creates the immutable Cashbook event. The route does not update/delete ledger rows, add a chart of accounts, or introduce a double-entry journal model. PostgreSQL and Browser E2E coverage is part of PR #614 and must pass before this route is considered merged/verified.
+The `POST /api/v1/operations/periods/{periodID}/cashbook/adjustments` handler uses the existing `finance.cashbook.adjust` permission and calls `lockWritablePeriod` before inserting its append-only adjustment row. It commits the ledger row and audit event in a serializable transaction; the existing database trigger creates the immutable Cashbook event. The route does not update/delete ledger rows, add a chart of accounts, or introduce a double-entry journal model. PostgreSQL integration tests cover atomic ledger/event/audit persistence, idempotency, invalid direction/reason, archived-period rejection, and close-vs-adjustment concurrency; Browser E2E verifies the adjustment UI. PR #614 exact-head run `51834427832` and post-merge run `51835170482` both passed 3/3. Merge commit: `4dcdff676113fdd592ff96cdba4bae1c1dc9c7c7`.
 
 
 ## Implementation update — close command
