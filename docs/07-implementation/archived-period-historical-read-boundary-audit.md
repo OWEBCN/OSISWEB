@@ -4,7 +4,7 @@
 **Baseline:** `main` at the PR #229 merge commit `db56305ed4ab10a3ece7299890e49fcc9f3ea1c5`.  
 **Purpose:** distinguish current-period member views from read paths that are structurally period-scoped and may serve archived records. This document does not authorize new access or change runtime behavior.
 
-## Findings
+## Findings (initial audit snapshot; see current-state addendum below)
 
 ### 1. Member history endpoints are active-period views, not archive history
 
@@ -85,3 +85,16 @@ Current source evidence on main:
 - These two history routes are read-only and do not grant general archive browsing, period catalog enumeration, other-member change-request access, review authority, or mutation rights. A broader archive browser still requires per-resource field/privacy review and exact-period authorization tests.
 
 This update supersedes only the historical statement that there is no archived member-history path. It does not supersede the audit's requirement to preserve exact period/member binding, existing permission, no cross-period enumeration, and read-only behavior.
+
+
+## Current-state addendum — PR #638 (26 December 2026)
+
+The original member-history finding above was accurate for its initial audit baseline but is no longer the current implementation state for the three narrow resources below:
+
+- Appointment history: `GET /api/v1/organization/periods/{periodID}/members/{memberID}/appointment-history` accepts an explicitly addressed archived period only when the exact persisted member/membership pair exists; it preserves ended historical appointments. Existing `member.read` authorization is retained.
+- Membership-change history: `GET /api/v1/organization/periods/{periodID}/members/{memberID}/membership-change-history` uses the same exact period/member binding and preserves ended/inactive historical membership events under existing `member.read`.
+- Personal change-request history: `GET /api/v1/organization/periods/{periodID}/member-change-requests/mine` returns only the authenticated submitter's records for that archived period. It does not create an archived review queue or expose other submitters' requests.
+- PR #591 adds bounded pagination (limit 1–100, offset 0–10,000), stable tie-break ordering, exact filtered totals, repeatable-read consistency, and private no-store behavior for appointment/membership-change history.
+- PR #638 reconciles the period-close inventory with these routes and explicitly retains active-only member directory/detail, organization structure, division-placement candidate/lookup, and shared review queue. These remain operational views, not archive browsers.
+
+The remaining boundary is per-resource: this audit does not establish historical organization-structure/division-placement views, every Proker/Finance/correspondence/document archive read, or production authorization. Exact-period scope, existing permissions, submitter/member binding, read-only behavior, and no cross-period enumeration remain mandatory.
