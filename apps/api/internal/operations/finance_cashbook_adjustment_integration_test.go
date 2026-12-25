@@ -243,6 +243,32 @@ func TestCashbookAdjustmentPostingIsAtomicPeriodScopedAndIdempotent(t *testing.T
 			}
 		})
 	}
+	positiveCases := []struct {
+		name string
+		old  string
+		new  string
+	}{
+		{"minimum-amount", `"amount":"25000"`, `"amount":"1"`},
+		{"maximum-account-code", `"account_code":"cash-main"`, `"account_code":"` + strings.Repeat("a", 48) + `"`},
+		{"maximum-category-code", `"category_code":"correction"`, `"category_code":"` + strings.Repeat("c", 48) + `"`},
+		{"maximum-description", `"description":"Penyesuaian saldo kas"`, `"description":"` + strings.Repeat("d", 1400) + `"`},
+		{"maximum-reason", `"reason":"Koreksi berdasarkan berita acara pemeriksaan"`, `"reason":"` + strings.Repeat("r", 500) + `"`},
+		{"maximum-idempotency-key", `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"` + strings.Repeat("k", 120) + `"`},
+		{"lowercase-currency-normalized", `"currency_code":"IDR"`, `"currency_code":"idr"`},
+		{"rfc3339-nanosecond-timestamp", `"occurred_at":"2026-12-26T10:30:00Z"`, `"occurred_at":"2026-12-26T10:30:00.123456789Z"`},
+	}
+	for _, tc := range positiveCases {
+		t.Run("valid_"+tc.name, func(t *testing.T) {
+			payload := strings.Replace(body, tc.old, tc.new, 1)
+			if tc.name != "maximum-idempotency-key" {
+				payload = strings.Replace(payload, `"idempotency_key":"cashbook-adjustment-001"`, `"idempotency_key":"cashbook-adjustment-valid-`+tc.name+`"`, 1)
+			}
+			response := call(periodID, actorID, "finance-cashbook-read-integration-session", payload)
+			if response.Code != http.StatusCreated {
+				t.Fatalf("valid %s status=%d body=%s, want 201", tc.name, response.Code, response.Body.String())
+			}
+		})
+	}
 	var invalidLedgerCount, invalidEventCount, invalidAuditCount int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM finance.cashbook_transactions WHERE period_id=$1::uuid", periodID).Scan(&invalidLedgerCount); err != nil {
 		t.Fatalf("count ledger after invalid adjustment matrix: %v", err)
@@ -256,8 +282,8 @@ func TestCashbookAdjustmentPostingIsAtomicPeriodScopedAndIdempotent(t *testing.T
 	`, actorID).Scan(&invalidAuditCount); err != nil {
 		t.Fatalf("count audit after invalid adjustment matrix: %v", err)
 	}
-	if invalidLedgerCount != 3 || invalidEventCount != 3 || invalidAuditCount != 3 {
-		t.Fatalf("invalid adjustment requests caused side effects ledger/event/audit=%d/%d/%d; want unchanged 3/3/3", invalidLedgerCount, invalidEventCount, invalidAuditCount)
+	if invalidLedgerCount != 11 || invalidEventCount != 11 || invalidAuditCount != 11 {
+		t.Fatalf("invalid adjustment requests caused side effects ledger/event/audit=%d/%d/%d; want 11/11/11", invalidLedgerCount, invalidEventCount, invalidAuditCount)
 	}
 	invalidDirection := strings.Replace(body, `"direction":"out"`, `"direction":"sideways"`, 1)
 	if response := call(periodID, actorID, "finance-cashbook-read-integration-session", invalidDirection); response.Code != http.StatusBadRequest {
