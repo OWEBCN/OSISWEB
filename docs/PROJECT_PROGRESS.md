@@ -1739,3 +1739,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - **Post-merge CI for PR #586:** push run `51812611467` was queued and then observed with all three jobs in progress; final result is not yet verified. Do not describe post-merge CI as passed until all three jobs complete successfully.
 - **Next Finance export gap:** add CSV for immutable versioned report snapshots, with exact decimal preservation, CSV quoting and spreadsheet-formula-injection mitigation, same period/report/version authorization, no-store headers, integration tests, and UI download action. PDF remains browser-native print/save-as-PDF, not server-generated PDF.
 - **Progress boundary:** Finance MVP remains incomplete. Dues policy/workflow, bank reconciliation, closeout/handover, and production operational readiness remain open; Midtrans remains deferred. Backlog last verified at 600 items / 69 PASS / 531 UNVERIFIED; this update does not change that count.
+
+
+## 25 Desember 2026 — PR #587 and post-merge CI follow-up
+
+- **PR #586 post-merge push CI** run `51812611467`: Web checks SUCCESS; Go API/database SUCCESS; Browser E2E is still running at the latest poll (real API browser tests step). This is not yet 3/3.
+- **PR #587 (OPEN):** [versioned Finance report CSV export](https://github.com/OWEBCN/OSISWEB/pull/587), exact head `7c964f4a0072cd23a8cb017d9afb8c269ad49ef7`, exact-head CI run `51812926734`. All three jobs have started; at the latest poll Web dependency install, Go migration, and Browser E2E container initialization were in progress. Do not merge until all three exact-head jobs pass and the PR head is rechecked.
+- PR #587 includes a formula-cell sanitizer that preserves signed decimal number strings, RFC 4180 quoting, exact stored snapshot values, cross-period authorization denial, and a CSV download action per immutable version. The sanitizer's escape handling was corrected before the latest CI head.
