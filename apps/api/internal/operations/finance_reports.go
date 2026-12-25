@@ -233,9 +233,9 @@ func (h *Handler) transitionFinanceReport(w http.ResponseWriter,r *http.Request,
 	var result sql.Result
 	switch next {
 	case "submitted":
-		result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid WHERE id=$1::uuid AND status='draft'`,versionID,actor.ActorUserID)
+		result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid,transition_reason=$3 WHERE id=$1::uuid AND status='draft'`,versionID,actor.ActorUserID,reason)
 	case "reviewed":
-		result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='reviewed',reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid WHERE id=$1::uuid AND status='submitted'`,versionID,actor.ActorUserID)
+		result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='reviewed',reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid,transition_reason=$3 WHERE id=$1::uuid AND status='submitted'`,versionID,actor.ActorUserID,reason)
 	case "revision_required":
 		if oldStatus=="submitted" {
 			result,err=tx.ExecContext(r.Context(),`UPDATE finance.report_versions SET status='revision_required',reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP,last_actor_user_id=$2::uuid,transition_reason=$3 WHERE id=$1::uuid AND status='submitted'`,versionID,actor.ActorUserID,reason)
