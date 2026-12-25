@@ -1475,7 +1475,7 @@ A targeted repository pass inspected the production Go transaction entrypoints r
 
 - `apps/api/cmd/api/main.go` starts the HTTP listener goroutine and graceful shutdown; this source has no scheduled period-bound writer or long-running background worker registration.
 - The evidence scanner is invoked synchronously by the authenticated upload-finalization request path; it is not a separate scanner worker process in the current API entrypoint.
-- `apps/api/cmd/migrate` and `apps/api/cmd/e2e-seed` are separate one-shot CLI entrypoints, not background workers registered by the API process. Their operational invocation permissions and production exclusion still need deployment controls.
+- `apps/api/cmd/migrate` and `apps/api/cmd/e2e-seed` are separate one-shot CLI entrypoints, not background workers registered by the API process. The E2E seeder checks `current_database()` and refuses to write unless the database name ends in `_test`; the migration CLI accepts explicit `up/status/version/down` commands against its configured `DATABASE_URL`. Operational invocation permissions and migration-operator controls still need deployment review.
 - Repository source inspection cannot prove that no external scheduler, manual SQL operator, one-off script, or separately deployed process exists outside the checked-in API entrypoint.
 
 ### Audit disposition
