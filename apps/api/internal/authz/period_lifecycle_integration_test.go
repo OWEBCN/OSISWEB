@@ -3,6 +3,7 @@ package authz
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,6 +35,9 @@ func TestArchivedOrganizationPeriodCannotBeInserted(t *testing.T) {
 			}
 			if err == nil {
 				t.Fatal("database allowed a new period to be inserted directly as archived")
+			}
+			if !strings.Contains(err.Error(), "must be created without archived status") {
+				t.Fatalf("archived INSERT failed for an unexpected reason, not the lifecycle guard: %v", err)
 			}
 
 			var count int
