@@ -22,7 +22,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #611 merge sebagai `662fc81c97b1610abc65fce6773e8788fe743f15` (26 Desember 2026). Exact-head dan post-merge CI PR #611 (`51830982423`, `51832233324`) serta PR #610 (`51830823644`, `51832207443`) seluruhnya SUCCESS 3/3. PR #609 exact-head/post-merge `51830063418`/`51830562145`, PR #608 `51829625307`/`51830285779`, dan PR #607 `51829614937`/`51830264516` juga SUCCESS 3/3.
+- **Main terakhir diverifikasi:** PR #613 merged sebagai `3e1d09d7c514f381df2cfc7235a864805d34422f` (26 Desember 2026). PR #613 hanya mengubah dokumentasi; tidak ada workflow push yang terpicu. Snapshot implementasi sebelumnya tetap PR #611 (`662fc81c97b1610abc65fce6773e8788fe743f15`); exact-head dan post-merge CI PR #611 (`51830982423`, `51832233324`) serta PR #610 (`51830823644`, `51832207443`) seluruhnya SUCCESS 3/3. PR #609 exact-head/post-merge `51830063418`/`51830562145`, PR #608 `51829625307`/`51830285779`, dan PR #607 `51829614937`/`51830264516` juga SUCCESS 3/3.
 - **Tanggal:** 26 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -84,7 +84,7 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Riwayat histori
 
 ## Blocker dan batas kebijakan
 
-- Finance MVP masih memerlukan workflow iuran/dues dengan aturan yang belum ditentukan, Midtrans webhook dan reconciliation, pelaporan, closeout/handover, serta penyelesaian operational readiness. Midtrans checkout/webhook/reconciliation ditunda atas keputusan pengguna dan bukan blocker aktif untuk gelombang ini.
+- Finance MVP masih memerlukan workflow iuran/dues dengan aturan yang belum ditentukan, bank/cash reconciliation (metode dan otoritas belum disetujui), closeout/handover, adjustment journals berpasangan bila kebijakan akuntansi disetujui, archive/retention/hold/destruction, dan penyelesaian operational readiness. Midtrans checkout/webhook/payment reconciliation ditunda atas keputusan pengguna dan bukan blocker aktif.
 - Nominal iuran, cadence, jatuh tempo, pengecualian, denda, dan account catalog tidak boleh diasumsikan.
 - Finance evidence tetap private; batas 5 MB dan PDF/JPG/JPEG/PNG, validasi konten aktual, penolakan file kosong/rusak/mencurigakan, dan security scanning sebelum status safe tetap berlaku.
 - Scanner memakai aktor layanan `finance-evidence-scanner`, bukan akun pengguna palsu; hasil terminal scan harus memiliki audit immutable.
@@ -1952,3 +1952,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Review PR #583–#585 memastikan ekspor sudah tersedia: PR #583 Cashbook Excel/PDF (exact-head `51807172672`, post-merge `51808403154`); PR #584 immutable versioned report snapshot CSV/XLSX (exact-head `51808800883`, post-merge `51809174095`); PR #585 Budget vs Actual XLSX/PDF (exact-head `51809440779`, post-merge `51810609632`). Seluruh enam run SUCCESS 3/3.
 - PR #581 report integration test juga menanam dataset Cashbook dan Budget vs Actual non-empty, lalu memeriksa nilai snapshot yang persis, alur versioning/review/approval, ekspor CSV/XLSX, formula neutralization, no-store, dan cross-period denial. Klaim historis bahwa export atau non-empty snapshot assertions belum tersedia sudah superseded oleh PR #581 dan #583–#585.
 - Finance MVP tetap belum selesai: dues/member payment workflow belum ada karena policy belum disetujui; bank reconciliation belum ditentukan; closeout/handover/adjustment journals, archive/retention/hold/destruction, role-scoped dashboards/notifications, serta production evidence operational gates masih perlu diselesaikan.
+
+
+## 26 Desember 2026 — PR #613 merged; Cashbook adjustment posting in progress
+
+- PR #613 merged sebagai `3e1d09d7c514f381df2cfc7235a864805d34422f`. Memperbarui README, indeks dokumentasi, sumber progres tunggal, dan rekonsiliasi Finance Core. Perubahan dokumentasi saja; tidak ada workflow push yang dipicu.
+- Root `progress.md` tetap tidak ada. `docs/PROJECT_PROGRESS.md` tetap satu-satunya sumber progres resmi.
+- **PR berikutnya (branch `feat/cashbook-adjustment-posting`, belum dibuka):** implementasi `POST /api/v1/operations/periods/{periodID}/cashbook/adjustments` di bawah permission yang sudah ada `finance.cashbook.adjust`. Handler mewajibkan nominal positif, arah, currency, account/category code, deskripsi, alasan, waktu, dan idempotency key; memakai serializable transaction dan period-first lock; ledger row, trigger-generated Cashbook event, serta audit actor/reason ditulis atomik.
+- Halaman Buku Kas memperoleh formulir penyesuaian yang menjelaskan secara eksplisit bahwa ini adalah satu baris Cashbook, bukan double-entry journal. Tidak ada account/category default, chart-of-accounts, threshold persetujuan, role grant produksi, atau asumsi kebijakan baru.
+- PostgreSQL integration test mencakup ledger/event/audit atomik, idempotency, invalid direction/reason, unauthorized/anonymous denial, dan archived-period rejection. Browser E2E mencakup posting penyesuaian melalui UI. Semua masih menunggu exact-head CI; jangan tandai selesai sebelum Web, Go API/database, dan real-API Browser E2E lulus.
+- Period-close runtime tetap tidak boleh diaktifkan sampai trusted Pembina provisioning/provenance, pembuktian Ketua/Pembina close authority, archived-history access boundaries, full cross-package writer/trigger audit, dan production privilege proof selesai. Ordinary protected-role API memang menolak provisioning `pembina`; E2E global Pembina seed hanya ada di database disposable, bukan bukti produksi.
