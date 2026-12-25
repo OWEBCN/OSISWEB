@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `bc64bd3f1118369de1a562e2795b751ac88b26da` (PR #566 documentation reconciliation merged; progress/backlog evidence commits follow).
+- **Main terakhir diverifikasi sebelum pembaruan ini:** `d95b6a92fb545e7de435ba816028ee0738ba42dc` (PR #566 merged; progress/backlog evidence commits follow).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -15,6 +15,10 @@
 - **PR #557:** Fund Request Workspace controls merged; exact-head run `51660276795` dan post-merge run `51661018348` lulus 3/3.
 - **PR #559:** Cashbook Ledger Workspace merged; exact-head run `51661994469` dan post-merge run `51666319902` lulus 3/3.
 - **PR #562:** Budget Plan Workspace controls merged as `e87c33e25012beb06b8e2ad49be2d278cddc2579`; exact-head run `51734774102` and post-merge run `51735469530` passed all 3 jobs (Web, Go API/database, real-API Browser E2E).
+- **PR #565:** Concurrent Fund Request disbursement guard merged as `f6f6eee63c447e4bcdc3382cec069b540e16c6bd`; exact-head run `51736197981` and post-merge run `51736777361` passed all 3 jobs.
+- **PR #566:** Documentation and 600-item backlog reconciliation merged as `bc64bd3f1118369de1a562e2795b751ac88b26da`; exact-head run `51737128073` and post-merge run `51737744909` passed all 3 jobs. Follow-up progress push run `51737867586` also passed all 3 jobs.
+- **Backlog current status:** 600 unique work items; 60 PASS / 540 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. OWB-180 is PASS on the concurrent disbursement regression. UNVERIFIED is not a confirmed defect.
+- **PR #567:** Audit-write failure rollback regression for Fund Request disbursement is OPEN, head `97646e54ad6b0f9146f5adea98e257928c2470e5`, base `d95b6a92fb545e7de435ba816028ee0738ba42dc`. Exact-head CI run `51738426958` is QUEUED; do not merge until all 3 jobs pass.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu dokumen progres; hasil konsolidasi kini dipelihara hanya di `docs/PROJECT_PROGRESS.md` (file root `progress.md` sudah dihapus). Merge historis `9613eb6198004685f3ad458626e5d9d169f08427`.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
@@ -1422,6 +1426,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - The backlog contains 600 unique work-item rows: 60 PASS / 540 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. UNVERIFIED means evidence is incomplete, not a confirmed defect.
 - Root `progress.md` remains absent; `docs/PROJECT_PROGRESS.md` is the sole progress record.
 - No production policy, role grants, provider activation, or infrastructure assumptions were changed.
+
+## 25 Desember 2026 — CI reconciliation and next integrity regression
+
+- Confirmed PR #566 post-merge run `51737744909` and subsequent progress push run `51737867586` are both SUCCESS 3/3: Web, Go API/database, and real-API Browser E2E.
+- PR #567 adds a PostgreSQL-backed failure-injection test for mandatory audit write failure during Fund Request disbursement. It asserts rollback of request status, Cashbook row/event, Fund Request event, and audit event. Exact-head run `51738426958` is queued; merge is gated on all checks passing.
+- Current backlog remains 60 PASS / 540 UNVERIFIED. OWB-183 (failure-injection rollback) remains UNVERIFIED until PR #567 validation is green and merged.
+- Root `progress.md` remains absent; this document remains the sole progress record.
 
 ## 25 Desember 2026 — PR #562/#565 merge dan post-merge validation
 
