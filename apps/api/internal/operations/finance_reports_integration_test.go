@@ -103,4 +103,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if auditCount!=4{t.Fatalf("audit event count=%d, want 4",auditCount)}
 	if _,err:=db.ExecContext(ctx,`UPDATE finance.report_versions SET report_data='{}'::jsonb WHERE id=$1::uuid`,prepared.VersionID);err==nil{t.Fatal("database allowed rewriting immutable report snapshot")}
 	if _,err:=db.ExecContext(ctx,`DELETE FROM finance.report_versions WHERE id=$1::uuid`,prepared.VersionID);err==nil{t.Fatal("database allowed deleting financial report version")}
+	if _,err:=db.ExecContext(ctx,"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid",periodID);err!=nil{t.Fatalf("archive fixture period: %v",err)}
+	archivedWrite:=call(preparer,http.MethodPost,base+"/"+prepared.ReportID+"/versions",`{"change_reason":"Attempt after archive"}`)
+	if archivedWrite.Code!=http.StatusConflict{t.Fatalf("archived-period report write status=%d body=%s, want 409",archivedWrite.Code,archivedWrite.Body.String())}
 }
