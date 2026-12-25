@@ -72,7 +72,7 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Riwayat histori
 2. Kembangkan M2.5 dari sumber kanonis yang sudah ada; kalender saat ini hanya proyeksi baca-saja awal.
 3. Lanjutkan M2.6, M3, M4, dan M5 secara paralel pada area yang independen, dengan kontrak shared migration/authorization/router tetap diserialisasi.
 4. Pertahankan exact-head CI, review terhadap base terkini, dan post-merge CI sebagai syarat setiap merge.
-5. Verifikasi ulang backlog 600 work-item; angka terakhir yang tercatat adalah 53 PASS dan 547 UNVERIFIED. UNVERIFIED berarti bukti belum lengkap, bukan bug terkonfirmasi.
+5. Verifikasi ulang backlog 600 work-item; angka terakhir yang tercatat adalah 59 PASS dan 541 UNVERIFIED. UNVERIFIED berarti bukti belum lengkap, bukan bug terkonfirmasi.
 
 
 ---
@@ -1404,5 +1404,8 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Pernyataan historis sebelum PR #523 yang menyebut Fund Request disbursement tidak membuat Cashbook ledger row kini **superseded**. PR #523 (`23a37a168890283f012492e58c7ab81f091d20a8`) sudah menambahkan transaksi serializable dan period-first: status request, satu Cashbook outflow tertaut, Cashbook event, Fund Request event, dan audit event commit bersama.
 - Source saat ini: `apps/api/internal/operations/finance_fund_request.go#L618-L695`. Integration test: `apps/api/internal/operations/finance_fund_request_disbursement_integration_test.go#L17-L253`, membuktikan tepat satu outflow, sumber/period/currency/actor, event dan audit, serta duplicate sequential request tidak membuat side effect kedua.
 - Exact-head CI run `51734774102` pada PR #562 head `2b3d25ff01cf934ad39b6e9461f16a667b770317` lulus 3/3 dan mencakup Go integration suite serta real-API Browser E2E.
-- Backlog menambahkan PASS untuk OWB-174, OWB-177, OWB-178, dan OWB-182. Total terkini menjadi **53 PASS, 547 UNVERIFIED, 0 BLOCKED/FAILED**. OWB-180 tetap UNVERIFIED karena tes saat ini membuktikan duplicate sequential rejection, belum concurrent race; OWB-183 tetap UNVERIFIED karena fault-injection rollback untuk kegagalan audit/Cashbook event belum dibuktikan.
+- Backlog menambahkan PASS untuk OWB-174, OWB-177, OWB-178, dan OWB-182. Total terkini menjadi **59 PASS, 541 UNVERIFIED, 0 BLOCKED/FAILED**. OWB-180 tetap UNVERIFIED karena tes saat ini membuktikan duplicate sequential rejection, belum concurrent race; OWB-183 tetap UNVERIFIED karena fault-injection rollback untuk kegagalan audit/Cashbook event belum dibuktikan.
 - Ini membuktikan internal ledger posting, bukan transfer bank eksternal. Account-code policy, concurrent duplicate/fault-injection coverage, production role grants, effective DB privileges, backup/restore, private storage/scanner operations, dan release readiness tetap terbuka.
+
+
+- Rekonsiliasi evidence upload/content inspection menambahkan PASS untuk OWB-209, OWB-210, OWB-213, OWB-214, OWB-215, dan OWB-221 berdasarkan byte-level validation, period-first/finalization lease tests, dan ClamAV fail-closed tests. Total terbaru: **59 PASS / 541 UNVERIFIED / 0 BLOCKED/FAILED**.
