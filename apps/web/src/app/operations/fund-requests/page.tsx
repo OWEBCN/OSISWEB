@@ -58,6 +58,8 @@ export default function FundRequestWorkspacePage() {
   const [evidenceOpen, setEvidenceOpen] = useState<Record<string, boolean>>({});
   const [history, setHistory] = useState<Record<string, Event[]>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
+  const [historyOffset, setHistoryOffset] = useState<Record<string, number>>({});
+  const [historyHasMore, setHistoryHasMore] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [busyID, setBusyID] = useState("");
   const [error, setError] = useState("");
@@ -211,13 +213,17 @@ export default function FundRequestWorkspacePage() {
     } catch (e) { setError(message(e)); }
   }
 
+  async function loadHistory(item: Request, offset = historyOffset[item.id] ?? 0) {
+    try {
+      const result = await api<ListResponse<Event>>(periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + "/history?limit=100&offset=" + offset));
+      setHistory((x) => ({ ...x, [item.id]: result.items }));
+      setHistoryOffset((x) => ({ ...x, [item.id]: offset }));
+      setHistoryHasMore((x) => ({ ...x, [item.id]: result.has_more === true }));
+    } catch (e) { setError(message(e)); }
+  }
   async function toggleHistory(item: Request) {
     const open = !historyOpen[item.id]; setHistoryOpen((x) => ({ ...x, [item.id]: open }));
-    if (!open || history[item.id]) return;
-    try {
-      const result = await api<ListResponse<Event>>(periodPath(periodID, "/fund-requests/" + encodeURIComponent(item.id) + "/history"));
-      setHistory((x) => ({ ...x, [item.id]: result.items }));
-    } catch (e) { setError(message(e)); setHistoryOpen((x) => ({ ...x, [item.id]: false })); }
+    if (!open) await loadHistory(item, 0);
   }
   const filteredItems = items.filter((item) => {
     const query = requestSearch.trim().toLocaleLowerCase("id-ID");
@@ -361,7 +367,11 @@ export default function FundRequestWorkspacePage() {
                 </section>)}
 
                 <button type="button" onClick={() => void toggleHistory(item)}>{historyOpen[item.id] ? "Tutup riwayat" : "Riwayat"}</button>
-                {historyOpen[item.id] && (history[item.id] ?? []).map((event) => <p key={event.id}><strong>{event.event_type}</strong> · {new Date(event.created_at).toLocaleString("id-ID")} · {event.reason || "—"}</p>)}
+                {historyOpen[item.id] && <>
+                  <p>Halaman riwayat {Math.floor((historyOffset[item.id] ?? 0) / 100) + 1} · {history[item.id]?.length ?? 0} peristiwa dimuat.</p>
+                  {(history[item.id] ?? []).map((event) => <p key={event.id}><strong>{event.event_type}</strong> · {new Date(event.created_at).toLocaleString("id-ID")} · {event.reason || "—"}</p>)}
+                  <div className="directory-pagination"><button type="button" onClick={() => void loadHistory(item, Math.max(0,(historyOffset[item.id] ?? 0)-100))} disabled={(historyOffset[item.id] ?? 0)===0}>Riwayat sebelumnya</button><button type="button" onClick={() => void loadHistory(item,(historyOffset[item.id] ?? 0)+100)} disabled={!historyHasMore[item.id]}>Riwayat berikutnya</button></div>
+                </>}
               </td>
             </tr>)}
           </tbody></table></div>}
