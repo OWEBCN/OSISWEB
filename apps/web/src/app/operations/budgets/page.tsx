@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 type Period = { id: string; period_code: string; name: string; status: string };
@@ -41,6 +41,8 @@ export default function BudgetWorkspacePage() {
   const [scopeLookupLoading, setScopeLookupLoading] = useState(false);
   const [scopeLookupError, setScopeLookupError] = useState("");
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [plansLoading, setPlansLoading] = useState(false);
+  const planLoadSequence = useRef(0);
   const [planID, setPlanID] = useState("");
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [revisionID, setRevisionID] = useState("");
@@ -55,6 +57,52 @@ export default function BudgetWorkspacePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [planSearch, setPlanSearch] = useState("");
+  const [planScopeFilter, setPlanScopeFilter] = useState("all");
+  const [planStatusFilter, setPlanStatusFilter] = useState("all");
+  const [planSort, setPlanSort] = useState("title_asc");
+  const visiblePlans = plans.filter((plan) => {
+    const query = planSearch.trim().toLocaleLowerCase("id-ID");
+    const matchesSearch = !query || [plan.title, plan.plan_key, plan.description, plan.scope_type,
+      plan.latest_status, labels[plan.latest_status] ?? plan.latest_status]
+      .some((value) => value.toLocaleLowerCase("id-ID").includes(query));
+    return matchesSearch && (planScopeFilter === "all" || plan.scope_type === planScopeFilter) &&
+      (planStatusFilter === "all" || plan.latest_status === planStatusFilter);
+  }).sort((a, b) => {
+    if (planSort === "title_desc") return b.title.localeCompare(a.title, "id-ID") || a.plan_key.localeCompare(b.plan_key) || a.id.localeCompare(b.id);
+    if (planSort === "revision_desc") return b.latest_revision - a.latest_revision || a.plan_key.localeCompare(b.plan_key) || a.id.localeCompare(b.id);
+    if (planSort === "revision_asc") return a.latest_revision - b.latest_revision || a.plan_key.localeCompare(b.plan_key) || a.id.localeCompare(b.id);
+    return a.title.localeCompare(b.title, "id-ID") || a.plan_key.localeCompare(b.plan_key) || a.id.localeCompare(b.id);
+  });
+  const hasPlanFilters = planSearch.trim() !== "" || planScopeFilter !== "all" || planStatusFilter !== "all";
+  const planStatusCounts = plans.reduce<Record<string, number>>((counts, plan) => {
+    counts[plan.latest_status] = (counts[plan.latest_status] ?? 0) + 1;
+    return counts;
+  }, {});
+  const planScopeCounts = plans.reduce<Record<string, number>>((counts, plan) => {
+    counts[plan.scope_type] = (counts[plan.scope_type] ?? 0) + 1;
+    return counts;
+  }, {});
+  function resetPlanFilters() {
+    setPlanSearch(""); setPlanScopeFilter("all"); setPlanStatusFilter("all"); setPlanSort("title_asc");
+  }
+  function exportPlansCSV() {
+    const fields = ["Kunci anggaran", "Nama anggaran", "Deskripsi", "Cakupan", "Revisi terakhir", "Status"];
+    const cell = (value: string | number) => {
+      let text = String(value ?? "");
+      if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const rows = visiblePlans.map((plan) => [
+      plan.plan_key, plan.title, plan.description, plan.scope_type, plan.latest_revision,
+      labels[plan.latest_status] ?? plan.latest_status,
+    ]);
+    const csv = "\uFEFF" + [fields, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "daftar-anggaran.csv";
+    document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+  }
+
   const selectedPlan = useMemo(() => plans.find((x) => x.id === planID), [plans, planID]);
   const selectedRevision = useMemo(() => revisions.find((x) => x.id === revisionID), [revisions, revisionID]);
   const selectedPeriod = useMemo(() => periods.find((x) => x.id === periodID), [periods, periodID]);
@@ -87,11 +135,20 @@ export default function BudgetWorkspacePage() {
     }
   }, []);
   const loadPlans = useCallback(async (target: string) => {
-    if (!target) { setPlans([]); setPlanID(""); return; }
+    const sequence = ++planLoadSequence.current;
+    if (!target) { setPlans([]); setPlanID(""); setPlansLoading(false); return; }
+    setPlansLoading(true);
     try {
       const result = await api<ListResponse<Plan>>(path(target, "/budgets"));
-      setPlans(result.items); setPlanID((current) => result.items.some((p) => p.id === current) ? current : result.items[0]?.id ?? "");
-    } catch (e) { setPlans([]); setPlanID(""); setError(message(e)); }
+      if (sequence === planLoadSequence.current) {
+        setPlans(result.items);
+        setPlanID((current) => result.items.some((p) => p.id === current) ? current : result.items[0]?.id ?? "");
+      }
+    } catch (e) {
+      if (sequence === planLoadSequence.current) { setPlans([]); setPlanID(""); setError(message(e)); }
+    } finally {
+      if (sequence === planLoadSequence.current) setPlansLoading(false);
+    }
   }, []);
   const loadRevision = useCallback(async (targetPeriod: string, targetPlan: string) => {
     if (!targetPeriod || !targetPlan) { setRevisions([]); setRevisionID(""); setLines([]); setEvents([]); return; }
@@ -112,7 +169,7 @@ export default function BudgetWorkspacePage() {
   }, []);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
   useEffect(() => { void loadScopeOptions(periodID); }, [periodID, loadScopeOptions]);
-  useEffect(() => { setPlanID(""); setRevisionID(""); setLines([]); setEvents([]); void loadPlans(periodID); }, [periodID, loadPlans]);
+  useEffect(() => { setPlanID(""); setRevisionID(""); setLines([]); setEvents([]); setPlanSearch(""); setPlanScopeFilter("all"); setPlanStatusFilter("all"); setPlanSort("title_asc"); void loadPlans(periodID); }, [periodID, loadPlans]);
   useEffect(() => { setRevisionID(""); void loadRevision(periodID, planID); }, [periodID, planID, loadRevision]);
   useEffect(() => { void loadDetails(periodID, revisionID); }, [periodID, revisionID, loadDetails]);
 
@@ -177,8 +234,20 @@ export default function BudgetWorkspacePage() {
           <label htmlFor="budget-currency">Mata uang (kode ISO)</label><input id="budget-currency" minLength={3} maxLength={3} required value={planDraft.currency_code} onChange={(e) => setPlanDraft((x) => ({ ...x, currency_code: e.target.value.toUpperCase() }))} />
           <button type="submit" disabled={busy}>Buat anggaran</button>
         </form></section>}
-        {periodID && <section className="member-detail-section"><div className="directory-pagination"><h2>Daftar anggaran</h2><button type="button" onClick={() => void loadPlans(periodID)}>Muat ulang</button></div>
-          {plans.length === 0 ? <p>Belum ada anggaran atau akun tidak memiliki akses baca.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Anggaran</th><th>Scope</th><th>Revisi</th><th>Status</th></tr></thead><tbody>{plans.map((p) => <tr key={p.id}><td><button type="button" onClick={() => setPlanID(p.id)}>{p.title}</button><br /><small>{p.plan_key}</small></td><td>{p.scope_type}</td><td>{p.latest_revision}</td><td>{labels[p.latest_status] ?? p.latest_status}</td></tr>)}</tbody></table></div>}
+        {periodID && <section className="member-detail-section"><div className="directory-pagination"><h2>Daftar anggaran</h2><button type="button" onClick={() => void loadPlans(periodID)} disabled={plansLoading}>{plansLoading ? "Memuat…" : "Muat ulang"}</button></div>
+          <div className="directory-summary" aria-label="Ringkasan daftar anggaran">
+            <p>Total dimuat: <strong>{plans.length}</strong> · Ditampilkan: <strong>{visiblePlans.length}</strong></p>
+            <p>Cakupan · Organisasi {planScopeCounts.organization ?? 0} · Divisi {planScopeCounts.division ?? 0} · Proker {planScopeCounts.proker ?? 0}</p>
+            <p>Status · Draft {planStatusCounts.draft ?? 0} · Diajukan {planStatusCounts.submitted ?? 0} · Disetujui {planStatusCounts.approved ?? 0} · Ditolak {planStatusCounts.rejected ?? 0} · Perlu revisi {planStatusCounts.revision_required ?? 0}</p>
+          </div>
+          <div className="auth-form" aria-label="Filter daftar anggaran">
+            <label htmlFor="budget-plan-search">Cari anggaran</label><input id="budget-plan-search" value={planSearch} onChange={(e) => setPlanSearch(e.target.value)} />
+            <label htmlFor="budget-plan-scope-filter">Cakupan anggaran</label><select id="budget-plan-scope-filter" value={planScopeFilter} onChange={(e) => setPlanScopeFilter(e.target.value)}><option value="all">Semua cakupan</option><option value="organization">Organisasi</option><option value="division">Divisi</option><option value="proker">Proker</option></select>
+            <label htmlFor="budget-plan-status-filter">Status anggaran</label><select id="budget-plan-status-filter" value={planStatusFilter} onChange={(e) => setPlanStatusFilter(e.target.value)}><option value="all">Semua status</option><option value="draft">Draft</option><option value="submitted">Diajukan</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option><option value="revision_required">Perlu revisi</option></select>
+            <label htmlFor="budget-plan-sort">Urutkan</label><select id="budget-plan-sort" value={planSort} onChange={(e) => setPlanSort(e.target.value)}><option value="title_asc">Nama A–Z</option><option value="title_desc">Nama Z–A</option><option value="revision_desc">Revisi terbaru</option><option value="revision_asc">Revisi terlama</option></select>
+            <div><button type="button" onClick={resetPlanFilters}>Reset filter</button><button type="button" onClick={exportPlansCSV} disabled={visiblePlans.length === 0}>Ekspor CSV ({visiblePlans.length})</button></div>
+          </div>
+          {plansLoading ? <p role="status">Memuat daftar anggaran…</p> : plans.length === 0 && !hasPlanFilters ? <p>Belum ada anggaran atau akun tidak memiliki akses baca.</p> : visiblePlans.length === 0 ? <p>Tidak ada anggaran yang cocok dengan filter.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Anggaran</th><th>Scope</th><th>Revisi</th><th>Status</th></tr></thead><tbody>{visiblePlans.map((p) => <tr key={p.id}><td><button type="button" onClick={() => setPlanID(p.id)}>{p.title}</button><br /><small>{p.plan_key}</small></td><td>{p.scope_type}</td><td>{p.latest_revision}</td><td>{labels[p.latest_status] ?? p.latest_status}</td></tr>)}</tbody></table></div>}
         </section>}
         {selectedPlan && <section className="member-detail-section"><h2>{selectedPlan.title}</h2><p>{selectedPlan.description}</p><label htmlFor="budget-revision">Revisi</label><select id="budget-revision" value={revisionID} onChange={(e) => setRevisionID(e.target.value)}>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.revision_number} · {labels[r.status] ?? r.status} · {r.currency_code}</option>)}</select>
           {selectedRevision && <p>Status: <strong>{labels[selectedRevision.status] ?? selectedRevision.status}</strong> · Mata uang: {selectedRevision.currency_code}</p>}
