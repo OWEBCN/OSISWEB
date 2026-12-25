@@ -18,7 +18,7 @@ func TestArchivedOrganizationPeriodCannotBeInserted(t *testing.T) {
 			name = "with forged closure metadata"
 		}
 		t.Run(name, func(t *testing.T) {
-			code := fmt.Sprintf("period_insert_archived_%t_%d", withMetadata, time.Now().UnixNano())
+			code := fmt.Sprintf("pi_%t_%d", withMetadata, time.Now().UnixNano())
 			var err error
 			if withMetadata {
 				_, err = f.db.ExecContext(ctx, `
