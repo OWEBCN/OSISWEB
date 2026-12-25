@@ -19,6 +19,7 @@
 - **PR #566:** Documentation and 600-item backlog reconciliation merged as `bc64bd3f1118369de1a562e2795b751ac88b26da`; exact-head run `51737128073` and post-merge run `51737744909` passed all 3 jobs. Follow-up progress push run `51737867586` also passed all 3 jobs.
 - **Backlog current status:** 600 unique work items; 60 PASS / 540 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. OWB-180 is PASS on the concurrent disbursement regression. UNVERIFIED is not a confirmed defect.
 - **PR #567:** Audit-write failure rollback regression for Fund Request disbursement MERGED as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`. Exact-head CI run `51738712051` passed 3/3 (Web, Go API/database, real-API Browser E2E); post-merge push run `51739840988` is IN PROGRESS. OWB-183 remains UNVERIFIED until post-merge validation is green and the backlog evidence is reconciled.
+- **PR #568:** Additional PostgreSQL failure-injection regression for failure of the database-generated Cashbook event insert is OPEN, head `1217b932eabcbf79c546fdcc9764a5e77d5fd621`, base `31ba9b723db19546cd413023f9b7d0bc6c5234a2`. Exact-head CI run `51740267757` is QUEUED; do not merge until all 3 jobs pass.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu dokumen progres; hasil konsolidasi kini dipelihara hanya di `docs/PROJECT_PROGRESS.md` (file root `progress.md` sudah dihapus). Merge historis `9613eb6198004685f3ad458626e5d9d169f08427`.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
@@ -1441,3 +1442,8 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #562 Budget Plan Workspace merged sebagai `e87c33e25012beb06b8e2ad49be2d278cddc2579`. Exact-head CI `51734774102` dan post-merge CI `51735469530` keduanya SUCCESS 3/3 (Web, Go API/database, Browser E2E).
 - PR #565 concurrent Fund Request disbursement regression merged sebagai `f6f6eee63c447e4bcdc3382cec069b540e16c6bd`. Exact-head CI `51736197981` SUCCESS 3/3. Post-merge CI `51736777361` masih berjalan pada saat pencatatan; OWB-180 tetap UNVERIFIED sampai post-merge CI lulus.
 - PR #564 audit docs ditutup sebagai superseded karena main maju ketika PR #565 merged. Perubahan dokumentasi yang sama dipindahkan ke branch baru berbasis main terbaru untuk menghindari stale base.
+## 25 Desember 2026 — PR #568: Cashbook event failure rollback regression
+
+- PR #568 adds a PostgreSQL trigger-based failure injection on `finance.cashbook_events` during Fund Request disbursement. It asserts HTTP 503 and zero persisted Fund Request status transition, Cashbook transaction/event, Fund Request disbursement event, and audit event.
+- The test removes its temporary trigger/function before running the existing audit-failure, concurrency, and duplicate-disbursement assertions. It changes tests only; no runtime, schema, permission, production grant, or Finance policy changes.
+- Exact-head CI run `51740267757` is queued on head `1217b932eabcbf79c546fdcc9764a5e77d5fd621`; merge is gated on all three CI jobs passing.
