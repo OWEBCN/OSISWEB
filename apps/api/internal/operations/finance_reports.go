@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
@@ -33,6 +34,8 @@ func (h *Handler) listFinanceReports(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
+	limit,offset,valid:=financeReportListPagination(r)
+	if !valid { writeOperationsError(w,http.StatusBadRequest); return }
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT r.id::text,r.report_key,r.title,r.created_at::text,
 		       v.id::text,v.version_number,v.status,v.created_at::text
@@ -45,11 +48,11 @@ func (h *Handler) listFinanceReports(w http.ResponseWriter, r *http.Request) {
 		) v ON TRUE
 		WHERE r.period_id=$1::uuid
 		ORDER BY r.created_at DESC,r.id
-		LIMIT 200
-	`, scope.PeriodID)
+		LIMIT $2 OFFSET $3
+	`, scope.PeriodID,limit+1,offset)
 	if err != nil { writeOperationsError(w,http.StatusServiceUnavailable); return }
 	defer rows.Close()
-	items:=make([]map[string]any,0)
+	items:=make([]map[string]any,0,limit+1)
 	for rows.Next() {
 		var id,key,title,created string
 		var versionID,status,versionCreated sql.NullString
@@ -60,7 +63,16 @@ func (h *Handler) listFinanceReports(w http.ResponseWriter, r *http.Request) {
 		items=append(items,item)
 	}
 	if rows.Err()!=nil { writeOperationsError(w,503);return }
-	writeOperationsJSON(w,200,map[string]any{"period_id":scope.PeriodID,"items":items,"limit":200})
+	hasMore:=len(items)>limit
+	if hasMore { items=items[:limit] }
+	writeOperationsJSON(w,200,map[string]any{"period_id":scope.PeriodID,"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
+}
+
+func financeReportListPagination(r *http.Request) (limit,offset int,ok bool) {
+	limit,offset=100,0
+	if raw:=r.URL.Query().Get("limit");raw!="" { parsed,err:=strconv.Atoi(raw);if err!=nil||parsed<1||parsed>100{return 0,0,false};limit=parsed }
+	if raw:=r.URL.Query().Get("offset");raw!="" { parsed,err:=strconv.Atoi(raw);if err!=nil||parsed<0||parsed>10000{return 0,0,false};offset=parsed }
+	return limit,offset,true
 }
 
 func (h *Handler) listFinanceReportVersions(w http.ResponseWriter,r *http.Request) {
