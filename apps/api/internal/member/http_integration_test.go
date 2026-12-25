@@ -555,7 +555,7 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 		t.Fatalf("archived personal history must include only the authenticated submitter's requests: status=%d body=%s", mine.Code, mine.Body.String())
 	}
 	if mine.Header().Get("Cache-Control") != "no-store" || mine.Header().Get("Pragma") != "no-cache" ||
-		!strings.Contains(mine.Body.String(), '"total":1') {
+		!strings.Contains(mine.Body.String(), "\"total\":1") {
 		t.Fatalf("archived personal history headers/total invalid: headers=%v body=%s", mine.Header(), mine.Body.String())
 	}
 	otherMine := f.request(t, f.pembinaID, minePath)
