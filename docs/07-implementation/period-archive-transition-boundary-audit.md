@@ -2,7 +2,13 @@
 
 **Date:** 23 December 2026  
 **Scope:** checked-in period schema, archive-finality migration, API route registration, and existing closure authorization policy.  
-**Status:** bounded source audit; documentation only. No runtime behavior or authority changes.
+**Status:** historical bounded source audit; superseded where noted below by merged PR #616 and PR #618. No new runtime behavior or authority changes are introduced by this document update.
+
+## Superseding implementation evidence — 26 December 2026
+
+- PR #616 implements the authenticated one-way close command, immutable `closed_at`/`closed_by`, the dedicated `organization.period.close` permission for Ketua OSIS/Pembina, atomic closure audit, and period-first close transaction.
+- PR #618 adds migration `00058_require_active_period_for_archival.sql`, requiring `OLD.status='active'` for any database transition to `archived`, even if a direct SQL statement supplies both closure metadata fields. PostgreSQL integration coverage verifies a rejected draft archival leaves the draft unchanged; exact-head CI run `51841492502` passed 3/3.
+- The old findings below that say `closed_at`/`closed_by`, an authenticated close command, or an active-only transition guard do not exist are historical facts from 23 December and are superseded. The remaining unresolved boundaries are complete writer/background-process inventory, actual production DB principal privileges/ownership, and retention eligibility for legacy archived rows whose close timestamp remains unknown.
 
 ## Verified source facts
 
