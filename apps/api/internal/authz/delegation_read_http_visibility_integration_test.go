@@ -96,8 +96,7 @@ func TestDelegationHistoryHTTPHidesRecordsFromNonParticipantsAndPreservesClosedP
 
 	// Archiving the period must not erase the immutable history record. The
 	// read/export projection derives period_closed from persisted period state.
-	if _, err := f.db.ExecContext(ctx,
-		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+	if err := archivePeriodFixture(ctx, f.db, executive.periodID); err != nil {
 		t.Fatalf("archive test grant period: %v", err)
 	}
 
