@@ -698,7 +698,7 @@ test("real API renders fund request budget picker with manual ID fallback and no
   await signIn(page, approverUsername);
   await page.goto("/operations/fund-requests");
   await expect(page.getByRole("heading", { name: "Permintaan Dana", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("Periode", { exact: true })).toBeVisible();
   await expect(page.getByLabel("ID revisi anggaran disetujui")).toBeVisible();
   await expect(page.getByLabel("ID baris anggaran")).toBeVisible();
   await expect(page.getByLabel("Nominal (integer)")).toHaveValue("");
@@ -1088,7 +1088,7 @@ test("real API renders the cashbook report and exports CSV for an authorized per
 
   await page.goto("/operations/finance/reports");
   await expect(page.getByRole("heading", { name: "Laporan Buku Kas" })).toBeVisible();
-  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("Periode", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Dari tanggal")).toBeVisible();
   await expect(page.getByLabel("Sampai tanggal")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ringkasan" })).toBeVisible();
@@ -1175,7 +1175,7 @@ test("real API renders the versioned Finance report workflow for an authorized p
   await signIn(page, approverUsername);
   await page.goto("/operations/finance/report-workflow");
   await expect(page.getByRole("heading", { name: "Workflow Laporan Keuangan" })).toBeVisible();
-  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("Periode", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Daftar laporan" })).toBeVisible();
   await expect(page.getByText("Belum ada laporan pada periode ini.")).toBeVisible();
 });
