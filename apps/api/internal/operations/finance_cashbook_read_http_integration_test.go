@@ -77,6 +77,17 @@ func TestCashbookListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
 	`, periodID, now.Add(time.Minute), "cb_read_high_precision_"+suffix, ownerID).Scan(&highPrecisionID); err != nil {
 		t.Fatalf("create high-precision cashbook income fixture: %v", err)
 	}
+	var foreignCurrencyID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'income','in',7000,'EUR','cash-main','donation',
+			'Same account, separate currency', $2, $3, $4::uuid)
+		RETURNING id::text
+	`, periodID, now.Add(2*time.Minute), "cb_read_eur_"+suffix, ownerID).Scan(&foreignCurrencyID); err != nil {
+		t.Fatalf("create foreign-currency cashbook fixture: %v", err)
+	}
 	// More than one page of older entries proves that paging reaches the full
 	// period ledger without changing balances in the existing cash account.
 	for i := 0; i < 101; i++ {
@@ -173,12 +184,14 @@ func TestCashbookListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
 		t.Fatalf("decode cashbook list: %v", err)
 	}
 	if len(listPayload.Items) != 100 || listPayload.Limit != 100 || listPayload.Offset != 0 || !listPayload.HasMore ||
-		listPayload.Items[0].ID != highPrecisionID ||
-		listPayload.Items[0].Amount != "9007199254740993" || listPayload.Items[0].RunningBalance != "9007199254740993" ||
-		listPayload.Items[1].ID != secondID || listPayload.Items[1].Amount != "200" || listPayload.Items[1].RunningBalance != "300" ||
-		listPayload.Items[2].ID != firstID || listPayload.Items[2].Amount != "100" ||
-		listPayload.Items[2].RunningBalance != "100" {
-		t.Fatalf("first cashbook page=%+v, want 100 stable rows, more=true, and exact BIGINT values", listPayload)
+		listPayload.Items[0].ID != foreignCurrencyID || listPayload.Items[0].Amount != "7000" ||
+		listPayload.Items[0].RunningBalance != "7000" || listPayload.Items[0].CurrencyCode != "EUR" ||
+		listPayload.Items[1].ID != highPrecisionID ||
+		listPayload.Items[1].Amount != "9007199254740993" || listPayload.Items[1].RunningBalance != "9007199254740993" ||
+		listPayload.Items[2].ID != secondID || listPayload.Items[2].Amount != "200" || listPayload.Items[2].RunningBalance != "300" ||
+		listPayload.Items[3].ID != firstID || listPayload.Items[3].Amount != "100" ||
+		listPayload.Items[3].RunningBalance != "100" {
+		t.Fatalf("first cashbook page=%+v, want separate EUR/IDR running balances, stable rows, and exact BIGINT values", listPayload)
 	}
 	if strings.Contains(listed.Body.String(), unrelatedID) {
 		t.Fatalf("cashbook list leaked unrelated-period transaction ID: %s", listed.Body.String())
@@ -196,8 +209,8 @@ func TestCashbookListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
 	if err := json.Unmarshal(secondPage.Body.Bytes(), &secondPagePayload); err != nil {
 		t.Fatalf("decode second cashbook page: %v", err)
 	}
-	if len(secondPagePayload.Items) != 4 || secondPagePayload.Limit != 100 || secondPagePayload.Offset != 100 || secondPagePayload.HasMore {
-		t.Fatalf("second cashbook page=%+v, want remaining four rows and has_more=false", secondPagePayload)
+	if len(secondPagePayload.Items) != 5 || secondPagePayload.Limit != 100 || secondPagePayload.Offset != 100 || secondPagePayload.HasMore {
+		t.Fatalf("second cashbook page=%+v, want remaining five rows and has_more=false", secondPagePayload)
 	}
 	seen := map[string]bool{}
 	for _, item := range listPayload.Items { seen[item.ID] = true }
