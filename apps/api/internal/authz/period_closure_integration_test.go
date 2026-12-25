@@ -101,6 +101,14 @@ func TestPeriodClosureRejectsUnauthorizedAndNonActivePeriods(t *testing.T) {
 	`, otherUser).Scan(&otherID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id, permission_id)
+		SELECT $1::uuid, id FROM access.permissions WHERE permission_code=$2
+		ON CONFLICT DO NOTHING
+	`, f.roleID, PermissionOrganizationPeriodClose); err != nil {
+		t.Fatal(err)
+	}
+	f.assign(t, ScopePeriod, draftID, "")
 	service, err := NewAssignmentService(f.db, f.service)
 	if err != nil {
 		t.Fatal(err)
@@ -108,8 +116,8 @@ func TestPeriodClosureRejectsUnauthorizedAndNonActivePeriods(t *testing.T) {
 	if _, err := service.ClosePeriod(ctx, otherID, activeID); !errors.Is(err, ErrPeriodCloseDenied) {
 		t.Fatalf("unauthorized closure error=%v, want ErrPeriodCloseDenied", err)
 	}
-	if _, err := service.ClosePeriod(ctx, f.userID, draftID); !errors.Is(err, ErrPeriodCloseDenied) {
-		t.Fatalf("unprivileged draft closure error=%v, want ErrPeriodCloseDenied", err)
+	if _, err := service.ClosePeriod(ctx, f.userID, draftID); !errors.Is(err, ErrPeriodNotActive) {
+		t.Fatalf("authorized draft closure error=%v, want ErrPeriodNotActive", err)
 	}
 	var status string
 	if err := f.db.QueryRowContext(ctx, "SELECT status FROM organization.periods WHERE id=$1::uuid", activeID).Scan(&status); err != nil {
