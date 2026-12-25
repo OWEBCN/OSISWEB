@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -32,8 +34,12 @@ func (h *Handler) exportFinanceReportVersionXLSX(w http.ResponseWriter, r *http.
 		INNER JOIN finance.reports r ON r.id=v.report_id AND r.period_id=v.period_id
 		WHERE r.id=$1::uuid AND v.id=$2::uuid AND v.period_id=$3::uuid
 	`, reportID, versionID, scope.PeriodID).Scan(&raw)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeOperationsError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -61,6 +67,7 @@ func (h *Handler) exportFinanceReportVersionXLSX(w http.ResponseWriter, r *http.
 }
 
 func flattenFinanceReportSnapshot(rows *[][]string, path string, value any) {
+	if len(*rows) > maxCashbookReportExportRows { return }
 	switch item := value.(type) {
 	case map[string]any:
 		keys := make([]string, 0, len(item))
