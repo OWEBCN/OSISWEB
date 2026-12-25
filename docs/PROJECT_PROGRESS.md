@@ -1891,3 +1891,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Promoted **OWB-224** and **OWB-240** to PASS after reviewing the private download handler, PostgreSQL HTTP integration tests, cross-period scope tests, and write-once object reconciliation. Evidence confirms clean-only short-lived private download URLs, exact period/request/evidence/version binding, fresh authorization after revocation, no-store and safe headers, issuance audit, denial without capability leakage, and byte-for-byte verification before accepting a write retry.
 - Exact-head PR #597 CI run `51819507934` passed 3/3; post-merge run `51820079707` passed 3/3.
 - Recounted 600 unique backlog table rows: **78 PASS / 522 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**. These are source/test evidence only; they do not establish production R2 credentials/CORS/bucket policy, scanner deployment, object inventory/cleanup operations, or production DB grants.
+
+
+## 26 Desember 2026 — private download scope acceptance review
+
+- Promoted **OWB-235** to PASS. The private evidence download handler requires a freshly authenticated exact period scope and joins the selected version to the exact evidence item, Fund Request, and period before generating a signed URL for the server-held object ID. PostgreSQL HTTP tests verify cross-period substitution denial, clean-only access, current actor audit identity, and permission-revocation denial without issuing another URL/audit.
+- Recounted 600 unique backlog rows: **79 PASS / 521 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**. This is a narrowly scoped authorization proof, not production object-store or hosting verification.
