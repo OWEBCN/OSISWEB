@@ -1,0 +1,144 @@
+package operations
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
+)
+
+func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t *testing.T) {
+	db:=openPeriodLockIntegrationDB(t)
+	ctx:=context.Background()
+	suffix:=fmt.Sprintf("%d",time.Now().UnixNano())
+	createUser:=func(prefix string)string{
+		t.Helper();var id string
+		if err:=db.QueryRowContext(ctx,`INSERT INTO identity.users(username,password_hash,status) VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text`,prefix+"_"+suffix).Scan(&id);err!=nil{t.Fatalf("create user: %v",err)}
+		return id
+	}
+	preparer:=createUser("finance_report_preparer")
+	reviewer:=createUser("finance_report_reviewer")
+	pembina:=createUser("finance_report_pembina")
+	otherReader:=createUser("finance_report_other_reader")
+	periodID:=createPeriodLockFixture(t,db,"draft")
+	otherPeriodID:=createPeriodLockFixture(t,db,"draft")
+
+	permissionCodes:=[]string{"finance.report.read","finance.report.prepare","finance.report.review","finance.report.approve","finance.budget.read","finance.cashbook.read"}
+	permissionIDs:=map[string]string{}
+	for _,code:=range permissionCodes{
+		var id string
+		if err:=db.QueryRowContext(ctx,`SELECT id::text FROM access.permissions WHERE permission_code=$1`,code).Scan(&id);err!=nil{t.Fatalf("resolve %s: %v",code,err)}
+		permissionIDs[code]=id
+	}
+	grant:=func(userID,roleCode string,codes ...string){
+		t.Helper();var roleID string
+		if err:=db.QueryRowContext(ctx,`INSERT INTO access.roles(role_code,name) VALUES($1,'Finance report workflow integration role') RETURNING id::text`,roleCode+"_"+suffix).Scan(&roleID);err!=nil{t.Fatalf("create %s role: %v",roleCode,err)}
+		for _,code:=range codes{
+			if _,err:=db.ExecContext(ctx,`INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)`,roleID,permissionIDs[code]);err!=nil{t.Fatalf("grant test-only %s: %v",code,err)}
+		}
+		if _,err:=db.ExecContext(ctx,`INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id) VALUES($1::uuid,$2::uuid,'period',$3::uuid)`,userID,roleID,periodID);err!=nil{t.Fatalf("assign %s: %v",roleCode,err)}
+	}
+	grant(preparer,"finance_report_prepare","finance.report.read","finance.report.prepare","finance.report.review","finance.budget.read","finance.cashbook.read")
+	grant(reviewer,"finance_report_review","finance.report.read","finance.report.review","finance.report.approve")
+	grant(pembina,"finance_report_approve","finance.report.read","finance.report.approve")
+	var otherRoleID string
+	if err:=db.QueryRowContext(ctx,`INSERT INTO access.roles(role_code,name) VALUES($1,'Finance report other-period read role') RETURNING id::text`,"finance_report_other_read_"+suffix).Scan(&otherRoleID);err!=nil{t.Fatalf("create other-period role: %v",err)}
+	if _,err:=db.ExecContext(ctx,`INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)`,otherRoleID,permissionIDs["finance.report.read"]);err!=nil{t.Fatalf("grant other-period read permission: %v",err)}
+	if _,err:=db.ExecContext(ctx,`INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id) VALUES($1::uuid,$2::uuid,'period',$3::uuid)`,otherReader,otherRoleID,otherPeriodID);err!=nil{t.Fatalf("assign other-period read permission: %v",err)}
+
+	call:=func(userID,method,path,payload string)*httptest.ResponseRecorder{
+		t.Helper()
+		h,err:=NewHandler(db,cashbookReadIntegrationSession{userID:userID},authz.NewService(db),func(next http.Handler)http.Handler{return next})
+		if err!=nil{t.Fatalf("create handler: %v",err)}
+		mux:=http.NewServeMux();h.Register(mux)
+		req:=httptest.NewRequest(method,path,strings.NewReader(payload));req.Header.Set("Content-Type","application/json")
+		req.AddCookie(&http.Cookie{Name:session.CookieName,Value:"finance-cashbook-read-integration-session"})
+		res:=httptest.NewRecorder();mux.ServeHTTP(res,req);return res
+	}
+	base:="/api/v1/operations/periods/"+periodID+"/finance-reports"
+	periodCatalog:=call(preparer,http.MethodGet,"/api/v1/operations/finance/periods?permission=finance.report.read","")
+	if periodCatalog.Code!=http.StatusOK||!strings.Contains(periodCatalog.Body.String(),periodID){t.Fatalf("report period catalog status=%d body=%s, want authorized period",periodCatalog.Code,periodCatalog.Body.String())}
+	deniedPrepare:=call(otherReader,http.MethodPost,base,`{"report_key":"unauthorized","title":"Unauthorized","change_reason":"No prepare grant"}`)
+	if deniedPrepare.Code!=http.StatusForbidden{t.Fatalf("read-only actor prepare status=%d body=%s, want 403",deniedPrepare.Code,deniedPrepare.Body.String())}
+	created:=call(preparer,http.MethodPost,base,`{"report_key":"period-cashbook","title":"Laporan Keuangan Periode","change_reason":"Penyusunan awal"}`)
+	if created.Code!=http.StatusCreated{t.Fatalf("prepare status=%d body=%s",created.Code,created.Body.String())}
+	if created.Header().Get("Cache-Control")!="no-store"{t.Fatalf("prepare Cache-Control=%q",created.Header().Get("Cache-Control"))}
+	var prepared struct{ReportID string `json:"report_id"`;VersionID string `json:"version_id"`;Status string `json:"status"`}
+	if err:=json.Unmarshal(created.Body.Bytes(),&prepared);err!=nil{t.Fatalf("decode prepare response: %v",err)}
+	if prepared.ReportID==""||prepared.VersionID==""||prepared.Status!="draft"{t.Fatalf("unexpected prepared report: %+v",prepared)}
+
+	if _,err:=db.ExecContext(ctx,"DROP TRIGGER IF EXISTS finance_report_audit_failure_test ON audit.events");err!=nil{t.Fatalf("clear audit failure trigger: %v",err)}
+	if _,err:=db.ExecContext(ctx,"DROP FUNCTION IF EXISTS public.finance_report_audit_failure_test()");err!=nil{t.Fatalf("clear audit failure function: %v",err)}
+	if _,err:=db.ExecContext(ctx,"CREATE FUNCTION public.finance_report_audit_failure_test() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF NEW.action = ''finance.report.submitted'' THEN RAISE EXCEPTION ''injected report audit failure''; END IF; RETURN NEW; END;'");err!=nil{t.Fatalf("create audit failure function: %v",err)}
+	if _,err:=db.ExecContext(ctx,"CREATE TRIGGER finance_report_audit_failure_test BEFORE INSERT ON audit.events FOR EACH ROW WHEN (NEW.action = 'finance.report.submitted') EXECUTE FUNCTION public.finance_report_audit_failure_test()");err!=nil{t.Fatalf("create audit failure trigger: %v",err)}
+	t.Cleanup(func(){_,_=db.ExecContext(context.Background(),"DROP TRIGGER IF EXISTS finance_report_audit_failure_test ON audit.events");_,_=db.ExecContext(context.Background(),"DROP FUNCTION IF EXISTS public.finance_report_audit_failure_test()")})
+	failedSubmit:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/submit","{\"reason\":\"Audit must fail atomically\"}")
+	if failedSubmit.Code!=http.StatusServiceUnavailable{t.Fatalf("audit-failed submit status=%d body=%s, want 503",failedSubmit.Code,failedSubmit.Body.String())}
+	var unchangedStatus string;var eventCountAfterFailure int
+	if err:=db.QueryRowContext(ctx,"SELECT status FROM finance.report_versions WHERE id=$1::uuid",prepared.VersionID).Scan(&unchangedStatus);err!=nil{t.Fatalf("read status after audit failure: %v",err)}
+	if err:=db.QueryRowContext(ctx,"SELECT COUNT(*) FROM finance.report_events WHERE report_version_id=$1::uuid",prepared.VersionID).Scan(&eventCountAfterFailure);err!=nil{t.Fatalf("count events after audit failure: %v",err)}
+	if unchangedStatus!="draft"||eventCountAfterFailure!=1{t.Fatalf("audit failure left status=%s event_count=%d, want draft/1",unchangedStatus,eventCountAfterFailure)}
+	if _,err:=db.ExecContext(ctx,"DROP TRIGGER finance_report_audit_failure_test ON audit.events");err!=nil{t.Fatalf("remove audit failure trigger: %v",err)}
+	if _,err:=db.ExecContext(ctx,"DROP FUNCTION public.finance_report_audit_failure_test()");err!=nil{t.Fatalf("remove audit failure function: %v",err)}
+	submitted:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/submit",`{"reason":"Diajukan untuk ditinjau"}`)
+	if submitted.Code!=http.StatusOK{t.Fatalf("submit status=%d body=%s",submitted.Code,submitted.Body.String())}
+	selfReview:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/review",`{"action":"reviewed","reason":"Self review must fail"}`)
+	if selfReview.Code!=http.StatusConflict{t.Fatalf("self-review status=%d body=%s, want 409 from database separation guard",selfReview.Code,selfReview.Body.String())}
+	revision:=call(reviewer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/review",`{"action":"revision_required","reason":"Lengkapi rincian sebelum persetujuan"}`)
+	if revision.Code!=http.StatusOK{t.Fatalf("Chair revision request status=%d body=%s",revision.Code,revision.Body.String())}
+	newVersion:=call(preparer,http.MethodPost,base+"/"+prepared.ReportID+"/versions",`{"change_reason":"Koreksi setelah review Ketua"}`)
+	if newVersion.Code!=http.StatusCreated{t.Fatalf("new report version status=%d body=%s",newVersion.Code,newVersion.Body.String())}
+	var corrected struct{VersionID string `json:"version_id"`;VersionNumber int `json:"version_number"`}
+	if err:=json.Unmarshal(newVersion.Body.Bytes(),&corrected);err!=nil{t.Fatalf("decode corrected version: %v",err)}
+	if corrected.VersionID==""||corrected.VersionNumber!=2{t.Fatalf("unexpected corrected version: %+v",corrected)}
+	submittedAgain:=call(preparer,http.MethodPost,base+"/versions/"+corrected.VersionID+"/submit",`{"reason":"Versi koreksi diajukan"}`)
+	if submittedAgain.Code!=http.StatusOK{t.Fatalf("corrected report submit status=%d body=%s",submittedAgain.Code,submittedAgain.Body.String())}
+	reviewed:=call(reviewer,http.MethodPost,base+"/versions/"+corrected.VersionID+"/review",`{"action":"reviewed","reason":"Koreksi ditinjau Ketua"}`)
+	if reviewed.Code!=http.StatusOK{t.Fatalf("Chair review status=%d body=%s",reviewed.Code,reviewed.Body.String())}
+	selfApprove:=call(reviewer,http.MethodPost,base+"/versions/"+corrected.VersionID+"/decision",`{"decision":"approve","reason":"Reviewer cannot approve"}`)
+	if selfApprove.Code!=http.StatusConflict{t.Fatalf("reviewer self-approval status=%d body=%s, want 409 from database separation guard",selfApprove.Code,selfApprove.Body.String())}
+	approved:=call(pembina,http.MethodPost,base+"/versions/"+corrected.VersionID+"/decision",`{"decision":"approve","reason":"Disetujui Pembina"}`)
+	if approved.Code!=http.StatusOK{t.Fatalf("Pembina decision status=%d body=%s",approved.Code,approved.Body.String())}
+
+	versions:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/versions","")
+	if versions.Code!=http.StatusOK{t.Fatalf("versions status=%d body=%s",versions.Code,versions.Body.String())}
+	if versions.Header().Get("Cache-Control")!="no-store"{t.Fatalf("versions Cache-Control=%q, want no-store",versions.Header().Get("Cache-Control"))}
+	crossPeriod:=call(otherReader,http.MethodGet,"/api/v1/operations/periods/"+periodID+"/finance-reports/"+prepared.ReportID+"/versions","")
+	if crossPeriod.Code!=http.StatusForbidden{t.Fatalf("cross-period report read status=%d body=%s, want 403",crossPeriod.Code,crossPeriod.Body.String())}
+	var versionPayload struct{Items []struct{ID string `json:"id"`;Status string `json:"status"`;Data map[string]any `json:"report_data"`} `json:"items"`}
+	if err:=json.Unmarshal(versions.Body.Bytes(),&versionPayload);err!=nil{t.Fatalf("decode versions: %v",err)}
+	if len(versionPayload.Items)!=2||versionPayload.Items[0].ID!=corrected.VersionID||versionPayload.Items[0].Status!="approved"||versionPayload.Items[1].ID!=prepared.VersionID||versionPayload.Items[1].Status!="revision_required"{t.Fatalf("version history=%+v",versionPayload.Items)}
+	if versionPayload.Items[0].Data["report_scope"]!="finance_period"{t.Fatalf("server-generated report snapshot scope=%v",versionPayload.Items[0].Data["report_scope"])}
+	if _,ok:=versionPayload.Items[0].Data["budget_vs_actual"];!ok{t.Fatalf("report snapshot must include approved budget versus actual data")}
+	if _,ok:=versionPayload.Items[0].Data["omissions"];!ok{t.Fatalf("report snapshot must disclose unimplemented dues/payment section")}
+
+	history:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/history","")
+	if history.Code!=http.StatusOK{t.Fatalf("report history status=%d body=%s",history.Code,history.Body.String())}
+	var events struct{Items []struct{Type string `json:"event_type"`;Actor string `json:"actor_user_id"`} `json:"items"`}
+	if err:=json.Unmarshal(history.Body.Bytes(),&events);err!=nil{t.Fatalf("decode report history: %v",err)}
+	if len(events.Items)!=7{t.Fatalf("report event count=%d events=%+v, want two versions with revision, review, and approval history",len(events.Items),events.Items)}
+	wantTypes:=[]string{"version_created","submitted","revision_requested","version_created","submitted","reviewed","approved"}
+	wantActors:=[]string{preparer,preparer,reviewer,preparer,preparer,reviewer,pembina}
+	for i,want:=range wantTypes{if events.Items[i].Type!=want||events.Items[i].Actor!=wantActors[i]{t.Fatalf("event[%d]=%+v, want type=%s actor=%s",i,events.Items[i],want,wantActors[i])}}
+
+	var auditCount int
+	if err:=db.QueryRowContext(ctx,`SELECT COUNT(*) FROM audit.events WHERE entity_type='finance_report' AND entity_id=$1::uuid AND action IN ('finance.report.prepared','finance.report.submitted','finance.report.reviewed','finance.report.version_created','finance.report.decided')`,prepared.ReportID).Scan(&auditCount);err!=nil{t.Fatalf("count audit events: %v",err)}
+	if auditCount!=7{t.Fatalf("audit event count=%d, want 7",auditCount)}
+	if _,err:=db.ExecContext(ctx,`UPDATE finance.report_versions SET report_data='{}'::jsonb WHERE id=$1::uuid`,prepared.VersionID);err==nil{t.Fatal("database allowed rewriting immutable report snapshot")}
+	if _,err:=db.ExecContext(ctx,`DELETE FROM finance.report_versions WHERE id=$1::uuid`,prepared.VersionID);err==nil{t.Fatal("database allowed deleting financial report version")}
+	if _,err:=db.ExecContext(ctx,"UPDATE finance.report_events SET reason = 'tampered' WHERE report_id=$1::uuid",prepared.ReportID);err==nil{t.Fatal("database allowed rewriting immutable report event")}
+	if _,err:=db.ExecContext(ctx,"DELETE FROM finance.report_events WHERE report_id=$1::uuid",prepared.ReportID);err==nil{t.Fatal("database allowed deleting immutable report event")}
+	if _,err:=db.ExecContext(ctx,"TRUNCATE finance.report_events");err==nil{t.Fatal("database allowed truncating report events")}
+	if _,err:=db.ExecContext(ctx,"TRUNCATE finance.report_versions");err==nil{t.Fatal("database allowed truncating report versions")}
+	if _,err:=db.ExecContext(ctx,"TRUNCATE finance.reports");err==nil{t.Fatal("database allowed truncating report identities")}
+	if _,err:=db.ExecContext(ctx,"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid",periodID);err!=nil{t.Fatalf("archive fixture period: %v",err)}
+	archivedWrite:=call(preparer,http.MethodPost,base+"/"+prepared.ReportID+"/versions",`{"change_reason":"Attempt after archive"}`)
+	if archivedWrite.Code!=http.StatusConflict{t.Fatalf("archived-period report write status=%d body=%s, want 409",archivedWrite.Code,archivedWrite.Body.String())}
+}

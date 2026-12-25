@@ -632,7 +632,7 @@ test("real API renders budget versus actual with dual permission and category cu
   }
   await page.goto("/operations/finance/budget-vs-actual");
   await expect(page.getByRole("heading", { name: "Budget vs Actual" })).toBeVisible();
-  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("Periode", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Mata uang")).toBeVisible();
   await expect(page.getByLabel("Cari kategori")).toBeVisible();
   await expect(page.getByLabel("Cakupan data")).toBeVisible();
@@ -667,7 +667,7 @@ test("real API budget workspace selects canonical period-scoped division and Pro
   await page.goto("/operations/budgets");
   await expect(page.getByRole("heading", { name: "Anggaran dan Revisi", exact: true })).toBeVisible();
   await scopesLoaded;
-  await expect(page.getByLabel("Periode")).toHaveValue(periodID);
+  await expect(page.getByLabel("Periode", { exact: true })).toHaveValue(periodID);
   const scope = page.getByLabel("Cakupan", { exact: true });
 
   await scope.selectOption("division");
@@ -698,7 +698,7 @@ test("real API renders fund request budget picker with manual ID fallback and no
   await signIn(page, approverUsername);
   await page.goto("/operations/fund-requests");
   await expect(page.getByRole("heading", { name: "Permintaan Dana", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("Periode", { exact: true })).toBeVisible();
   await expect(page.getByLabel("ID revisi anggaran disetujui")).toBeVisible();
   await expect(page.getByLabel("ID baris anggaran")).toBeVisible();
   await expect(page.getByLabel("Nominal (integer)")).toHaveValue("");
@@ -1088,7 +1088,7 @@ test("real API renders the cashbook report and exports CSV for an authorized per
 
   await page.goto("/operations/finance/reports");
   await expect(page.getByRole("heading", { name: "Laporan Buku Kas" })).toBeVisible();
-  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("Periode", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Dari tanggal")).toBeVisible();
   await expect(page.getByLabel("Sampai tanggal")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ringkasan" })).toBeVisible();
@@ -1168,4 +1168,14 @@ test("real API budget plan workspace filters, summaries, sorting, reset, and CSV
     for await (const chunk of stream!) csv += chunk.toString();
     expect(csv).toContain("Kunci anggaran");
   }
+});
+
+
+test("real API renders the versioned Finance report workflow for an authorized period", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/finance/report-workflow");
+  await expect(page.getByRole("heading", { name: "Workflow Laporan Keuangan" })).toBeVisible();
+  await expect(page.getByLabel("Periode", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Daftar laporan" })).toBeVisible();
+  await expect(page.getByText("Belum ada laporan pada periode ini.")).toBeVisible();
 });
