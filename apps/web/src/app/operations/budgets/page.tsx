@@ -242,7 +242,7 @@ export default function BudgetWorkspacePage() {
         </form></section>}
         {periodID && <section className="member-detail-section"><div className="directory-pagination"><h2>Daftar anggaran</h2><button type="button" onClick={() => void loadPlans(periodID, planOffset)} disabled={plansLoading}>{plansLoading ? "Memuat…" : "Muat ulang"}</button></div>
           <div className="directory-summary" aria-label="Ringkasan daftar anggaran">
-            <p>Halaman <strong>{Math.floor(planOffset / 100) + 1}</strong> · Dimuat: <strong>{plans.length}</strong> · Cocok di halaman ini: <strong>{visiblePlans.length}</strong></p>
+            <p>Halaman <strong>{Math.floor(planOffset / 100) + 1}</strong> · Total dimuat: <strong>{plans.length}</strong> · Ditampilkan: <strong>{visiblePlans.length}</strong></p>
             <p>Filter dan ekspor CSV berlaku pada halaman yang sedang dimuat.</p>
             <p>Cakupan · Organisasi {planScopeCounts.organization ?? 0} · Divisi {planScopeCounts.division ?? 0} · Proker {planScopeCounts.proker ?? 0}</p>
             <p>Status · Draft {planStatusCounts.draft ?? 0} · Diajukan {planStatusCounts.submitted ?? 0} · Disetujui {planStatusCounts.approved ?? 0} · Ditolak {planStatusCounts.rejected ?? 0} · Perlu revisi {planStatusCounts.revision_required ?? 0}</p>
