@@ -1638,3 +1638,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Replaced the stale 'Required next slices' checklist in `m2.4-r2-storage.md`, which still described authenticated upload sessions, API-gateway byte limits, byte-derived validation, scanner integration, and private downloads as future work even though those slices are already implemented.
 - The revised section separates implemented code paths from the remaining deployment/operations gates: private R2 provisioning and least-privilege token, ClamAV isolation/freshclam/monitoring, target-environment smoke tests, object/database reconciliation, production DB privilege attestation, backup/restore, and retention/legal-hold/dual-approval destruction.
 - Clarified that ClamAV is already the approved scanner choice; deployment and operations—not provider selection—remain gated. No infrastructure values, credentials, worker, role grant, or automatic deletion behavior were introduced.
+
+## 25 Desember 2026 — PR #578 merged: evidence authorization boundaries
+
+- PR #578 (`docs(finance): verify evidence authorization boundaries`) merged to `main` as `af040aee74488bb76fd8d5be8b26c5eda6350415` from exact head `a6bda96811169659c8136ec5121112c3bdb0c451`; GitHub confirms CLOSED and merged.
+- Exact-head workflow run `51760717456` completed SUCCESS 3/3: Web checks, Go API/database, and Browser E2E with real Go API + PostgreSQL. All three jobs completed successfully.
+- OWB-203 and OWB-211 are PASS on the specific PostgreSQL-backed authorization evidence documented in the preceding audit entry. The 600-item backlog is now 65 PASS / 535 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. UNVERIFIED is not a confirmed defect.
+- Production R2 provisioning, object/database reconciliation, production ClamAV operations, DB privilege attestation, backup/restore, retention, legal holds, and dual-approval destruction remain UNVERIFIED. Successful ephemeral CI does not prove production readiness.
+- The merge SHA did not return a separate push workflow run in the immediate post-merge lookup; exact-head PR CI is verified, post-merge push CI is not claimed. Recheck the merge SHA before claiming post-merge success.
