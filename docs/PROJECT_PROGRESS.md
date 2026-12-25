@@ -4,8 +4,9 @@
 
 ## Fokus MVP dan progres terukur — 26 Desember 2026
 
-- **Snapshot implementasi terbaru:** PR #616 sudah MERGED. Main head `cea19d73ccb6e7d8adae0d5bb52b9d1dc3364691`; exact-head CI 3/3 lulus. Post-merge run `51839613524` masih berjalan saat pembaruan ini dibuat (Web SUCCESS; Go API/database dan real-API Browser E2E IN_PROGRESS).
+- **Snapshot implementasi terbaru:** PR #616 sudah MERGED. Main head `cea19d73ccb6e7d8adae0d5bb52b9d1dc3364691`; exact-head CI 3/3 lulus. Post-merge run `51839613524` masih berjalan saat pembaruan ini dibuat (Web dan Go API/database SUCCESS; real-API Browser E2E IN_PROGRESS).
 - **Historical member reads:** endpoint arsip eksplisit untuk appointment/membership-change (PR #586, pagination PR #591) dan riwayat change-request milik pengirim sendiri (PR #588) sudah merged. Tidak ada general archive browser; active directory, reviewer queue, dan mutation routes tetap pada batas aktif/permission yang ada.
+- **Infrastructure/provider decision:** hosting produksi belum dipilih. R2 dan ClamAV adapter yang ada di source adalah implementasi teknis yang sudah tersedia, bukan keputusan untuk memakai R2/ClamAV pada deployment. Jangan menganggap bucket, endpoint, worker, signature updater, credential, network route, atau provider produksi sudah disetujui/dikonfigurasi. Tetap provider-neutral sampai target infrastruktur dan scanner disetujui secara eksplisit.
 - **Progress baseline:** angka 4/10 milestone dan 83/600 PASS adalah snapshot historis sebelum acceptance ulang pasca #616/#600–#611; jangan dipakai sebagai persentase kesiapan MVP saat ini. Recount dan mapping bukti ke backlog 600 item masih diperlukan.
 
 - **PR #614 (MERGED):** audited append-only Cashbook adjustment posting, UI, PostgreSQL integration test, dan real-API Browser E2E. Merge commit `4dcdff676113fdd592ff96cdba4bae1c1dc9c7c7`. Exact-head run `51834427832` lulus 3/3 (Web, Go API/database, Browser E2E + PostgreSQL). Post-merge run `51835170482` sedang diverifikasi pada saat snapshot ini dibuat.
