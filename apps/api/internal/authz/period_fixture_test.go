@@ -9,6 +9,21 @@ import (
 // archivePeriodFixtureTx mirrors the production state machine: only an active
 // period can be archived. Test-only draft fixtures are promoted after freeing
 // the unique active slot; the previous active fixture is left as draft.
+func archivePeriodFixture(ctx context.Context, db *sql.DB, periodID string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin archived-period fixture: %w", err)
+	}
+	if err := archivePeriodFixtureTx(ctx, tx, periodID); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit archived-period fixture: %w", err)
+	}
+	return nil
+}
+
 func archivePeriodFixtureTx(ctx context.Context, tx *sql.Tx, periodID string) error {
 	var status string
 	if err := tx.QueryRowContext(ctx, `
