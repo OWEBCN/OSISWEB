@@ -163,6 +163,75 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 		return response
 	}
 
+	// A failed mandatory audit write must roll back the request transition,
+	// Cashbook outflow, and both immutable event streams as one transaction.
+	_, err = db.ExecContext(ctx, `
+		CREATE OR REPLACE FUNCTION public.reject_fund_request_disbursement_audit_for_test()
+		RETURNS trigger LANGUAGE plpgsql AS $
+		BEGIN
+			RAISE EXCEPTION 'forced Fund Request disbursement audit failure';
+		END;
+		$;
+		CREATE TRIGGER reject_fund_request_disbursement_audit_for_test
+		BEFORE INSERT ON audit.events
+		FOR EACH ROW WHEN (NEW.action = 'finance.fund_request.disbursed')
+		EXECUTE FUNCTION public.reject_fund_request_disbursement_audit_for_test();
+	`)
+	if err != nil {
+		t.Fatalf("install disbursement audit failure trigger: %v", err)
+	}
+	removeAuditFailureTrigger := func() {
+		_, _ = db.ExecContext(ctx, "DROP TRIGGER IF EXISTS reject_fund_request_disbursement_audit_for_test ON audit.events")
+		_, _ = db.ExecContext(ctx, "DROP FUNCTION IF EXISTS public.reject_fund_request_disbursement_audit_for_test()")
+	}
+	defer removeAuditFailureTrigger()
+
+	failedAudit := callDisbursement()
+	if failedAudit.Code != http.StatusServiceUnavailable {
+		t.Fatalf("disbursement with unavailable audit storage status=%d body=%s, want 503",
+			failedAudit.Code, failedAudit.Body.String())
+	}
+	var rollbackStatus string
+	if err := db.QueryRowContext(ctx, `
+		SELECT status FROM finance.fund_requests
+		WHERE id=$1::uuid AND period_id=$2::uuid
+	`, requestID, periodID).Scan(&rollbackStatus); err != nil {
+		t.Fatalf("read request after failed audit write: %v", err)
+	}
+	var rollbackLedger, rollbackCashbookEvents, rollbackFundEvents, rollbackAudit int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions
+		WHERE source_fund_request_id=$1::uuid AND period_id=$2::uuid
+	`, requestID, periodID).Scan(&rollbackLedger); err != nil {
+		t.Fatalf("count ledger after failed audit write: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_events e
+		JOIN finance.cashbook_transactions c ON c.id=e.transaction_id
+		WHERE c.source_fund_request_id=$1::uuid AND c.period_id=$2::uuid
+	`, requestID, periodID).Scan(&rollbackCashbookEvents); err != nil {
+		t.Fatalf("count cashbook events after failed audit write: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.fund_request_events
+		WHERE fund_request_id=$1::uuid AND period_id=$2::uuid AND event_type='disbursed'
+	`, requestID, periodID).Scan(&rollbackFundEvents); err != nil {
+		t.Fatalf("count fund-request events after failed audit write: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.fund_request.disbursed'
+		  AND entity_type='fund_request' AND entity_id=$2::uuid
+	`, disburserID, requestID).Scan(&rollbackAudit); err != nil {
+		t.Fatalf("count audit after failed audit write: %v", err)
+	}
+	if rollbackStatus != "verified" || rollbackLedger != 0 || rollbackCashbookEvents != 0 ||
+		rollbackFundEvents != 0 || rollbackAudit != 0 {
+		t.Fatalf("failed audit write escaped transaction: status=%q ledger/cashbook-event/fund-event/audit=%d/%d/%d/%d; want verified and all zero",
+			rollbackStatus, rollbackLedger, rollbackCashbookEvents, rollbackFundEvents, rollbackAudit)
+	}
+	removeAuditFailureTrigger()
+
 	// Two concurrent requests must serialize at the authoritative period/request
 	// boundary. Exactly one may post the linked ledger outflow.
 	responses := make(chan *httptest.ResponseRecorder, 2)
