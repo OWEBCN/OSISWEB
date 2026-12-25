@@ -751,8 +751,7 @@ func TestDelegationCannotBeRevokedAfterGrantPeriodIsArchived(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	if _, err := f.db.ExecContext(ctx,
-		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+	if err := archivePeriodFixture(ctx, f.db, executive.periodID); err != nil {
 		t.Fatalf("archive delegation grant period: %v", err)
 	}
 	if err := service.Revoke(ctx, executive.grantorID, executive.delegationID,
