@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `23ec1449b0b9671740e0ef3f81b0eb1cfeacb007` (PR #575 merge; PR #574 merge `4f94956f79f2c24864ef0da6cdbd303e1e059200`). PR #574 exact-head/post-merge CI lulus 3/3; PR #575 exact-head CI run `51749260623` lulus 3/3. Post-merge push CI #575 run `51749831718` dan progress-doc CI run `51749885803` keduanya SUCCESS 3/3.
+- **Main terakhir diverifikasi:** PR #577 merge commit `4bab790a5c1596695c4f2e4638d8a48f0da43ff9` (PR #576 `c519a6e6b8c7198471793417a0c0f0c3548097e3`; PR #575/#574 terverifikasi pada riwayat di bawah). PR #577 exact-head CI run `51754412086` SUCCESS 3/3; post-merge push CI belum ditemukan pada lookup saat pembaruan.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
