@@ -2,7 +2,7 @@
 
 **Status:** route/write-family audit inventory; initial closeout endpoint implemented on `feat/period-closeout-lifecycle`, repository-wide writer coverage remains incomplete  
 **Scope:** Go API operations routes inspected on `main` after the closed-period behavior contract.  
-**Purpose:** provide an auditable route-family checklist before implementing the one-way period closure lifecycle. This document does not change runtime behavior, schema, permissions, or policy.
+**Purpose:** provide an auditable route-family checklist before implementing the one-way period closure lifecycle. This inventory records the route/write-family audit; the initial runtime schema, closeout API, and narrowly scoped permission are implemented on PR #616. Remaining route-family enforcement is not yet complete.
 
 ## Approved behavior carried forward
 
@@ -11,7 +11,7 @@
 - Closure is not blocked by incomplete transactions, proposals, tasks, or other operational work.
 - Pending work remains traceable. Corrections after closure must preserve history and must not reactivate the period.
 - Ordinary mutations against a closed period are denied by default. Authorized historical reads remain available.
-- No new organization permissions or role grants are implied.
+- The initial closeout slice adds only `organization.period.close`, granted to `ketua_osis` and `pembina` as explicitly approved. No other organization permissions or role grants are implied.
 
 ## Authorization boundary finding
 
@@ -55,7 +55,7 @@ The following families are registered in `apps/api/internal/operations/http.go`.
 
 These observations identify enforcement work; they do not by themselves prove that every endpoint is currently exploitable. Some handlers may have additional checks in helpers, SQL predicates, or database functions that must be included in the final per-handler audit.
 
-## Required implementation inventory before coding
+## Required implementation inventory before declaring closeout complete
 
 For each mutating route and any background worker that can change period-bound data:
 
