@@ -60,3 +60,17 @@ No migration, trigger, API route, role grant, UI, worker, R2/ClamAV deployment, 
 - PR #301 merged the migration and its PostgreSQL integration coverage after all three required CI jobs passed on the exact PR head; post-merge CI also passed 3/3.
 - The checklist template guard protects template/item lifecycle integrity. It does not establish a period-close command, trusted Pembina provenance, archived historical-read authorization, production DB privilege boundaries, or production deployment readiness.
 - Do not infer that a migration trigger is bypass-resistant under production runtime roles until actual production table/function ownership, grants, trigger-alter privileges, and SECURITY DEFINER paths can be inspected. Production provider/database remain unselected.
+
+
+## Update — 26 Desember 2026: migration scope and in-flight scanner completion
+
+The earlier migration inventory through `00052` is a historical snapshot. Current main also contains:
+
+| Migration | Database integrity change | Period-close interpretation |
+|---|---|---|
+| `00053_committee_event_project_scope.sql` | Composite foreign keys bind committee and Proker-role history rows to the same Proker. | Parent/child identity integrity; not a parent-period closure lock. |
+| `00054_milestone_dependency_project_scope.sql` | Composite foreign keys bind both ends of a dependency edge to the same Proker. | Cross-project edge prevention; not a parent-period closure lock. |
+| `00055_finance_cashbook_disbursement_currency_guard.sql` | Cashbook disbursement must match the approved Fund Request amount and budget revision currency. | Ledger integrity; it locks the Fund Request row but does not itself acquire the parent-period lock. Application writers must preserve period-first ordering. |
+| `00056_finance_report_versioned_workflow.sql` | Adds period-bound immutable Finance report snapshots, workflow provenance, and retained report history. | The migration does not itself implement closure; current report writer handlers use `lockWritablePeriod` before report/version locks. Production direct-DML privileges remain unverified. |
+
+The in-flight scanner exception was also verified and tightened in PR #597: an exact, already-started lease may commit its terminal rejection after archival; a lease release/retry remains blocked after archival. See the current route-inventory addendum and `apps/api/internal/evidenceupload/finalization_lease_takeover_integration_test.go`. This does not remove the trusted Pembina provenance, full writer audit, or production privilege gates.

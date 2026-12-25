@@ -1434,3 +1434,11 @@ Earlier sections above record findings at their historical review baselines. The
 - Migration `00055_finance_cashbook_disbursement_currency_guard.sql` extends the existing `finance.guard_cashbook_transaction` trigger. For `fund_disbursement`, it now reads the linked Fund Request and its budget revision and rejects any Cashbook currency mismatch, while retaining completed-request and exact-amount checks.
 - The guard is database-enforced so direct SQL cannot post a ledger row in a different currency from its approved source revision. It does not introduce a supported-currency allowlist, account-code policy, or production role grant.
 - PostgreSQL integration regression in `finance_fund_request_disbursement_integration_test.go` attempts an IDR Cashbook row for a USD budget request and verifies rejection inside a savepoint, restoring the request to its prior verified state. Merge/acceptance remains gated on exact-head CI.
+
+
+## Update — 26 Desember 2026: terminal evidence scanner outcome after archival
+
+- The current `apps/api/internal/evidenceupload/handler.go` uses the authoritative period row lock before finalization-session locks. The exact pre-archive lease is persisted with `finalization_started_at` and a token.
+- `finishFinalization` now permits the exact still-current lease to persist a terminal scanner rejection after the period is archived, but only when the session remains `finalizing`, the token matches, and the persisted start timestamp is present. The state transition and audit event remain in the same serializable transaction.
+- `releaseFinalizationLease` remains writable-period-only. It cannot clear the lease and return the session to `uploaded` after archival; no post-archive retry, new upload, new evidence row, or new finalization lease is enabled.
+- PostgreSQL integration coverage in `finalization_lease_takeover_integration_test.go` verifies the post-archive release denial and successful audited terminal rejection for the exact in-flight lease. This is narrow scanner-completion coverage, not a period-close command or a proof of production database privileges.
