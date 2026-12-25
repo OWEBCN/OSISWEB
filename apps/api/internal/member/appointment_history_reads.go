@@ -54,8 +54,14 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest)
 		return
 	}
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer tx.Rollback()
 	var total int
-	if err := h.db.QueryRowContext(r.Context(), `
+	if err := tx.QueryRowContext(r.Context(), `
 		SELECT COUNT(*)
 		FROM organization.memberships ms
 		JOIN organization.periods p ON p.id=ms.period_id AND (($3::boolean AND p.status='archived') OR (NOT $3::boolean AND p.status='active'))
@@ -70,7 +76,7 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result := appointmentHistoryResponse{MemberID: memberID, Items: make([]appointmentHistoryItem, 0), Limit: limit, Offset: offset, Total: total}
-	rows, err := h.db.QueryContext(r.Context(), `
+	rows, err := tx.QueryContext(r.Context(), `
 		SELECT ap.id::text, ap.public_code, pos.id::text, pos.name,
 		       div.id::text, div.name, ap.status, ap.starts_on, ap.ends_on
 		FROM organization.memberships ms
@@ -119,6 +125,14 @@ func (h *Handler) appointmentHistory(w http.ResponseWriter, r *http.Request) {
 		result.Items = append(result.Items, item)
 	}
 	if err := rows.Err(); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err := rows.Close(); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err := tx.Commit(); err != nil {
 		writeError(w, http.StatusServiceUnavailable)
 		return
 	}
