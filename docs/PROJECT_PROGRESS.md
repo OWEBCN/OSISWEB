@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `76164615282c15fadf2a5da02ab99987e9e5617e` (PR #568 merged; post-merge CI run `51741292230` queued).
+- **Main terakhir diverifikasi:** `3b240dae94f51a85b89e47c268ab04337b2e6b7c` (PR #568 merged; post-merge CI run `51741292230` passed 3/3).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -17,9 +17,9 @@
 - **PR #562:** Budget Plan Workspace controls merged as `e87c33e25012beb06b8e2ad49be2d278cddc2579`; exact-head run `51734774102` and post-merge run `51735469530` passed all 3 jobs (Web, Go API/database, real-API Browser E2E).
 - **PR #565:** Concurrent Fund Request disbursement guard merged as `f6f6eee63c447e4bcdc3382cec069b540e16c6bd`; exact-head run `51736197981` and post-merge run `51736777361` passed all 3 jobs.
 - **PR #566:** Documentation and 600-item backlog reconciliation merged as `bc64bd3f1118369de1a562e2795b751ac88b26da`; exact-head run `51737128073` and post-merge run `51737744909` passed all 3 jobs. Follow-up progress push run `51737867586` also passed all 3 jobs.
-- **Backlog current status:** 600 unique work items; 62 PASS / 538 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. OWB-180 is PASS on concurrent disbursement; OWB-183 is PASS on audit-failure rollback; OWB-184 is PASS on Cashbook report no-store and cross-period scope isolation. UNVERIFIED is not a confirmed defect.
+- **Backlog current status:** 600 unique work items; 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. OWB-180 is PASS on concurrent disbursement; OWB-183 is PASS on audit-failure rollback; OWB-184 is PASS on Cashbook report no-store and cross-period scope isolation; OWB-200 is PASS on Budget vs Actual report privacy, period scope, and currency/category isolation. UNVERIFIED is not a confirmed defect.
 - **PR #567:** Audit-write failure rollback regression merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`. Exact-head run `51738712051` and post-merge run `51739840988` passed all 3 jobs; OWB-183 is PASS.
-- **PR #568:** Cashbook event failure rollback regression merged as `76164615282c15fadf2a5da02ab99987e9e5617e` from exact head `cd5f1dcdd45478dae60912ac5cdb9a8a9326fb8b`. Exact-head CI run `51740660534` passed all 3 jobs (Web, Go API/database, real-API Browser E2E); post-merge push run `51741292230` is queued.
+- **PR #568:** Cashbook event failure rollback regression merged as `76164615282c15fadf2a5da02ab99987e9e5617e` from exact head `cd5f1dcdd45478dae60912ac5cdb9a8a9326fb8b`. Exact-head CI run `51740660534` passed all 3 jobs (Web, Go API/database, real-API Browser E2E); post-merge push run `51741292230` passed all 3 jobs.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu dokumen progres; hasil konsolidasi kini dipelihara hanya di `docs/PROJECT_PROGRESS.md` (file root `progress.md` sudah dihapus). Merge historis `9613eb6198004685f3ad458626e5d9d169f08427`.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
@@ -1434,7 +1434,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #567 adds a PostgreSQL-backed failure-injection test for mandatory audit write failure during Fund Request disbursement. It asserts rollback of request status, Cashbook row/event, Fund Request event, and audit event. Exact-head run `51738426958` is queued; merge is gated on all checks passing.
 - PR #567 merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`; exact-head CI `51738712051` passed 3/3. Post-merge push run `51739840988` passed 3/3.
 - Failure injection forces the mandatory `finance.fund_request.disbursed` audit insert to fail and verifies HTTP 503 plus rollback of request status, Cashbook row/event, Fund Request event, and audit row. The test is at `apps/api/internal/operations/finance_fund_request_disbursement_integration_test.go#L163-L231`.
-- Backlog remains 60 PASS / 540 UNVERIFIED pending post-merge CI. OWB-183 is not yet promoted until that final gate passes.
+- Historical snapshot before PR #567 closure: backlog 60 PASS / 540 UNVERIFIED; superseded by the verified 63 PASS / 537 UNVERIFIED snapshot above.
 - Root `progress.md` remains absent; this document remains the sole progress record.
 
 ## 25 Desember 2026 — PR #562/#565 merge dan post-merge validation
@@ -1452,15 +1452,21 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - OWB-184 is now PASS based on `finance_cashbook_report_test.go#L112-L155`: the report response is `Cache-Control: no-store`, a user scoped only to another period receives 403, and the authorized period's totals/breakdowns are isolated across currencies and account/category/month dimensions.
 - Exact-head CI run `51734774102` on PR #562 passed Web, Go API/database, and real-API Browser E2E (3/3); the integration test is part of the Go API/database suite.
-- Backlog count: 61 PASS / 539 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. This is a single acceptance-unit promotion; no adjacent report or policy items are inferred complete.
+- Historical count at that checkpoint: 61 PASS / 539 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE; superseded by the 63 PASS / 537 UNVERIFIED snapshot above.
 ## 25 Desember 2026 — PR #567 post-merge validation and OWB-183 closure
 
 - PR #567 is merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b`; exact-head run `51738712051` and post-merge push run `51739840988` both passed all three jobs: Web, Go API/database, and real-API Browser E2E.
 - OWB-183 is now PASS. Failure injection on the required audit insert returns HTTP 503 and proves atomic rollback of request state, Cashbook transaction/event, Fund Request event, and audit row.
 - Backlog count is 62 PASS / 538 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. UNVERIFIED remains an evidence state, not a confirmed defect.
+## 25 Desember 2026 — OWB-200 Budget vs Actual report evidence reconciliation
+
+- OWB-200 is PASS based on `finance_budget_actual_report_integration_test.go#L16-L85` and `finance_budget_actual_report.go#L13-L110`: response is `no-store`; users without the requested period assignment receive 403; report totals isolate currency/category, and reversal-aware actuals are included.
+- Exact-head PR #562 CI run `51734774102` passed Web, Go API/database, and real-API Browser E2E (3/3); the PostgreSQL integration test is part of the Go API/database suite.
+- Backlog count becomes 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. Only OWB-200 is promoted; related acceptance units remain independent.
+
 ## 25 Desember 2026 — PR #568 merged: Cashbook event failure rollback
 
 - PR #568 merged as `76164615282c15fadf2a5da02ab99987e9e5617e` from exact head `cd5f1dcdd45478dae60912ac5cdb9a8a9326fb8b`.
-- Exact-head CI run `51740660534` passed all three jobs: Web, Go API/database, and Browser E2E with real Go API/PostgreSQL. Post-merge push CI run `51741292230` is queued; verify before final post-merge confirmation.
+- Exact-head CI run `51740660534` passed all three jobs: Web, Go API/database, and Browser E2E with real Go API/PostgreSQL. Post-merge push CI run `51741292230` passed all 3 jobs.
 - The integration test injects a failure on `finance.cashbook_events` and verifies HTTP 409 plus atomic rollback of request status, Cashbook transaction/event, Fund Request event, and audit event.
 - OWB-183 and OWB-184 are PASS. Backlog: 62 PASS / 538 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE.
