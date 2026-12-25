@@ -108,3 +108,10 @@ Before runtime implementation:
 6. Keep legacy archived periods out of automatic deletion until a separately approved backfill process establishes reliable close dates.
 
 No production hosting, database privilege, R2, scanner deployment, or backup configuration is implied by this design.
+
+
+## Implementation update — initial closeout slice
+
+The current implementation branch adds migration `00057_period_closure_metadata_and_authority.sql`, the `organization.period.close` permission mapped only to `ketua_osis` and `pembina`, and the authenticated routes `GET /api/v1/organization/periods/closable` and `POST /api/v1/organization/periods/{periodID}/close`. The close transaction locks the period row first, evaluates the existing scoped authorization engine, changes only `active -> archived`, records database-generated `closed_at` and session-derived `closed_by`, and writes `organization.period.closed` in the same transaction. A database trigger prevents reopening or changing closure metadata. Legacy archived periods retain NULL closure metadata; no date is inferred or backfilled. A dedicated `/organization/periods` page presents the action only for periods returned by the authorized API.
+
+This is not yet the full period closeout/handover capability. The route/write-family inventory, post-close outstanding-work workflows, book closing, adjustment journals, archive/retention/hold/destruction, and production evidence gates remain separate work. The branch must pass exact-head Web, Go API/database, and real-API Browser E2E before merge, followed by post-merge CI.
