@@ -53,6 +53,17 @@ export default function FinanceReportWorkflowPage(){
  async function submit(){if(!latest)return;await act(()=>request(base+"/versions/"+encodeURIComponent(latest.id)+"/submit","POST",{reason:decisionReason}),"Laporan diajukan ke Ketua.");}
  async function review(action:"reviewed"|"revision_required"){if(!latest)return;await act(()=>request(base+"/versions/"+encodeURIComponent(latest.id)+"/review","POST",{action,reason:decisionReason}),action==="reviewed"?"Review Ketua tersimpan.":"Laporan diminta untuk direvisi.");}
  async function decide(decision:"approve"|"reject"|"revision_required"){if(!latest)return;await act(()=>request(base+"/versions/"+encodeURIComponent(latest.id)+"/decision","POST",{decision,reason:decisionReason}),decision==="approve"?"Laporan disetujui Pembina.":decision==="reject"?"Laporan ditolak.":"Pembina meminta revisi.");}
+
+ async function exportCsvVersion(version:Version){
+  setError("");setNotice("");
+  try{
+   const response=await fetch(API+base+"/"+encodeURIComponent(selected)+"/versions/"+encodeURIComponent(version.id)+"/export.csv",{credentials:"include",cache:"no-store"});
+   if(!response.ok)throw new Error(response.status===403?"Tidak memiliki izin ekspor laporan.":"Ekspor CSV gagal (HTTP "+response.status+").");
+   const blob=await response.blob();const url=window.URL.createObjectURL(blob);const link=document.createElement("a");
+   link.href=url;link.download="laporan-keuangan-versi-"+version.version_number+".csv";document.body.appendChild(link);link.click();link.remove();window.URL.revokeObjectURL(url);
+   setNotice("Snapshot versi "+version.version_number+" berhasil diekspor ke CSV.");
+  }catch(e){setError(e instanceof Error?e.message:"Ekspor CSV laporan gagal.");}
+ }
  async function exportVersion(version:Version){
   setError("");setNotice("");
   try{
@@ -78,7 +89,7 @@ export default function FinanceReportWorkflowPage(){
   {latest.status==="reviewed"&&<><button type="button" disabled={busy} onClick={()=>void decide("approve")}>Setujui sebagai Pembina</button><button type="button" disabled={busy||!decisionReason.trim()} onClick={()=>void decide("reject")}>Tolak</button><button type="button" disabled={busy||!decisionReason.trim()} onClick={()=>void decide("revision_required")}>Minta revisi</button></>}
   {(latest.status==="revision_required"||latest.status==="approved"||latest.status==="rejected")&&<button type="button" disabled={busy||!reason.trim()} onClick={()=>void newVersion()}>Buat versi koreksi</button>}
   </div></>}
-  {versions.map(v=><article key={v.id} className="member-detail-section"><h3>Versi {v.version_number} · {statusLabel(v.status)}</h3><p>{v.change_reason}</p><button type="button" onClick={()=>void exportVersion(v)}>Ekspor Excel (.xlsx)</button><details><summary>Lihat snapshot laporan</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(v.report_data,null,2)}</pre></details></article>)}</section>
+  {versions.map(v=><article key={v.id} className="member-detail-section"><h3>Versi {v.version_number} · {statusLabel(v.status)}</h3><p>{v.change_reason}</p><button type="button" onClick={()=>void exportCsvVersion(v)}>Ekspor CSV (.csv)</button><button type="button" onClick={()=>void exportVersion(v)}>Ekspor Excel (.xlsx)</button><details><summary>Lihat snapshot laporan</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(v.report_data,null,2)}</pre></details></article>)}</section>
   <section className="member-detail-section" aria-label="Riwayat keputusan"><h2>Riwayat keputusan</h2>{events.map(e=><p key={e.id}><strong>{e.event_type}</strong> · {e.actor_user_id} · {new Date(e.created_at).toLocaleString("id-ID")} {e.reason&&"· "+e.reason}</p>)}</section></>}
   <p className="placement-footnote">Snapshot mencakup agregasi Cashbook, saldo per mata uang, dan Budget vs Actual dari revisi anggaran yang disetujui. Data iuran/status pembayaran anggota dan rekonsiliasi bank belum dimasukkan karena workflow dan kebijakannya belum tersedia. Akses tiap tindakan tetap ditentukan API; halaman ini tidak memberikan izin.</p>
  </section><footer className="auth-footer">OWEB · Versi pengembangan</footer></main>;
