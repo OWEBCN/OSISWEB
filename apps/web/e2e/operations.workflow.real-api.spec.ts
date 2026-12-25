@@ -632,7 +632,7 @@ test("real API renders budget versus actual with dual permission and category cu
   }
   await page.goto("/operations/finance/budget-vs-actual");
   await expect(page.getByRole("heading", { name: "Budget vs Actual" })).toBeVisible();
-  await expect(page.getByLabel("Periode")).toBeVisible();
+  await expect(page.getByLabel("Periode", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Mata uang")).toBeVisible();
   await expect(page.getByLabel("Cari kategori")).toBeVisible();
   await expect(page.getByLabel("Cakupan data")).toBeVisible();
