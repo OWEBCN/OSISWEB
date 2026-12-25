@@ -74,6 +74,17 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if err:=json.Unmarshal(created.Body.Bytes(),&prepared);err!=nil{t.Fatalf("decode prepare response: %v",err)}
 	if prepared.ReportID==""||prepared.VersionID==""||prepared.Status!="draft"{t.Fatalf("unexpected prepared report: %+v",prepared)}
 
+	if _,err:=db.ExecContext(ctx,"DROP TRIGGER IF EXISTS finance_report_audit_failure_test ON audit.events; DROP FUNCTION IF EXISTS public.finance_report_audit_failure_test()");err!=nil{t.Fatalf("clear audit failure fixture: %v",err)}
+	if _,err:=db.ExecContext(ctx,"CREATE FUNCTION public.finance_report_audit_failure_test() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN IF NEW.action = 'finance.report.submitted' THEN RAISE EXCEPTION 'injected report audit failure'; END IF; RETURN NEW; END; $");err!=nil{t.Fatalf("create audit failure function: %v",err)}
+	if _,err:=db.ExecContext(ctx,"CREATE TRIGGER finance_report_audit_failure_test BEFORE INSERT ON audit.events FOR EACH ROW WHEN (NEW.action = 'finance.report.submitted') EXECUTE FUNCTION public.finance_report_audit_failure_test()");err!=nil{t.Fatalf("create audit failure trigger: %v",err)}
+	t.Cleanup(func(){_,_=db.ExecContext(context.Background(),"DROP TRIGGER IF EXISTS finance_report_audit_failure_test ON audit.events; DROP FUNCTION IF EXISTS public.finance_report_audit_failure_test()")})
+	failedSubmit:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/submit","{\"reason\":\"Audit must fail atomically\"}")
+	if failedSubmit.Code!=http.StatusServiceUnavailable{t.Fatalf("audit-failed submit status=%d body=%s, want 503",failedSubmit.Code,failedSubmit.Body.String())}
+	var unchangedStatus string;var eventCountAfterFailure int
+	if err:=db.QueryRowContext(ctx,"SELECT status FROM finance.report_versions WHERE id=$1::uuid",prepared.VersionID).Scan(&unchangedStatus);err!=nil{t.Fatalf("read status after audit failure: %v",err)}
+	if err:=db.QueryRowContext(ctx,"SELECT COUNT(*) FROM finance.report_events WHERE report_version_id=$1::uuid",prepared.VersionID).Scan(&eventCountAfterFailure);err!=nil{t.Fatalf("count events after audit failure: %v",err)}
+	if unchangedStatus!="draft"||eventCountAfterFailure!=1{t.Fatalf("audit failure left status=%s event_count=%d, want draft/1",unchangedStatus,eventCountAfterFailure)}
+	if _,err:=db.ExecContext(ctx,"DROP TRIGGER finance_report_audit_failure_test ON audit.events; DROP FUNCTION public.finance_report_audit_failure_test()");err!=nil{t.Fatalf("remove audit failure fixture: %v",err)}
 	submitted:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/submit",`{"reason":"Diajukan untuk ditinjau"}`)
 	if submitted.Code!=http.StatusOK{t.Fatalf("submit status=%d body=%s",submitted.Code,submitted.Body.String())}
 	selfReview:=call(preparer,http.MethodPost,base+"/versions/"+prepared.VersionID+"/review",`{"action":"reviewed","reason":"Self review must fail"}`)
@@ -120,6 +131,8 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if auditCount!=7{t.Fatalf("audit event count=%d, want 7",auditCount)}
 	if _,err:=db.ExecContext(ctx,`UPDATE finance.report_versions SET report_data='{}'::jsonb WHERE id=$1::uuid`,prepared.VersionID);err==nil{t.Fatal("database allowed rewriting immutable report snapshot")}
 	if _,err:=db.ExecContext(ctx,`DELETE FROM finance.report_versions WHERE id=$1::uuid`,prepared.VersionID);err==nil{t.Fatal("database allowed deleting financial report version")}
+	if _,err:=db.ExecContext(ctx,"UPDATE finance.report_events SET reason = 'tampered' WHERE report_id=$1::uuid",prepared.ReportID);err==nil{t.Fatal("database allowed rewriting immutable report event")}
+	if _,err:=db.ExecContext(ctx,"DELETE FROM finance.report_events WHERE report_id=$1::uuid",prepared.ReportID);err==nil{t.Fatal("database allowed deleting immutable report event")}
 	if _,err:=db.ExecContext(ctx,"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid",periodID);err!=nil{t.Fatalf("archive fixture period: %v",err)}
 	archivedWrite:=call(preparer,http.MethodPost,base+"/"+prepared.ReportID+"/versions",`{"change_reason":"Attempt after archive"}`)
 	if archivedWrite.Code!=http.StatusConflict{t.Fatalf("archived-period report write status=%d body=%s, want 409",archivedWrite.Code,archivedWrite.Body.String())}
