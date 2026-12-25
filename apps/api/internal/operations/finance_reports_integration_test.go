@@ -127,6 +127,18 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if exported.Header().Get("Cache-Control")!="no-store"||!strings.Contains(exported.Header().Get("Content-Type"),"spreadsheetml.sheet")||!strings.HasPrefix(exported.Body.String(),"PK"){t.Fatalf("version XLSX export headers/body invalid: headers=%v body_prefix=%q",exported.Header(),exported.Body.String()[:min(2,exported.Body.Len())])}
 	crossPeriodExport:=call(otherReader,http.MethodGet,base+"/"+prepared.ReportID+"/versions/"+corrected.VersionID+"/export.xlsx","")
 	if crossPeriodExport.Code!=http.StatusForbidden{t.Fatalf("cross-period XLSX export status=%d body=%s, want 403",crossPeriodExport.Code,crossPeriodExport.Body.String())}
+	csvExport:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/versions/"+corrected.VersionID+"/export.csv","")
+	if csvExport.Code!=http.StatusOK{t.Fatalf("version CSV export status=%d body=%s",csvExport.Code,csvExport.Body.String())}
+	if csvExport.Header().Get("Cache-Control")!="no-store"||!strings.Contains(csvExport.Header().Get("Content-Type"),"text/csv")||!strings.Contains(csvExport.Header().Get("Content-Disposition"),".csv"){t.Fatalf("version CSV export headers invalid: %v",csvExport.Header())}
+	if !strings.Contains(csvExport.Body.String(),"cashbook.totals[0].amount,500000")||!strings.Contains(csvExport.Body.String(),"budget_vs_actual.items[0].planned_amount,250000"){t.Fatalf("CSV export lost exact snapshot values: %s",csvExport.Body.String())}
+	crossPeriodCSV:=call(otherReader,http.MethodGet,base+"/"+prepared.ReportID+"/versions/"+corrected.VersionID+"/export.csv","")
+	if crossPeriodCSV.Code!=http.StatusForbidden{t.Fatalf("cross-period CSV export status=%d body=%s, want 403",crossPeriodCSV.Code,crossPeriodCSV.Body.String())}
+	if got:=financeReportCSVCell("=HYPERLINK(\"https://example.invalid\")");got!="'=HYPERLINK(\"https://example.invalid\")"{t.Fatalf("formula-like CSV cell not neutralized: %q",got)}
+	if got:=financeReportCSVCell("  +SUM(1,2)");got!="'  +SUM(1,2)"{t.Fatalf("whitespace-prefixed formula not neutralized: %q",got)}
+	if got:=financeReportCSVCell("18446744073709551614");got!="18446744073709551614"{t.Fatalf("exact numeric cell changed: %q",got)}
+	if got:=financeReportCSVCell("-250000");got!="-250000"{t.Fatalf("negative exact numeric cell changed: %q",got)}
+	if got:=financeReportCSVCell("-cmd|' /C calc'!A0");got!="'-cmd|' /C calc'!A0"{t.Fatalf("minus-prefixed formula not neutralized: %q",got)}
+
 
 	if versions.Header().Get("Cache-Control")!="no-store"{t.Fatalf("versions Cache-Control=%q, want no-store",versions.Header().Get("Cache-Control"))}
 	crossPeriod:=call(otherReader,http.MethodGet,"/api/v1/operations/periods/"+periodID+"/finance-reports/"+prepared.ReportID+"/versions","")

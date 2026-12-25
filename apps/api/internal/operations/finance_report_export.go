@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"encoding/csv"
 	"archive/zip"
 	"bytes"
 	"encoding/json"
@@ -64,6 +65,74 @@ func (h *Handler) exportFinanceReportVersionXLSX(w http.ResponseWriter, r *http.
 	w.Header().Set("Content-Disposition", `attachment; filename="laporan-keuangan-versi.xlsx"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(workbook)
+}
+
+
+ // exportFinanceReportVersionCSV exports the immutable stored snapshot using
+ // RFC 4180 quoting. Text cells that spreadsheet software could interpret as
+ // formulas are prefixed with an apostrophe; JSON numbers remain exact strings.
+ func (h *Handler) exportFinanceReportVersionCSV(w http.ResponseWriter, r *http.Request) {
+  w.Header().Set("Cache-Control", "no-store")
+  scope, ok := authz.ScopeFromContext(r.Context())
+  reportID := strings.TrimSpace(r.PathValue("reportID"))
+  versionID := strings.TrimSpace(r.PathValue("versionID"))
+  if !ok || scope.Type != authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) ||
+   !validOperationsUUID(reportID) || !validOperationsUUID(versionID) {
+   writeOperationsError(w, http.StatusBadRequest)
+   return
+  }
+  var raw []byte
+  err := h.db.QueryRowContext(r.Context(), `
+   SELECT v.report_data
+   FROM finance.report_versions v
+   INNER JOIN finance.reports r ON r.id=v.report_id AND r.period_id=v.period_id
+   WHERE r.id=$1::uuid AND v.id=$2::uuid AND v.period_id=$3::uuid
+  `, reportID, versionID, scope.PeriodID).Scan(&raw)
+  if errors.Is(err, sql.ErrNoRows) { writeOperationsError(w, http.StatusNotFound); return }
+  if err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+  decoder := json.NewDecoder(bytes.NewReader(raw))
+  decoder.UseNumber()
+  var snapshot any
+  if err := decoder.Decode(&snapshot); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+  rows := [][]string{{"Jalur snapshot", "Nilai"}}
+  flattenFinanceReportSnapshot(&rows, "", snapshot)
+  if len(rows) > maxCashbookReportExportRows { writeOperationsError(w, http.StatusRequestEntityTooLarge); return }
+  var output strings.Builder
+  writer := csv.NewWriter(&output)
+  for _, row := range rows {
+   safe := make([]string, len(row))
+   for i, cell := range row { safe[i] = financeReportCSVCell(cell) }
+   if err := writer.Write(safe); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+  }
+  writer.Flush()
+  if err := writer.Error(); err != nil { writeOperationsError(w, http.StatusServiceUnavailable); return }
+  w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+  w.Header().Set("Content-Disposition", `attachment; filename="laporan-keuangan-versi.csv"`)
+  w.WriteHeader(http.StatusOK)
+  _, _ = w.Write([]byte(output.String()))
+ }
+
+ // financeReportCSVCell neutralizes spreadsheet formula prefixes even when
+// preceded by whitespace/control characters. Signed decimal JSON numbers stay
+// numeric text; other leading plus/minus expressions are treated as formulas.
+func financeReportCSVCell(value string) string {
+	trimmed := strings.TrimLeft(value, " \t\r\n")
+	if trimmed == "" {
+		return value
+	}
+	first := trimmed[0]
+	dangerous := first == '=' || first == '@' || first == '\t' || first == '\r' || first == '\n'
+	if (first == '+' || first == '-') && len(trimmed) > 1 {
+		next := trimmed[1]
+		numeric := (next >= '0' && next <= '9') || next == '.'
+		dangerous = !numeric
+	} else if first == '+' || first == '-' {
+		dangerous = true
+	}
+	if dangerous {
+		return "'" + value
+	}
+	return value
 }
 
 func flattenFinanceReportSnapshot(rows *[][]string, path string, value any) {
