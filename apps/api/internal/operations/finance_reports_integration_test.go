@@ -48,8 +48,10 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	grant(preparer,"finance_report_prepare","finance.report.read","finance.report.prepare","finance.report.review")
 	grant(reviewer,"finance_report_review","finance.report.read","finance.report.review","finance.report.approve")
 	grant(pembina,"finance_report_approve","finance.report.read","finance.report.approve")
-	grant(otherReader,"finance_report_other_read","finance.report.read")
-	if _,err:=db.ExecContext(ctx,`UPDATE access.user_role_assignments SET period_id=$2::uuid WHERE user_id=$1::uuid`,otherReader,otherPeriodID);err!=nil{t.Fatalf("move reader to unrelated period: %v",err)}
+	var otherRoleID string
+	if err:=db.QueryRowContext(ctx,`INSERT INTO access.roles(role_code,name) VALUES($1,'Finance report other-period read role') RETURNING id::text`,"finance_report_other_read_"+suffix).Scan(&otherRoleID);err!=nil{t.Fatalf("create other-period role: %v",err)}
+	if _,err:=db.ExecContext(ctx,`INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)`,otherRoleID,permissionIDs["finance.report.read"]);err!=nil{t.Fatalf("grant other-period read permission: %v",err)}
+	if _,err:=db.ExecContext(ctx,`INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id) VALUES($1::uuid,$2::uuid,'period',$3::uuid)`,otherReader,otherRoleID,otherPeriodID);err!=nil{t.Fatalf("assign other-period read permission: %v",err)}
 
 	call:=func(userID,method,path,payload string)*httptest.ResponseRecorder{
 		t.Helper()
