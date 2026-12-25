@@ -45,6 +45,8 @@ export default function FundRequestWorkspacePage() {
   const [budgetLookupUnavailable, setBudgetLookupUnavailable] = useState(false);
   const [budgetLookupLoading, setBudgetLookupLoading] = useState(false);
   const [items, setItems] = useState<Request[]>([]);
+  const [requestOffset, setRequestOffset] = useState(0);
+  const [requestHasMore, setRequestHasMore] = useState(false);
   const requestLoadSequence = useRef(0);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -73,16 +75,19 @@ export default function FundRequestWorkspacePage() {
     } catch (e) { setPeriods([]); setPeriodID(""); setError(message(e)); }
     finally { setLoading(false); }
   }, []);
-  const loadRequests = useCallback(async (target: string) => {
+  const loadRequests = useCallback(async (target: string, offset = requestOffset) => {
     const sequence = ++requestLoadSequence.current;
-    if (!target) { setItems([]); return; }
+    if (!target) { setItems([]); setRequestHasMore(false); return; }
     try {
-      const result = await api<ListResponse<Request>>(periodPath(target, "/fund-requests"));
-      if (sequence === requestLoadSequence.current) setItems(result.items);
+      const result = await api<ListResponse<Request>>(periodPath(target, "/fund-requests?limit=100&offset=" + offset));
+      if (sequence === requestLoadSequence.current) {
+        setItems(result.items);
+        setRequestHasMore(result.has_more === true);
+      }
     } catch (e) {
-      if (sequence === requestLoadSequence.current) { setItems([]); setError(message(e)); }
+      if (sequence === requestLoadSequence.current) { setItems([]); setRequestHasMore(false); setError(message(e)); }
     }
-  }, []);
+  }, [requestOffset]);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
 
   const loadBudgetPlans = useCallback(async (target: string) => {
@@ -131,11 +136,12 @@ export default function FundRequestWorkspacePage() {
   useEffect(() => { if (budgetPlanID) void loadApprovedRevisions(periodID, budgetPlanID); }, [periodID, budgetPlanID, loadApprovedRevisions]);
   useEffect(() => { if (budgetRevisionID) void loadBudgetLines(periodID, budgetRevisionID); }, [periodID, budgetRevisionID, loadBudgetLines]);
 
-  useEffect(() => { setHistory({}); setHistoryOpen({}); setEvidence({}); setEvidenceOpen({}); void loadRequests(periodID); }, [periodID, loadRequests]);
+  useEffect(() => { setHistory({}); setHistoryOpen({}); setEvidence({}); setEvidenceOpen({}); setRequestOffset(0); }, [periodID]);
+  useEffect(() => { void loadRequests(periodID, requestOffset); }, [periodID, requestOffset, loadRequests]);
 
   async function mutate(id: string, action: () => Promise<unknown>, success: string) {
     if (busyID) return; setBusyID(id); setError(""); setNotice("");
-    try { await action(); setNotice(success); await loadRequests(periodID); }
+    try { await action(); setNotice(success); await loadRequests(periodID, requestOffset); }
     catch (e) { setError(message(e)); }
     finally { setBusyID(""); }
   }
@@ -182,7 +188,7 @@ export default function FundRequestWorkspacePage() {
       setEvidenceLabels((x) => ({ ...x, [item.id]: "" }));
       setEvidence((x) => { const next = { ...x }; delete next[item.id]; return next; });
       setEvidenceOpen((x) => ({ ...x, [item.id]: false }));
-      await loadRequests(periodID);
+      await loadRequests(periodID, requestOffset);
     } catch (e) {
       setError(message(e));
     } finally { setBusyID(""); }
@@ -284,9 +290,11 @@ export default function FundRequestWorkspacePage() {
             <button type="submit" disabled={!!busyID}>Buat draft</button>
           </form>
         </section>}
-        {periodID && <section className="member-detail-section"><div className="directory-pagination"><h2>Daftar permintaan</h2><button type="button" onClick={() => void loadRequests(periodID)} disabled={!!busyID}>Muat ulang</button></div>
+        {periodID && <section className="member-detail-section"><div className="directory-pagination"><h2>Daftar permintaan</h2><button type="button" onClick={() => void loadRequests(periodID, requestOffset)} disabled={!!busyID}>Muat ulang</button></div>
           <div className="directory-summary" aria-label="Ringkasan permintaan dana">
-            <p>Total: <strong>{items.length}</strong> · Ditampilkan: <strong>{filteredItems.length}</strong> · Nominal terlihat: <strong>{new Intl.NumberFormat("id-ID").format(visibleAmount)}</strong></p>
+            <p>Halaman <strong>{Math.floor(requestOffset / 100) + 1}</strong> · Dimuat: <strong>{items.length}</strong> · Cocok di halaman ini: <strong>{filteredItems.length}</strong> · Nominal terlihat: <strong>{new Intl.NumberFormat("id-ID").format(visibleAmount)}</strong></p>
+            <p>Filter, ringkasan status, dan ekspor CSV berlaku pada halaman yang sedang dimuat.</p>
+            <div className="directory-pagination"><button type="button" onClick={() => setRequestOffset((value) => Math.max(0, value - 100))} disabled={requestOffset === 0 || !!busyID}>Sebelumnya</button><button type="button" onClick={() => setRequestOffset((value) => value + 100)} disabled={!requestHasMore || !!busyID || requestOffset >= 10000}>Berikutnya</button></div>
             <p>Draft {requestCounts.draft ?? 0} · Diajukan {requestCounts.submitted ?? 0} · Perlu perbaikan {requestCounts.revision_required ?? 0} · Disetujui {requestCounts.approved ?? 0} · Terverifikasi {requestCounts.verified ?? 0} · Dicairkan {requestCounts.disbursed ?? 0} · Ditolak {requestCounts.rejected ?? 0} · Dibatalkan {requestCounts.cancelled ?? 0}</p>
           </div>
           <div className="auth-form" aria-label="Filter permintaan dana">
