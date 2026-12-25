@@ -526,7 +526,7 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	`, membershipID, archivedPeriodID, f.pembinaID).Scan(&otherSubmitterRequestID); err != nil {
 		t.Fatalf("create second submitter archived request: %v", err)
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", archivedPeriodID); err != nil {
+	if err := archivePeriodFixtureTx(ctx, tx, archivedPeriodID); err != nil {
 		t.Fatalf("archive historical fixture period: %v", err)
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", f.periodID); err != nil {
