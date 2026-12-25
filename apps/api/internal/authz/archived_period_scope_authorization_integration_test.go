@@ -52,7 +52,11 @@ func TestRevokedArchivedPeriodAssignmentRemainsDenied(t *testing.T) {
 	ctx := context.Background()
 	periodID, _ := f.periodAndDivision(t, "archived_revoked")
 	f.assign(t, ScopePeriod, periodID, "")
-	if err := archivePeriodFixture(ctx, f.db, f.userID); err != nil {
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE access.user_role_assignments
+		SET revoked_at=clock_timestamp()
+		WHERE user_id=$1::uuid
+	`, f.userID); err != nil {
 		t.Fatalf("revoke test assignment: %v", err)
 	}
 	if err := archivePeriodFixture(ctx, f.db, periodID); err != nil {
@@ -112,7 +116,10 @@ func TestExecutiveAppointmentDoesNotAuthorizeArchivedPeriod(t *testing.T) {
 	`).Scan(&ketuaRoleID); err != nil {
 		t.Fatalf("lookup Ketua role: %v", err)
 	}
-	if err := archivePeriodFixture(ctx, f.db, f.userID, ketuaRoleID, periodID); err != nil {
+	if _, err := f.db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments (user_id, role_id, scope_type, period_id)
+		VALUES ($1::uuid, $2::uuid, 'period', $3::uuid)
+	`, f.userID, ketuaRoleID, periodID); err != nil {
 		t.Fatalf("assign Ketua role in archived period: %v", err)
 	}
 
