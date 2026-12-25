@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 )
 
@@ -64,9 +66,17 @@ func lockWritableAssignmentPeriod(ctx context.Context, tx *sql.Tx, periodID stri
 		return ErrAssignmentPeriodUnavailable
 	}
 	if err != nil {
-		return fmt.Errorf("lock role assignment period: %w", err)
+		return assignmentPeriodSerializationError(err)
 	}
 	return nil
+}
+
+func assignmentPeriodSerializationError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "40001" {
+		return ErrAssignmentPeriodUnavailable
+	}
+	return fmt.Errorf("lock role assignment period: %w", err)
 }
 
 // AssignRole creates a scoped, time-bounded role assignment. The manager
