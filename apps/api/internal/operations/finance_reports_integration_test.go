@@ -102,7 +102,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	var versionPayload struct{Items []struct{ID string `json:"id"`;Status string `json:"status"`;Data map[string]any `json:"report_data"`} `json:"items"`}
 	if err:=json.Unmarshal(versions.Body.Bytes(),&versionPayload);err!=nil{t.Fatalf("decode versions: %v",err)}
 	if len(versionPayload.Items)!=2||versionPayload.Items[0].ID!=corrected.VersionID||versionPayload.Items[0].Status!="approved"||versionPayload.Items[1].ID!=prepared.VersionID||versionPayload.Items[1].Status!="revision_required"{t.Fatalf("version history=%+v",versionPayload.Items)}
-	if versionPayload.Items[0].Data["report_scope"]!="cashbook"{t.Fatalf("server-generated report snapshot scope=%v",versionPayload.Items[0].Data["report_scope"])}
+	if versionPayload.Items[0].Data["report_scope"]!="finance_period"{t.Fatalf("server-generated report snapshot scope=%v",versionPayload.Items[0].Data["report_scope"])}
 	if _,ok:=versionPayload.Items[0].Data["budget_vs_actual"];!ok{t.Fatalf("report snapshot must include approved budget versus actual data")}
 	if _,ok:=versionPayload.Items[0].Data["omissions"];!ok{t.Fatalf("report snapshot must disclose unimplemented dues/payment section")}
 
