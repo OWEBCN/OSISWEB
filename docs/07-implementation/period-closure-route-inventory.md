@@ -1005,7 +1005,7 @@ The HTTP mutation families for budget plans/revisions/lines and fund requests no
 - Every handler uses the server-authorized period scope, begins its existing serializable transaction, then calls `lockWritablePeriod` before child-row reads with `FOR UPDATE`, inserts, updates, or deletes.
 - Draft and active periods remain writable. Archived or missing periods are rejected using the shared period-lock error mapping.
 - Existing permission middleware, separation of duties, request/revision state transitions, immutable finance events, audit actor identity, and transaction boundaries are preserved.
-- Cashbook remains read-only at the HTTP layer. The current fund-request disbursement handler updates request state and writes event/audit only; it does not create a ledger transaction. Keep posting gated pending an approved source-to-ledger contract and operational authorization.
+- Historical PR #217 review point: Cashbook had no standalone write route and Fund Request disbursement did not yet post a ledger row. This was superseded by PR #523, which added atomic Fund Request → Cashbook posting; see the current reconciliation addendum at the end.
 
 PostgreSQL integration tests cover draft/active allowance, archived rejection, and the serialization race where archival wins the parent-row lock before a finance writer. Evidence upload/finalization is a separate scope because in-flight terminal scanner audit must remain possible after closure.
 
@@ -1035,7 +1035,7 @@ This addendum supersedes earlier “outstanding writer” statements where later
 - Organization role-assignment create/revoke: period-first locking is implemented by PR #215.
 - Finance budget and fund-request mutation families: period-first locking is implemented by PR #217 (some earlier text in this document calls it PR #216; that reference is incorrect).
 - Evidence item/session creation, upload confirmation, finalization, and the narrowly bound in-flight terminal scanner verdict: period-first locking is implemented by PR #218. The terminal scanner exception remains limited to the already-started, token-bound finalization lease; it is not a general post-closure business-write exception.
-- The cashbook remains append-only, but the current fund-request disbursement handler does not post a ledger transaction. Do not infer a posting path or add a route until the source-to-ledger contract, authorization matrix, and operational gates are approved.
+- Historical pre-PR #523 status: Cashbook remained append-only and Fund Request disbursement did not post a ledger transaction. Superseded by PR #523's atomic source-to-ledger path; production role/action grants and operational gates remain separate.
 - PR #219 established member and appointment public identifiers; PR #220 exposed the approved identifiers through read-only member API/UI. PR #221 reconciled project progress documentation.
 
 These merged changes do not prove every Operations handler, database trigger/function, maintenance command, or production-side worker has been exhaustively audited. The broad repository-wide writer inventory remains a required pre-implementation gate. Do not repeat the old claim that Finance/Evidence period locking is wholly outstanding.
