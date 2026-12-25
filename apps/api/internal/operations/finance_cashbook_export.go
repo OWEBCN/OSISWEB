@@ -13,6 +13,8 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
 )
 
+const maxCashbookReportExportRows = 10000
+
 type cashbookExportTotal struct {
 	Currency string `json:"currency_code"`
 	Direction string `json:"direction"`
@@ -109,6 +111,9 @@ func (h *Handler) exportCashbookReportXLSX(w http.ResponseWriter, r *http.Reques
 }
 
 func buildCashbookReportXLSX(report cashbookExportPayload) ([]byte, error) {
+	if len(report.Totals)+len(report.Breakdown)+len(report.Monthly) > maxCashbookReportExportRows {
+		return nil, fmt.Errorf("cashbook report exceeds the %d-row XLSX export limit", maxCashbookReportExportRows)
+	}
 	sheets := []struct {
 		name string
 		rows [][]string
