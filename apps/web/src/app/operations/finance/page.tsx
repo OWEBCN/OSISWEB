@@ -31,6 +31,7 @@ export default function FinanceWorkspacePage() {
             <li><a href="/operations/fund-requests">Permintaan dana →</a></li>
             <li><a href="/operations/cashbook">Buku kas →</a></li>
             <li><a href="/operations/finance/reports">Laporan buku kas →</a></li>
+            <li><a href="/operations/finance/report-workflow">Workflow laporan & persetujuan →</a></li>
             <li><a href="/operations/finance/budget-vs-actual">Budget vs Actual →</a></li>
           </ul>
         </nav>
