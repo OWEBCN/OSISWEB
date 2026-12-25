@@ -53,6 +53,8 @@ export default function BudgetWorkspacePage() {
   const revisionLoadSequence = useRef(0);
   const [lineOffset, setLineOffset] = useState(0);
   const [lineHasMore, setLineHasMore] = useState(false);
+  const [eventOffset, setEventOffset] = useState(0);
+  const [eventHasMore, setEventHasMore] = useState(false);
   const detailLoadSequence = useRef(0);
   const [lines, setLines] = useState<Line[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
@@ -170,25 +172,25 @@ export default function BudgetWorkspacePage() {
       }
     } catch (e) { if (sequence === revisionLoadSequence.current) { setRevisions([]); setRevisionID(""); setRevisionHasMore(false); setLines([]); setEvents([]); setError(message(e)); } }
   }, [revisionOffset]);
-  const loadDetails = useCallback(async (targetPeriod: string, targetRevision: string, offset = lineOffset) => {
+  const loadDetails = useCallback(async (targetPeriod: string, targetRevision: string, linePage = lineOffset, eventPage = eventOffset) => {
     const sequence = ++detailLoadSequence.current;
-    if (!targetPeriod || !targetRevision) { setLines([]); setLineHasMore(false); setEvents([]); return; }
+    if (!targetPeriod || !targetRevision) { setLines([]); setLineHasMore(false); setEvents([]); setEventHasMore(false); return; }
     try {
       const [lineResult, eventResult] = await Promise.all([
-        api<ListResponse<Line>>(path(targetPeriod, "/budget-revisions/" + encodeURIComponent(targetRevision) + "/lines?limit=100&offset=" + offset)),
-        api<ListResponse<Event>>(path(targetPeriod, "/budget-revisions/" + encodeURIComponent(targetRevision) + "/history")),
+        api<ListResponse<Line>>(path(targetPeriod, "/budget-revisions/" + encodeURIComponent(targetRevision) + "/lines?limit=100&offset=" + linePage)),
+        api<ListResponse<Event>>(path(targetPeriod, "/budget-revisions/" + encodeURIComponent(targetRevision) + "/history?limit=100&offset=" + eventPage)),
       ]);
-      if (sequence === detailLoadSequence.current) { setLines(lineResult.items); setLineHasMore(lineResult.has_more === true); setEvents(eventResult.items); }
-    } catch (e) { if (sequence === detailLoadSequence.current) { setLines([]); setLineHasMore(false); setEvents([]); setError(message(e)); } }
-  }, [lineOffset]);
+      if (sequence === detailLoadSequence.current) { setLines(lineResult.items); setLineHasMore(lineResult.has_more === true); setEvents(eventResult.items); setEventHasMore(eventResult.has_more === true); }
+    } catch (e) { if (sequence === detailLoadSequence.current) { setLines([]); setLineHasMore(false); setEvents([]); setEventHasMore(false); setError(message(e)); } }
+  }, [lineOffset, eventOffset]);
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
   useEffect(() => { void loadScopeOptions(periodID); }, [periodID, loadScopeOptions]);
   useEffect(() => { setPlanID(""); setPlanOffset(0); setRevisionID(""); setLines([]); setEvents([]); setPlanSearch(""); setPlanScopeFilter("all"); setPlanStatusFilter("all"); setPlanSort("title_asc"); }, [periodID]);
   useEffect(() => { void loadPlans(periodID, planOffset); }, [periodID, planOffset, loadPlans]);
   useEffect(() => { setRevisionID(""); setRevisionOffset(0); }, [periodID, planID]);
   useEffect(() => { void loadRevision(periodID, planID, revisionOffset); }, [periodID, planID, revisionOffset, loadRevision]);
-  useEffect(() => { setLineOffset(0); }, [periodID, revisionID]);
-  useEffect(() => { void loadDetails(periodID, revisionID, lineOffset); }, [periodID, revisionID, lineOffset, loadDetails]);
+  useEffect(() => { setLineOffset(0); setEventOffset(0); }, [periodID, revisionID]);
+  useEffect(() => { void loadDetails(periodID, revisionID, lineOffset, eventOffset); }, [periodID, revisionID, lineOffset, eventOffset, loadDetails]);
 
   async function refresh(targetOffset = planOffset) { await loadPlans(periodID, targetOffset); if (planID) await loadRevision(periodID, planID); if (revisionID) await loadDetails(periodID, revisionID); }
   async function mutate(action: () => Promise<unknown>, success: string, targetOffset = planOffset) {
@@ -292,7 +294,7 @@ export default function BudgetWorkspacePage() {
           {selectedRevision?.status === "submitted" && !selectedRevision.reviewed_by && <div><label htmlFor="budget-review-reason">Catatan pemeriksaan (opsional)</label><textarea id="budget-review-reason" value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} /><button type="button" disabled={busy} onClick={() => void mutate(() => api(base + "/review", { method: "POST", body: JSON.stringify({ action: "review", reason: reviewReason }) }), "Anggaran ditandai telah diperiksa.")}>Tandai diperiksa</button><button type="button" disabled={busy || !reviewReason.trim()} onClick={() => void mutate(() => api(base + "/review", { method: "POST", body: JSON.stringify({ action: "request_changes", reason: reviewReason }) }), "Perbaikan diminta.")}>Minta perbaikan</button></div>}
           {selectedRevision?.status === "submitted" && !!selectedRevision.reviewed_by && <div><label htmlFor="budget-decision-reason">Alasan keputusan (wajib jika ditolak)</label><textarea id="budget-decision-reason" value={decisionReason} onChange={(e) => setDecisionReason(e.target.value)} /><button type="button" disabled={busy} onClick={() => void mutate(() => api(base + "/decision", { method: "POST", body: JSON.stringify({ decision: "approve", reason: decisionReason }) }), "Anggaran disetujui.")}>Setujui</button><button type="button" disabled={busy || !decisionReason.trim()} onClick={() => void mutate(() => api(base + "/decision", { method: "POST", body: JSON.stringify({ decision: "reject", reason: decisionReason }) }), "Anggaran ditolak.")}>Tolak</button></div>}
           <div className="directory-pagination"><h3>Rincian baris · Halaman {Math.floor(lineOffset / 100) + 1} ({lines.length} dimuat)</h3><div><button type="button" onClick={() => setLineOffset((value) => Math.max(0,value-100))} disabled={lineOffset===0||busy}>Baris sebelumnya</button><button type="button" onClick={() => setLineOffset((value) => value+100)} disabled={!lineHasMore||busy||lineOffset>=10000}>Baris berikutnya</button></div></div>{lines.length === 0 ? <p>Belum ada baris.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Baris</th><th>Kategori</th><th>Deskripsi</th><th>Nominal</th></tr></thead><tbody>{lines.map((l) => <tr key={l.id}><td>{l.line_key}</td><td>{l.category_code}</td><td>{l.description}</td><td>{new Intl.NumberFormat("id-ID").format(BigInt(l.planned_amount))} {selectedRevision?.currency_code ?? ""}</td></tr>)}</tbody></table></div>}
-          <h3>Riwayat</h3>{events.map((e) => <p key={e.id}><strong>{e.event_type}</strong> · {new Date(e.created_at).toLocaleString("id-ID")} · {e.reason || "—"}</p>)}
+          <h3>Riwayat</h3><div style={{display:"flex",gap:".5rem",alignItems:"center",flexWrap:"wrap"}}><span>Halaman riwayat · {eventOffset+1}–{eventOffset+events.length}</span><button type="button" onClick={() => setEventOffset((value) => Math.max(0,value-100))} disabled={eventOffset===0||busy}>Riwayat sebelumnya</button><button type="button" onClick={() => setEventOffset((value) => value+100)} disabled={!eventHasMore||busy||eventOffset>=10000}>Riwayat berikutnya</button></div>{events.map((e) => <p key={e.id}><strong>{e.event_type}</strong> · {new Date(e.created_at).toLocaleString("id-ID")} · {e.reason || "—"}</p>)}
         </section>}
         <p className="placement-footnote">Tidak ada nominal, cadence iuran, jatuh tempo, pengecualian, denda, atau role grant yang diasumsikan. Setiap mutasi tunduk pada periode writable, separation of duties, permission API, dan audit immutable.</p>
       </section>
