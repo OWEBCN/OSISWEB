@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `8f51187cb0e8eea369cb66d09d7a57d8020fb408` (progress snapshot; PR #574 merge `4f94956f79f2c24864ef0da6cdbd303e1e059200`). PR #574 exact-head `51746766197`, post-merge `51747265129`, progress update `51747302201`, dan snapshot validation `51747478044` semuanya SUCCESS 3/3.
+- **Main terakhir diverifikasi:** `23ec1449b0b9671740e0ef3f81b0eb1cfeacb007` (PR #575 merge; PR #574 merge `4f94956f79f2c24864ef0da6cdbd303e1e059200`). PR #574 exact-head/post-merge CI lulus 3/3; PR #575 exact-head CI run `51749260623` lulus 3/3. Post-merge push CI untuk #575 run `51749831718` sedang queued saat snapshot ini ditulis.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1558,3 +1558,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Candidate branch `fix/finance-budget-fund-request-bigint-amounts` changes those list response fields to base-10 strings and uses `BigInt` for exact display, sorting, visible totals, and CSV values. Existing safe-integer form input validation remains unchanged.
 - PostgreSQL-backed read integration fixtures use values above `Number.MAX_SAFE_INTEGER` and assert exact decimal-string responses for both resources.
 - No schema, amount cap, currency/minor-unit policy, rounding, account-code default, permission, role grant, or payment-provider setting changes. Exact-head CI and review are required before merge.
+
+
+## 25 Desember 2026 — PR #575 merged: exact Budget Line and Fund Request amounts
+
+- PR #575 (`fix(finance): preserve exact budget and fund request amounts`) merged ke `main` sebagai `23ec1449b0b9671740e0ef3f81b0eb1cfeacb007`; exact head `1359a6e7f7a7f955c98b55141cad5f5ec7d293d5`.
+- Exact-head CI run `51749260623` SUCCESS 3/3: Web checks, Go API/database (termasuk PostgreSQL-backed amount read assertions), dan Browser E2E dengan Go API + PostgreSQL nyata.
+- API Budget Line `planned_amount` dan Fund Request `requested_amount` kini berupa decimal strings. Workspace Budget/Fund Request memakai `BigInt` untuk rendering, sorting nominal, total terlihat, dan CSV; amount fields pada audit snapshots juga disimpan sebagai decimal strings. Regression tests memakai `9007199254740993` dan memverifikasi string tepat.
+- Dua run perantara menemukan dan memperbaiki (a) target TS yang tidak mendukung literal `0n`—diganti `BigInt(0)`—dan (b) fixture besar yang dipakai bersama tes laporan/pencairan; fixture diisolasi agar perilaku laporan dan pencairan tetap menguji nominal normal. Run final di atas lulus.
+- Tidak ada perubahan schema, business amount cap, currency/minor-unit atau rounding policy, account-code default, permission, role grant, atau payment-provider configuration. Form input tetap memiliki safe-integer validation yang sudah ada; penerimaan full-int64 via browser belum diubah. OWB-163..168, OWB-171..176, dan OWB-179 tetap UNVERIFIED secara keseluruhan karena acceptance sign/currency/rounding/idempotency/reversal/audit/privacy belum seluruhnya dibuktikan oleh perubahan ini.
+- Post-merge push CI run `51749831718` queued pada saat pencatatan; hasilnya harus diverifikasi sebelum menyatakan post-merge pipeline lulus.
