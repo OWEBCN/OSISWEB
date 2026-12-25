@@ -1500,3 +1500,12 @@ PostgreSQL integration coverage attempts direct archived INSERT both without met
 - Integration tests directly archive a fixture period with paired closure metadata, attempt DELETE and TRUNCATE CASCADE, assert the exact lifecycle-trigger rejection messages, and verify the archived row and both closure metadata fields remain present.
 - PR #624 exact-head run `51845673180` passed all three jobs: Web, Go API/database, and real-API Browser E2E. Merge commit: `d2e8a9e5655304b6bdd9eb886cf2c3872c3a0d1d`.
 - These guards assume triggers are enabled and invoked. They do not protect against table owners/superusers or principals able to disable triggers, alter schema, or bypass normal PostgreSQL trigger execution; actual production ownership/grants remain unverified.
+
+
+## Current concurrency evidence — PR #642 (26 December 2026)
+
+- `postCashbookIncome` and `postCashbookReversal` both acquire `lockWritablePeriod` inside their serializable write transaction before inserting ledger/reversal rows or writing audit history.
+- PostgreSQL integration tests use the real HTTP routes. They hold the same period row lock as closure, verify the handler is waiting, commit the archived transition, and assert the waiting writer receives HTTP 409 with no ledger/reversal row and no audit event.
+- PostgreSQL SQLSTATE `40001` is now translated to `409 Conflict` by `writeWritablePeriodLockError`; unrelated database failures continue to map to 503. This avoids reporting a close-won lifecycle race as a generic service outage.
+- PR #642 exact-head CI run `51852438867` passed Web, Go API/database, and real-API Browser E2E (3/3); merge commit `e114c183c8a4b1206057c46a251b94f321b0b36c`.
+- This is evidence for two Cashbook writer families only. It does not close the route/worker inventory, prove other module writers, or establish production trigger/ownership/privilege resistance. OWB-243 and OWB-251 remain UNVERIFIED until the broader family matrix is proven.
