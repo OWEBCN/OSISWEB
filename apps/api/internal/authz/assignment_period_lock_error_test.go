@@ -2,6 +2,8 @@ package authz
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -18,6 +20,11 @@ func TestAssignmentPeriodLockMapsSerializationConflict(t *testing.T) {
 	mapped := assignmentPeriodSerializationError(err)
 	if !errors.Is(mapped, ErrAssignmentPeriodUnavailable) {
 		t.Fatalf("mapped error = %v, want ErrAssignmentPeriodUnavailable", mapped)
+	}
+	rec := httptest.NewRecorder()
+	writeAssignmentServiceError(rec, mapped)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("HTTP status = %d, want %d", rec.Code, http.StatusConflict)
 	}
 }
 
