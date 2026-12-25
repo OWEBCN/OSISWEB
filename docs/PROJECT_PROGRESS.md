@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** `84872720e17ae0beb7386b491d829f8191b0c25a` (progress snapshot commit; PR #577 merge `4bab790a5c1596695c4f2e4638d8a48f0da43ff9`). PR #577 exact-head CI run `51754412086` SUCCESS 3/3; post-merge push CI belum ditemukan pada lookup saat pembaruan.
+- **Main terakhir diverifikasi (baseline aplikasi):** PR #577 merge `4bab790a5c1596695c4f2e4638d8a48f0da43ff9`; pembaruan dokumentasi setelah baseline ini bersifat docs-only. PR #577 exact-head CI run `51754412086` SUCCESS 3/3, termasuk 24/24 real-API Browser E2E. Post-merge push CI belum ditemukan pada lookup saat pembaruan.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1603,7 +1603,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 ## 25 Desember 2026 — PR #577 merged: exact Cashbook income BIGINT input
 
 - PR #577 (`fix(finance): preserve exact Cashbook income BIGINT input`) merged ke `main` sebagai `4bab790a5c1596695c4f2e4638d8a48f0da43ff9` dari exact head `b0ce99da00f19dfe0a3ea710a9ebb78676cdfc99` setelah GitHub mengonfirmasi branch mergeable.
-- Exact-head CI run `51754412086` SUCCESS 3/3: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL nyata. Langkah real-API browser tests selesai sukses.
+- Exact-head CI run `51754412086` SUCCESS 3/3: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL nyata. Log langkah real-API browser tests mengonfirmasi **24 passed (2.7m)**.
 - Form Cashbook income kini mempertahankan input nominal sebagai teks desimal dan memvalidasi signed BIGINT dengan `BigInt`; API menerima decimal-string secara eksak sambil mempertahankan kompatibilitas JSON integer lama. PostgreSQL integration memverifikasi nilai maksimum `9223372036854775807` tersimpan persis dan overflow ditolak. Browser E2E memverifikasi overflow tidak masuk ledger dan nilai maksimum dapat diposting.
 - Tidak ada business cap, schema, currency/minor-unit/rounding policy, account-code default, permission, role grant, atau payment-provider configuration yang ditambahkan. Post-merge push CI untuk merge SHA ini masih harus ditemukan/diverifikasi; jangan menganggapnya lulus hanya dari exact-head CI.
 - Backlog acceptance tidak dinaikkan hanya dari perbaikan serialisasi/input nominal ini. Status audit Finance/evidence dan fitur MVP lainnya tetap mengikuti bukti per item.
