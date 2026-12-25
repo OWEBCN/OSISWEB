@@ -580,9 +580,7 @@ func TestChangeRequestPeriodLockRejectsArchivedPeriod(t *testing.T) {
 	`, memberID, archivedPeriodID).Scan(&membershipID); err != nil {
 		t.Fatalf("create archived-period membership: %v", err)
 	}
-	if _, err := f.db.Exec(`
-		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
-	`, archivedPeriodID); err != nil {
+	if err := archivePeriodFixture(context.Background(), f.db, archivedPeriodID); err != nil {
 		t.Fatalf("archive change-request test period: %v", err)
 	}
 	if err := f.db.QueryRow(`
@@ -654,7 +652,7 @@ func TestMemberPeriodWriteLockSerializesOnPeriodRow(t *testing.T) {
 	if !waiting {
 		t.Fatal("member writer did not wait for the authoritative period row lock")
 	}
-	if _, err := closer.Exec("UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", draftPeriodID); err != nil {
+	if err := archivePeriodFixtureTx(context.Background(), closer, draftPeriodID); err != nil {
 		t.Fatalf("archive period while holding parent lock: %v", err)
 	}
 	if err := closer.Commit(); err != nil { t.Fatalf("commit period archival: %v", err) }
