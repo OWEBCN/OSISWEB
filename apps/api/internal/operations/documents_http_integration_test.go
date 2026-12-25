@@ -253,9 +253,7 @@ func TestSecretariatDocumentHTTPFlowEnforcesPeriodScopeAndAudit(t *testing.T) {
 		t.Fatalf("document audit counts create=%d version=%d, want 1 each", createdAudit, versionAudit)
 	}
 
-	if _, err := db.ExecContext(ctx, `
-		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
-	`, periodID); err != nil {
+	if err := archivePeriodFixture(ctx, db, periodID); err != nil {
 		t.Fatalf("archive document test period: %v", err)
 	}
 	afterArchive := call(ownerID, true, http.MethodPost, periodPath+"/documents/"+documentID+"/versions", versionBody)
