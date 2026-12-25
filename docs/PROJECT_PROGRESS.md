@@ -1,5 +1,15 @@
 # OWEB — Project Progress (Single Source of Truth)
 
+## Snapshot reconciliation — 26 Desember 2026 (main at 5b4ffff77785)
+
+- **Main baseline:** `5b4ffff777856adbedff1e7ae36911d36024ad61`, created by merged PR #629 (Cashbook adjustment validation boundary matrix).
+- **Open PR queue:** #630 Cashbook income validation matrix; #631 Cashbook reversal validation matrix; #632 per-currency running-balance isolation; #633 concurrent Cashbook income idempotency; #634 documentation reconciliation for disbursement concurrency/rollback evidence. All five are open and mergeable at last metadata read, with no submitted reviews or inline review threads. Exact-head CI runs #630 `51849233775`, #631 `51849326412`, #632 `51849408138`, #633 `51849497634`, and #634 `51849657650` were **in progress** when checked. None is merged or CI-passed in this snapshot; recheck exact head and required jobs before merge.
+- **Product priority:** these PRs are chiefly regression tests/documentation, not missing Finance workflows. Product work remains Finance book closing/handover (balanced adjustment journals, reconciliation, outstanding-work history), configurable dues/member-payment workflow without invented policy defaults, and evidence retention/hold/destruction plus production-operation gates. M2.5, M2.6, M3, M4, and M5 remain open as recorded below.
+- **Policy boundaries:** Midtrans remains paused. Dues amount, cadence, due date, exemptions, late fees, and account-code policy remain configurable inputs with no hardcoded defaults. Production hosting/storage/scanner provider and credentials remain unselected.
+- **Progress figures:** retain 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT APPLICABLE and 4/10 milestones until a fresh row-by-row recount and milestone review. PR #629–#634 do not automatically promote acceptance rows. These are evidence-coverage metrics, not MVP completion percentages.
+
+---
+
 > **Satu-satunya sumber progres OWEB.** Dokumen ini (`docs/PROJECT_PROGRESS.md`) adalah sumber utama untuk snapshot, keputusan, status PR/CI, backlog, blocker, dan riwayat implementasi. Semua pembaruan wajib dilakukan di sini; jangan membuat atau memelihara salinan progres di lokasi lain.
 
 ## Fokus MVP dan progres terukur — 26 Desember 2026
