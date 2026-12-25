@@ -751,3 +751,93 @@ h1 {
   color: var(--muted, #64748b);
   font-size: 0.85rem;
 }
+
+
+/* In-app usage guide */
+.guide-page {
+  justify-content: flex-start;
+  padding-top: clamp(24px, 6vh, 56px);
+}
+.guide-card {
+  width: min(100%, 860px);
+}
+.guide-card h1 {
+  margin-top: 8px;
+  font-size: clamp(1.9rem, 6vw, 2.7rem);
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+}
+.guide-index, .guide-note {
+  margin-top: 24px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #f9fafb;
+}
+.guide-index h2, .guide-note h2 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+.guide-index ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 20px;
+  margin: 0;
+  padding-left: 20px;
+}
+.guide-index a, .guide-link, .guide-back a {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.guide-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+.guide-item {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.guide-item summary {
+  display: grid;
+  gap: 5px;
+  min-height: 64px;
+  padding: 16px 18px;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.guide-item summary:focus-visible, .guide-index a:focus-visible, .guide-link:focus-visible, .guide-back a:focus-visible {
+  outline: 3px solid rgb(23 92 211 / 25%);
+  outline-offset: 3px;
+  border-radius: 5px;
+}
+.guide-item-title {
+  font-weight: 700;
+}
+.guide-item-summary {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.guide-item ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0 24px 18px 48px;
+  line-height: 1.6;
+}
+.guide-link {
+  display: inline-flex;
+  margin: 0 18px 18px;
+}
+.guide-note p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.guide-back {
+  margin: 24px 0 0;
+}
