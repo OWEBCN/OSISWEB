@@ -1,4 +1,4 @@
-# OWEB — 600 Work-Item Backlog & Verification Matrix
+| OWB-040 | Cookie, origin, CSRF, dan rate limiter | Verify audit actor/event, no-store header, and sensitive-data redaction; record code/test/evidence and fix only a proven gap. | [x] PASS — PostgreSQL-backed login integration verifies anonymous actors for failures, the authenticated user for success, distinct server request IDs, server-derived IP/user-agent, failure/success reason codes, no-store/no-cache headers, and no credential leakage into responses or audit metadata. Exact-head CI run `51734774102` passed all 3 jobs. Evidence: [handler_login_audit_rate_limit_integration_test.go#L81-L223](../../apps/api/internal/authn/handler_login_audit_rate_limit_integration_test.go#L81-L223). |
 
 > Status: **audit backlog / verification program**, not a claim that 600 defects exist. Each item must be checked against current code, tests, policy, and evidence. Implement a fix only when a concrete gap is demonstrated. Mark DONE only with a linked commit/PR and passing evidence. Items blocked by policy or infrastructure remain BLOCKED, never silently skipped.
 
@@ -742,3 +742,10 @@ These items expand the broad module lanes into concrete role workflows found in 
 - Current matrix count: 39 PASS, 561 UNVERIFIED, 0 FIX/BLOCKED/NOT-APPLICABLE. UNVERIFIED means verification evidence is incomplete, not that a defect is confirmed.
 - PR #507 documentation reconciliation is still open; its changes do not alter application runtime behavior or production authorization. Re-read root progress.md and GitHub before treating this baseline as current after subsequent merges.
 - Existing production release gates remain unchanged: atomic Finance Fund Request-to-Cashbook posting, trusted persisted authority provenance, period-closure/lock-order/database privilege proof, production private storage/scanner operations, backup/restore, and explicit hosting/provider selection.
+
+
+## 25 December 2026 — Authentication evidence reconciliation
+
+- Reconciled ten previously UNVERIFIED authentication acceptance units against current API handlers, PostgreSQL integration tests, real-API Browser E2E, and exact-head CI run `51734774102` on PR #562 head `2b3d25ff01cf934ad39b6e9461f16a667b770317`. That run passed Web, Go API/database, and Browser E2E 3/3 before PR #562 was merged.
+- Newly evidenced PASS: OWB-009, OWB-011, OWB-013, OWB-017, OWB-019, OWB-025, OWB-033, OWB-034, OWB-035, OWB-040.
+- Deliberately left UNVERIFIED: password/MFA/recovery expiry, anonymous denial permutations beyond the exact tested endpoint, MFA brute-force/concurrent replay, recovery expiry lifecycle, full origin/CSRF matrix, and remaining audit/retention/privacy cases. Existing routes or generic test coverage are not substitutes for each acceptance unit's own evidence.
