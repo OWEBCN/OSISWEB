@@ -601,6 +601,10 @@ test("real API sends no-store headers on private Secretariat collection reads", 
   await expect(page.getByLabel("Status Proker")).toHaveValue("all");
   await expect(page.getByRole("button", { name: "Muat ulang" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Daftar Proker/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Buka kesiapan kegiatan →" })).toHaveAttribute("href", "/operations/divisions/event-readiness");
+  await expect(page.getByRole("link", { name: "Buka portofolio operasional →" })).toHaveAttribute("href", "/operations/divisions/activity-portfolio");
+  await expect(page.locator("main").getByRole("link", { name: "Buka kesiapan kegiatan →" })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "Buka portofolio operasional →" })).toBeVisible();
   if (divisions.data.items.length > 0) {
     await expect(page.getByRole("heading", { name: divisions.data.items[0].name })).toBeVisible();
   }
