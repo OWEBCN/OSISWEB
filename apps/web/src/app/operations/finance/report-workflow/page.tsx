@@ -16,16 +16,17 @@ const statusLabel=(s?:string)=>statusLabels[s??""]??s??"Belum ada versi";
 export default function FinanceReportWorkflowPage(){
  const [periods,setPeriods]=useState<Period[]>([]),[periodID,setPeriodID]=useState("");
  const [reports,setReports]=useState<Report[]>([]),[selected,setSelected]=useState("");
+ const [reportOffset,setReportOffset]=useState(0),[reportHasMore,setReportHasMore]=useState(false);
  const [versions,setVersions]=useState<Version[]>([]),[events,setEvents]=useState<Event[]>([]);
  const [key,setKey]=useState("laporan-keuangan"),[title,setTitle]=useState("Laporan Keuangan Periode"),[reason,setReason]=useState("Penyusunan laporan periode");
  const [decisionReason,setDecisionReason]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const base="/api/v1/operations/periods/"+encodeURIComponent(periodID)+"/finance-reports";
  const refresh=useCallback(async()=>{
-  if(!periodID){setReports([]);setSelected("");return;}
-  const result=await request<{items:Report[]}>(base);
+  if(!periodID){setReports([]);setReportHasMore(false);setSelected("");return;}
+  const result=await request<{items:Report[];has_more?:boolean}>(base+"?limit=100&offset="+reportOffset);
   setReports(result.items);
-  if(selected&&!result.items.some(x=>x.id===selected))setSelected("");
- },[base,periodID,selected]);
+  setReportHasMore(result.has_more===true);
+ },[base,periodID,reportOffset]);
  const refreshDetail=useCallback(async()=>{
   if(!selected){setVersions([]);setEvents([]);return;}
   const [v,e]=await Promise.all([
@@ -82,7 +83,7 @@ export default function FinanceReportWorkflowPage(){
   <section className="member-detail-section" aria-label="Pilih periode"><label htmlFor="finance-report-period">Periode</label><select id="finance-report-period" value={periodID} onChange={e=>{setPeriodID(e.target.value);setSelected("");}}><option value="">Pilih periode…</option>{periods.map(p=><option key={p.id} value={p.id}>{p.period_code} · {p.name} ({p.status})</option>)}</select><button type="button" onClick={()=>void act(refresh,"Daftar laporan diperbarui.")} disabled={busy||!periodID}>Muat ulang</button></section>
   <section className="member-detail-section" aria-label="Siapkan laporan"><h2>Siapkan laporan baru</h2><label htmlFor="finance-report-key">Kode laporan</label><input id="finance-report-key" value={key} onChange={e=>setKey(e.target.value)} maxLength={64}/><label htmlFor="finance-report-title">Judul</label><input id="finance-report-title" value={title} onChange={e=>setTitle(e.target.value)} maxLength={180}/><label htmlFor="finance-report-reason">Catatan versi</label><input id="finance-report-reason" value={reason} onChange={e=>setReason(e.target.value)} maxLength={1900}/><button type="button" onClick={()=>void prepare()} disabled={busy||!periodID||!key.trim()||!title.trim()}>Buat draft snapshot</button></section>
   {error&&<p className="auth-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{busy&&<p role="status">Memproses…</p>}
-  <section className="member-detail-section" aria-label="Daftar laporan"><h2>Daftar laporan</h2>{reports.length===0?<p className="directory-empty">Belum ada laporan pada periode ini.</p>:<div style={{overflowX:"auto"}}><table><thead><tr><th>Laporan</th><th>Versi</th><th>Status</th><th></th></tr></thead><tbody>{reports.map(x=><tr key={x.id}><td>{x.title}<small style={{display:"block"}}>{x.report_key}</small></td><td>{x.latest_version_number??"—"}</td><td>{statusLabel(x.latest_status)}</td><td><button type="button" onClick={()=>setSelected(x.id)}>Buka</button></td></tr>)}</tbody></table></div>}</section>
+  <section className="member-detail-section" aria-label="Daftar laporan"><div className="directory-pagination"><h2>Daftar laporan · Halaman {Math.floor(reportOffset/100)+1} ({reports.length} dimuat)</h2><div><button type="button" onClick={()=>setReportOffset(value=>Math.max(0,value-100))} disabled={reportOffset===0||busy}>Sebelumnya</button><button type="button" onClick={()=>setReportOffset(value=>value+100)} disabled={!reportHasMore||busy||reportOffset>=10000}>Berikutnya</button></div></div><p>Pencarian, bila ditambahkan, dan daftar ini menggunakan halaman yang sedang dimuat.</p>{reports.length===0?<p className="directory-empty">Belum ada laporan pada periode ini.</p>:<div style={{overflowX:"auto"}}><table><thead><tr><th>Laporan</th><th>Versi</th><th>Status</th><th></th></tr></thead><tbody>{reports.map(x=><tr key={x.id}><td>{x.title}<small style={{display:"block"}}>{x.report_key}</small></td><td>{x.latest_version_number??"—"}</td><td>{statusLabel(x.latest_status)}</td><td><button type="button" onClick={()=>setSelected(x.id)}>Buka</button></td></tr>)}</tbody></table></div>}</section>
   {selected&&<><section className="member-detail-section" aria-label="Versi dan tindakan"><h2>Versi laporan</h2><button type="button" onClick={()=>window.print()} disabled={versions.length===0}>Cetak / Simpan PDF</button>{latest&&<><p>Versi terbaru: <strong>#{latest.version_number} · {statusLabel(latest.status)}</strong></p><label htmlFor="finance-report-action-reason">Alasan review/keputusan</label><textarea id="finance-report-action-reason" value={decisionReason} onChange={e=>setDecisionReason(e.target.value)} rows={3} maxLength={1900}/><div style={{display:"flex",flexWrap:"wrap",gap:".5rem"}}>
   {latest.status==="draft"&&<button type="button" disabled={busy} onClick={()=>void submit()}>Ajukan ke Ketua</button>}
   {latest.status==="submitted"&&<><button type="button" disabled={busy} onClick={()=>void review("reviewed")}>Simpan review Ketua</button><button type="button" disabled={busy||!decisionReason.trim()} onClick={()=>void review("revision_required")}>Minta revisi</button></>}
