@@ -1,12 +1,12 @@
 # OWEB — Project Progress (Single Source of Truth)
 
-## Snapshot reconciliation — 26 Desember 2026 (main at 5b4ffff77785)
+## Snapshot reconciliation — 26 Desember 2026 (main at 4ae99e051b52)
 
-- **Main baseline:** `5b4ffff777856adbedff1e7ae36911d36024ad61`, created by merged PR #629 (Cashbook adjustment validation boundary matrix).
-- **Open PR queue:** #630 Cashbook income validation matrix; #631 Cashbook reversal validation matrix; #632 per-currency running-balance isolation; #633 concurrent Cashbook income idempotency; #634 documentation reconciliation for disbursement concurrency/rollback evidence. All five are open and mergeable at last metadata read, with no submitted reviews or inline review threads. Exact-head CI runs #630 `51849233775`, #631 `51849326412`, #632 `51849408138`, #633 `51849497634`, and #634 `51849657650` were **in progress** when checked. None is merged or CI-passed in this snapshot; recheck exact head and required jobs before merge.
-- **Product priority:** these PRs are chiefly regression tests/documentation, not missing Finance workflows. Product work remains Finance book closing/handover (balanced adjustment journals, reconciliation, outstanding-work history), configurable dues/member-payment workflow without invented policy defaults, and evidence retention/hold/destruction plus production-operation gates. M2.5, M2.6, M3, M4, and M5 remain open as recorded below.
+- **Main baseline:** PR #629, #630, and #631 are merged. Current main merge commit is `4ae99e051b52b42499977c2496f8f5e26f553ba5`; #630 merged as `9f94b97c0805233ed879487bf00a2576eddba4ed`, and #631 as `4ae99e051b52b42499977c2496f8f5e26f553ba5`. Exact-head CI for #630 (`51849233775`) and #631 (`51849326412`) both completed SUCCESS.
+- **Remaining open PR queue at this update:** #632 per-currency running-balance isolation (CI `51849408138` still in progress); #633 concurrent Cashbook income idempotency (CI `51849497634` still in progress); #634 disbursement concurrency/rollback documentation (CI `51849657650` still in progress); #635 this progress reconciliation (latest exact-head CI must be rechecked after this commit). Do not claim any of these are merged or passed until their exact current heads and required jobs are complete.
+- **Product priority:** these PRs remain chiefly regression tests/documentation, not missing Finance workflows. Product work remains Finance book closing/handover (balanced adjustment journals, reconciliation, outstanding-work history), configurable dues/member-payment workflow without invented policy defaults, and evidence retention/hold/destruction plus production-operation gates. M2.5, M2.6, M3, M4, and M5 remain open as recorded below.
 - **Policy boundaries:** Midtrans remains paused. Dues amount, cadence, due date, exemptions, late fees, and account-code policy remain configurable inputs with no hardcoded defaults. Production hosting/storage/scanner provider and credentials remain unselected.
-- **Progress figures:** retain 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT APPLICABLE and 4/10 milestones until a fresh row-by-row recount and milestone review. PR #629–#634 do not automatically promote acceptance rows. These are evidence-coverage metrics, not MVP completion percentages.
+- **Progress figures:** retain 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT APPLICABLE and 4/10 milestones until a fresh row-by-row recount and milestone review. PR #629–#635 do not automatically promote acceptance rows. These are evidence-coverage metrics, not MVP completion percentages.
 
 ---
 
