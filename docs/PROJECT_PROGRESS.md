@@ -1746,3 +1746,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - **PR #586 post-merge push CI** run `51812611467`: Web checks SUCCESS; Go API/database SUCCESS; Browser E2E is still running at the latest poll (real API browser tests step). This is not yet 3/3.
 - **PR #587 (OPEN):** [versioned Finance report CSV export](https://github.com/OWEBCN/OSISWEB/pull/587), exact head `7c964f4a0072cd23a8cb017d9afb8c269ad49ef7`, exact-head CI run `51812926734`. All three jobs have started; at the latest poll Web dependency install, Go migration, and Browser E2E container initialization were in progress. Do not merge until all three exact-head jobs pass and the PR head is rechecked.
 - PR #587 includes a formula-cell sanitizer that preserves signed decimal number strings, RFC 4180 quoting, exact stored snapshot values, cross-period authorization denial, and a CSV download action per immutable version. The sanitizer's escape handling was corrected before the latest CI head.
+
+
+## 25 Desember 2026 — PR #586/#587 final verification
+
+- **PR #586 post-merge push CI** run `51812611467` completed SUCCESS 3/3. Web checks, Go API/database checks, and real API + PostgreSQL Browser E2E all completed successfully.
+- **PR #587 merged** as `70a6503d7adc9fd056d92abd085498ddca6b3f79` from exact head `63bda52483c72fd42e816912f36a0aa5880e2322`. Exact-head CI run `51813122302` completed SUCCESS 3/3 (Web, Go API/database, real API/PostgreSQL Browser E2E).
+- PR #587 adds CSV export for an exact immutable Finance report version, same period/report/version scope and existing `finance.report.read` authorization, `no-store`, RFC 4180 quoting, formula-like text neutralization, exact decimal number strings, PostgreSQL-backed cross-period and snapshot-value tests, and per-version UI download.
+- **PR #587 post-merge push CI** run `51814025492` is queued/in progress at the latest poll; all three jobs are initializing containers. Post-merge CI is not yet verified 3/3.
+- **Finance export status:** Cashbook and Budget vs Actual support CSV, XLSX, and browser-native print/save-as-PDF; immutable versioned report workflow now supports CSV, XLSX, and browser-native print/save-as-PDF. PDF is browser-native print/save-as-PDF, not a server-generated PDF service.
+- This closes the previously identified versioned-report CSV gap only. It does not close dues workflow/policy, bank reconciliation, closeout/handover, object-storage reconciliation, or production operational readiness. Midtrans remains deferred. Backlog last verified remains 600 items / 69 PASS / 531 UNVERIFIED; no backlog item is reclassified by this PR without separate acceptance evidence.
