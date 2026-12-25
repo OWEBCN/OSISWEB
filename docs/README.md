@@ -22,8 +22,7 @@ This directory contains specifications, architecture, security requirements, imp
 | archive/ | Superseded documents retained for traceability |
 
 ## Active delivery references
-- ../progress.md — authoritative rolling status of verified implementation, PRs, CI, decisions, blockers, and next work.
-- PROJECT_PROGRESS.md — chronological implementation history and supporting evidence; not a separate live status authority.
+- PROJECT_PROGRESS.md — sole authoritative rolling status of verified implementation, PRs, CI, decisions, blockers, next work, and implementation history. Do not create or maintain a duplicate root progress.md.
 - 07-implementation/parallel-delivery-wave-plan.md — dependency-aware parallel delivery and merge discipline.
 - 07-implementation/m2.5-existing-source-read-inventory.md — existing Operations read routes, permission codes, scope resolvers, and safe M2.5 projection boundaries.
 - 07-implementation/oweb-600-work-item-backlog.md — 600 uniquely tracked audit and verification work items across 11 lanes. Unverified entries are not assumed defects.

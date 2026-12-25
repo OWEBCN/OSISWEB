@@ -2,7 +2,7 @@
 
 > **Satu-satunya sumber progres OWEB.** Dokumen ini (`docs/PROJECT_PROGRESS.md`) adalah sumber utama untuk snapshot, keputusan, status PR/CI, backlog, blocker, dan riwayat implementasi. Semua pembaruan wajib dilakukan di sini; jangan membuat atau memelihara salinan progres di lokasi lain.
 
-## Gelombang pagination operasional — PR #600–#605 (26 Desember 2026)
+## Gelombang pagination operasional — PR #600–#611 (26 Desember 2026)
 
 - **PR #600 (MERGED):** pagination server-side Cashbook ledger, stable ordering, bounded pages, running balance dihitung atas ledger lengkap sebelum page slicing; exact-head run `51824169532` lulus 3/3. Merge `1776e2da07728c6e81b69b972b1db6d8353228e4`.
 - **PR #601 (MERGED):** pagination server-side katalog budget plans; exact-head dan post-merge run `51826296585` lulus 3/3. Merge `536fbc2029b9e8252848535754dada8a750b349c`.
@@ -10,14 +10,19 @@
 - **PR #603 (MERGED):** correspondence dan document register pagination; exact-head run `51828016931` lulus 3/3. Merge `7fd48d869e1a7bbce7f533727934e9efac2dff2a`; post-merge push run `51828661975` lulus 3/3. Run lama `51827262330` gagal pada Browser E2E karena benturan nilai `reference_number` fixture yang unik; head terbaru memperbaiki tes dan lulus.
 - **PR #604 (MERGED):** pagination katalog workflow laporan keuangan; exact-head run `51827360462` lulus 3/3. Merge `ab2e6c75fa679c9471655d03f80ce6469e170210`; post-merge run `51828021878` lulus 3/3.
 - **PR #605 (MERGED):** pagination riwayat event Fund Request (endpoint history, bukan inbox); exact-head run `51828105825` lulus 3/3. Merge `a293cb00aa40ad4dd6e3b4576ead836483dc1cbc`; post-merge push run `51828696952` lulus 3/3.
-- **PR #606 (MERGED):** pagination budget revisions dan lines; exact-head run `51828355985` lulus 3/3. Merge `fbc7aecbacf3a6d9394de07bfef3f9acbdb5bb48`; post-merge run `51829031345` Web dan Go lulus, Browser E2E masih berjalan pada snapshot ini.
-- Pagination katalog dan detail masih menyisakan budget revision events, report versions/events (sedang dikerjakan PR #608), correspondence attachments/history, evidence metadata+versions, serta eligibility candidate list. Jangan mengubah `LIMIT` secara membabi buta; evidence versions harus tetap dikelompokkan utuh per evidence.
+- **PR #606 (MERGED):** pagination budget revisions dan lines; exact-head run `51828355985` dan post-merge run `51829031345` SUCCESS 3/3. Merge `fbc7aecbacf3a6d9394de07bfef3f9acbdb5bb48`.
+- **PR #607 (MERGED):** rekonsiliasi dokumentasi gelombang pagination #600–#606; exact-head `51829614937` dan post-merge `51830264516` SUCCESS 3/3. Merge `d8f2ce51ec8ec443f22ad22dd0fd1ea4d9f21c59`.
+- **PR #608 (MERGED):** pagination budget revision event history serta report versions/events, termasuk no-store; exact-head `51829625307` dan post-merge `51830285779` SUCCESS 3/3. Merge `eb9b4812e7d6f3f866659ea9f17f9753a60e5ce1`.
+- **PR #609 (MERGED):** pagination evidence list dengan kumpulan versions utuh per evidence; exact-head `51830063418` dan post-merge `51830562145` SUCCESS 3/3. Merge `6ec28cec734180b06f0086aa73f6f51140ecb2ac`.
+- **PR #610 (MERGED):** pagination riwayat correspondence dan versi dokumen; exact-head run `51830823644` SUCCESS 3/3; post-merge run `51832207443` SUCCESS 3/3 (Web, Go API/database, Browser E2E). Merge `91710699570baf4c0905eeac5a059b5b190a8b16`.
+- **PR #611 (MERGED):** pagination kandidat anggota eligible untuk picker Proker roles/committee/issues/tasks/activities; exact-head run `51830982423` SUCCESS 3/3; post-merge run `51832233324` SUCCESS 3/3 (Web, Go API/database, Browser E2E). Merge `662fc81c97b1610abc65fce6773e8788fe743f15`.
+- Semua residual pagination yang sebelumnya teridentifikasi dalam wave ini sudah memiliki implementasi PR (#608–#611): budget revision events, report versions/events, evidence list dengan kumpulan versions utuh, correspondence history/document versions, dan eligible membership pickers. Lanjutkan audit bounded-list berdasarkan backlog, bukan dengan menaikkan atau menghapus LIMIT secara membabi buta.
 - Post-merge CI harus diverifikasi terpisah dari exact-head CI. Status yang masih berjalan tidak boleh ditandai selesai.
 
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #606 merge sebagai `fbc7aecbacf3a6d9394de07bfef3f9acbdb5bb48` (26 Desember 2026). Exact-head CI PR #606 run `51828355985` lulus 3/3; post-merge run `51829031345` Web dan Go lulus sementara Browser E2E masih berjalan pada snapshot ini. PR #603 post-merge run `51828661975` dan PR #605 post-merge run `51828696952` masing-masing lulus 3/3. PR #604 post-merge run `51828021878` dan PR #602 post-merge run `51827677625` lulus 3/3. PR #600 dan #601 tetap terverifikasi pada snapshot sebelumnya.
+- **Main terakhir diverifikasi:** PR #611 merge sebagai `662fc81c97b1610abc65fce6773e8788fe743f15` (26 Desember 2026). Exact-head dan post-merge CI PR #611 (`51830982423`, `51832233324`) serta PR #610 (`51830823644`, `51832207443`) seluruhnya SUCCESS 3/3. PR #609 exact-head/post-merge `51830063418`/`51830562145`, PR #608 `51829625307`/`51830285779`, dan PR #607 `51829614937`/`51830264516` juga SUCCESS 3/3.
 - **Tanggal:** 26 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -35,7 +40,7 @@
 - **PR #569:** Cashbook amount/currency/schema constraint integration coverage merged as `e422ac8009cacdc05d216d7d35b0c5aaf9fd4c74` from exact head `b7df6c23f4498620f4c5e0219dfdb2ea1946830d`. Exact-head run `51741881227` and post-merge run `51742553662` passed all 3 jobs.
 - **PR #579:** protected-role and self-operation denial evidence merged as `aad2444f0d64233a1228867e659c1758d6635c4b` from exact head `e78ff93c30038c4ceb7215d26a48da8a992c99a6`. Exact-head CI run `51764747696` passed all 3 jobs, including real API/PostgreSQL Browser E2E. OWB-070 is PASS; the PR changed documentation/backlog only and introduced no runtime grants or bypasses.
 - **PR #580:** closed without merge after its exact-head Browser E2E exposed an ambiguous `Periode` locator (24 browser tests passed; one failed). The fix was committed to the same feature branch and the work was reopened as PR #581; no runtime defect was attributed to the failed locator.
-- **PR #581 (MERGED):** versioned Finance report workflow merged as `fe64846e0581329889e182ef515608d3f100ed1a` from exact head `fb65415577574c10de65d6855bed70f3e024f440`. Latest exact-head CI run `51770095131` passed 3/3. Adds immutable period-scoped report snapshots/versions/events, Treasurer → Chair → Pembina transitions, default-deny permission catalog entries (no production role grants), API/UI, and PostgreSQL integration. Main backlog is 69 PASS / 531 UNVERIFIED. Snapshot covers Cashbook and approved Budget vs Actual but omits dues/member payment status and bank reconciliation; CSV/Excel/PDF export and broader Finance acceptance remain open.
+- **PR #581 (MERGED):** versioned Finance report workflow merged as `fe64846e0581329889e182ef515608d3f100ed1a` from exact head `fb65415577574c10de65d6855bed70f3e024f440`. Latest exact-head CI run `51770095131` passed 3/3. Adds immutable period-scoped report snapshots/versions/events, Treasurer → Chair → Pembina transitions, default-deny permission catalog entries (no production role grants), API/UI, and PostgreSQL integration. Main backlog is 69 PASS / 531 UNVERIFIED. Snapshot covers Cashbook and approved Budget vs Actual but omits dues/member payment status and bank reconciliation. Subsequent PR #583–#585 delivered Cashbook CSV/XLSX/PDF exports, immutable report-snapshot CSV/XLSX exports, and Budget vs Actual XLSX/PDF exports; broader Finance acceptance remains open.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu dokumen progres; hasil konsolidasi kini dipelihara hanya di `docs/PROJECT_PROGRESS.md` (file root `progress.md` sudah dihapus). Merge historis `9613eb6198004685f3ad458626e5d9d169f08427`.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
@@ -89,11 +94,11 @@ Detail teknis setiap paket berada di dokumen implementasi modul. Riwayat histori
 
 ## Pekerjaan berikutnya
 
-1. Lanjutkan Finance Core menuju acceptance MVP tanpa Midtrans untuk saat ini; lengkapi CSV/Excel/PDF export, non-empty snapshot content assertions, closeout/handover, evidence, dan operational readiness tanpa mengarang kebijakan dues atau infrastruktur.
+1. Lanjutkan Finance Core menuju acceptance MVP tanpa Midtrans untuk saat ini; report workflow/versioning dan ekspor CSV/XLSX pada snapshot laporan, serta CSV/XLSX/print-to-PDF pada laporan Cashbook sudah tersedia di source. Fokus berikutnya: dues hanya setelah policy disetujui (semua parameter tetap configurable), closeout/handover, adjustment journals, archive/retention/hold/destruction, dan production evidence operational readiness.
 2. Kembangkan M2.5 dari sumber kanonis yang sudah ada; kalender saat ini hanya proyeksi baca-saja awal.
 3. Lanjutkan M2.6, M3, M4, dan M5 secara paralel pada area yang independen, dengan kontrak shared migration/authorization/router tetap diserialisasi.
 4. Pertahankan exact-head CI, review terhadap base terkini, dan post-merge CI sebagai syarat setiap merge.
-5. Verifikasi ulang backlog 600 work-item; angka terakhir yang tercatat adalah 69 PASS dan 531 UNVERIFIED. UNVERIFIED berarti bukti belum lengkap, bukan bug terkonfirmasi.
+5. Verifikasi ulang backlog 600 work-item; angka terakhir yang tercatat adalah 83 PASS dan 517 UNVERIFIED (snapshot setelah PR #598; pagination PR #600–#611 belum mempromosikan row tanpa review acceptance terpisah). UNVERIFIED berarti bukti belum lengkap, bukan bug terkonfirmasi.
 
 
 ---
@@ -1932,3 +1937,18 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #598 prevents caching successful password-change responses (`no-store`, `no-cache`) and adds PostgreSQL integration assertions for authenticated audit actor/entity, server request ID, empty 204 response, and target-session revocation.
 - Recounted the 600 unique rows in `docs/07-implementation/oweb-600-work-item-backlog.md`: **83 PASS / 517 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT-APPLICABLE**. This count is based on the unique `OWB-001`–`OWB-600` table rows, not historical prose. The top-level snapshot is reconciled to the latest verified mainline state.
 - Root `progress.md` remains absent. `docs/PROJECT_PROGRESS.md` remains the single authoritative progress record. Finance MVP, period closure, and OWEB are not complete; Midtrans remains deferred, dues/accounting policy stays configurable, and production hosting/storage/scanner/backup/retention/DB privilege decisions remain unassumed.
+
+
+## 26 Desember 2026 — PR #610–#611 merged; pagination wave completed
+
+- PR #610 menambahkan pagination server-side untuk correspondence event history dan document versions, dengan ordering stabil, validasi limit/offset, no-store, UI previous/next controls, dan PostgreSQL coverage untuk 206 event serta 205 document versions. Exact-head run `51830823644` SUCCESS 3/3; merge `91710699570baf4c0905eeac5a059b5b190a8b16`. Post-merge run `51832207443` completed SUCCESS 3/3.
+- PR #611 menambahkan pagination untuk seluruh eligible-member picker Proker (roles, committee, issues, tasks, activities). API menggunakan batas 100/page dan offset ceiling 10.000; UI mengumpulkan semua halaman sebelum cache, dan menolak menampilkan daftar parsial jika batas aman tercapai. Exact-head run `51830982423` SUCCESS 3/3; merge `662fc81c97b1610abc65fce6773e8788fe743f15`. Post-merge run `51832233324` completed SUCCESS 3/3.
+- Seluruh sisa pagination yang teridentifikasi pada gelombang #600–#611 sudah diimplementasikan. Status backlog acceptance tetap 83 PASS / 517 UNVERIFIED; tidak ada promosi otomatis karena pagination CI saja.
+- Main pada saat PR #611 merge berada pada `662fc81c97b1610abc65fce6773e8788fe743f15`; post-merge CI untuk #610 dan #611 kini telah ditutup SUCCESS 3/3.
+
+## 26 Desember 2026 — PR #610/#611 post-merge CI closed; Finance export status reconciled
+
+- Post-merge run PR #610 `51832207443` selesai SUCCESS 3/3: Web, Go API/database, dan real-API Browser E2E. Post-merge run PR #611 `51832233324` juga SUCCESS 3/3.
+- Review PR #583–#585 memastikan ekspor sudah tersedia: PR #583 Cashbook Excel/PDF (exact-head `51807172672`, post-merge `51808403154`); PR #584 immutable versioned report snapshot CSV/XLSX (exact-head `51808800883`, post-merge `51809174095`); PR #585 Budget vs Actual XLSX/PDF (exact-head `51809440779`, post-merge `51810609632`). Seluruh enam run SUCCESS 3/3.
+- PR #581 report integration test juga menanam dataset Cashbook dan Budget vs Actual non-empty, lalu memeriksa nilai snapshot yang persis, alur versioning/review/approval, ekspor CSV/XLSX, formula neutralization, no-store, dan cross-period denial. Klaim historis bahwa export atau non-empty snapshot assertions belum tersedia sudah superseded oleh PR #581 dan #583–#585.
+- Finance MVP tetap belum selesai: dues/member payment workflow belum ada karena policy belum disetujui; bank reconciliation belum ditentukan; closeout/handover/adjustment journals, archive/retention/hold/destruction, role-scoped dashboards/notifications, serta production evidence operational gates masih perlu diselesaikan.
