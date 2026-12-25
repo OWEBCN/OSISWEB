@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
 )
 
@@ -64,6 +66,10 @@ func lockWritableAssignmentPeriod(ctx context.Context, tx *sql.Tx, periodID stri
 		return ErrAssignmentPeriodUnavailable
 	}
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "40001" {
+			return ErrAssignmentPeriodUnavailable
+		}
 		return fmt.Errorf("lock role assignment period: %w", err)
 	}
 	return nil
