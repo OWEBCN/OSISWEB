@@ -199,9 +199,9 @@ export default function MemberDetailPage() {
                 </ol>
               )}
               <div className="member-history-pagination" aria-label="Navigasi halaman riwayat jabatan">
-                <button type="button" className="secondary-button" onClick={() => setHistoryPage((page) => Math.max(0, page - 1))} disabled={historyPage === 0}>Sebelumnya</button>
+                <button type="button" onClick={() => setHistoryPage((page) => Math.max(0, page - 1))} disabled={historyPage === 0}>Sebelumnya</button>
                 <span>Halaman {historyPage + 1} dari {Math.max(1, Math.ceil(historyTotal / HISTORY_PAGE_SIZE))} · {historyTotal} catatan</span>
-                <button type="button" className="secondary-button" onClick={() => setHistoryPage((page) => page + 1)} disabled={(historyPage + 1) * HISTORY_PAGE_SIZE >= historyTotal}>Berikutnya</button>
+                <button type="button" onClick={() => setHistoryPage((page) => page + 1)} disabled={(historyPage + 1) * HISTORY_PAGE_SIZE >= historyTotal}>Berikutnya</button>
               </div>
             </section>
 
@@ -237,9 +237,9 @@ export default function MemberDetailPage() {
                 </ol>
               )}
               <div className="member-history-pagination" aria-label="Navigasi halaman riwayat perubahan keanggotaan">
-                <button type="button" className="secondary-button" onClick={() => setMembershipHistoryPage((page) => Math.max(0, page - 1))} disabled={membershipHistoryPage === 0}>Sebelumnya</button>
+                <button type="button" onClick={() => setMembershipHistoryPage((page) => Math.max(0, page - 1))} disabled={membershipHistoryPage === 0}>Sebelumnya</button>
                 <span>Halaman {membershipHistoryPage + 1} dari {Math.max(1, Math.ceil(membershipHistoryTotal / HISTORY_PAGE_SIZE))} · {membershipHistoryTotal} catatan</span>
-                <button type="button" className="secondary-button" onClick={() => setMembershipHistoryPage((page) => page + 1)} disabled={(membershipHistoryPage + 1) * HISTORY_PAGE_SIZE >= membershipHistoryTotal}>Berikutnya</button>
+                <button type="button" onClick={() => setMembershipHistoryPage((page) => page + 1)} disabled={(membershipHistoryPage + 1) * HISTORY_PAGE_SIZE >= membershipHistoryTotal}>Berikutnya</button>
               </div>
             </section>
           </>
