@@ -78,6 +78,7 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 	periodID:=createPeriodLockFixture(t,db,"draft")
 	otherPeriodID:=createPeriodLockFixture(t,db,"draft")
 	planID,revisionID,lineID:=createBudgetReadFixture(t,db,periodID,ownerID,suffix,"period-a")
+	if _,err:=db.ExecContext(ctx,"UPDATE finance.budget_lines SET planned_amount=9007199254740993 WHERE id=$1::uuid",lineID);err!=nil{t.Fatalf("set exact large budget amount: %v",err)}
 	otherPlanID,otherRevisionID,_:=createBudgetReadFixture(t,db,otherPeriodID,otherPeriodUserID,suffix,"period-b")
 
 	var roleID,permissionID string
@@ -129,9 +130,9 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 
 	lines:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/lines")
 	if lines.Code!=http.StatusOK{t.Fatalf("budget line list status=%d body=%s",lines.Code,lines.Body.String())}
-	var linePayload struct{Items []struct{ID string `json:"id"`;Amount int64 `json:"planned_amount"`} `json:"items"`}
+	var linePayload struct{Items []struct{ID string `json:"id"`;Amount string `json:"planned_amount"`} `json:"items"`}
 	if err:=json.Unmarshal(lines.Body.Bytes(),&linePayload);err!=nil{t.Fatalf("decode budget lines: %v",err)}
-	if len(linePayload.Items)!=1||linePayload.Items[0].ID!=lineID||linePayload.Items[0].Amount!=250000{
+	if len(linePayload.Items)!=1||linePayload.Items[0].ID!=lineID||linePayload.Items[0].Amount!="9007199254740993"{
 		t.Fatalf("budget lines=%+v, want period-A line only",linePayload.Items)
 	}
 

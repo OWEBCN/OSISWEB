@@ -41,7 +41,7 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 	verifierID := createUser("fund_disbursement_verifier")
 	disburserID := createUser("fund_disbursement_treasurer")
 	periodID := createPeriodLockFixture(t, db, "draft")
-	requestID := createFundRequestReadFixture(t, db, periodID, creatorID, suffix, "atomic-disbursement", "USD")
+	requestID := createFundRequestReadFixture(t, db, periodID, creatorID, suffix, "atomic-disbursement", "USD", 1000)
 
 	// Prepare a genuinely clean evidence version and complete the required
 	// submit -> review -> Pembina decision -> Treasurer verification workflow.

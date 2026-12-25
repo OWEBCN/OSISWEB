@@ -26,7 +26,7 @@ func (s fundRequestReadIntegrationSession) Authenticate(_ context.Context, token
 	return session.Principal{UserID: s.userID}, nil
 }
 
-func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix, marker, currency string) string {
+func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix, marker, currency string, requestedAmount int64) string {
 	t.Helper()
 	ctx := context.Background()
 	var planID, revisionID, lineID, requestID string
@@ -47,7 +47,7 @@ func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, s
 	if err := db.QueryRowContext(ctx, `
 		INSERT INTO finance.budget_lines(
 			budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount
-		) VALUES($1::uuid,$2::uuid,$3::uuid,'read-fixture','facility','Fund request read fixture',5000)
+		) VALUES($1::uuid,$2::uuid,$3::uuid,'read-fixture','facility','Fund request read fixture',9007199254740994)
 		RETURNING id::text
 	`, revisionID, planID, periodID).Scan(&lineID); err != nil {
 		t.Fatalf("create %s budget line: %v", marker, err)
@@ -77,9 +77,9 @@ func createFundRequestReadFixture(t *testing.T, db *sql.DB, periodID, actorID, s
 		INSERT INTO finance.fund_requests(
 			period_id,budget_plan_id,budget_revision_id,budget_line_id,
 			purpose,category_code,requested_amount,created_by
-		) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'facility',1000,$6::uuid)
+		) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'facility',$6,$7::uuid)
 		RETURNING id::text
-	`, periodID, planID, revisionID, lineID, "Fund request "+marker, actorID).Scan(&requestID); err != nil {
+	`, periodID, planID, revisionID, lineID, "Fund request "+marker, requestedAmount, actorID).Scan(&requestID); err != nil {
 		t.Fatalf("create %s fund request: %v", marker, err)
 	}
 	if _, err := db.ExecContext(ctx, `
@@ -112,8 +112,8 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 	otherPeriodUserID := createUser("fund_request_read_other_period")
 	periodID := createPeriodLockFixture(t, db, "draft")
 	unrelatedPeriodID := createPeriodLockFixture(t, db, "draft")
-	periodRequestID := createFundRequestReadFixture(t, db, periodID, ownerID, suffix, "period-a", "IDR")
-	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b", "IDR")
+	periodRequestID := createFundRequestReadFixture(t, db, periodID, ownerID, suffix, "period-a", "IDR", 9007199254740993)
+	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b", "IDR", 9007199254740993)
 
 	var roleID, readPermissionID string
 	if err := db.QueryRowContext(ctx, `
@@ -186,13 +186,15 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 		Items []struct {
 			ID      string `json:"id"`
 			Purpose string `json:"purpose"`
+			RequestedAmount string `json:"requested_amount"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(listed.Body.Bytes(), &listPayload); err != nil {
 		t.Fatalf("decode fund-request list: %v", err)
 	}
 	if len(listPayload.Items) != 1 || listPayload.Items[0].ID != periodRequestID ||
-		listPayload.Items[0].Purpose != "Fund request period-a" {
+		listPayload.Items[0].Purpose != "Fund request period-a" ||
+		listPayload.Items[0].RequestedAmount != "9007199254740993" {
 		t.Fatalf("fund-request list=%+v, want only period-A request", listPayload.Items)
 	}
 	if strings.Contains(listed.Body.String(), unrelatedRequestID) {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
@@ -111,7 +112,7 @@ func (h *Handler) listFundRequests(w http.ResponseWriter, r *http.Request) {
 		item := map[string]any{
 			"id": id, "budget_plan_id": budgetPlanID, "budget_revision_id": budgetRevisionID,
 			"budget_line_id": budgetLineID, "purpose": purpose, "category_code": category,
-			"requested_amount": amount, "evidence_status": evidence, "status": status,
+			"requested_amount": strconv.FormatInt(amount,10), "evidence_status": evidence, "status": status,
 			"created_by": creator, "created_at": created,
 		}
 		if disbursementReference.Valid {
@@ -211,7 +212,7 @@ func (h *Handler) createFundRequest(w http.ResponseWriter, r *http.Request) {
 		"created", nil, map[string]any{
 			"budget_revision_id": input.BudgetRevisionID, "budget_line_id": input.BudgetLineID,
 			"purpose": input.Purpose, "category_code": input.CategoryCode,
-			"requested_amount": input.RequestedAmount, "evidence_status": "waiting_for_evidence", "status": "draft",
+			"requested_amount": strconv.FormatInt(input.RequestedAmount,10), "evidence_status": "waiting_for_evidence", "status": "draft",
 		}, ""); err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
@@ -289,8 +290,8 @@ func (h *Handler) updateFundRequest(w http.ResponseWriter, r *http.Request) {
 		writeOperationsError(w, http.StatusConflict)
 		return
 	}
-	before := map[string]any{"purpose": beforePurpose, "category_code": beforeCategory, "requested_amount": beforeAmount}
-	after := map[string]any{"purpose": input.Purpose, "category_code": input.CategoryCode, "requested_amount": input.RequestedAmount}
+	before := map[string]any{"purpose": beforePurpose, "category_code": beforeCategory, "requested_amount": strconv.FormatInt(beforeAmount,10)}
+	after := map[string]any{"purpose": input.Purpose, "category_code": input.CategoryCode, "requested_amount": strconv.FormatInt(input.RequestedAmount,10)}
 	if err = writeFundRequestEvent(r.Context(), tx, requestID, periodID, actor.ActorUserID, "updated", before, after, ""); err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
