@@ -11,7 +11,8 @@ async function request<T>(path:string,method="GET",body?:unknown):Promise<T>{
  if(!response.ok)throw new Error(response.status===401?"Sesi login berakhir.":response.status===403?"Tidak memiliki izin untuk tindakan ini.":response.status===409?"Status laporan berubah atau pemisahan aktor tidak terpenuhi.":"Permintaan gagal (HTTP "+response.status+").");
  return await response.json() as T;
 }
-const statusLabel=(s?:string)=>({draft:"Draft",submitted:"Diajukan",reviewed:"Ditinjau Ketua",revision_required:"Perlu revisi",approved:"Disetujui Pembina",rejected:"Ditolak"}[s??""]??s??"Belum ada versi");
+const statusLabels:Record<string,string>={draft:"Draft",submitted:"Diajukan",reviewed:"Ditinjau Ketua",revision_required:"Perlu revisi",approved:"Disetujui Pembina",rejected:"Ditolak"};
+const statusLabel=(s?:string)=>statusLabels[s??""]??s??"Belum ada versi";
 export default function FinanceReportWorkflowPage(){
  const [periods,setPeriods]=useState<Period[]>([]),[periodID,setPeriodID]=useState("");
  const [reports,setReports]=useState<Report[]>([]),[selected,setSelected]=useState("");
