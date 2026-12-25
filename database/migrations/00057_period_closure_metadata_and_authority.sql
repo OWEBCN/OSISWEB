@@ -11,6 +11,7 @@ ALTER TABLE organization.periods
     ADD CONSTRAINT periods_close_metadata_archived_check
         CHECK (closed_at IS NULL OR status = 'archived');
 
+-- +goose StatementBegin
 CREATE FUNCTION organization.guard_period_closure_metadata()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -43,6 +44,7 @@ BEGIN
     RETURN NEW;
 END;
 $period_closure_metadata$;
+-- +goose StatementEnd
 
 CREATE TRIGGER periods_closure_metadata_guard
 BEFORE UPDATE OF status, closed_at, closed_by ON organization.periods
