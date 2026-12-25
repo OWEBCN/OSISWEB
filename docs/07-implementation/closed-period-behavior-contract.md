@@ -2,9 +2,9 @@
 
 ## Status
 
-Design and repository-audit document only. This change does not add a migration, API route, UI, authorization grant, or runtime behavior.
+This is the governance/compatibility contract for period closure. The initial period-close runtime slice is already implemented and merged by PR #616, with follow-up database lifecycle guards in PRs #618, #621, and #624. The contract remains relevant for outstanding-work handling, historical access, Finance book closeout, and production gates; it is not a claim that those broader capabilities are complete.
 
-This contract consolidates the approved governance decisions and the repository findings needed before implementing period closure.
+This document consolidates approved governance decisions and the repository findings needed to operate and extend period closure safely.
 
 ## Approved governance decisions
 
@@ -22,7 +22,7 @@ This contract consolidates the approved governance decisions and the repository 
 
 The base migration `database/migrations/00002_create_identity_organization_tables.sql` defines `organization.periods` with `starts_on`, nullable `ends_on`, status values `draft`, `active`, and `archived`, and created/updated timestamps. A partial unique index permits at most one active period.
 
-The table currently has no `closed_at` or `closed_by`. Existing `archived` rows therefore cannot safely be assumed to have a known closure instant for retention calculations.
+Migrations `00057`–`00060` now add paired immutable `closed_at` and `closed_by` metadata and enforce active-only archival, reject direct archived inserts, and reject DELETE/TRUNCATE of archived periods. Legacy archived rows may still have NULL closure metadata; they must not be assigned inferred retention dates.
 
 ### Active-period assumptions
 
@@ -34,13 +34,13 @@ The repository contains multiple explicit active-period filters. Examples found 
 - `apps/api/internal/authz/assignments.go` checks that the authority period is active for the relevant assignment path.
 - Operational mutation handlers such as `apps/api/internal/operations/update.go` require the parent Proker's period to remain active.
 
-The search also found read paths that explicitly filter to active periods, including `apps/api/internal/member/appointment_history_reads.go`, `apps/api/internal/member/division_placement_reads.go`, `apps/api/internal/member/change_request_reads.go`, and `apps/api/internal/member/membership_change_history_reads.go`. Consequently, the current application cannot yet promise that all historical member/appointment/change-request reads remain available after closure. This is a concrete compatibility gap, not just a UI-selector concern.
+Historical-read status is now narrower than the initial audit: explicit archived-period appointment and membership-change routes exist for an exact member/period pair (PR #586); a submitter-only archived change-request history route exists (PR #588); bounded history pagination is implemented (PR #591). The current directory/detail, organization-structure, division-placement candidate/lookup, and shared review-queue routes remain active-period operations. Therefore, do not claim a general archive browser or full historical visibility for every resource family.
 
 These are examples, not a complete inventory of every period-bound handler. A route-by-route read/write/background-job audit is required before rollout.
 
-### No dedicated closure workflow found
+### Period closure workflow
 
-At the initial design review, the period schema and API had no dedicated close endpoint or UI. The implementation update below now records the initial close endpoint and UI; repository-wide writer coverage and post-close workflows remain open.
+The initial design review found no close command. That gap was closed by PR #616: `GET /api/v1/organization/periods/closable` and `POST /api/v1/organization/periods/{periodID}/close`, with `/organization/periods` UI. PRs #618, #621, and #624 added database lifecycle guards. This does not complete Finance book closing, balanced journals, handover, outstanding-work processing, retention/hold/destruction, or production operations.
 
 ## Required behavior contract
 
@@ -54,12 +54,12 @@ At the initial design review, the period schema and API had no dedicated close e
 
 ### Closure metadata
 
-Add immutable, server-generated metadata in a later reviewed migration:
+Implemented by migration `00057` and guarded by follow-up migrations `00058`–`00060`:
 
-- `closed_at TIMESTAMPTZ`: authoritative server/database timestamp for the successful closure.
-- `closed_by UUID`: authenticated user who executed the closure.
+- `closed_at TIMESTAMPTZ`: authoritative server/database timestamp for successful closure.
+- `closed_by UUID`: authenticated user who executed closure.
 
-Both values are written in the same transaction as the active-to-archived transition and immutable audit event. They are set once and cannot be changed or cleared through ordinary APIs or database update paths.
+Both values are written in the same transaction as the active-to-archived transition and immutable audit event. They are set once and cannot be changed or cleared through ordinary APIs or guarded database update paths.
 
 Use `closed_at + INTERVAL '5 years'` for the financial-evidence minimum retention clock. Do not infer closure time from `ends_on`, `updated_at`, migration time, or archive status alone.
 
@@ -75,7 +75,7 @@ Use `closed_at + INTERVAL '5 years'` for the financial-evidence minimum retentio
 
 Closure is not gated on pending finance transactions, proposals, or operational tasks. The close transaction must not mutate those records. Their own workflow state, period foreign keys, and append-only event histories remain intact.
 
-A separate follow-up audit must identify how users can continue to read and, where explicitly authorized, process outstanding items after closure. The existing active-period filters mean this cannot be assumed to work automatically. Any permitted post-closure processing must be narrowly specified and audited; it must not implicitly reopen the period.
+A separate follow-up audit must identify how users can continue to read and, where explicitly authorized, process outstanding items after closure. Narrow archived member-history reads now exist as described above; other resource families must be verified independently. Any permitted post-closure processing must be narrowly specified and audited; it must not implicitly reopen the period.
 
 ### Reads and writes after closure
 
@@ -96,16 +96,14 @@ A separate follow-up audit must identify how users can continue to read and, whe
 
 Existing archived periods have no authoritative close timestamp in the current schema. Do not backfill from `ends_on`, `updated_at`, or migration time. Until an evidence-based backfill policy is separately approved and applied, those periods are not eligible for automated financial-evidence destruction based on a calculated five-year date.
 
-## Implementation gates
+## Remaining work and verification gates
 
-Before runtime implementation:
-
-1. Complete a route-by-route inventory of all period-bound mutations, background jobs, and read paths; classify each as active-only, historical-read, or explicitly permitted post-closure action.
-2. Inspect existing audit primitives and authorization role/assignment representation; map only Ketua OSIS and Pembina without adding unrelated grants.
-3. Define the minimal correction/annotation model and whether any outstanding work needs a narrowly scoped post-closure processing path.
-4. Design the migration and database guards for immutable `closed_at`/`closed_by`, one-way status transition, and atomic audit.
-5. Add integration and browser tests for both authorized closers, unrelated-role denial, no co-signature, pending-work non-blocking behavior, no reopening through every available mutation path, duplicate/concurrent close requests, immutable metadata, audit atomicity, historical-read scope, and retention-clock correctness.
-6. Keep legacy archived periods out of automatic deletion until a separately approved backfill process establishes reliable close dates.
+1. Continue route-by-route inventory of period-bound mutations, background jobs, and read paths; the source inventory is bounded and does not prove absence of external writers or DBA bypass.
+2. Preserve the implemented Ketua OSIS/Pembina close authority without adding unrelated grants.
+3. Define any narrowly scoped post-close correction/annotation or outstanding-work processing only after its authority, fields, state transitions, and audit semantics are approved.
+4. Retain the implemented database guards and add regression coverage if new period mutation paths appear.
+5. Keep legacy archived periods with NULL `closed_at` out of automated retention/destruction eligibility; never infer dates from `ends_on`, `updated_at`, or migration time.
+6. Finance book closing, balanced adjustment journals, handover records, retention/legal holds/destruction, and production operational evidence remain separate acceptance gates.
 
 No production hosting, database privilege, R2, scanner deployment, or backup configuration is implied by this design.
 
@@ -114,4 +112,4 @@ No production hosting, database privilege, R2, scanner deployment, or backup con
 
 The current implementation branch adds migration `00057_period_closure_metadata_and_authority.sql`, the `organization.period.close` permission mapped only to `ketua_osis` and `pembina`, and the authenticated routes `GET /api/v1/organization/periods/closable` and `POST /api/v1/organization/periods/{periodID}/close`. The close transaction locks the period row first, evaluates the existing scoped authorization engine, changes only `active -> archived`, records database-generated `closed_at` and session-derived `closed_by`, and writes `organization.period.closed` in the same transaction. The API rejects draft/non-active periods; a database trigger requires paired closure metadata and prevents reopening or changing it. Legacy archived periods retain NULL closure metadata; no date is inferred or backfilled. A dedicated `/organization/periods` page presents the action only for periods returned by the authorized API.
 
-This is not yet the full period closeout/handover capability. The route/write-family inventory, post-close outstanding-work workflows, book closing, adjustment journals, archive/retention/hold/destruction, and production evidence gates remain separate work. PR #616 must pass exact-head Web, Go API/database, and real-API Browser E2E before merge, followed by post-merge CI.
+This is not yet the full period closeout/handover capability. The route/write-family inventory, post-close outstanding-work workflows, book closing, adjustment journals, archive/retention/hold/destruction, and production evidence gates remain separate work. PR #616, #618, #621, and #624 are merged with their exact-head CI passing. The period-close transition is implemented; the broader closeout and production gates listed above remain open.
