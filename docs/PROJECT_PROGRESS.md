@@ -1985,5 +1985,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #621 telah merged pada `9bc7a6d9d34220919a8d7e3f93cad7a68fdd66f1` setelah exact-head run `51843848076` lulus 3/3 (Web, Go API/database, Browser E2E + PostgreSQL).
 - Migration `00059_reject_archived_period_insert.sql` menolak INSERT periode baru dengan status `archived` atau closure metadata; lifecycle penutupan hanya melalui transisi aktif-ke-arsip yang diaudit. Tes PostgreSQL mencakup archived insert tanpa metadata dan dengan metadata forged serta memastikan row tidak tersimpan.
 - Fixture test evidenceupload/member/operations yang sebelumnya membuat archived period langsung kini membuat draft lalu memakai lifecycle helper. Ini mempertahankan guard produksi dan membuat tes mengikuti state machine resmi.
-- Post-merge push CI run `51845009871` terpicu setelah merge; Web dan Go API/database SUCCESS, Browser E2E masih berjalan pada waktu snapshot.
+- Post-merge push CI run `51845009871` selesai SUCCESS 3/3 (Web, Go API/database, Browser E2E dengan PostgreSQL).
 - Scope ini menutup bypass INSERT, bukan bukti lengkap hak akses database produksi atau ketiadaan external SQL writer. Backlog tetap 91 PASS / 509 UNVERIFIED; tidak ada item otomatis dipromosikan dari merge ini.
