@@ -147,7 +147,7 @@ Before implementation, define the exact close-vs-upload semantics: if closure co
 
 ## Historical-read scope finding
 
-The member history handlers inspected so far are explicitly documented/implemented as current-period views. `appointment_history_reads.go` filters `p.status='active'`; `membership_change_history_reads.go` also filters active periods; `change_request_reads.go` resolves the active period; and the route's `memberPeriodScope` currently resolves a member's active membership period. Therefore, the phrase “preserve authorized historical reads” must not be mistaken for proof that these endpoints already expose closed-period records. The closure implementation must inventory every read endpoint and its scope resolver. Keep existing access restrictions; if authorized users must read records from archived periods, provide an explicitly period-scoped historical read path under the same existing permission policy, without granting new roles or broadening access to unrelated members. Verify appointment, division-placement, membership-change, Proker, finance, and evidence history separately.
+The member-history implementation has since added explicit archived-period routes. `appointment_history_reads.go` and `membership_change_history_reads.go` support both the existing active-period convenience routes and period-addressed archived routes; the archived resolver binds the requested period to the exact member's persisted membership, and the readers include ended/inactive historical membership facts only for the archived path. `change_request_reads.go` also adds `/periods/{periodID}/member-change-requests/mine`, which is authenticated submitter-only; the review queue and ordinary `/mine` route remain active-period operations. PostgreSQL HTTP coverage in `member/http_integration_test.go` verifies archived reads, ended membership/appointment facts, stable pagination, no-store headers, submitter isolation, malformed/active/draft period denial, cross-period permission denial, and mismatched member/period denial. These are narrow history readers, not a general archive directory. The current member directory/detail, organization-structure reads, and division-placement candidate/lookup routes remain operational/current-period views; Proker, finance, and evidence history retain their separately scoped contracts.
 
 ## Background processing boundary
 
@@ -413,9 +413,9 @@ This pass inspected the current member-history readers and representative Operat
 ### Member and organization readers
 | Reader | Current period behavior | Closure impact / required treatment |
 |---|---|---|
-| `member/appointment_history_reads.go` | Joins parent period with `p.status='active'`; also filters membership status active | Existing appointment history cannot read archived periods. Add an explicit period-addressed history path or adjust the route contract without widening its permission. |
-| `member/membership_change_history_reads.go` | Requires membership status active and parent period active | Archived membership history is hidden. Historical membership status may also be ended/inactive; archive reads must not confuse historical membership with current eligibility. |
-| `member/change_request_reads.go` | Personal list resolves only current active period; query filters parent period active | Current-period inbox is operational, not an archive browser. Add explicit period selection for authorized history; keep pending decisions/actions denied after closure. |
+| `member/appointment_history_reads.go` | Active convenience route resolves the current member period; explicit `/periods/{periodID}/members/{memberID}/appointment-history` route accepts only an archived period containing that member and includes ended/inactive historical membership facts | Archived appointment history is implemented under existing `member.read`; PostgreSQL HTTP integration covers exact member/period binding, pagination, no-store, and cross-period denial. |
+| `member/membership_change_history_reads.go` | Active convenience route uses current membership; explicit `/periods/{periodID}/members/{memberID}/membership-change-history` route accepts archived membership and preserves ended/inactive history | Archived membership-change history is implemented under existing `member.read`; PostgreSQL HTTP integration covers exact binding, event history, pagination, no-store, and denial boundaries. |
+| `member/change_request_reads.go` | Review queue and ordinary `/member-change-requests/mine` are active-period only; `/periods/{periodID}/member-change-requests/mine` is an explicit archived-period route filtered to the authenticated submitter | Archived personal history is implemented without exposing another submitter's requests or creating an archived review/decision queue. PostgreSQL HTTP integration covers submitter isolation, active/draft/malformed-period denial, and private no-store headers. |
 | `member/division_placement_reads.go` | Candidate/current placement reads join active period; active placement filters remain | These are operational placement views, not complete historical placement records. Use the dedicated history reader for archive visibility and preserve appointment/placement events. |
 | `member/organization_structure_reads.go` | Explicit period ID is accepted by scope, but parent period lookup requires active status | Archived divisions/positions cannot be inspected through this route. A period-addressed read may allow authorized history without making archived entities eligible for new assignments. |
 | `member/http.go` | Member directory/detail/count queries require active period and active membership/member | Treat as operational member directory. Do not silently turn it into a historical archive reader. |
@@ -436,8 +436,8 @@ This pass inspected the current member-history readers and representative Operat
 ### Safe target contract (no permission expansion)
 1. Keep active-period pickers, current member directory, current placement candidates, and current operational inboxes active-only.
 2. Preserve existing authorized read access to historical Proker, correspondence, document versions, budgets, fund requests, immutable events, and clean evidence; do not broaden permission codes or role grants.
-3. Provide explicit period-addressed historical member/appointment/change-request/organization-structure reads for existing permission holders, subject to the same period/division resource scope checks. Historical records must not be filtered by current active membership where that would erase past facts.
-4. Separate read from mutation: a route being able to display archived data must never imply that it can edit, submit, approve, cancel, assign, or create records in that period.
+3. Preserve the implemented period-addressed archived appointment, membership-change, and submitter-only change-request history routes under existing permissions and exact period/member/actor binding. Do not turn the current member directory, organization structure, division-placement candidates, or review queue into an archive browser. Any separate historical organization-structure or division-placement view requires its own explicit requirement and scoped tests.
+4. Separate read from mutation: the existing narrow archive-history routes are read-only and submitter-scoped where applicable; they must never imply permission to edit, submit, approve, cancel, assign, or create records in that period.
 5. Do not change the authorization service to globally deny archived scopes until the read/mutation route matrix and any necessary archive-read behavior are implemented and tested. Conversely, do not assume all currently readable archived data is intentionally an archive feature; add explicit tests and documentation.
 6. Private finance evidence remains available only through the existing `finance.fund_request.read` scope and clean-only download path. Period closure must not make pending scan records downloadable or weaken storage privacy.
 
@@ -1044,15 +1044,15 @@ These merged changes do not prove every Operations handler, database trigger/fun
 
 ### Historical-read compatibility — concrete current gaps
 
-The current member API is intentionally active-period-oriented in several places:
+The current member API remains intentionally active-period-oriented for the directory, member detail, organization structure, division-placement candidates, and review queue. Historical reads are now a separate, narrow surface:
 
-- `memberPeriodScope` in `apps/api/internal/member/http.go` resolves a member's active membership period only.
-- `appointmentHistory` joins `organization.periods` with `status='active'`.
-- `membershipChangeHistory` filters `p.status='active'`.
-- `myChangeRequests` selects the active period, while the shared change-request list filters `p.status='active'`.
-- Member directory, member detail, organization structure, and division-placement lookup paths also contain active-period constraints.
+- `memberPeriodScope` continues to resolve a member's active membership period for ordinary member detail/operational routes.
+- Appointment history supports an explicit archived-period route bound to the exact persisted member/membership pair; the archived reader includes ended appointments and inactive membership facts.
+- Membership-change history supports the same explicit archived-period binding and preserves the request/event timeline for ended memberships.
+- `myChangeRequests` remains active-period-only; `myArchivedChangeRequests` serves only the authenticated submitter's requests for one explicitly addressed archived period.
+- Member directory/detail, organization structure, and division-placement lookup remain active/current-period operations; they must not be treated as archive browsers.
 
-Therefore, these endpoints do not yet constitute an archived-period history interface. Removing active predicates alone is unsafe: scope resolution and authorization must still bind the request to a specific persisted period and preserve the existing member/submitter/resource visibility rules. The implementation must add or adapt explicit period-scoped historical reads without creating a general cross-period directory or broadening existing permissions. Include IDOR tests for mismatched member/period pairs, unauthorized submitters, and cross-period access.
+The PostgreSQL HTTP integration test `TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission` verifies existing-permission access, ended historical facts, bounded pagination, no-store headers, submitter-only archived request history, active/draft/malformed period rejection, cross-period denial, mismatched member/period denial, and no expansion of Ketua executive authority. Do not remove active predicates from operational routes. Any new archive surface must bind to an exact persisted period/resource and preserve the existing visibility rules.
 
 ### Closure-authority boundary — unresolved, fail closed
 
