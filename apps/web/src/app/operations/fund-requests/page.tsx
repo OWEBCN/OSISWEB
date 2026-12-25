@@ -90,12 +90,18 @@ export default function FundRequestWorkspacePage() {
     setBudgetPlans([]); setBudgetPlanID(""); setApprovedRevisions([]); setBudgetRevisionID(""); setBudgetLines([]); setBudgetLineID("");
     if (!target) { setBudgetLookupLoading(false); return; }
     try {
-      const result = await api<ListResponse<BudgetPlan>>(periodPath(target, "/budgets"));
-      setBudgetPlans(result.items);
-      setBudgetPlanID(result.items[0]?.id ?? "");
+      const all: BudgetPlan[] = [];
+      for (let offset = 0; offset <= 10000; offset += 100) {
+        const result = await api<ListResponse<BudgetPlan>>(periodPath(target, "/budgets?limit=100&offset=" + offset));
+        all.push(...result.items);
+        if (result.has_more !== true) break;
+        if (offset === 10000) throw new Error("Daftar anggaran melebihi batas penelusuran aman. Hubungi pengelola Finance.");
+      }
+      setBudgetPlans(all);
+      setBudgetPlanID(all[0]?.id ?? "");
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) setBudgetLookupUnavailable(true);
-      else setError(message(e));
+      else setError(e instanceof Error ? e.message : message(e));
     } finally { setBudgetLookupLoading(false); }
   }, []);
   const loadApprovedRevisions = useCallback(async (target: string, planID: string) => {
