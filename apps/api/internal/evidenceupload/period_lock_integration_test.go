@@ -42,12 +42,21 @@ func createEvidencePeriodLockFixture(t *testing.T, db *sql.DB, status string) st
 	t.Helper()
 	var id string
 	code := fmt.Sprintf("epl_%d", time.Now().UnixNano())
+	insertStatus := status
+	if status == "archived" {
+		insertStatus = "draft"
+	}
 	if err := db.QueryRowContext(context.Background(), `
 		INSERT INTO organization.periods(period_code,name,starts_on,status)
 		VALUES($1,'Evidence period-lock integration test',CURRENT_DATE,$2)
 		RETURNING id::text
-	`, code, status).Scan(&id); err != nil {
+	`, code, insertStatus).Scan(&id); err != nil {
 		t.Fatalf("create %s evidence period fixture: %v", status, err)
+	}
+	if status == "archived" {
+		if err := archivePeriodFixture(context.Background(), db, id); err != nil {
+			t.Fatalf("archive evidence period fixture through lifecycle: %v", err)
+		}
 	}
 	return id
 }

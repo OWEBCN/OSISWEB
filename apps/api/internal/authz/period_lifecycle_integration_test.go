@@ -3,9 +3,55 @@ package authz
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
+
+
+func TestArchivedOrganizationPeriodCannotBeInserted(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+
+	for _, withMetadata := range []bool{false, true} {
+		name := "without closure metadata"
+		if withMetadata {
+			name = "with forged closure metadata"
+		}
+		t.Run(name, func(t *testing.T) {
+			code := fmt.Sprintf("pi_%t_%d", withMetadata, time.Now().UnixNano())
+			var err error
+			if withMetadata {
+				_, err = f.db.ExecContext(ctx, `
+					INSERT INTO organization.periods(
+						period_code,name,starts_on,status,closed_at,closed_by
+					) VALUES($1,'Directly inserted archived period',CURRENT_DATE,'archived',clock_timestamp(),$2::uuid)
+				`, code, f.userID)
+			} else {
+				_, err = f.db.ExecContext(ctx, `
+					INSERT INTO organization.periods(period_code,name,starts_on,status)
+					VALUES($1,'Directly inserted archived period',CURRENT_DATE,'archived')
+				`, code)
+			}
+			if err == nil {
+				t.Fatal("database allowed a new period to be inserted directly as archived")
+			}
+			if !strings.Contains(err.Error(), "must be created without archived status") {
+				t.Fatalf("archived INSERT failed for an unexpected reason, not the lifecycle guard: %v", err)
+			}
+
+			var count int
+			if err := f.db.QueryRowContext(ctx,
+				"SELECT COUNT(*) FROM organization.periods WHERE period_code=$1", code,
+			).Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			if count != 0 {
+				t.Fatalf("rejected archived insert left %d persisted rows", count)
+			}
+		})
+	}
+}
 
 func TestArchivedOrganizationPeriodCannotBeReopened(t *testing.T) {
 	f := newFixture(t)

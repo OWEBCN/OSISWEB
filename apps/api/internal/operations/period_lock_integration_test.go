@@ -45,12 +45,21 @@ func createPeriodLockFixture(t *testing.T, db *sql.DB, status string) string {
 	}
 	var id string
 	code := fmt.Sprintf("opl_%d", time.Now().UnixNano())
+	insertStatus := status
+	if status == "archived" {
+		insertStatus = "draft"
+	}
 	if err := db.QueryRowContext(context.Background(), `
 		INSERT INTO organization.periods(period_code,name,starts_on,status)
 		VALUES($1,'Operations period-lock integration test',CURRENT_DATE,$2)
 		RETURNING id::text
-	`, code, status).Scan(&id); err != nil {
+	`, code, insertStatus).Scan(&id); err != nil {
 		t.Fatalf("create %s period fixture: %v", status, err)
+	}
+	if status == "archived" {
+		if err := archivePeriodFixture(context.Background(), db, id); err != nil {
+			t.Fatalf("archive operations period fixture through lifecycle: %v", err)
+		}
 	}
 	return id
 }
