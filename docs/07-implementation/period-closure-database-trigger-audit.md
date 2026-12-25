@@ -146,3 +146,12 @@ The current code and test surface was rechecked after PR #644/#645. Keep the fol
 - Exact-head CI run `51855005482` lulus 3/3 (Web, Go API/database, Browser E2E); PR merged sebagai `0351f1ac1862b4c117083fb339b2536a5bffd8eb`.
 - Ini adalah bukti service-level PostgreSQL concurrency, bukan HTTP route-level test. Klaim lama di bagian writer-family table dan next verification batch yang menyatakan tes close-vs-create/revoke belum ada kini superseded; tetap uji route HTTP jika nantinya ada jalur route berbeda yang melewati service tersebut.
 - Bukti ini tidak menyelesaikan evidence-upload metadata/session/finalization race, seluruh Operations/Finance mutation route matrix, external writer inventory, atau production DB effective grants/ownership. Tidak ada role policy atau permission baru.
+
+
+## Evidence-upload writer family — PR #649/#650 (26 December 2026)
+
+- PR #649 merged as `424269540262a9101491e02d1eb5baf8a9055abd`; exact-head CI `51857304540` SUCCESS 3/3. PostgreSQL-backed HTTP races cover upload-session creation and upload-content handling when period closure wins. The upload-content test verifies no object-storage PUT, session-state transition, or success audit occurs after the close lock wins.
+- PR #650 merged as `fccfdeefc7362768238041f5f7736ac026895653`; exact-head CI `51856624385` SUCCESS 3/3. Expiry/rejection terminal paths and finalization lease release now use the common period-lock response mapper; archived/serialization conflicts return 409 and unrelated DB failures remain 503.
+- These tests do not prove confirmUploaded close-vs-write behavior, every finalization transition, scanner terminal completion exception, or external orphan reconciliation where storage writes precede a later DB conflict.
+- The scanner is currently invoked synchronously from the authenticated finalization request path in the reviewed API entrypoint. Do not invent a separate worker deployment or infer its operational controls.
+- Production DB ownership/effective grants, trigger-disable resistance, and external writers remain unverified until a production deployment target and its principals are identified.
