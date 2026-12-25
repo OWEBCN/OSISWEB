@@ -115,7 +115,7 @@ func TestEvidencePeriodLockSerializesWithArchival(t *testing.T) {
 	if !waiting {
 		t.Fatal("evidence writer did not wait for the authoritative period row lock")
 	}
-	if _, err := closer.Exec("UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+	if err := archivePeriodFixtureTx(context.Background(), closer, periodID); err != nil {
 		t.Fatalf("archive period while holding parent lock: %v", err)
 	}
 	if err := closer.Commit(); err != nil {

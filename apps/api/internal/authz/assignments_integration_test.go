@@ -533,8 +533,7 @@ func TestRoleAssignmentCreateRejectsArchivedPeriod(t *testing.T) {
 	periodID, _ := f.periodAndDivision(t, "assignment_create_archived")
 	enableRoleAssignmentManagement(t, f, periodID)
 	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
-	if _, err := f.db.ExecContext(context.Background(),
-		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+	if err := archivePeriodFixture(context.Background(), f.db, periodID); err != nil {
 		t.Fatalf("archive assignment period: %v", err)
 	}
 	service, err := NewAssignmentService(f.db, NewService(f.db))
@@ -570,8 +569,7 @@ func TestRoleAssignmentRevokeRejectsArchivedPeriod(t *testing.T) {
 		Reason: "Create a valid assignment before closing its period.",
 	})
 	if err != nil { t.Fatalf("create pre-closure assignment: %v", err) }
-	if _, err := f.db.ExecContext(context.Background(),
-		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+	if err := archivePeriodFixture(context.Background(), f.db, periodID); err != nil {
 		t.Fatalf("archive assignment period: %v", err)
 	}
 	err = service.RevokeRoleAssignment(context.Background(), f.userID, assignmentID,
@@ -652,8 +650,7 @@ func TestRoleAssignmentCannotBeRevokedAfterPeriodIsArchived(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create role assignment before archival: %v", err)
 	}
-	if _, err := f.db.ExecContext(context.Background(),
-		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+	if err := archivePeriodFixture(context.Background(), f.db, periodID); err != nil {
 		t.Fatalf("archive assignment period: %v", err)
 	}
 	if err := service.RevokeRoleAssignment(ctx, f.userID, assignmentID,
@@ -686,8 +683,7 @@ func TestRoleAssignmentCannotBeCreatedAfterPeriodIsArchived(t *testing.T) {
 	periodID, _ := f.periodAndDivision(t, "archived_create")
 	enableRoleAssignmentManagement(t, f, periodID)
 	targetID := createAssignmentTargetInPeriod(t, f.db, periodID)
-	if _, err := f.db.ExecContext(context.Background(),
-		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+	if err := archivePeriodFixture(context.Background(), f.db, periodID); err != nil {
 		t.Fatalf("archive assignment period: %v", err)
 	}
 	service, err := NewAssignmentService(f.db, NewService(f.db))

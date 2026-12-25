@@ -639,7 +639,7 @@ func TestGlobalDelegationUsesOriginalGrantPeriodNotResourcePeriod(t *testing.T) 
 		t.Fatal("global resource scope should use the original active grant period for authority, not the resource period")
 	}
 
-	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+	if err := archivePeriodFixture(ctx, f.db, executive.periodID); err != nil {
 		t.Fatalf("close original grant period: %v", err)
 	}
 	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, Scope{Type: ScopePeriod, PeriodID: otherPeriodID})
@@ -729,7 +729,7 @@ func TestDelegationWithoutExplicitExpiryEndsWhenGrantPeriodCloses(t *testing.T) 
 		t.Fatalf("delegation should remain active while its grant period is active: %+v", decision)
 	}
 
-	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+	if err := archivePeriodFixture(ctx, f.db, executive.periodID); err != nil {
 		t.Fatalf("close original grant period: %v", err)
 	}
 	decision, err = service.Authorize(ctx, f.userID, f.permissionCode, scope)
@@ -751,8 +751,7 @@ func TestDelegationCannotBeRevokedAfterGrantPeriodIsArchived(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	if _, err := f.db.ExecContext(ctx,
-		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+	if err := archivePeriodFixture(ctx, f.db, executive.periodID); err != nil {
 		t.Fatalf("archive delegation grant period: %v", err)
 	}
 	if err := service.Revoke(ctx, executive.grantorID, executive.delegationID,

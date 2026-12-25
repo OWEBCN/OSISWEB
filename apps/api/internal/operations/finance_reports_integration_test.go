@@ -255,7 +255,7 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if _,err:=db.ExecContext(ctx,"TRUNCATE finance.report_events");err==nil{t.Fatal("database allowed truncating report events")}
 	if _,err:=db.ExecContext(ctx,"TRUNCATE finance.report_versions");err==nil{t.Fatal("database allowed truncating report versions")}
 	if _,err:=db.ExecContext(ctx,"TRUNCATE finance.reports");err==nil{t.Fatal("database allowed truncating report identities")}
-	if _,err:=db.ExecContext(ctx,"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid",periodID);err!=nil{t.Fatalf("archive fixture period: %v",err)}
+	if err:=archivePeriodFixture(ctx,db,periodID);err!=nil{t.Fatalf("archive fixture period: %v",err)}
 	archivedWrite:=call(preparer,http.MethodPost,base+"/"+prepared.ReportID+"/versions",`{"change_reason":"Attempt after archive"}`)
 	if archivedWrite.Code!=http.StatusConflict{t.Fatalf("archived-period report write status=%d body=%s, want 409",archivedWrite.Code,archivedWrite.Body.String())}
 }

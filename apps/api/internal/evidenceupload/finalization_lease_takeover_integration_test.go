@@ -121,7 +121,7 @@ func TestFinalizationLeaseTakeoverRejectsStaleWorkerAndAuditsCurrentReleaseOnce(
 		    finalization_started_at=clock_timestamp()
 		WHERE id=$1::uuid AND state='uploaded'
 	`,sessionID,postArchiveToken);err!=nil{t.Fatal(err)}
-	if _,err:=db.ExecContext(ctx,`UPDATE organization.periods SET status='archived' WHERE id=$1::uuid`,period);err!=nil{t.Fatalf("archive period after finalization lease started: %v",err)}
+	if err:=archivePeriodFixture(ctx,db,period);err!=nil{t.Fatalf("archive period after finalization lease started: %v",err)}
 
 	rejected:=auditlog.Event{ActorUserID:actor,ActorType:auditlog.ActorUser,Action:"finance.evidence.finalization.rejected",Outcome:auditlog.OutcomeFailure,ReasonCode:"content_rejected"}
 	if err:=h.releaseFinalizationLease(ctx,sessionID,postArchiveToken,rejected);err==nil{t.Fatal("archived period allowed scanner lease release/retry")}

@@ -1,8 +1,8 @@
 # Period Closure Route and Mutation Inventory
 
-**Status:** implementation-planning inventory  
+**Status:** route/write-family audit inventory; initial closeout endpoint implemented on `feat/period-closeout-lifecycle`, repository-wide writer coverage remains incomplete  
 **Scope:** Go API operations routes inspected on `main` after the closed-period behavior contract.  
-**Purpose:** provide an auditable route-family checklist before implementing the one-way period closure lifecycle. This document does not change runtime behavior, schema, permissions, or policy.
+**Purpose:** provide an auditable route-family checklist before implementing the one-way period closure lifecycle. This inventory records the route/write-family audit; the initial runtime schema, closeout API, and narrowly scoped permission are implemented on PR #616. Remaining route-family enforcement is not yet complete.
 
 ## Approved behavior carried forward
 
@@ -11,7 +11,7 @@
 - Closure is not blocked by incomplete transactions, proposals, tasks, or other operational work.
 - Pending work remains traceable. Corrections after closure must preserve history and must not reactivate the period.
 - Ordinary mutations against a closed period are denied by default. Authorized historical reads remain available.
-- No new organization permissions or role grants are implied.
+- The initial closeout slice adds only `organization.period.close`, granted to `ketua_osis` and `pembina` as explicitly approved. No other organization permissions or role grants are implied.
 
 ## Authorization boundary finding
 
@@ -55,7 +55,7 @@ The following families are registered in `apps/api/internal/operations/http.go`.
 
 These observations identify enforcement work; they do not by themselves prove that every endpoint is currently exploitable. Some handlers may have additional checks in helpers, SQL predicates, or database functions that must be included in the final per-handler audit.
 
-## Required implementation inventory before coding
+## Required implementation inventory before declaring closeout complete
 
 For each mutating route and any background worker that can change period-bound data:
 
@@ -1447,3 +1447,8 @@ Earlier sections above record findings at their historical review baselines. The
 ## Addendum — 26 Desember 2026: Cashbook adjustment route (PR #614 pending CI)
 
 The new `POST /api/v1/operations/periods/{periodID}/cashbook/adjustments` handler uses the existing `finance.cashbook.adjust` permission and calls `lockWritablePeriod` before inserting its append-only adjustment row. It commits the ledger row and audit event in a serializable transaction; the existing database trigger creates the immutable Cashbook event. The route does not update/delete ledger rows, add a chart of accounts, or introduce a double-entry journal model. PostgreSQL and Browser E2E coverage is part of PR #614 and must pass before this route is considered merged/verified.
+
+
+## Implementation update — close command
+
+The initial close command is now implemented on `feat/period-closeout-lifecycle` at `POST /api/v1/organization/periods/{periodID}/close`, with `GET /api/v1/organization/periods/closable` for the authorized UI. It uses `organization.period.close`, granted only to `ketua_osis` and `pembina`, and takes the organization period row lock before performing the transition. Migration `00057` adds paired immutable closure metadata and preserves legacy archived rows with unknown close dates. The API and UI do not claim that all period-bound writers have been audited or that all pending work can be processed after close. The remaining route families and background writers in this inventory must still be checked and tested for consistent period-first locking before period closeout is treated as fully accepted.

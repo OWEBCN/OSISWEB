@@ -97,11 +97,7 @@ func TestPublicRoleCodeConfigurationSerializesWithPeriodArchival(t *testing.T) {
 		t.Fatal("role-code writer did not wait for the authoritative period row lock")
 	}
 
-	if _, err := archiver.ExecContext(ctx, `
-		UPDATE organization.periods
-		SET status='archived'
-		WHERE id=$1::uuid
-	`, periodID); err != nil {
+	if err := archivePeriodFixtureTx(ctx, archiver, periodID); err != nil {
 		t.Fatalf("archive period while holding parent lock: %v", err)
 	}
 	if err := archiver.Commit(); err != nil {

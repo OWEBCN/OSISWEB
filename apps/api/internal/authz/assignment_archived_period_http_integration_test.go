@@ -32,8 +32,7 @@ func TestAssignmentHTTPReturnsConflictForArchivedPeriodCreateAndRevoke(t *testin
 	if err != nil {
 		t.Fatalf("create assignment before archival: %v", err)
 	}
-	if _, err := f.db.ExecContext(context.Background(),
-		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+	if err := archivePeriodFixture(context.Background(), f.db, periodID); err != nil {
 		t.Fatalf("archive assignment period: %v", err)
 	}
 

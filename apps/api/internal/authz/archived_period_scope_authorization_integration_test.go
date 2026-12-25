@@ -17,11 +17,7 @@ func TestArchivedPeriodAssignmentAuthorizesOnlyItsExactPeriod(t *testing.T) {
 	archivedPeriodID, _ := f.periodAndDivision(t, "archived_scope")
 	otherPeriodID, _ := f.periodAndDivision(t, "other_scope")
 	f.assign(t, ScopePeriod, archivedPeriodID, "")
-	if _, err := f.db.ExecContext(ctx, `
-		UPDATE organization.periods
-		SET status='archived'
-		WHERE id=$1::uuid
-	`, archivedPeriodID); err != nil {
+	if err := archivePeriodFixture(ctx, f.db, archivedPeriodID); err != nil {
 		t.Fatalf("archive test period: %v", err)
 	}
 	exact := f.authorize(t, Scope{Type: ScopePeriod, PeriodID: archivedPeriodID})
@@ -63,9 +59,7 @@ func TestRevokedArchivedPeriodAssignmentRemainsDenied(t *testing.T) {
 	`, f.userID); err != nil {
 		t.Fatalf("revoke test assignment: %v", err)
 	}
-	if _, err := f.db.ExecContext(ctx, `
-		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
-	`, periodID); err != nil {
+	if err := archivePeriodFixture(ctx, f.db, periodID); err != nil {
 		t.Fatalf("archive test period: %v", err)
 	}
 	if decision := f.authorize(t, Scope{Type: ScopePeriod, PeriodID: periodID}); decision.Allowed {
@@ -131,9 +125,7 @@ func TestExecutiveAppointmentDoesNotAuthorizeArchivedPeriod(t *testing.T) {
 
 	// Create the historical appointment while the period is writable, then
 	// archive it before evaluating whether the former executive still has authority.
-	if _, err := f.db.ExecContext(ctx, `
-		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
-	`, periodID); err != nil {
+	if err := archivePeriodFixture(ctx, f.db, periodID); err != nil {
 		t.Fatalf("archive test period: %v", err)
 	}
 

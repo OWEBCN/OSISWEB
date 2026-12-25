@@ -260,9 +260,7 @@ func TestSecretariatCorrespondenceHTTPHistoryEnforcesPeriodScopeAndAudit(t *test
 		t.Fatalf("correspondence event/audit counts=%d/%d, want exactly 1/1 after duplicate denial", eventCount, auditCount)
 	}
 
-	if _, err := db.ExecContext(ctx, `
-		UPDATE organization.periods SET status='archived' WHERE id=$1::uuid
-	`, periodID); err != nil {
+	if err := archivePeriodFixture(ctx, db, periodID); err != nil {
 		t.Fatalf("archive correspondence test period: %v", err)
 	}
 	afterArchive := call(ownerID, true, http.MethodPost, periodPath,

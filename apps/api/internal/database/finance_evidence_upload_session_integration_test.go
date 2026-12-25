@@ -170,7 +170,7 @@ func TestFinanceEvidenceUploadSessionDatabaseLifecycle(t *testing.T) {
 	`, rejectedSessionID); err != nil {
 		t.Fatalf("start second scanner lease before archival: %v", err)
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", periodID); err != nil {
+	if err := archivePeriodFixtureTx(ctx, tx, periodID); err != nil {
 		t.Fatalf("archive period while scanner lease is in flight: %v", err)
 	}
 

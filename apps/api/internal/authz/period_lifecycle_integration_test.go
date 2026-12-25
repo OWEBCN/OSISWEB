@@ -11,38 +11,42 @@ func TestArchivedOrganizationPeriodCannotBeReopened(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 
-	periodCode := fmt.Sprintf("period_final_%d", time.Now().UnixNano())
-	var periodID string
+	draftCode := fmt.Sprintf("period_draft_%d", time.Now().UnixNano())
+	var draftID string
 	if err := f.db.QueryRowContext(ctx, `
 		INSERT INTO organization.periods (period_code, name, starts_on, status)
-		VALUES ($1, 'Finality integration test period', CURRENT_DATE, 'draft')
+		VALUES ($1, 'Draft period must not close', CURRENT_DATE, 'draft')
 		RETURNING id::text
-	`, periodCode).Scan(&periodID); err != nil {
+	`, draftCode).Scan(&draftID); err != nil {
 		t.Fatalf("create draft period: %v", err)
 	}
+	if _, err := f.db.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", draftID); err == nil {
+		t.Fatal("database allowed draft period to be closed")
+	}
 
+	periodID := f.periodID
 	if _, err := f.db.ExecContext(ctx, `
 		UPDATE organization.periods
-		SET status='archived'
-		WHERE id=$1::uuid
-	`, periodID); err != nil {
-		t.Fatalf("archive test period: %v", err)
+		SET status='archived', closed_at=clock_timestamp(), closed_by=$2::uuid
+		WHERE id=$1::uuid AND status='active'
+	`, periodID, f.userID); err != nil {
+		t.Fatalf("archive active test period with closure metadata: %v", err)
 	}
 
 	for _, nextStatus := range []string{"active", "draft"} {
 		if _, err := f.db.ExecContext(ctx, `
-			UPDATE organization.periods
-			SET status=$2
-			WHERE id=$1::uuid
+			UPDATE organization.periods SET status=$2 WHERE id=$1::uuid
 		`, periodID, nextStatus); err == nil {
 			t.Errorf("archived period must reject transition to %q", nextStatus)
 		}
 	}
-
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE organization.periods SET closed_at=clock_timestamp() WHERE id=$1::uuid
+	`, periodID); err == nil {
+		t.Error("archived period allowed closure metadata to change")
+	}
 	var status string
-	if err := f.db.QueryRowContext(ctx, `
-		SELECT status FROM organization.periods WHERE id=$1::uuid
-	`, periodID).Scan(&status); err != nil {
+	if err := f.db.QueryRowContext(ctx, "SELECT status FROM organization.periods WHERE id=$1::uuid", periodID).Scan(&status); err != nil {
 		t.Fatalf("read archived period status: %v", err)
 	}
 	if status != "archived" {

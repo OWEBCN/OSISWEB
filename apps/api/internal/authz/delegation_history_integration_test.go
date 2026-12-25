@@ -53,8 +53,7 @@ func TestDelegationHistoryShowsClosedPeriodAndSupportsFilters(t *testing.T) {
 		t.Fatalf("enable approved test permission: %v", err)
 	}
 
-	if _, err := f.db.ExecContext(context.Background(),
-		"UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", executive.periodID); err != nil {
+	if err := archivePeriodFixture(context.Background(), f.db, executive.periodID); err != nil {
 		t.Fatalf("archive grant period: %v", err)
 	}
 

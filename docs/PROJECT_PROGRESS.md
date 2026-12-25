@@ -2,6 +2,16 @@
 
 > **Satu-satunya sumber progres OWEB.** Dokumen ini (`docs/PROJECT_PROGRESS.md`) adalah sumber utama untuk snapshot, keputusan, status PR/CI, backlog, blocker, dan riwayat implementasi. Semua pembaruan wajib dilakukan di sini; jangan membuat atau memelihara salinan progres di lokasi lain.
 
+## Fokus MVP dan progres terukur — 26 Desember 2026
+
+- **PR #614 (MERGED):** audited append-only Cashbook adjustment posting, UI, PostgreSQL integration test, dan real-API Browser E2E. Merge commit `4dcdff676113fdd592ff96cdba4bae1c1dc9c7c7`. Exact-head run `51834427832` lulus 3/3 (Web, Go API/database, Browser E2E + PostgreSQL). Post-merge run `51835170482` sedang diverifikasi pada saat snapshot ini dibuat.
+- **Fokus produk berikutnya:** menuntaskan period closeout/handover sebagai alur organisasi dan Finance, bukan menambah pagination atau audit test terpisah tanpa menyelesaikan alur pengguna.
+- **Implementasi yang sedang berjalan:** PR #616 (OPEN, CI berjalan) pada branch `feat/period-closeout-lifecycle-main` menambahkan metadata penutupan immutable, permission khusus Ketua OSIS/Pembina, API closeout dengan period-first lock dan audit atomik, UI `/organization/periods`, tes PostgreSQL, serta Browser E2E. Exact-head run `51838515911` untuk SHA `ec0fbbac27c0d86b8cb3bca4197d961716ce6772`: Web checks SUCCESS, Go API/database SUCCESS, Browser E2E masih IN_PROGRESS pada saat snapshot ini. Run sebelumnya `51838135236` pada SHA `d3c23948384d8872fd37126822e8a4e859b03bb4` lulus 3/3. Run awal sempat menemukan fixture tes lama yang mengarsipkan periode tanpa metadata dan satu kesalahan kompilasi; fixture diperbaiki melalui helper tes per-package. Seluruh assertion/coverage tes yang sempat terhapus tidak sengaja dipulihkan dari `main`, lalu hanya fixture arsip diperbarui. Belum merge; wajib lulus exact-head dan post-merge CI.
+- **Batas scope:** closeout state transition bukan keseluruhan Finance closeout. Book closing, balanced adjustment journals, handover record, outstanding-work history, evidence retention/hold/destruction, dan operational production proof tetap terbuka.
+- **Progress milestone (berdasarkan 10 baris milestone, bobot setara hanya untuk hitungan status):** 4/10 selesai penuh (40% milestone tertutup); 2/10 berjalan (M2.4, M2.5); 4/10 belum dimulai (M2.6, M3, M4, M5). Angka 40% bukan klaim bahwa keseluruhan MVP sudah 40% siap karena kompleksitas milestone tidak sama.
+- **Backlog evidence:** 83/600 PASS (13,8%); 517/600 UNVERIFIED; 0 FIX REQUIRED, 0 BLOCKED, 0 NOT APPLICABLE. Ini persentase item verifikasi yang sudah memiliki bukti, bukan persentase penyelesaian fitur MVP.
+- **Penilaian MVP:** belum siap rilis bersama public + internal. M3 (Public Portal, Recruitment, AspiWa), M2.6 (ekstensi divisi), M2.4 (Finance closeout), M2.5, dan M5 masih memiliki scope belum selesai. M4 tutorial/AI/PWA juga belum lengkap, dengan AI Assistant dan PWA mengikuti gate provider/keamanan.
+
 ## Gelombang pagination operasional — PR #600–#611 (26 Desember 2026)
 
 - **PR #600 (MERGED):** pagination server-side Cashbook ledger, stable ordering, bounded pages, running balance dihitung atas ledger lengkap sebelum page slicing; exact-head run `51824169532` lulus 3/3. Merge `1776e2da07728c6e81b69b972b1db6d8353228e4`.
@@ -22,7 +32,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #613 merged sebagai `3e1d09d7c514f381df2cfc7235a864805d34422f` (26 Desember 2026). PR #613 hanya mengubah dokumentasi; post-merge push run `51833110290` selesai SUCCESS 3/3 (Web, Go API/database, Browser E2E). Snapshot implementasi sebelumnya tetap PR #611 (`662fc81c97b1610abc65fce6773e8788fe743f15`); exact-head dan post-merge CI PR #611 (`51830982423`, `51832233324`) serta PR #610 (`51830823644`, `51832207443`) seluruhnya SUCCESS 3/3. PR #609 exact-head/post-merge `51830063418`/`51830562145`, PR #608 `51829625307`/`51830285779`, dan PR #607 `51829614937`/`51830264516` juga SUCCESS 3/3.
+- **Main terakhir diverifikasi:** PR #614 merged sebagai `4dcdff676113fdd592ff96cdba4bae1c1dc9c7c7` (26 Desember 2026). Exact-head run `51834427832` dan post-merge push run `51835170482` keduanya lulus 3/3. PR #613 sebelumnya mengonsolidasikan dokumentasi dan lulus post-merge push run `51833110290` 3/3. Snapshot implementasi sebelumnya tetap PR #611 (`662fc81c97b1610abc65fce6773e8788fe743f15`); exact-head dan post-merge CI PR #611 (`51830982423`, `51832233324`) serta PR #610 (`51830823644`, `51832207443`) seluruhnya SUCCESS 3/3. PR #609 exact-head/post-merge `51830063418`/`51830562145`, PR #608 `51829625307`/`51830285779`, dan PR #607 `51829614937`/`51830264516` juga SUCCESS 3/3.
 - **Tanggal:** 26 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -34,7 +44,7 @@
 - **PR #562:** Budget Plan Workspace controls merged as `e87c33e25012beb06b8e2ad49be2d278cddc2579`; exact-head run `51734774102` and post-merge run `51735469530` passed all 3 jobs (Web, Go API/database, real-API Browser E2E).
 - **PR #565:** Concurrent Fund Request disbursement guard merged as `f6f6eee63c447e4bcdc3382cec069b540e16c6bd`; exact-head run `51736197981` and post-merge run `51736777361` passed all 3 jobs.
 - **PR #566:** Documentation and 600-item backlog reconciliation merged as `bc64bd3f1118369de1a562e2795b751ac88b26da`; exact-head run `51737128073` and post-merge run `51737744909` passed all 3 jobs. Follow-up progress push run `51737867586` also passed all 3 jobs.
-- **Backlog current status:** 600 unique work items; **83 PASS / 517 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**, recounted from the 600 unique `OWB-001`–`OWB-600` table rows on `main` after PR #598. The latest four acceptance promotions are OWB-005, OWB-010, OWB-016, and OWB-004; see the dated authentication review below. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
+- **Latest verified backlog recount (baseline after PR #598; stale for current acceptance):** 600 unique work items; **83 PASS / 517 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. This is not a current post-PR-614/#616 acceptance percentage: PR #600–#616 changes have not yet been individually mapped to backlog rows and re-accepted. Do not present 13.8% as total product/MVP completion. The latest four acceptance promotions are OWB-005, OWB-010, OWB-016, and OWB-004; see the dated authentication review below. UNVERIFIED means evidence is incomplete, not that a defect is confirmed.
 - **PR #567:** Audit-write failure rollback regression merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`. Exact-head run `51738712051` and post-merge run `51739840988` passed all 3 jobs; OWB-183 is PASS.
 - **PR #568:** Cashbook event failure rollback regression merged as `76164615282c15fadf2a5da02ab99987e9e5617e` from exact head `cd5f1dcdd45478dae60912ac5cdb9a8a9326fb8b`. Exact-head CI run `51740660534` passed all 3 jobs (Web, Go API/database, real-API Browser E2E); post-merge push run `51741292230` passed all 3 jobs.
 - **PR #569:** Cashbook amount/currency/schema constraint integration coverage merged as `e422ac8009cacdc05d216d7d35b0c5aaf9fd4c74` from exact head `b7df6c23f4498620f4c5e0219dfdb2ea1946830d`. Exact-head run `51741881227` and post-merge run `51742553662` passed all 3 jobs.
@@ -177,7 +187,7 @@ Discovery awal dilakukan pada 30 domain produk/teknis, dilanjutkan 10 pencarian 
 
 
 > Dokumen ini hanya mencatat peristiwa implementasi, keputusan, dan bukti validasi secara kronologis.
-> Status terbaru, blocker aktif, dan pekerjaan berikutnya hanya dicatat di `progress.md`.
+> Status terbaru, blocker aktif, dan pekerjaan berikutnya hanya dicatat di dokumen ini (`docs/PROJECT_PROGRESS.md`). Tidak ada file `progress.md` terpisah yang menjadi sumber otoritatif.
 > Jangan menyalin snapshot status ke dokumen ini. Catatan lama di bagian arsip dipertahankan sebagai jejak historis.
 
 ## 24 Desember 2026 — Konsolidasi seluruh progres ke satu dokumen (PR #530)
