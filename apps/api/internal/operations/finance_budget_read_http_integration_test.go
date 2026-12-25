@@ -46,7 +46,7 @@ func createBudgetReadFixture(t *testing.T, db *sql.DB, periodID, actorID, suffix
 	}
 	if err:=db.QueryRowContext(ctx,`
 		INSERT INTO finance.budget_lines(budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount,sort_order)
-		VALUES($1::uuid,$2::uuid,$3::uuid,'line-a','facility','Budget read fixture line',250000,1)
+		VALUES($1::uuid,$2::uuid,$3::uuid,'line-a','facility','Budget read fixture line',9007199254740993,1)
 		RETURNING id::text
 	`,revisionID,planID,periodID).Scan(&lineID);err!=nil{
 		t.Fatalf("create %s budget line: %v",marker,err)
@@ -129,9 +129,9 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 
 	lines:=call(ownerID,true,http.MethodGet,basePath+"/budget-revisions/"+revisionID+"/lines")
 	if lines.Code!=http.StatusOK{t.Fatalf("budget line list status=%d body=%s",lines.Code,lines.Body.String())}
-	var linePayload struct{Items []struct{ID string `json:"id"`;Amount int64 `json:"planned_amount"`} `json:"items"`}
+	var linePayload struct{Items []struct{ID string `json:"id"`;Amount string `json:"planned_amount"`} `json:"items"`}
 	if err:=json.Unmarshal(lines.Body.Bytes(),&linePayload);err!=nil{t.Fatalf("decode budget lines: %v",err)}
-	if len(linePayload.Items)!=1||linePayload.Items[0].ID!=lineID||linePayload.Items[0].Amount!=250000{
+	if len(linePayload.Items)!=1||linePayload.Items[0].ID!=lineID||linePayload.Items[0].Amount!="9007199254740993"{
 		t.Fatalf("budget lines=%+v, want period-A line only",linePayload.Items)
 	}
 
