@@ -63,4 +63,11 @@ test("real API renders member directory for a scoped member reader", async ({ pa
   await expect(page.getByText("Belum ada riwayat penempatan.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Riwayat perubahan keanggotaan" })).toBeVisible();
   await expect(page.getByText("Belum ada permintaan perubahan keanggotaan.")).toBeVisible();
+  await expect(page.getByText("Halaman 1 dari 1 · 0 catatan").first()).toBeVisible();
+  const appointmentPagination = page.getByLabel("Navigasi halaman riwayat jabatan");
+  const changePagination = page.getByLabel("Navigasi halaman riwayat perubahan keanggotaan");
+  await expect(appointmentPagination.getByRole("button", { name: "Sebelumnya" })).toBeDisabled();
+  await expect(appointmentPagination.getByRole("button", { name: "Berikutnya" })).toBeDisabled();
+  await expect(changePagination.getByRole("button", { name: "Sebelumnya" })).toBeDisabled();
+  await expect(changePagination.getByRole("button", { name: "Berikutnya" })).toBeDisabled();
 });
