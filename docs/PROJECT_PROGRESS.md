@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #584 merge `6facc38e36bf3969229c9135f56c81da2cda88c3` (25 Desember 2026), setelah PR #583 merge `2dcc8ae252fd1b751e69077d747882af71216a32`. PR #583 exact-head CI `51807172672` dan post-merge push CI `51808403154` SUCCESS 3/3. PR #584 exact-head CI `51808514453` SUCCESS 3/3; post-merge push CI `51809174095` masih menjalankan Browser E2E pada pemeriksaan terakhir. PR #585 terbuka untuk Budget vs Actual export; exact head `378506a0c992789166803ec67422e8e811a9cf2d`, run `51809440779`: Web dan Go API/database SUCCESS, Browser E2E masih berjalan. Dokumen progres ini terus diperbarui dengan hasil terverifikasi.
+- **Main terakhir diverifikasi:** PR #587 merge `70a6503d7adc9fd056d92abd085498ddca6b3f79` (25 Desember 2026), setelah PR #586 merge `9cc233e813ed209c12dc8052a54153f53ae9e2c4`. PR #586 exact-head CI `51811849888` dan post-merge push CI `51812611467` SUCCESS 3/3. PR #587 exact-head CI `51813122302` SUCCESS 3/3; post-merge push CI `51814025492` masih berjalan (tiga job menginisialisasi container pada poll terakhir). PR #587 menambahkan CSV untuk snapshot laporan Finance immutable; Cashbook dan Budget vs Actual juga memiliki CSV/XLSX dan browser print/save-as-PDF. Dokumen progres ini terus diperbarui dengan hasil terverifikasi.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
