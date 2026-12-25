@@ -872,7 +872,7 @@ test("real API Cashbook income form preserves full-range BIGINT input", async ({
   await page.locator("#cashbook-description").fill(description + "-overflow");
   await page.locator("#cashbook-occurred-at").fill(new Date().toISOString().slice(0, 16));
   await page.getByRole("button", { name: "Catat pemasukan" }).click();
-  await expect(page.getByRole("alert")).toContainText("rentang BIGINT");
+  await expect(page.locator(".auth-error")).toContainText("rentang BIGINT");
   await expect(page.getByText(description + "-overflow")).toHaveCount(0);
 
   await page.locator("#cashbook-amount").fill(amount);
