@@ -1764,3 +1764,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - The guide uses semantic navigation, ordered steps, and native keyboard-operable `details/summary` sections with visible focus styling. It does not create formal training, certificates, learning-progress tracking, AI actions, new permissions, or backend APIs.
 - Content explicitly states that links do not grant access, Cashbook corrections use reversals, and PDF export is browser print/save-as-PDF. Mascot name and AI provider remain undecided.
 - Implementation and documentation are on the feature branch only. PR/CI and merge status are pending.
+
+- Added Playwright browser coverage for the guide's named navigation, six discoverable sections, keyboard Enter activation of native disclosures, and module link destinations. Exact-head CI is being rerun on the updated branch.
