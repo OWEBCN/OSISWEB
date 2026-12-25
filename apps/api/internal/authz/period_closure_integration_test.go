@@ -114,8 +114,8 @@ func TestPeriodClosureRejectsUnauthorizedAndNonActivePeriods(t *testing.T) {
 	if _, err := service.ClosePeriod(ctx, otherID, activeID); !errors.Is(err, ErrPeriodCloseDenied) {
 		t.Fatalf("unauthorized closure error=%v, want ErrPeriodCloseDenied", err)
 	}
-	if _, err := service.ClosePeriod(ctx, f.userID, draftID); !errors.Is(err, ErrPeriodCloseDenied) {
-		t.Fatalf("unassigned draft closure error=%v, want ErrPeriodCloseDenied", err)
+	if _, err := service.ClosePeriod(ctx, f.userID, draftID); !errors.Is(err, ErrPeriodNotActive) {
+		t.Fatalf("draft closure error=%v, want ErrPeriodNotActive", err)
 	}
 	var status string
 	if err := f.db.QueryRowContext(ctx, "SELECT status FROM organization.periods WHERE id=$1::uuid", activeID).Scan(&status); err != nil {
