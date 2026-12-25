@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var (
@@ -59,10 +61,16 @@ func lockWritableActivity(ctx context.Context, tx *sql.Tx, activityID, projectID
 }
 
 func writeWritablePeriodLockError(w http.ResponseWriter, err error) bool {
+	var pgErr *pgconn.PgError
 	switch {
 	case errors.Is(err, errWritablePeriodNotFound):
 		writeOperationsError(w, http.StatusNotFound)
 	case errors.Is(err, errWritablePeriodArchived):
+		writeOperationsError(w, http.StatusConflict)
+	case errors.As(err, &pgErr) && pgErr.Code == "40001":
+		// A serializable writer that waited behind a committed period close
+		// cannot safely continue from its old snapshot. Report the lifecycle
+		// race as a conflict rather than a generic service failure.
 		writeOperationsError(w, http.StatusConflict)
 	default:
 		writeOperationsError(w, http.StatusServiceUnavailable)

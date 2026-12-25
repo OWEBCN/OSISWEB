@@ -2,6 +2,8 @@ package operations
 
 import (
 	"errors"
+
+	"github.com/jackc/pgx/v5/pgconn"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,6 +17,7 @@ func TestWriteWritablePeriodLockErrorMapsLifecycleOutcomes(t *testing.T) {
 	}{
 		{name: "missing period", err: errWritablePeriodNotFound, wantStatus: http.StatusNotFound},
 		{name: "archived period", err: errWritablePeriodArchived, wantStatus: http.StatusConflict},
+		{name: "concurrent close serialization", err: &pgconn.PgError{Code: "40001"}, wantStatus: http.StatusConflict},
 		{name: "database failure", err: errors.New("database unavailable"), wantStatus: http.StatusServiceUnavailable},
 	}
 	for _, test := range tests {
