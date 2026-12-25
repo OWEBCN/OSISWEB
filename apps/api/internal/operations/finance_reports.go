@@ -152,6 +152,56 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		    'by_account_category',COALESCE((SELECT jsonb_agg(to_jsonb(b) ORDER BY currency_code,direction,account_code,category_code) FROM breakdown b),'[]'::jsonb),
 		    'balance_by_currency',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY currency_code) FROM balances x),'[]'::jsonb)
 		  ),
+		  'budget_vs_actual',jsonb_build_object(
+		    'matching','exact_currency_and_category_code',
+		    'budget_basis','latest_approved_revision_per_plan',
+		    'actual_basis','all_cashbook_outflows_in_period',
+		    'items',COALESCE((
+		      WITH latest_approved AS (
+		        SELECT DISTINCT ON (br.budget_plan_id) br.id,br.budget_plan_id,br.period_id,br.currency_code
+		        FROM finance.budget_revisions br
+		        WHERE br.period_id=$1::uuid AND br.status='approved'
+		        ORDER BY br.budget_plan_id,br.revision_number DESC
+		      ), budget AS (
+		        SELECT la.currency_code,bl.category_code,SUM(bl.planned_amount)::text AS planned_amount,
+		               COUNT(*)::bigint AS budget_line_count
+		        FROM latest_approved la
+		        INNER JOIN finance.budget_lines bl ON bl.budget_revision_id=la.id
+		          AND bl.budget_plan_id=la.budget_plan_id AND bl.period_id=la.period_id
+		        GROUP BY la.currency_code,bl.category_code
+		      ), actual AS (
+		        SELECT cb.currency_code,cb.category_code,
+		               SUM(CASE
+		                 WHEN cb.direction='out' AND cb.transaction_type<>'reversal' THEN cb.amount
+		                 WHEN cb.transaction_type='reversal' AND original.direction='out' THEN -cb.amount
+		                 ELSE 0 END)::text AS actual_amount,
+		               COUNT(*) FILTER (WHERE
+		                 (cb.direction='out' AND cb.transaction_type<>'reversal')
+		                 OR (cb.transaction_type='reversal' AND original.direction='out'))::bigint AS transaction_count
+		        FROM finance.cashbook_transactions cb
+		        LEFT JOIN finance.cashbook_transactions original
+		          ON original.id=cb.reverses_transaction_id AND original.period_id=cb.period_id
+		        WHERE cb.period_id=$1::uuid
+		        GROUP BY cb.currency_code,cb.category_code
+		        HAVING COUNT(*) FILTER (WHERE
+		          (cb.direction='out' AND cb.transaction_type<>'reversal')
+		          OR (cb.transaction_type='reversal' AND original.direction='out'))>0
+		      )
+		      SELECT jsonb_agg(jsonb_build_object(
+		        'currency_code',COALESCE(b.currency_code,a.currency_code),
+		        'category_code',COALESCE(b.category_code,a.category_code),
+		        'planned_amount',COALESCE(b.planned_amount,'0'),
+		        'actual_amount',COALESCE(a.actual_amount,'0'),
+		        'variance_amount',(COALESCE(b.planned_amount,'0')::numeric-COALESCE(a.actual_amount,'0')::numeric)::text,
+		        'budget_line_count',COALESCE(b.budget_line_count,0),
+		        'transaction_count',COALESCE(a.transaction_count,0),
+		        'has_budget',(b.category_code IS NOT NULL),
+		        'has_actual',(a.category_code IS NOT NULL)
+		      ) ORDER BY COALESCE(b.currency_code,a.currency_code),COALESCE(b.category_code,a.category_code))
+		      FROM budget b FULL OUTER JOIN actual a
+		        ON a.currency_code=b.currency_code AND a.category_code=b.category_code
+		    ),'[]'::jsonb)
+		  ),
 		  'omissions',jsonb_build_array('dues_and_member_payment_status_not_implemented')
 		)::text
 	`,periodID).Scan(&data)
