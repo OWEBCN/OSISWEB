@@ -31,7 +31,7 @@ All read responses are no-store and period-scoped. Writes acquire the authoritat
 - Pembina may transition reviewed → revision_required.
 - Corrections after revision_required, approved, or rejected create a new draft version with a new version number.
 - The database prevents same-actor preparation/submission and Chair review, and prevents the preparer or reviewer from making the final Pembina decision.
-- Version payload and identity are immutable; versions and event history cannot be deleted or rewritten.
+- Version payload and identity are immutable; report identities, versions, and event history cannot be updated, deleted, or truncated.
 - Every version creation/state transition generates an immutable finance.report_events row in the same database transaction. API audit events are written in that transaction too; failure rolls back the mutation.
 
 ## Current boundary
