@@ -25,6 +25,7 @@ type fixture struct {
 	userID         string
 	roleID         string
 	permissionCode string
+	periodID       string
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -88,7 +89,26 @@ func newFixture(t *testing.T) *fixture {
 	`, roleID, permissionID); err != nil {
 		t.Fatalf("link test role and permission: %v", err)
 	}
-	return &fixture{db: db, service: NewService(db), userID: userID, roleID: roleID, permissionCode: permissionCode}
+	var periodID string
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text FROM organization.periods
+		WHERE status='active'
+		ORDER BY starts_on DESC, period_code DESC
+		LIMIT 1
+	`).Scan(&periodID); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("find active test period: %v", err)
+		}
+		periodCode := fmt.Sprintf("authz_active_%d", suffix)
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO organization.periods (period_code, name, starts_on, status)
+			VALUES ($1, 'Authorization active test period', CURRENT_DATE, 'active')
+			RETURNING id::text
+		`, periodCode).Scan(&periodID); err != nil {
+			t.Fatalf("create active test period: %v", err)
+		}
+	}
+	return &fixture{db: db, service: NewService(db), userID: userID, roleID: roleID, permissionCode: permissionCode, periodID: periodID}
 }
 
 func (f *fixture) assign(t *testing.T, scopeType ScopeType, periodID, divisionID string) {
