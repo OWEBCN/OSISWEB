@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi:** PR #588 merge `683e5d7b05144bfbf9b78f2f5dd36b8cc3f70c0d` (25 Desember 2026), setelah PR #587 merge `70a6503d7adc9fd056d92abd085498ddca6b3f79` dan PR #586 merge `9cc233e813ed209c12dc8052a54153f53ae9e2c4`. PR #586 exact-head dan post-merge CI (`51811849888`, `51812611467`) SUCCESS 3/3. PR #587 exact-head dan post-merge CI (`51813122302`, `51814025492`) SUCCESS 3/3. PR #588 exact-head CI `51814887696` SUCCESS 3/3. PR #588 menambahkan riwayat pengajuan perubahan data milik pengaju sendiri untuk periode arsip. PR #587 menutup CSV snapshot laporan Finance immutable; seluruh tiga permukaan laporan memiliki CSV/XLSX dan browser print/save-as-PDF. Dokumen progres ini terus diperbarui dengan hasil terverifikasi.
+- **Main terakhir diverifikasi:** PR #590 merge `cfcd2682bd3f2be5fe362563441e02b8eb07629e` (25 Desember 2026), setelah PR #588 merge `683e5d7b05144bfbf9b78f2f5dd36b8cc3f70c0d`. PR #590 exact-head CI run `51815745567` SUCCESS 3/3 (Web, Go API/database, real API/PostgreSQL Browser E2E). Post-merge push CI untuk merge SHA belum ditemukan pada pemeriksaan terakhir; jangan klaim 3/3 sebelum run muncul dan selesai. PR #590 menambahkan panduan penggunaan statis `/bantuan`, tanpa perubahan API, schema, role, permission, atau akses data. PR #586–#588 serta ekspor CSV/XLSX/browser print-save-as-PDF Finance tetap tercatat di riwayat.
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -1774,3 +1774,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - The guide remains a static `/bantuan` practical app-use tutorial with six areas, semantic navigation, keyboard-operable native disclosures, visible focus styling, and explicit privacy/authorization caveats. No formal training, certificate, progress tracking, AI actions, provider choice, mascot naming, new permissions, API, or schema.
 - Browser test assertion was fixed after the first run found that the member link was correctly hidden inside a collapsed details section. The test now opens that section before asserting the link.
 - Exact-head CI for the replacement branch is pending. Do not merge before all 3 checks pass.
+
+
+## 25 Desember 2026 — PR #590 merged: M4 in-app usage guide
+
+- PR #590 (`https://github.com/OWEBCN/OSISWEB/pull/590`) merged to `main` as `cfcd2682bd3f2be5fe362563441e02b8eb07629e` from exact head `b8c187e389e627fc2c932e8b9a893fa6783b4b43`.
+- Exact-head CI run `51815745567` completed SUCCESS 3/3: Go API/database, real API + PostgreSQL Browser E2E, and Web checks. Merge was performed only after verifying exact head unchanged and all three jobs successful.
+- Adds `/bantuan`, an Indonesian static app-use guide with six topics (sign-in/security, Proker, division workspace, Finance, Secretariat, member data), keyboard-operable native disclosures, visible focus styling, and privacy/authorization caveats. Browser tests cover named navigation, keyboard activation, and discoverability.
+- No API, schema, permission, role, data-access, AI provider/action, mascot identity, training/certification, or persisted learning-progress changes.
+- Post-merge push CI for merge SHA `cfcd2682bd3f2be5fe362563441e02b8eb07629e` was not returned by the immediate lookup; post-merge CI is unverified and must be checked again.
+- Milestone M4 remains in progress: this is only the static usage-guide slice, not AI Assistant or PWA. Overall OWEB and Finance MVP remain incomplete. Midtrans stays deferred; dues values and rules remain configurable pending policy decisions. Backlog remains 600 items / 69 PASS / 531 UNVERIFIED until separately reconciled with new acceptance evidence.
