@@ -1691,5 +1691,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head CI run `51805376255` completed SUCCESS 3/3: Web checks, Go API/database, and Browser E2E with real Go API + PostgreSQL.
 - The PostgreSQL integration test now seeds one Cashbook income, one Cashbook outflow, and a genuinely approved Budget revision; assertions verify exact income/outflow totals, IDR balance, planned amount, actual amount, and variance in the immutable snapshot.
 - No runtime behavior, schema, authorization, business-policy defaults, or production role grants changed; this is stronger content-level integration evidence.
-- Post-merge push CI run `51806615287` was queued at the time of this update; status must be rechecked.
+- Post-merge push CI run `51806615287` completed SUCCESS 3/3 (Go API/database, Web, real-API Browser E2E).
 - Export gap clarified: the Cashbook aggregate page already has CSV export. Excel/XLSX and PDF export are not implemented on that page. The versioned report workflow currently exposes a snapshot JSON view, not a formal CSV/XLSX/PDF export. Do not mark all report export acceptance complete.
+
+
+## 25 Desember 2026 — Cashbook export increment opened as PR #583
+
+- PR #582 post-merge push CI run `51806615287` completed SUCCESS 3/3.
+- PR #583 opened from exact head `3b226606d35803fb4379c3db607132dbeefe7743`: [Excel and PDF Cashbook report exports](https://github.com/OWEBCN/OSISWEB/pull/583). Exact-head CI run `51807172672` is queued at this snapshot; merge is gated on all three jobs.
+- Existing Cashbook CSV export was already present. PR #583 adds a scoped XLSX export endpoint with three worksheets, exact decimal-string amounts, inline-string cells (formula-injection resistance), filter parity, and a 10,000 aggregate-row cap. It adds browser print/save-as-PDF controls with print styles; PDF is produced by the user's browser print flow, not a server-side PDF service.
+- Tests added for XLSX package structure, large exact aggregates, inert formula-like strings, period authorization/no-store, and browser download. This increment does not yet add XLSX/PDF for Budget vs Actual or exports for the versioned report workflow.
+- Current backlog count remains 600 items / 69 PASS / 531 UNVERIFIED. No work-item status is changed by this export implementation until merged and evidenced.
