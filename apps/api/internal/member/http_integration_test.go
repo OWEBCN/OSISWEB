@@ -433,19 +433,37 @@ func TestMemberDirectoryHTTPRequiresSession(t *testing.T) {
 func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *testing.T) {
 	f := newMemberHTTPFixture(t)
 	ctx := context.Background()
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil { t.Fatalf("begin archived period fixture transaction: %v", err) }
+	defer tx.Rollback()
+
+	// Keep the one-active-period invariant throughout the committed fixture.
+	// The temporary status swap is uncommitted, so other test connections
+	// continue to observe the original active period.
+	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='draft' WHERE id=$1::uuid AND status='active'", f.periodID); err != nil {
+		t.Fatalf("temporarily release active period slot: %v", err)
+	}
 	code := fmt.Sprintf("ma_%d", time.Now().UnixNano())
 	var archivedPeriodID string
-	if err := f.db.QueryRowContext(ctx, `
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO organization.periods (period_code, name, starts_on, status)
-		VALUES ($1, 'Archived member history test period', CURRENT_DATE - 365, 'archived')
+		VALUES ($1, 'Archived member history test period', CURRENT_DATE - 365, 'active')
 		RETURNING id::text
 	`, code).Scan(&archivedPeriodID); err != nil {
-		t.Fatalf("create archived period: %v", err)
+		t.Fatalf("create active period fixture: %v", err)
 	}
 
-	archivedMemberID := f.createMemberRecord(t, "inactive")
+	memberCode := fmt.Sprintf("member_archive_%d", time.Now().UnixNano())
+	var archivedMemberID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO organization.members (member_number, full_name, status)
+		VALUES ($1, 'Archived member history fixture', 'inactive')
+		RETURNING id::text
+	`, memberCode).Scan(&archivedMemberID); err != nil {
+		t.Fatalf("create archived member fixture: %v", err)
+	}
 	var membershipID string
-	if err := f.db.QueryRowContext(ctx, `
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO organization.memberships (member_id, period_id, status, starts_on, ends_on)
 		VALUES ($1::uuid, $2::uuid, 'inactive', CURRENT_DATE - 365, CURRENT_DATE - 1)
 		RETURNING id::text
@@ -454,14 +472,14 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	}
 	positionCode := fmt.Sprintf("ap_%d", time.Now().UnixNano())
 	var positionID string
-	if err := f.db.QueryRowContext(ctx, `
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO organization.positions (period_id, position_code, name, status)
 		VALUES ($1::uuid, $2, 'Historical Chair', 'active')
 		RETURNING id::text
 	`, archivedPeriodID, positionCode).Scan(&positionID); err != nil {
 		t.Fatalf("create archived position: %v", err)
 	}
-	if _, err := f.db.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO organization.member_appointments
 			(membership_id, period_id, position_id, status, starts_on, ends_on)
 		VALUES ($1::uuid, $2::uuid, $3::uuid, 'ended', CURRENT_DATE - 300, CURRENT_DATE - 200)
@@ -470,10 +488,10 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	}
 
 	var pembinaRoleID string
-	if err := f.db.QueryRowContext(ctx, "SELECT id::text FROM access.roles WHERE role_code='pembina'").Scan(&pembinaRoleID); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT id::text FROM access.roles WHERE role_code='pembina'").Scan(&pembinaRoleID); err != nil {
 		t.Fatalf("lookup Pembina role: %v", err)
 	}
-	if _, err := f.db.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO access.user_role_assignments (user_id, role_id, scope_type, period_id)
 		VALUES ($1::uuid, $2::uuid, 'period', $3::uuid)
 	`, f.pembinaID, pembinaRoleID, archivedPeriodID); err != nil {
@@ -481,7 +499,7 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	}
 
 	var requestID string
-	if err := f.db.QueryRowContext(ctx, `
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO organization.member_change_requests
 			(membership_id, period_id, submitted_by, requested_changes, reason, status, submitted_at)
 		VALUES ($1::uuid, $2::uuid, $3::uuid, '{"membership_status":"completed"}'::jsonb,
@@ -490,13 +508,20 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	`, membershipID, archivedPeriodID, f.ketuaID).Scan(&requestID); err != nil {
 		t.Fatalf("create archived membership change request: %v", err)
 	}
-	if _, err := f.db.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO organization.member_change_request_events
 			(request_id, actor_user_id, event_type, from_status, to_status, reason)
 		VALUES ($1::uuid, $2::uuid, 'submitted', 'draft', 'awaiting_approval', 'Historical request event')
 	`, requestID, f.ketuaID); err != nil {
 		t.Fatalf("create archived request event: %v", err)
 	}
+	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='archived' WHERE id=$1::uuid", archivedPeriodID); err != nil {
+		t.Fatalf("archive historical fixture period: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE organization.periods SET status='active' WHERE id=$1::uuid", f.periodID); err != nil {
+		t.Fatalf("restore original active period: %v", err)
+	}
+	if err := tx.Commit(); err != nil { t.Fatalf("commit archived history fixtures: %v", err) }
 
 	appointmentPath := "/api/v1/organization/periods/" + archivedPeriodID + "/members/" + archivedMemberID + "/appointment-history"
 	changePath := "/api/v1/organization/periods/" + archivedPeriodID + "/members/" + archivedMemberID + "/membership-change-history"
@@ -516,8 +541,6 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 		}
 	}
 
-	// A Pembina assigned only to the active period cannot substitute that
-	// assignment to read the archive; authorization remains exact-period scoped.
 	otherPembina := f.createRoleUser(t, "pembina", "")
 	for _, path := range []string{appointmentPath, changePath} {
 		denied := f.request(t, otherPembina, path)
@@ -527,7 +550,6 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 	}
 	_, _ = f.db.ExecContext(ctx, "UPDATE identity.users SET status='disabled' WHERE id=$1::uuid", otherPembina)
 
-	// A member from a different period cannot be paired with the archived period.
 	for _, path := range []string{
 		"/api/v1/organization/periods/" + archivedPeriodID + "/members/" + f.targetID + "/appointment-history",
 		"/api/v1/organization/periods/" + archivedPeriodID + "/members/" + f.targetID + "/membership-change-history",
@@ -537,9 +559,6 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 			t.Errorf("mismatched member/period disclosed data: status=%d body=%s", mismatched.Code, mismatched.Body.String())
 		}
 	}
-
-	// Existing executive-role authorization still requires a currently active
-	// appointment; the archive route must not silently widen Ketua access.
 	for _, path := range []string{appointmentPath, changePath} {
 		executive := f.request(t, f.ketuaID, path)
 		if executive.Code != http.StatusForbidden {
@@ -547,8 +566,6 @@ func TestArchivedMemberHistoryHTTPUsesExplicitPeriodAndExistingPermission(t *tes
 		}
 	}
 
-	// An explicit period path must name an archived period, not merely any
-	// period with a matching membership row.
 	var draftPeriodID string
 	if err := f.db.QueryRowContext(ctx, "SELECT period_id::text FROM organization.memberships WHERE member_id=$1::uuid", f.outsideID).Scan(&draftPeriodID); err != nil {
 		t.Fatalf("lookup draft membership period: %v", err)
