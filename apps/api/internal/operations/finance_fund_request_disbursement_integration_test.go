@@ -143,6 +143,24 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 		_ = tx.Rollback()
 		t.Fatalf("release currency guard savepoint: %v", err)
 	}
+	var restoredStatus string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT status FROM finance.fund_requests WHERE id=$1::uuid
+	`, requestID).Scan(&restoredStatus); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("read request state after currency mismatch rollback: %v", err)
+	}
+	var mismatchedLedgerRows int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions WHERE source_fund_request_id=$1::uuid
+	`, requestID).Scan(&mismatchedLedgerRows); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("count ledger rows after currency mismatch rollback: %v", err)
+	}
+	if restoredStatus != "verified" || mismatchedLedgerRows != 0 {
+		_ = tx.Rollback()
+		t.Fatalf("currency mismatch rollback left request status=%q and ledger rows=%d; want verified and zero", restoredStatus, mismatchedLedgerRows)
+	}
 	if currencyMismatchErr == nil {
 		_ = tx.Rollback()
 		t.Fatal("cashbook disbursement with currency different from its USD budget revision was accepted")
