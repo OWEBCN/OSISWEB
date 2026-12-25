@@ -1409,3 +1409,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 
 - Rekonsiliasi evidence upload/content inspection menambahkan PASS untuk OWB-209, OWB-210, OWB-213, OWB-214, OWB-215, dan OWB-221 berdasarkan byte-level validation, period-first/finalization lease tests, dan ClamAV fail-closed tests. Total terbaru: **59 PASS / 541 UNVERIFIED / 0 BLOCKED/FAILED**.
+
+
+- Reconciliation also corrected stale implementation inventories: m2.4-finance-core.md, m2.4-finance-evidence.md, and period-closure-route-inventory.md now distinguish historical pre-PR findings from current merged source. The period-first evidence path is PR #218; atomic Fund Request → Cashbook posting is PR #523. Production role/privilege, storage/scanner, backup/restore, and close-authority gates remain open.
