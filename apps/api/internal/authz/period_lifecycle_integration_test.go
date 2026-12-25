@@ -24,6 +24,23 @@ func TestArchivedOrganizationPeriodCannotBeReopened(t *testing.T) {
 		t.Fatal("database allowed draft period to be closed")
 	}
 
+	// Supplying otherwise valid closure metadata must not let a direct SQL
+	// writer bypass the active-only state transition enforced by the API.
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE organization.periods
+		SET status='archived', closed_at=clock_timestamp(), closed_by=$2::uuid
+		WHERE id=$1::uuid
+	`, draftID, f.userID); err == nil {
+		t.Fatal("database allowed draft period to be archived with forged closure metadata")
+	}
+	var draftStatus string
+	if err := f.db.QueryRowContext(ctx, "SELECT status FROM organization.periods WHERE id=$1::uuid", draftID).Scan(&draftStatus); err != nil {
+		t.Fatal(err)
+	}
+	if draftStatus != "draft" {
+		t.Fatalf("rejected draft archival changed state to %q", draftStatus)
+	}
+
 	periodID := f.periodID
 	if _, err := f.db.ExecContext(ctx, `
 		UPDATE organization.periods
