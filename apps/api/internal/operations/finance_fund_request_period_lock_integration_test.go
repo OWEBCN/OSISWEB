@@ -92,7 +92,7 @@ func TestFundRequestCreationSerializesWithPeriodArchival(t *testing.T) {
 	}
 
 	path := "/api/v1/operations/periods/" + periodID + "/fund-requests"
-	body := fmt.Sprintf(`{"budget_revision_id":%q,"budget_line_id":%q,"purpose":"Period close race request","category_code":"facility","requested_amount":1000}`, revisionID, lineID)
+	body := fmt.Sprintf(`{"budget_revision_id":%q,"budget_line_id":%q,"purpose":"Period close race request","category_code":"facility","requested_amount":"1000"}`, revisionID, lineID)
 	responseResult := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)).WithContext(ctx)
