@@ -45,6 +45,7 @@ func (h *Handler) endProkerRole(w http.ResponseWriter,r *http.Request){
 }
 
 func(h *Handler)listProkerEligibleMembers(w http.ResponseWriter,r *http.Request){
+	w.Header().Set("Cache-Control","no-store")
 	s,ok:=authz.ScopeFromContext(r.Context());if !ok||s.Type!=authz.ScopeProject||!validOperationsUUID(s.ProjectID){writeOperationsError(w,http.StatusBadRequest);return}
 	limit,offset,valid:=eligibleMembersListPagination(r);if !valid{writeOperationsError(w,http.StatusBadRequest);return}
 	var periodID string;e:=h.db.QueryRowContext(r.Context(),`SELECT period_id::text FROM operations.prokers WHERE id=$1::uuid`,s.ProjectID).Scan(&periodID);if errors.Is(e,sql.ErrNoRows){writeOperationsError(w,http.StatusNotFound);return};if e!=nil{writeOperationsError(w,http.StatusServiceUnavailable);return}
