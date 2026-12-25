@@ -14,6 +14,52 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
 
+func TestCashbookReportSnapshotIsStableDuringConcurrentLedgerAppend(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	ctx := context.Background()
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var ownerID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO identity.users(username,password_hash,status)
+		VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text
+	`, "cashbook_snapshot_"+suffix).Scan(&ownerID); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	periodID := createPeriodLockFixture(t, db, "draft")
+	createCashbookIncomeFixture(t, db, periodID, ownerID, "snapshot_first_"+suffix, "First row", 100, time.Now().UTC())
+
+	tx, err := beginCashbookReportSnapshot(ctx, db)
+	if err != nil {
+		t.Fatalf("begin report snapshot: %v", err)
+	}
+	defer tx.Rollback()
+	var firstCount int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.cashbook_transactions WHERE period_id=$1::uuid`, periodID).Scan(&firstCount); err != nil {
+		t.Fatalf("read initial snapshot: %v", err)
+	}
+	if firstCount != 1 {
+		t.Fatalf("initial snapshot count=%d, want 1", firstCount)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'income','in',200,'IDR','cash','donation','Concurrent append',CURRENT_TIMESTAMP,$2,$3::uuid)
+	`, periodID, "snapshot_second_"+suffix, ownerID); err != nil {
+		t.Fatalf("append concurrent ledger row: %v", err)
+	}
+	var snapshotCount, latestCount int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.cashbook_transactions WHERE period_id=$1::uuid`, periodID).Scan(&snapshotCount); err != nil {
+		t.Fatalf("read stable report snapshot: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.cashbook_transactions WHERE period_id=$1::uuid`, periodID).Scan(&latestCount); err != nil {
+		t.Fatalf("read latest ledger count: %v", err)
+	}
+	if snapshotCount != 1 || latestCount != 2 {
+		t.Fatalf("snapshot count=%d latest count=%d, want 1 and 2", snapshotCount, latestCount)
+	}
+}
+
 func TestParseCashbookReportRange(t *testing.T) {
 	now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
 	valid := url.Values{}

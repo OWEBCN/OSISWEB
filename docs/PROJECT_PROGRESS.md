@@ -1489,3 +1489,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #569 post-merge run `51742553662` is confirmed SUCCESS 3/3.
 - Backlog remains 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. PR #571 closes an invariant gap, but no additional backlog row is promoted without item-specific evidence mapping.
 - Root `progress.md` remains absent; this file remains the sole progress record.
+
+
+## 25 Desember 2026 — PR candidate: consistent Cashbook report snapshot
+
+- Source audit found that Cashbook report totals, account/category breakdown, and monthly aggregates were read by three independent `*sql.DB` queries. Concurrent append-only ledger inserts could therefore make one response contain dimensions from different PostgreSQL snapshots.
+- Candidate branch `fix/finance-cashbook-report-consistent-snapshot` changes the handler to execute all three reads in one read-only `REPEATABLE READ` transaction and commits only after all result sets have been consumed.
+- Adds a PostgreSQL integration regression for stable snapshot visibility while a second connection appends a ledger row.
+- This is a consistency fix only; it does not alter accounting policy, currency allowlists, account codes, roles, or production grants. Exact-head CI and review are required before merge.
