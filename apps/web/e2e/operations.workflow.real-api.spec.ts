@@ -50,6 +50,14 @@ async function apiRequestRaw(page: Page, path: string, method: string, body: str
   }, { path, method, body });
 }
 
+test("real API renders the authorized period closeout workspace for the scoped approver", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/organization/periods");
+  await expect(page.getByRole("heading", { name: "Penutupan Periode", exact: true })).toBeVisible();
+  await expect(page.getByText("Periode aktif", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tutup periode secara permanen" }).first()).toBeVisible();
+});
+
 test("real API completes Proker workflow with separate submitter, reviewer, approver, and immutable history", async ({ browser }) => {
   const submitterPage = await browser.newPage();
   const reviewerPage = await browser.newPage();
