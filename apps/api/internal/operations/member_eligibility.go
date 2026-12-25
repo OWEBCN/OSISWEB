@@ -3,6 +3,8 @@ package operations
 import (
 	"context"
 	"database/sql"
+	"net/http"
+	"strconv"
 )
 
 // hasActivePeriodMembership requires both the period membership and the
@@ -43,7 +45,25 @@ type eligibleProkerMember struct {
 // listEligibleProkerMembers is the shared candidate query for every Operations
 // assignment picker. Keep it aligned with hasActivePeriodMembership so the UI
 // never offers a membership that the write path will reject.
-func listEligibleProkerMembers(ctx context.Context, q operationsQueryer, periodID string) ([]eligibleProkerMember, error) {
+func eligibleMembersListPagination(r *http.Request) (limit, offset int, ok bool) {
+	limit, offset = 100, 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > 100 { return 0, 0, false }
+		limit = parsed
+	}
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > 10000 { return 0, 0, false }
+		offset = parsed
+	}
+	return limit, offset, true
+}
+
+// listEligibleProkerMembers is the shared candidate query for every Operations
+// assignment picker. Keep it aligned with hasActivePeriodMembership so the UI
+// never offers a membership that the write path will reject.
+func listEligibleProkerMembers(ctx context.Context, q operationsQueryer, periodID string, limit, offset int) ([]eligibleProkerMember, bool, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT ms.id::text,m.full_name
 		FROM organization.memberships ms
@@ -54,16 +74,18 @@ func listEligibleProkerMembers(ctx context.Context, q operationsQueryer, periodI
 		  AND (ms.starts_on IS NULL OR ms.starts_on<=CURRENT_DATE)
 		  AND (ms.ends_on IS NULL OR ms.ends_on>=CURRENT_DATE)
 		ORDER BY m.full_name,ms.id
-		LIMIT 500
-	`, periodID)
-	if err != nil { return nil, err }
+		LIMIT $2 OFFSET $3
+	`, periodID, limit+1, offset)
+	if err != nil { return nil, false, err }
 	defer rows.Close()
-	items := make([]eligibleProkerMember, 0)
+	items := make([]eligibleProkerMember, 0, limit+1)
 	for rows.Next() {
 		var item eligibleProkerMember
-		if err := rows.Scan(&item.MembershipID, &item.FullName); err != nil { return nil, err }
+		if err := rows.Scan(&item.MembershipID, &item.FullName); err != nil { return nil, false, err }
 		items = append(items, item)
 	}
-	if err := rows.Err(); err != nil { return nil, err }
-	return items, nil
+	if err := rows.Err(); err != nil { return nil, false, err }
+	hasMore := len(items) > limit
+	if hasMore { items = items[:limit] }
+	return items, hasMore, nil
 }
