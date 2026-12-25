@@ -1876,3 +1876,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Progress-document push run `51820115059` completed SUCCESS 3/3.
 - Latest backlog table recount remains 600 unique rows: 72 PASS / 528 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE. Row promotions are OWB-217, OWB-218, and OWB-222, each with direct source/test evidence.
 - Several subsequent documentation-only push runs from rapid progress/backlog reconciliation were still running their Browser E2E jobs at the last poll; no failures were observed, but they must reach terminal status before being called 3/3. Avoid further documentation-only commits until these runs settle.
+
+
+## 26 Desember 2026 — upload-session authorization and lifecycle evidence
+
+- Row-level review promoted **OWB-219** and **OWB-220** to PASS. OWB-219 is supported by PostgreSQL HTTP tests proving creator/evidence/Fund Request/period/object binding, rejection of mismatched evidence/request IDs, no storage-object ID exposure, and same-period non-creator denial for reads/uploads without mutation. OWB-220 is supported by replay/idempotency/expiry HTTP tests, stale/current finalization-lease takeover tests, and database state-transition/terminal immutability tests.
+- Exact-head PR #597 CI run `51819507934` passed 3/3; PR #597 is merged and its post-merge run `51820079707` also passed 3/3.
+- Recounted 600 unique backlog table rows: **74 PASS / 526 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**. This does not imply production object-storage configuration, private-download deployment, reconciliation operations, or scanner worker operations have been verified.
