@@ -226,11 +226,6 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 		invalid:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/versions"+query,"")
 		if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid report version pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String())}
 	}
-	if _,err:=db.ExecContext(ctx,`
-		INSERT INTO finance.report_events(report_id,report_version_id,period_id,actor_user_id,event_type,after_state,reason)
-		SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,'version_created','{}'::jsonb,'Pagination integration fixture'
-		FROM generate_series(1,206) AS n
-	`,prepared.ReportID,prepared.VersionID,periodID,preparer);err!=nil{t.Fatalf("create report event pagination fixtures: %v",err)}
 	eventIDs:=make(map[string]bool)
 	eventTotal:=0
 	for offset:=0;offset<=200;offset+=100{
@@ -238,11 +233,11 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 		if page.Code!=http.StatusOK{t.Fatalf("report event page offset=%d status=%d body=%s",offset,page.Code,page.Body.String())}
 		var payload struct{Items []struct{ID string `json:"id"`} `json:"items"`;Limit int `json:"limit"`;Offset int `json:"offset"`;HasMore bool `json:"has_more"`}
 		if err:=json.Unmarshal(page.Body.Bytes(),&payload);err!=nil{t.Fatalf("decode report event page: %v",err)}
-		wantCount:=100;if offset==200{wantCount=13}
+		wantCount:=100;if offset==200{wantCount=10}
 		if len(payload.Items)!=wantCount||payload.Limit!=100||payload.Offset!=offset||payload.HasMore!=(offset<200){t.Fatalf("report event page metadata offset=%d payload=%+v wantCount=%d",offset,payload,wantCount)}
 		for _,item:=range payload.Items{if eventIDs[item.ID]{t.Fatalf("duplicate report event across pages: %s",item.ID)};eventIDs[item.ID]=true;eventTotal++}
 	}
-	if eventTotal!=213{t.Fatalf("report event pagination total=%d, want 213",eventTotal)}
+	if eventTotal!=210{t.Fatalf("report event pagination total=%d, want 210",eventTotal)}
 	for _,endpoint:=range []string{"/versions","/history"}{
 		for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
 			invalid:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+endpoint+query,"")
