@@ -125,13 +125,13 @@ func TestCashbookLedgerAndEventHistoryRejectMutationAndTruncation(t *testing.T) 
 				'Invalid lowercase currency',CURRENT_TIMESTAMP,$2,$3::uuid)
 		`, periodID, "cashbook_lower_currency_"+suffix, actorID)
 	})
-	t.Run("malformed_currency_code_is_rejected", func(t *testing.T) {
+	t.Run("non_alpha_currency_code_is_rejected", func(t *testing.T) {
 		assertRejected(t, `
 			INSERT INTO finance.cashbook_transactions(
 				period_id,transaction_type,direction,amount,currency_code,account_code,
 				category_code,description,occurred_at,idempotency_key,created_by
-			) VALUES($1::uuid,'income','in',1,'IDRR','cash','donation',
-				'Invalid currency length',CURRENT_TIMESTAMP,$2,$3::uuid)
+			) VALUES($1::uuid,'income','in',1,'1DR','cash','donation',
+				'Invalid non-alphabetic currency',CURRENT_TIMESTAMP,$2,$3::uuid)
 		`, periodID, "cashbook_bad_currency_"+suffix, actorID)
 	})
 	t.Run("invalid_direction_is_rejected", func(t *testing.T) {
