@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -49,11 +50,30 @@ func TestHasActivePeriodMembershipRequiresCurrentEffectiveMembership(t *testing.
 	`, otherMemberID, otherPeriodID).Scan(&otherPeriodMembershipID); err != nil {
 		t.Fatalf("create other-period membership: %v", err)
 	}
+	if _,err:=db.ExecContext(ctx,`
+		WITH new_members AS (
+			INSERT INTO organization.members(full_name,status)
+			SELECT 'Pagination eligible member '||n::text,'active' FROM generate_series(1,205) AS n
+			RETURNING id
+		)
+		INSERT INTO organization.memberships(member_id,period_id,status)
+		SELECT id,$1::uuid,'active' FROM new_members
+	`,periodID);err!=nil{t.Fatalf("create eligible membership pagination fixtures: %v",err)}
 
-	items, err := listEligibleProkerMembers(ctx, db, periodID)
-	if err != nil { t.Fatalf("listEligibleProkerMembers: %v", err) }
-	eligible := make(map[string]bool, len(items))
-	for _, item := range items { eligible[item.MembershipID] = true }
+	eligible := make(map[string]bool)
+	eligibleTotal:=0
+	for offset:=0;offset<=200;offset+=100{
+		items,hasMore,err:=listEligibleProkerMembers(ctx,db,periodID,100,offset)
+		if err!=nil{t.Fatalf("listEligibleProkerMembers offset=%d: %v",offset,err)}
+		wantCount:=100;if offset==200{wantCount=7}
+		if len(items)!=wantCount||hasMore!=(offset<200){t.Fatalf("eligible members page offset=%d count=%d hasMore=%v wantCount=%d",offset,len(items),hasMore,wantCount)}
+		for _,item:=range items{if eligible[item.MembershipID]{t.Fatalf("duplicate eligible membership across pages: %s",item.MembershipID)};eligible[item.MembershipID]=true;eligibleTotal++}
+	}
+	if eligibleTotal!=207{t.Fatalf("eligible membership total=%d, want 207",eligibleTotal)}
+	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
+		req:=httptest.NewRequest("GET","/eligible-members"+query,nil)
+		if _,_,ok:=eligibleMembersListPagination(req);ok{t.Fatalf("eligible pagination accepted invalid query %q",query)}
+	}
 	for _, membershipID := range []string{active, todayMembership} {
 		if !eligible[membershipID] { t.Errorf("currently effective membership %s missing from eligible picker", membershipID) }
 	}
