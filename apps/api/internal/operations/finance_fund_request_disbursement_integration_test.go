@@ -452,7 +452,8 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 	var cashbookPayload struct {
 		Items []struct {
 			Amount       string `json:"amount"`
-			CurrencyCode string `json:"currency_code"`
+			CurrencyCode   string `json:"currency_code"`
+			RunningBalance string `json:"running_balance"`
 		} `json:"items"`
 	}
 	if err := json.NewDecoder(readResponse.Body).Decode(&cashbookPayload); err != nil {
@@ -460,7 +461,8 @@ func TestFundRequestDisbursementPostsExactlyOneCashbookOutflow(t *testing.T) {
 	}
 	if len(cashbookPayload.Items) != 1 ||
 		cashbookPayload.Items[0].Amount != "9223372036854775807" ||
-		cashbookPayload.Items[0].CurrencyCode != "USD" {
+		cashbookPayload.Items[0].CurrencyCode != "USD" ||
+		cashbookPayload.Items[0].RunningBalance != "-9223372036854775807" {
 		t.Fatalf("Cashbook read amount/currency=%+v; want exact BIGINT decimal string and USD", cashbookPayload.Items)
 	}
 
