@@ -5,7 +5,7 @@
 ## Snapshot terverifikasi
 
 - **Repository:** `OWEBCN/OSISWEB`
-- **Main terakhir diverifikasi sebelum pembaruan ini:** `d95b6a92fb545e7de435ba816028ee0738ba42dc` (PR #566 merged; progress/backlog evidence commits follow).
+- **Main terakhir diverifikasi:** `76164615282c15fadf2a5da02ab99987e9e5617e` (PR #568 merged; post-merge CI run `51741292230` queued).
 - **Tanggal:** 25 Desember 2026
 - **Keputusan prioritas terbaru:** Midtrans ditunda atas instruksi pengguna; jangan mengerjakan checkout, webhook, order lifecycle, atau payment reconciliation sampai diaktifkan kembali. Adapter/redirect hardening yang sudah merged tetap dipertahankan.
 - **Validasi PR #528:** exact-head dan post-merge Web, Go API/database, serta Browser E2E dengan Go API/PostgreSQL lulus 3/3.
@@ -18,8 +18,8 @@
 - **PR #565:** Concurrent Fund Request disbursement guard merged as `f6f6eee63c447e4bcdc3382cec069b540e16c6bd`; exact-head run `51736197981` and post-merge run `51736777361` passed all 3 jobs.
 - **PR #566:** Documentation and 600-item backlog reconciliation merged as `bc64bd3f1118369de1a562e2795b751ac88b26da`; exact-head run `51737128073` and post-merge run `51737744909` passed all 3 jobs. Follow-up progress push run `51737867586` also passed all 3 jobs.
 - **Backlog current status:** 600 unique work items; 62 PASS / 538 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. OWB-180 is PASS on concurrent disbursement; OWB-183 is PASS on audit-failure rollback; OWB-184 is PASS on Cashbook report no-store and cross-period scope isolation. UNVERIFIED is not a confirmed defect.
-- **PR #567:** Audit-write failure rollback regression for Fund Request disbursement MERGED as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`. Exact-head CI run `51738712051` passed 3/3 (Web, Go API/database, real-API Browser E2E); post-merge push run `51739840988` is IN PROGRESS. OWB-183 remains UNVERIFIED until post-merge validation is green and the backlog evidence is reconciled.
-- **PR #568:** Additional PostgreSQL failure-injection regression for failure of the database-generated Cashbook event insert is OPEN, head `1217b932eabcbf79c546fdcc9764a5e77d5fd621`, base `31ba9b723db19546cd413023f9b7d0bc6c5234a2`. Exact-head CI run `51740267757` is QUEUED; do not merge until all 3 jobs pass.
+- **PR #567:** Audit-write failure rollback regression merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`. Exact-head run `51738712051` and post-merge run `51739840988` passed all 3 jobs; OWB-183 is PASS.
+- **PR #568:** Cashbook event failure rollback regression merged as `76164615282c15fadf2a5da02ab99987e9e5617e` from exact head `cd5f1dcdd45478dae60912ac5cdb9a8a9326fb8b`. Exact-head CI run `51740660534` passed all 3 jobs (Web, Go API/database, real-API Browser E2E); post-merge push run `51741292230` is queued.
 - **Dokumentasi:** PR #530 menggabungkan snapshot dan seluruh riwayat ke satu dokumen progres; hasil konsolidasi kini dipelihara hanya di `docs/PROJECT_PROGRESS.md` (file root `progress.md` sudah dihapus). Merge historis `9613eb6198004685f3ad458626e5d9d169f08427`.
 - **Cashbook reversal:** PR #531 merged sebagai `b2f97b90f35a55f3670f2b0b9f68e5ad66fe4df6`; exact-head dan post-merge CI lulus 3/3.
 - **Strict budget JSON:** PR #532 merged sebagai `c75f57758c184c7131fbe8eaa7868db90fb52558`; exact-head CI run `51591990100` lulus 3/3.
@@ -1432,7 +1432,7 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 
 - Confirmed PR #566 post-merge run `51737744909` and subsequent progress push run `51737867586` are both SUCCESS 3/3: Web, Go API/database, and real-API Browser E2E.
 - PR #567 adds a PostgreSQL-backed failure-injection test for mandatory audit write failure during Fund Request disbursement. It asserts rollback of request status, Cashbook row/event, Fund Request event, and audit event. Exact-head run `51738426958` is queued; merge is gated on all checks passing.
-- PR #567 merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`; exact-head CI `51738712051` passed 3/3. Post-merge push run `51739840988` is IN PROGRESS.
+- PR #567 merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b` from exact head `c52f0f0498ee158f33e2b2e534b747febc2ee4fe`; exact-head CI `51738712051` passed 3/3. Post-merge push run `51739840988` passed 3/3.
 - Failure injection forces the mandatory `finance.fund_request.disbursed` audit insert to fail and verifies HTTP 503 plus rollback of request status, Cashbook row/event, Fund Request event, and audit row. The test is at `apps/api/internal/operations/finance_fund_request_disbursement_integration_test.go#L163-L231`.
 - Backlog remains 60 PASS / 540 UNVERIFIED pending post-merge CI. OWB-183 is not yet promoted until that final gate passes.
 - Root `progress.md` remains absent; this document remains the sole progress record.
@@ -1458,3 +1458,9 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #567 is merged as `811bc7f0f4dca2311b5f73611cc4a86b62a4e50b`; exact-head run `51738712051` and post-merge push run `51739840988` both passed all three jobs: Web, Go API/database, and real-API Browser E2E.
 - OWB-183 is now PASS. Failure injection on the required audit insert returns HTTP 503 and proves atomic rollback of request state, Cashbook transaction/event, Fund Request event, and audit row.
 - Backlog count is 62 PASS / 538 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. UNVERIFIED remains an evidence state, not a confirmed defect.
+## 25 Desember 2026 — PR #568 merged: Cashbook event failure rollback
+
+- PR #568 merged as `76164615282c15fadf2a5da02ab99987e9e5617e` from exact head `cd5f1dcdd45478dae60912ac5cdb9a8a9326fb8b`.
+- Exact-head CI run `51740660534` passed all three jobs: Web, Go API/database, and Browser E2E with real Go API/PostgreSQL. Post-merge push CI run `51741292230` is queued; verify before final post-merge confirmation.
+- The integration test injects a failure on `finance.cashbook_events` and verifies HTTP 409 plus atomic rollback of request status, Cashbook transaction/event, Fund Request event, and audit event.
+- OWB-183 and OWB-184 are PASS. Backlog: 62 PASS / 538 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE.
