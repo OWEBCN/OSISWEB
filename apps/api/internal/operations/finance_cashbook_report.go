@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"strings"
@@ -39,6 +40,16 @@ func parseCashbookReportRange(r *http.Request) (*time.Time, *time.Time, error) {
 
 var errInvalidCashbookReportRange = errors.New("invalid cashbook report range")
 
+// beginCashbookReportSnapshot keeps all report dimensions on one PostgreSQL
+// snapshot so concurrent append-only ledger writes cannot make totals,
+// breakdowns, and monthly rows disagree.
+func beginCashbookReportSnapshot(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
+	return db.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
+}
+
 func (h *Handler) getCashbookReport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	scope, ok := authz.ScopeFromContext(r.Context())
@@ -52,8 +63,15 @@ func (h *Handler) getCashbookReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tx, err := beginCashbookReportSnapshot(r.Context(), h.db)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer tx.Rollback()
+
 	args := []any{scope.PeriodID, from, to}
-	totalsRows, err := h.db.QueryContext(r.Context(), `
+	totalsRows, err := tx.QueryContext(r.Context(), `
 		SELECT currency_code,direction,COUNT(*)::bigint,SUM(amount)::text
 		FROM finance.cashbook_transactions
 		WHERE period_id=$1::uuid
@@ -85,7 +103,7 @@ func (h *Handler) getCashbookReport(w http.ResponseWriter, r *http.Request) {
 	}
 	totalsRows.Close()
 
-	breakdownRows, err := h.db.QueryContext(r.Context(), `
+	breakdownRows, err := tx.QueryContext(r.Context(), `
 		SELECT currency_code,direction,account_code,category_code,COUNT(*)::bigint,SUM(amount)::text
 		FROM finance.cashbook_transactions
 		WHERE period_id=$1::uuid
@@ -117,7 +135,7 @@ func (h *Handler) getCashbookReport(w http.ResponseWriter, r *http.Request) {
 	}
 	breakdownRows.Close()
 
-	monthlyRows, err := h.db.QueryContext(r.Context(), `
+	monthlyRows, err := tx.QueryContext(r.Context(), `
 		SELECT to_char(date_trunc('month',occurred_at AT TIME ZONE 'UTC'),'YYYY-MM') AS month,
 		       currency_code,direction,COUNT(*)::bigint,SUM(amount)::text
 		FROM finance.cashbook_transactions
@@ -149,6 +167,11 @@ func (h *Handler) getCashbookReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	monthlyRows.Close()
+
+	if err := tx.Commit(); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
 
 	var fromText, toText any
 	if from != nil { fromText = from.Format(time.RFC3339Nano) }
