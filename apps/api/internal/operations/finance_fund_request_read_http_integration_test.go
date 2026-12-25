@@ -116,7 +116,7 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 
 	if _,err:=db.ExecContext(ctx,`
 		INSERT INTO finance.fund_request_events(fund_request_id,period_id,actor_user_id,event_type,after_state,reason)
-		SELECT $1::uuid,$2::uuid,$3::uuid,'pagination_event',jsonb_build_object('index',n),'history pagination fixture'
+		SELECT $1::uuid,$2::uuid,$3::uuid,'updated',jsonb_build_object('index',n),'history pagination fixture'
 		FROM generate_series(1,205) AS n
 	`,periodRequestID,periodID,ownerID);err!=nil{t.Fatalf("create fund-request history pagination fixtures: %v",err)}
 	unrelatedRequestID := createFundRequestReadFixture(t, db, unrelatedPeriodID, otherPeriodUserID, suffix, "period-b", "IDR", 9007199254740993)
