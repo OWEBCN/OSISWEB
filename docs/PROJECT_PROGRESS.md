@@ -1905,3 +1905,6 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Promoted **OWB-010** to PASS based on PostgreSQL-backed anonymous HTTP tests: private profile, password change, MFA enrollment/rotation, Admin recovery/search, and Pembina MFA reset endpoints all deny anonymous requests with 401 and no-store headers, do not reveal target identity, and do not mutate the target password hash.
 - These are scoped code/test acceptance results only; they do not prove full password/session lifecycle, recovery approval provenance, or production multi-instance rate limiting.
 - Recounted the 600 unique backlog rows: **81 PASS / 519 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**.
+
+- Additional review promoted **OWB-016** to PASS: login integration verifies immutable audit actor attribution (anonymous failures vs authenticated success), matching server request IDs, outcomes/reason codes, redaction of credentials/identity from responses and audit reasons, server-derived IP rather than forwarded headers, no-store/no-cache responses, and secure HttpOnly session cookie. Evidence: `apps/api/internal/authn/handler_login_audit_rate_limit_integration_test.go`.
+- Updated acceptance count: **82 PASS / 518 UNVERIFIED / 0 BLOCKED / 0 FIX / 0 NOT-APPLICABLE**.
