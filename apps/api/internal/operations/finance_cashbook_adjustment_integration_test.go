@@ -243,6 +243,22 @@ func TestCashbookAdjustmentPostingIsAtomicPeriodScopedAndIdempotent(t *testing.T
 			}
 		})
 	}
+	var invalidLedgerCount, invalidEventCount, invalidAuditCount int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM finance.cashbook_transactions WHERE period_id=$1::uuid", periodID).Scan(&invalidLedgerCount); err != nil {
+		t.Fatalf("count ledger after invalid adjustment matrix: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM finance.cashbook_events WHERE period_id=$1::uuid", periodID).Scan(&invalidEventCount); err != nil {
+		t.Fatalf("count events after invalid adjustment matrix: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.cashbook.adjusted'
+	`, actorID).Scan(&invalidAuditCount); err != nil {
+		t.Fatalf("count audit after invalid adjustment matrix: %v", err)
+	}
+	if invalidLedgerCount != 3 || invalidEventCount != 3 || invalidAuditCount != 3 {
+		t.Fatalf("invalid adjustment requests caused side effects ledger/event/audit=%d/%d/%d; want unchanged 3/3/3", invalidLedgerCount, invalidEventCount, invalidAuditCount)
+	}
 	invalidDirection := strings.Replace(body, `"direction":"out"`, `"direction":"sideways"`, 1)
 	if response := call(periodID, actorID, "finance-cashbook-read-integration-session", invalidDirection); response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid adjustment direction status=%d body=%s, want 400", response.Code, response.Body.String())
