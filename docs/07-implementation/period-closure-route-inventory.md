@@ -1,6 +1,8 @@
 # Period Closure Route and Mutation Inventory
 
-**Status:** route/write-family audit inventory; initial closeout endpoint implemented on `feat/period-closeout-lifecycle`, repository-wide writer coverage remains incomplete  
+> **Current implementation status — 26 December 2026:** PR #616 is merged to `main` as `cea19d73ccb6e7d8adae0d5bb52b9d1dc3364691`. The initial one-way period close command, immutable close metadata, Ketua OSIS/Pembina permission, period-first transaction lock, audit event, and `/organization/periods` UI are implemented. Historical findings below are dated audit evidence; later addenda supersede earlier observations where they conflict. This does **not** close the complete writer/background-worker/direct-SQL inventory, prove production database least-privilege, or complete Finance book closing/handover, balanced adjustment journals, evidence retention/hold/destruction, and production operations gates. Keep each as a separate acceptance item. Exact-head PR CI passed 3/3; post-merge run `51839613524` remained in progress when this note was written.
+
+**Status:** route/write-family audit inventory; initial closeout endpoint merged to `main` by PR #616; repository-wide writer coverage remains incomplete  
 **Scope:** Go API operations routes inspected on `main` after the closed-period behavior contract.  
 **Purpose:** provide an auditable route-family checklist before implementing the one-way period closure lifecycle. This inventory records the route/write-family audit; the initial runtime schema, closeout API, and narrowly scoped permission are implemented on PR #616. Remaining route-family enforcement is not yet complete.
 
