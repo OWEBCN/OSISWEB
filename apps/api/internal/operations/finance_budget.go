@@ -364,6 +364,7 @@ func (h *Handler) deleteBudgetLine(w http.ResponseWriter,r *http.Request){
 }
 
 func (h *Handler) listBudgetEvents(w http.ResponseWriter,r *http.Request){
+	w.Header().Set("Cache-Control","no-store")
 	s,ok:=authz.ScopeFromContext(r.Context());revision:=strings.TrimSpace(r.PathValue("revisionID"))
 	if !ok||s.Type!=authz.ScopePeriod||!validOperationsUUID(s.PeriodID)||!validOperationsUUID(revision){writeOperationsError(w,400);return}
 	limit,offset,valid:=budgetPlanListPagination(r);if !valid{writeOperationsError(w,400);return}
