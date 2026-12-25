@@ -1712,3 +1712,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - No schema, business-policy defaults, permission grants, role grants, or infrastructure configuration changed. Export for Budget vs Actual and the versioned report workflow remains outstanding.
 - Post-merge push CI run `51808403154` was queued/in progress at verification time. Do not claim post-merge CI success until all three jobs complete successfully.
 - Backlog remains 600 work items / 69 PASS / 531 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. No acceptance status is raised by this export increment alone.
+
+
+## 25 Desember 2026 — PR #583/#584 export verification; PR #585 opened
+
+- PR #583 post-merge push CI run `51808403154` completed SUCCESS 3/3 (Web checks, Go API/database, and Browser E2E with real Go API + PostgreSQL).
+- PR #584 (`feat(finance): export immutable versioned report snapshots`) merged to main as `6facc38e36bf3969229c9135f56c81da2cda88c3` from exact head `e49ee54cbf87709baf7d755264400ec0b6889c93`. Exact-head CI run `51808514453` completed SUCCESS 3/3. It adds period-scoped XLSX export of an exact immutable version, inline-string cells, row bounds, no-store, and browser print/save-as-PDF controls. Post-merge push CI run `51809174095` was still in progress at this update; verify before claiming success.
+- PR #585 (`https://github.com/OWEBCN/OSISWEB/pull/585`) opened for Budget vs Actual XLSX export and browser print/save-as-PDF. It reuses the existing dual permission scope (`finance.budget.read` + `finance.cashbook.read`), same report query and filters (currency/category/coverage), exact amount strings, bounded formula-safe workbook, and PostgreSQL integration assertions for no-store, invalid filter, and cross-period denial. Exact-head CI run `51809285306` is in progress; do not merge until all three jobs pass on the exact head.
+- The three primary Finance report surfaces now have a path to CSV/XLSX/PDF: Cashbook exports (PR #583), immutable versioned report snapshots (PR #584), and Budget vs Actual (PR #585 pending). PDF is browser-native print/save-as-PDF, not a server-side PDF generator.
+- Backlog remains 600 items / 69 PASS / 531 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. Export implementation does not by itself close bank reconciliation, dues policy/workflow, closeout/handover, or production operational readiness.
