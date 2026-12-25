@@ -928,6 +928,28 @@ test("real API posts and reverses an income through the Cashbook UI", async ({ p
   await expect(originalRow.getByRole("button", { name: "Buat reversal" })).toHaveCount(0);
 });
 
+test("real API posts a reasoned Cashbook adjustment through the UI", async ({ page }) => {
+  await signIn(page, approverUsername);
+  await page.goto("/operations/cashbook");
+  await expect(page.getByRole("heading", { name: "Buku Kas", exact: true })).toBeVisible();
+  const description = "E2E-ADJUSTMENT-" + Date.now();
+  await page.locator("#cashbook-adjustment-amount").fill("7654");
+  await page.locator("#cashbook-adjustment-direction").selectOption("out");
+  await page.locator("#cashbook-adjustment-currency").fill("IDR");
+  await page.locator("#cashbook-adjustment-account").fill("cash");
+  await page.locator("#cashbook-adjustment-category").fill("e2e-adjustment");
+  await page.locator("#cashbook-adjustment-description").fill(description);
+  await page.locator("#cashbook-adjustment-reason").fill("Koreksi saldo untuk pengujian E2E");
+  await page.locator("#cashbook-adjustment-time").fill(new Date().toISOString().slice(0, 16));
+  await page.getByRole("button", { name: "Catat penyesuaian" }).click();
+  await expect(page.getByText(/Penyesuaian buku kas berhasil dicatat sebagai transaksi/)).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: description });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Keluar · adjustment");
+  await expect(row).toContainText("7.654 IDR");
+  await expect(row).toContainText("Koreksi saldo untuk pengujian E2E");
+});
+
 test("real API renders scoped activity, task, and milestone portfolios across authorized divisions", async ({ page }) => {
   await signIn(page, approverUsername);
   const divisions = await apiRequest(page, "/api/v1/operations/divisions");

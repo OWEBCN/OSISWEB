@@ -401,3 +401,106 @@ func (h *Handler) postCashbookReversal(w http.ResponseWriter, r *http.Request) {
 		"reverses_transaction_id": transactionID,
 	})
 }
+
+
+// cashbookAdjustmentInput records a one-sided cashbook adjustment. The account
+// and category remain explicit caller inputs; this endpoint does not create a
+// chart of accounts or infer accounting policy.
+type cashbookAdjustmentInput struct {
+	Amount int64JSON `json:"amount"`
+	Direction string `json:"direction"`
+	CurrencyCode string `json:"currency_code"`
+	AccountCode string `json:"account_code"`
+	CategoryCode string `json:"category_code"`
+	Description string `json:"description"`
+	Reason string `json:"reason"`
+	OccurredAt string `json:"occurred_at"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+func (h *Handler) postCashbookAdjustment(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	scope, ok := authz.ScopeFromContext(r.Context())
+	if !ok || scope.Type != authz.ScopePeriod || !validOperationsUUID(scope.PeriodID) {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	var input cashbookAdjustmentInput
+	if !decodeBudgetJSON(w, r, &input) {
+		return
+	}
+	input.Direction = strings.TrimSpace(input.Direction)
+	input.CurrencyCode = strings.ToUpper(strings.TrimSpace(input.CurrencyCode))
+	input.AccountCode = strings.TrimSpace(input.AccountCode)
+	input.CategoryCode = strings.TrimSpace(input.CategoryCode)
+	input.Description = strings.TrimSpace(input.Description)
+	input.Reason = strings.TrimSpace(input.Reason)
+	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
+	occurredAt, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(input.OccurredAt))
+	if int64(input.Amount) <= 0 || (input.Direction != "in" && input.Direction != "out") ||
+		len(input.CurrencyCode) != 3 || !isUpperAlpha(input.CurrencyCode) ||
+		input.AccountCode == "" || len(input.AccountCode) > 48 ||
+		input.CategoryCode == "" || len(input.CategoryCode) > 48 ||
+		input.Description == "" || len(input.Description) > 1400 ||
+		input.Reason == "" || len(input.Reason) > 500 ||
+		len(input.IdempotencyKey) == 0 || len(input.IdempotencyKey) > 120 ||
+		parseErr != nil {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	description := input.Description + " | Alasan penyesuaian: " + input.Reason
+	if len(description) > 2000 {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	actor, ok := budgetActor(r, "finance.cashbook.adjusted")
+	if !ok {
+		writeOperationsError(w, http.StatusUnauthorized)
+		return
+	}
+	actor.ReasonCode = "manual_adjustment"
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer tx.Rollback()
+	if err := lockWritablePeriod(r.Context(), tx, scope.PeriodID); err != nil {
+		writeWritablePeriodLockError(w, err)
+		return
+	}
+	var transactionID string
+	var transactionNumber int64
+	err = tx.QueryRowContext(r.Context(), `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'adjustment',$2,$3,$4,$5,$6,$7,$8,$9,$10::uuid)
+		ON CONFLICT (period_id,idempotency_key) DO NOTHING
+		RETURNING id::text,transaction_number
+	`, scope.PeriodID, input.Direction, int64(input.Amount), input.CurrencyCode,
+		input.AccountCode, input.CategoryCode, description, occurredAt,
+		input.IdempotencyKey, actor.ActorUserID).Scan(&transactionID, &transactionNumber)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeOperationsError(w, http.StatusConflict)
+		return
+	}
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	actor.EntityType = "cashbook_transaction"
+	actor.EntityID = transactionID
+	if err := auditlog.NewWriter(tx).Write(r.Context(), actor); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	writeOperationsJSON(w, http.StatusCreated, map[string]any{
+		"id": transactionID, "transaction_number": transactionNumber,
+		"transaction_type": "adjustment", "direction": input.Direction,
+	})
+}
