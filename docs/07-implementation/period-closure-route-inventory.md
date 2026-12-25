@@ -1,6 +1,6 @@
 # Period Closure Route and Mutation Inventory
 
-> **Current implementation status — 26 December 2026:** PR #616 (close command), PR #618 (database active-only UPDATE guard), and PR #621 (database archived INSERT guard) are merged. Latest merge: `9bc7a6d9d34220919a8d7e3f93cad7a68fdd66f1`; PR #621 exact-head CI run `51843848076` passed 3/3. Migrations `00058` and `00059` now reject `draft -> archived` via UPDATE and direct creation of archived/closure-metadata-bearing rows via INSERT. Historical findings below are dated audit evidence; later addenda supersede earlier observations where they conflict. This does **not** close the complete writer/background-worker/direct-SQL inventory, prove production database least-privilege, or complete Finance book closing/handover, balanced adjustment journals, evidence retention/hold/destruction, and production operations gates. Keep each as a separate acceptance item.
+> **Current implementation status — 26 December 2026:** PR #616 (close command), PR #618 (database active-only UPDATE guard), PR #621 (database archived INSERT guard), and PR #624 (archived DELETE/TRUNCATE guards) are merged. Latest merge: `9bc7a6d9d34220919a8d7e3f93cad7a68fdd66f1`; PR #621 exact-head CI run `51843848076` passed 3/3. Migrations `00058` and `00059` reject `draft -> archived` via UPDATE and direct creation of archived/closure-metadata-bearing rows via INSERT; migration `00060` rejects DELETE of archived rows and TRUNCATE while any archived row exists. Historical findings below are dated audit evidence; later addenda supersede earlier observations where they conflict. This does **not** close the complete writer/background-worker/direct-SQL inventory, prove production database least-privilege, or complete Finance book closing/handover, balanced adjustment journals, evidence retention/hold/destruction, and production operations gates. Keep each as a separate acceptance item.
 
 **Status:** route/write-family audit inventory; initial closeout endpoint merged to `main` by PR #616; repository-wide writer coverage remains incomplete  
 **Scope:** Go API operations routes inspected on `main` after the closed-period behavior contract.  
@@ -1446,9 +1446,9 @@ Earlier sections above record findings at their historical review baselines. The
 - PostgreSQL integration coverage in `finalization_lease_takeover_integration_test.go` verifies the post-archive release denial and successful audited terminal rejection for the exact in-flight lease. This is narrow scanner-completion coverage, not a period-close command or a proof of production database privileges.
 
 
-## Addendum — 26 Desember 2026: Cashbook adjustment route (PR #614 pending CI)
+## Addendum — 26 Desember 2026: Cashbook adjustment route (PR #614 merged)
 
-The new `POST /api/v1/operations/periods/{periodID}/cashbook/adjustments` handler uses the existing `finance.cashbook.adjust` permission and calls `lockWritablePeriod` before inserting its append-only adjustment row. It commits the ledger row and audit event in a serializable transaction; the existing database trigger creates the immutable Cashbook event. The route does not update/delete ledger rows, add a chart of accounts, or introduce a double-entry journal model. PostgreSQL and Browser E2E coverage is part of PR #614 and must pass before this route is considered merged/verified.
+The `POST /api/v1/operations/periods/{periodID}/cashbook/adjustments` handler uses the existing `finance.cashbook.adjust` permission and calls `lockWritablePeriod` before inserting its append-only adjustment row. It commits the ledger row and audit event in a serializable transaction; the existing database trigger creates the immutable Cashbook event. The route does not update/delete ledger rows, add a chart of accounts, or introduce a double-entry journal model. PostgreSQL integration tests cover atomic ledger/event/audit persistence, idempotency, invalid direction/reason, archived-period rejection, and close-vs-adjustment concurrency; Browser E2E verifies the adjustment UI. PR #614 exact-head run `51834427832` and post-merge run `51835170482` both passed 3/3. Merge commit: `4dcdff676113fdd592ff96cdba4bae1c1dc9c7c7`.
 
 
 ## Implementation update — close command
@@ -1491,3 +1491,12 @@ The guard deliberately does not rewrite or reject pre-existing legacy archived r
 PostgreSQL integration coverage attempts direct archived INSERT both without metadata and with `closed_at`/`closed_by`, asserts the lifecycle-trigger error is the reason for rejection, and confirms no row persisted. Existing test fixtures that previously inserted archived rows directly now create a draft and use the lifecycle helper to reach archived state. Exact-head CI `51843848076` passed all three jobs including real-API Browser E2E.
 
 **Remaining boundary:** migrations and integration tests prove the trigger behavior in CI, not effective production role grants, table ownership, superuser/owner bypass resistance, or the absence of external SQL writers. Those remain explicit deployment/security acceptance gates. No new role grant, provider, or operational assumption is introduced.
+
+
+## Update — 26 December 2026: archived period DELETE/TRUNCATE finality (PR #624)
+
+- Migration `00060_reject_archived_period_delete.sql` adds a `BEFORE DELETE FOR EACH ROW` trigger that rejects deletion when `OLD.status='archived'`. This covers archived periods even when no child row currently references the period and therefore no foreign-key `ON DELETE RESTRICT` would fire.
+- PostgreSQL `TRUNCATE` does not fire row-level DELETE triggers, so migration `00060` adds a separate `BEFORE TRUNCATE FOR EACH STATEMENT` trigger. It rejects the statement when at least one archived period exists; this also blocks `TRUNCATE ... CASCADE` initiated against `organization.periods`.
+- Integration tests directly archive a fixture period with paired closure metadata, attempt DELETE and TRUNCATE CASCADE, assert the exact lifecycle-trigger rejection messages, and verify the archived row and both closure metadata fields remain present.
+- PR #624 exact-head run `51845673180` passed all three jobs: Web, Go API/database, and real-API Browser E2E. Merge commit: `d2e8a9e5655304b6bdd9eb886cf2c3872c3a0d1d`.
+- These guards assume triggers are enabled and invoked. They do not protect against table owners/superusers or principals able to disable triggers, alter schema, or bypass normal PostgreSQL trigger execution; actual production ownership/grants remain unverified.
