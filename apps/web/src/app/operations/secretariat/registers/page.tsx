@@ -245,7 +245,7 @@ export default function SecretariatRegistersPage() {
           <h1>Register Surat & Dokumen</h1>
           <p>Register metadata terbatas pada periode aktif. Nomor surat tidak dibuat otomatis dan berkas fisik belum diunggah.</p>
           <div className="directory-pagination" aria-label="Ringkasan register">
-            <span>Halaman surat {Math.floor(correspondenceOffset / 100) + 1}: {correspondence.length} dimuat · {incomingCount} masuk · {outgoingCount} keluar · Halaman dokumen {Math.floor(documentOffset / 100) + 1}: {documents.length} dimuat</span>
+            <span>{correspondence.length} surat · {incomingCount} masuk · {outgoingCount} keluar · {documents.length} dokumen · Halaman surat {Math.floor(correspondenceOffset / 100) + 1}, dokumen {Math.floor(documentOffset / 100) + 1}</span>
             <button type="button" onClick={resetRegisterFilters}>Reset semua filter</button>
           </div>
         </header>
