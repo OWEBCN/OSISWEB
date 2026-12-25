@@ -195,9 +195,11 @@ export default function BudgetWorkspacePage() {
   }
   async function createLine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!periodID || !revisionID) return;
-    const amount = Number(lineDraft.planned_amount), order = Number(lineDraft.sort_order);
-    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(order) || order < 0) { setError("Nominal harus bilangan bulat positif; urutan harus bilangan bulat non-negatif."); return; }
-    await mutate(() => api(path(periodID, "/budget-revisions/" + encodeURIComponent(revisionID) + "/lines"), { method: "POST", body: JSON.stringify({ line_key: lineDraft.line_key.trim(), category_code: lineDraft.category_code.trim(), description: lineDraft.description.trim(), planned_amount: amount, sort_order: order }) }), "Baris anggaran ditambahkan.");
+    const amountText = lineDraft.planned_amount.trim(), order = Number(lineDraft.sort_order);
+    let amount: bigint;
+    try { amount = BigInt(amountText); } catch { setError("Nominal harus bilangan bulat positif."); return; }
+    if (amount <= BigInt(0) || amount > BigInt("9223372036854775807") || !Number.isSafeInteger(order) || order < 0) { setError("Nominal harus integer positif dalam rentang BIGINT; urutan harus integer non-negatif."); return; }
+    await mutate(() => api(path(periodID, "/budget-revisions/" + encodeURIComponent(revisionID) + "/lines"), { method: "POST", body: JSON.stringify({ line_key: lineDraft.line_key.trim(), category_code: lineDraft.category_code.trim(), description: lineDraft.description.trim(), planned_amount: amountText, sort_order: order }) }), "Baris anggaran ditambahkan.");
     setLineDraft(emptyLine);
   }
   const actionButton = (label: string, action: () => Promise<unknown>, success: string) => <button type="button" disabled={busy} onClick={() => void mutate(action, success)}>{busy ? "Memproses…" : label}</button>;
@@ -256,7 +258,7 @@ export default function BudgetWorkspacePage() {
               <label htmlFor="line-key">Kunci baris</label><input id="line-key" maxLength={64} required value={lineDraft.line_key} onChange={(e) => setLineDraft((x) => ({ ...x, line_key: e.target.value }))} />
               <label htmlFor="line-category">Kode kategori</label><input id="line-category" maxLength={48} required value={lineDraft.category_code} onChange={(e) => setLineDraft((x) => ({ ...x, category_code: e.target.value }))} />
               <label htmlFor="line-description">Deskripsi</label><input id="line-description" maxLength={2000} required value={lineDraft.description} onChange={(e) => setLineDraft((x) => ({ ...x, description: e.target.value }))} />
-              <label htmlFor="line-amount">Nominal rencana (integer)</label><input id="line-amount" type="number" min="1" step="1" required value={lineDraft.planned_amount} onChange={(e) => setLineDraft((x) => ({ ...x, planned_amount: e.target.value }))} />
+              <label htmlFor="line-amount">Nominal rencana (integer)</label><input id="line-amount" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={19} required value={lineDraft.planned_amount} onChange={(e) => setLineDraft((x) => ({ ...x, planned_amount: e.target.value }))} />
               <label htmlFor="line-order">Urutan</label><input id="line-order" type="number" min="0" step="1" required value={lineDraft.sort_order} onChange={(e) => setLineDraft((x) => ({ ...x, sort_order: e.target.value }))} />
               <button type="submit" disabled={busy}>Tambah baris</button>
             </form>
