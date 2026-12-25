@@ -30,6 +30,19 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	periodID:=createPeriodLockFixture(t,db,"draft")
 	otherPeriodID:=createPeriodLockFixture(t,db,"draft")
 
+	// Seed real, non-empty Cashbook and approved Budget data so the immutable
+	// report snapshot is checked for its actual values, not only its shape.
+	_,snapshotRevisionID,_:=createBudgetReadFixture(t,db,periodID,preparer,suffix,"report-snapshot")
+	if _,err:=db.ExecContext(ctx,`UPDATE finance.budget_revisions SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,snapshotRevisionID,preparer);err!=nil{t.Fatalf("submit snapshot budget fixture: %v",err)}
+	if _,err:=db.ExecContext(ctx,`UPDATE finance.budget_revisions SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,snapshotRevisionID,preparer);err!=nil{t.Fatalf("review snapshot budget fixture: %v",err)}
+	if _,err:=db.ExecContext(ctx,`UPDATE finance.budget_revisions SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,snapshotRevisionID,preparer);err!=nil{t.Fatalf("approve snapshot budget fixture: %v",err)}
+	for _,entry:=range []struct{kind,direction,account,category,description,key string;amount int64}{
+		{"income","in","cash","donation","Snapshot income", "report_snapshot_income_"+suffix,500000},
+		{"adjustment","out","bank","facility","Snapshot facility expense","report_snapshot_expense_"+suffix,100000},
+	}{
+		if _,err:=db.ExecContext(ctx,`INSERT INTO finance.cashbook_transactions(period_id,transaction_type,direction,amount,currency_code,account_code,category_code,description,occurred_at,idempotency_key,created_by) VALUES($1::uuid,$2,$3,$4,'IDR',$5,$6,$7,CURRENT_TIMESTAMP,$8,$9::uuid)`,periodID,entry.kind,entry.direction,entry.amount,entry.account,entry.category,entry.description,entry.key,preparer);err!=nil{t.Fatalf("insert snapshot %s fixture: %v",entry.kind,err)}
+	}
+
 	permissionCodes:=[]string{"finance.report.read","finance.report.prepare","finance.report.review","finance.report.approve","finance.budget.read","finance.cashbook.read"}
 	permissionIDs:=map[string]string{}
 	for _,code:=range permissionCodes{
@@ -118,6 +131,24 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 	if versionPayload.Items[0].Data["report_scope"]!="finance_period"{t.Fatalf("server-generated report snapshot scope=%v",versionPayload.Items[0].Data["report_scope"])}
 	if _,ok:=versionPayload.Items[0].Data["budget_vs_actual"];!ok{t.Fatalf("report snapshot must include approved budget versus actual data")}
 	if _,ok:=versionPayload.Items[0].Data["omissions"];!ok{t.Fatalf("report snapshot must disclose unimplemented dues/payment section")}
+	var snapshot struct {
+		Cashbook struct {
+			Totals []struct{Currency string `json:"currency_code"`;Direction string `json:"direction"`;Count int64 `json:"transaction_count"`;Amount string `json:"amount"`} `json:"totals"`
+			Balances []struct{Currency string `json:"currency_code"`;Balance string `json:"balance"`} `json:"balance_by_currency"`
+		} `json:"cashbook"`
+		BudgetVsActual struct{Items []struct{Currency string `json:"currency_code"`;Category string `json:"category_code"`;Planned string `json:"planned_amount"`;Actual string `json:"actual_amount"`;Variance string `json:"variance_amount"`} `json:"items"`} `json:"budget_vs_actual"`
+	}
+	snapshotJSON,err:=json.Marshal(versionPayload.Items[0].Data);if err!=nil{t.Fatalf("marshal report snapshot: %v",err)}
+	if err:=json.Unmarshal(snapshotJSON,&snapshot);err!=nil{t.Fatalf("decode report snapshot content: %v",err)}
+	if len(snapshot.Cashbook.Totals)!=2||snapshot.Cashbook.Totals[0].Direction!="in"||snapshot.Cashbook.Totals[0].Amount!="500000"||snapshot.Cashbook.Totals[0].Count!=1||snapshot.Cashbook.Totals[1].Direction!="out"||snapshot.Cashbook.Totals[1].Amount!="100000"||snapshot.Cashbook.Totals[1].Count!=1{
+		t.Fatalf("snapshot Cashbook totals=%+v, want exact non-empty income/outflow totals",snapshot.Cashbook.Totals)
+	}
+	if len(snapshot.Cashbook.Balances)!=1||snapshot.Cashbook.Balances[0].Currency!="IDR"||snapshot.Cashbook.Balances[0].Balance!="400000"{
+		t.Fatalf("snapshot Cashbook balances=%+v, want IDR 400000",snapshot.Cashbook.Balances)
+	}
+	if len(snapshot.BudgetVsActual.Items)!=1||snapshot.BudgetVsActual.Items[0].Currency!="IDR"||snapshot.BudgetVsActual.Items[0].Category!="facility"||snapshot.BudgetVsActual.Items[0].Planned!="250000"||snapshot.BudgetVsActual.Items[0].Actual!="100000"||snapshot.BudgetVsActual.Items[0].Variance!="150000"{
+		t.Fatalf("snapshot Budget vs Actual=%+v, want IDR facility planned 250000 actual 100000 variance 150000",snapshot.BudgetVsActual.Items)
+	}
 
 	history:=call(preparer,http.MethodGet,base+"/"+prepared.ReportID+"/history","")
 	if history.Code!=http.StatusOK{t.Fatalf("report history status=%d body=%s",history.Code,history.Body.String())}
