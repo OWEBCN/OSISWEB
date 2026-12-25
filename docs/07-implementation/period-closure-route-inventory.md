@@ -1454,3 +1454,30 @@ The new `POST /api/v1/operations/periods/{periodID}/cashbook/adjustments` handle
 ## Implementation update — close command
 
 The initial close command is now implemented on `feat/period-closeout-lifecycle` at `POST /api/v1/organization/periods/{periodID}/close`, with `GET /api/v1/organization/periods/closable` for the authorized UI. It uses `organization.period.close`, granted only to `ketua_osis` and `pembina`, and takes the organization period row lock before performing the transition. Migration `00057` adds paired immutable closure metadata and preserves legacy archived rows with unknown close dates. The API and UI do not claim that all period-bound writers have been audited or that all pending work can be processed after close. The remaining route families and background writers in this inventory must still be checked and tested for consistent period-first locking before period closeout is treated as fully accepted.
+
+
+## Source-level writer inventory — 26 December 2026
+
+A targeted repository pass inspected the production Go transaction entrypoints returned by searches for `BeginTx(`, plus the API command entrypoint and the period-bound SQL helpers. This is a bounded source inventory; it does not establish the absence of unindexed dynamic SQL, external scripts, DBA activity, or production privilege bypass.
+
+| Writer family | Current source-level enforcement observed | Residual verification |
+|---|---|---|
+| Operations: Proker create/update/workflow/tasks/checklist, committee, milestones, roles, activities, issues, amendments | Creation/update handlers use `lockWritablePeriod`, `lockWritableProject`, or `lockWritableActivity`; helpers resolve the persisted parent period and lock it before the Proker/activity/child row. | Keep endpoint-by-endpoint close-vs-write tests for each distinct mutation family and review every new route against the helper. |
+| Checklist template instantiation | `apps/api/internal/operations/checklist_templates.go` calls `operations.instantiate_proker_checklist_template`; migration `00048` locks the persisted Proker period before Proker/template/item locks. | Retain PostgreSQL concurrency tests and include future function changes in the lock-order audit. |
+| Finance budget, Fund Request, Cashbook, Finance report snapshots, correspondence, documents | Mutating transactions in `finance_budget.go`, `finance_fund_request.go`, `finance_cashbook.go`, `finance_reports.go`, `correspondence.go`, and `documents.go` use `lockWritablePeriod` before document/ledger writes. | Existing route-level concurrency coverage is not uniform across every transition; map each mutation to its specific test rather than infer coverage from a shared helper. |
+| Member directory and change requests | `mutations.go` uses `lockWritableMemberPeriod` for member mutations and `lockChangeRequestWritablePeriod` for submit/review/revise/cancel/resubmit paths; the latter resolves the request's persisted period before locking it. | Preserve the explicit archived-history read exceptions; add concurrency tests for any newly introduced mutation subtype. |
+| Role assignments | `authz/assignments.go` uses `lockWritableAssignmentPeriod` before assignment insert/revoke row locks. | Production runtime role ownership/privileges remain unverified. |
+| Ketua-to-Wakil delegations | Create locks the trusted grant period; amend/revoke resolve immutable `grant_period_id`, lock that period, then lock the delegation row. Database lifecycle triggers independently validate the grant-period event. | Preserve legacy NULL-period rows as non-authorizing; production DB privilege proof remains separate. |
+| Finance evidence upload/finalization | New evidence/session creation, upload completion, lease acquisition, and pre-scan terminal failure use `lockWritableEvidencePeriod`. Finalization completion locks the period before session/request/evidence rows; only the exact already-started finalization lease can complete its terminal scanner verdict after archival. | Verify provider-specific object reconciliation, actual scanner deployment, and the narrow in-flight exception in production once infrastructure is selected. |
+| Read-only report/export transactions | Some report/export paths use a transaction for consistent reads but do not mutate period-bound state. | Do not classify read-only snapshots as missing writer locks; preserve exact period scoping and no-store behavior. |
+
+### Runtime command and background-process check
+
+- `apps/api/cmd/api/main.go` starts the HTTP listener goroutine and graceful shutdown; this source has no scheduled period-bound writer or long-running background worker registration.
+- The evidence scanner is invoked synchronously by the authenticated upload-finalization request path; it is not a separate scanner worker process in the current API entrypoint.
+- `apps/api/cmd/migrate` and `apps/api/cmd/e2e-seed` are separate one-shot CLI entrypoints, not background workers registered by the API process. Their operational invocation permissions and production exclusion still need deployment controls.
+- Repository source inspection cannot prove that no external scheduler, manual SQL operator, one-off script, or separately deployed process exists outside the checked-in API entrypoint.
+
+### Audit disposition
+
+The reviewed production API writer families show explicit period-first locking or a database function that acquires that lock; this pass did not establish a new missing API lock in the inspected transaction files. It is **not** sufficient to mark OWB-243 or OWB-244 PASS: complete route-level concurrency coverage, all remaining trigger/function paths, external writer inventory, and actual production DB ownership/privilege evidence remain separate gates.
