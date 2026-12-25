@@ -33,7 +33,7 @@ func (h *Handler) listFinancePeriods(w http.ResponseWriter, r *http.Request) {
 		permission = "finance.cashbook.read"
 	}
 	switch permission {
-	case "finance.cashbook.read", "finance.budget.read", "finance.fund_request.read":
+	case "finance.cashbook.read", "finance.budget.read", "finance.fund_request.read", "finance.report.read":
 	default:
 		writeOperationsError(w, http.StatusBadRequest)
 		return
