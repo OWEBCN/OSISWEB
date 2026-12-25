@@ -2,6 +2,7 @@ package authz
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -50,6 +51,39 @@ func TestArchivedOrganizationPeriodCannotBeInserted(t *testing.T) {
 				t.Fatalf("rejected archived insert left %d persisted rows", count)
 			}
 		})
+	}
+}
+
+
+func TestArchivedOrganizationPeriodCannotBeDeleted(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+
+	if _, err := f.db.ExecContext(ctx, `
+		UPDATE organization.periods
+		SET status='archived', closed_at=clock_timestamp(), closed_by=$2::uuid
+		WHERE id=$1::uuid AND status='active'
+	`, f.periodID, f.userID); err != nil {
+		t.Fatalf("archive active fixture period: %v", err)
+	}
+
+	if _, err := f.db.ExecContext(ctx, "DELETE FROM organization.periods WHERE id=$1::uuid", f.periodID); err == nil {
+		t.Fatal("database allowed an archived period to be deleted")
+	} else if !strings.Contains(err.Error(), "archived organization periods are final and cannot be deleted") {
+		t.Fatalf("archived DELETE failed for an unexpected reason, not the lifecycle guard: %v", err)
+	}
+
+	var status string
+	var closedAt sql.NullTime
+	var closedBy sql.NullString
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT status,closed_at,closed_by::text
+		FROM organization.periods WHERE id=$1::uuid
+	`, f.periodID).Scan(&status, &closedAt, &closedBy); err != nil {
+		t.Fatalf("read archived period after rejected delete: %v", err)
+	}
+	if status != "archived" || !closedAt.Valid || !closedBy.Valid {
+		t.Fatalf("archived period after rejected delete status=%q closed_at_valid=%v closed_by_valid=%v", status, closedAt.Valid, closedBy.Valid)
 	}
 }
 
