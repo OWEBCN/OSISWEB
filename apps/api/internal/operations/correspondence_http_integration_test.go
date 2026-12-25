@@ -254,7 +254,7 @@ func TestSecretariatCorrespondenceHTTPHistoryEnforcesPeriodScopeAndAudit(t *test
 	`, periodID).Scan(&finalRecords); err != nil {
 		t.Fatalf("count records after archived write denial: %v", err)
 	}
-	if finalRecords != 1 {
-		t.Fatalf("correspondence records after archived write denial=%d, want 1", finalRecords)
+	if finalRecords != 206 {
+		t.Fatalf("correspondence records after archived write denial=%d, want 206 existing pagination fixtures with no extra archived write", finalRecords)
 	}
 }
