@@ -1646,3 +1646,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - OWB-203 and OWB-211 are PASS on the specific PostgreSQL-backed authorization evidence documented in the preceding audit entry. The 600-item backlog is now 65 PASS / 535 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. UNVERIFIED is not a confirmed defect.
 - Production R2 provisioning, object/database reconciliation, production ClamAV operations, DB privilege attestation, backup/restore, retention, legal holds, and dual-approval destruction remain UNVERIFIED. Successful ephemeral CI does not prove production readiness.
 - The merge SHA did not return a separate push workflow run in the immediate post-merge lookup; exact-head PR CI is verified, post-merge push CI is not claimed. Recheck the merge SHA before claiming post-merge success.
+
+
+## 25 Desember 2026 — Authorization proof: protected roles and self-operation denial
+
+- Re-audited `apps/api/internal/authz/assignments_integration_test.go`. PostgreSQL integration tests prove self-role assignment is denied, protected `pembina` assignment is denied, self-revocation is denied, and ordinary revocation of a protected `pembina` assignment is denied. The denial events carry explicit reason codes.
+- Marked only OWB-070 PASS with direct test references. This does not create or grant roles, and does not implement a protected-role provisioning bypass.
+- CI for the preceding progress snapshot commit `078732f461bbf63af9d40382924fba1caf1150bf` completed SUCCESS 3/3 in run `51763282172`; real API/PostgreSQL Browser E2E reported 24 passed (2.4m). The three jobs were Web checks, Go API/database, and Browser E2E.
+- Current backlog after this evidence-only change: 600 items, 66 PASS / 534 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE. No runtime code, permissions, schema, or production configuration changed.
