@@ -64,8 +64,14 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest)
 		return
 	}
+	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
+	}
+	defer tx.Rollback()
 	var total int
-	if err := h.db.QueryRowContext(r.Context(), `
+	if err := tx.QueryRowContext(r.Context(), `
 		SELECT COUNT(*)
 		FROM organization.member_change_requests cr
 		JOIN organization.memberships ms ON ms.id=cr.membership_id AND ms.period_id=cr.period_id
@@ -80,7 +86,7 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		return
 	}
 	result := membershipChangeHistoryResponse{MemberID: memberID, Items: make([]membershipChangeHistoryItem, 0), Limit: limit, Offset: offset, Total: total}
-	rows, err := h.db.QueryContext(r.Context(), `
+	rows, err := tx.QueryContext(r.Context(), `
 		SELECT cr.id::text, cr.requested_changes, cr.reason, cr.status,
 		       cr.decision_reason, cr.created_at, cr.updated_at,
 		       cr.submitted_at, cr.decided_at, cr.applied_at
@@ -135,7 +141,7 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 	// Load events only after closing the request cursor. This also works with
 	// pools configured for a single database connection in integration tests.
 	for index := range result.Items {
-		eventRows, err := h.db.QueryContext(r.Context(), `
+		eventRows, err := tx.QueryContext(r.Context(), `
 			SELECT event_type, from_status, to_status, reason, created_at
 			FROM organization.member_change_request_events
 			WHERE request_id=$1::uuid
@@ -163,6 +169,10 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 			return
 		}
 		_ = eventRows.Close()
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusServiceUnavailable)
+		return
 	}
 	writeJSON(w, http.StatusOK, result)
 }
