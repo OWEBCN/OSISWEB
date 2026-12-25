@@ -1766,3 +1766,5 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Implementation and documentation are on the feature branch only. PR/CI and merge status are pending.
 
 - Added Playwright browser coverage for the guide's named navigation, six discoverable sections, keyboard Enter activation of native disclosures, and module link destinations. Exact-head CI is being rerun on the updated branch.
+
+- First browser CI attempt found a test-only visibility mistake: the member link is inside a collapsed native disclosure. The test now opens the member section before asserting its link; application behavior was correct. Re-run exact-head CI is required.
