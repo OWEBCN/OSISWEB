@@ -1592,3 +1592,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Tidak ada business cap, schema, currency/minor-unit/rounding policy, account-code default, permission, role grant, atau payment-provider configuration yang ditambahkan.
 - Post-merge push workflow untuk merge commit belum ditemukan pada lookup pertama; verifikasi ulang sebelum menyatakan post-merge CI lulus. Backlog tetap 63 PASS / 537 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE; tidak ada OWB acceptance yang dinaikkan hanya berdasarkan perbaikan batas serialisasi/input ini.
 - Progress file diperbarui setelah merge. CI commit dokumentasi dan post-merge CI PR #576 harus diverifikasi terpisah.
+
+
+## 25 Desember 2026 — Candidate PR: exact full-range Cashbook income input
+
+- Follow-up audit after PR #576 found the manual Cashbook income form still used JavaScript `Number.isSafeInteger` and sent a JSON number, while its database column is signed PostgreSQL BIGINT and the ledger read path now preserves exact decimal strings.
+- Candidate branch `fix/finance-cashbook-bigint-income-input` reuses the strict `int64JSON` decoder for Cashbook income, sends the raw amount as a decimal string, and validates positive digits plus the signed BIGINT maximum using `BigInt` in the browser.
+- PostgreSQL integration adds exact persistence coverage for `9223372036854775807` and rejects `9223372036854775808`; existing period lock, authorization, idempotency, audit, and no-store assertions remain in place.
+- No schema, currency/minor-unit or rounding policy, account-code default, role grant, or payment-provider configuration changes. Exact-head CI is required before merge.
