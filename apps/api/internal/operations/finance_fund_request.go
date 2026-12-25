@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/auditlog"
@@ -111,7 +112,7 @@ func (h *Handler) listFundRequests(w http.ResponseWriter, r *http.Request) {
 		item := map[string]any{
 			"id": id, "budget_plan_id": budgetPlanID, "budget_revision_id": budgetRevisionID,
 			"budget_line_id": budgetLineID, "purpose": purpose, "category_code": category,
-			"requested_amount": amount, "evidence_status": evidence, "status": status,
+			"requested_amount": strconv.FormatInt(amount,10), "evidence_status": evidence, "status": status,
 			"created_by": creator, "created_at": created,
 		}
 		if disbursementReference.Valid {
