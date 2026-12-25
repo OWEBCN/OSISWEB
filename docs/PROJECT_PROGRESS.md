@@ -1835,3 +1835,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - **PR #597** (`fix(evidence): finish in-flight scanner rejection after archive`) is open at exact head `2c6ce2e835b5760b79351b629bb8d54891c4b6c1`; exact-head CI run `51819507934` is queued. It addresses the verified boundary where a terminal scanner rejection from the exact pre-archive lease must still be audited after archival, while lease release/retry remains forbidden. It adds PostgreSQL integration coverage and reconciles period-close and archive-read audits. Do not merge until exact-head Web, Go API/database, and real API + PostgreSQL Browser E2E all pass and head is rechecked.
 - Period closure remains gated by trusted persisted Pembina provenance/authority, complete writer/trigger review, and production DB privilege evidence. No closure route, role grant, migration, retention rule, or infrastructure was invented. Finance dues/reconciliation/closeout and wider archive browser remain incomplete. Midtrans remains deferred and dues policy stays configurable.
 - Backlog acceptance counts remain last verified at 600 total / 69 PASS / 531 UNVERIFIED; no new PASS is claimed from these PRs.
+
+
+## 26 Desember 2026 — CI reconciliation update
+
+- PR #595 post-merge push run `51819354666` has now completed SUCCESS 3/3 (Web, Go API/database, real API + PostgreSQL Browser E2E). The calendar regression is therefore verified both on exact PR head and after merge.
+- PR #597 exact-head run `51819507934`: Web SUCCESS and Go API/database SUCCESS; real API + PostgreSQL Browser E2E is still IN_PROGRESS at `Run real API browser tests`. PR #597 remains OPEN and unmerged; do not bypass this last required check.
+- Main push run `51819537510` for the current progress/documentation commit: Web SUCCESS and Go API/database SUCCESS; Browser E2E remains IN_PROGRESS. It is not yet 3/3.
+- The duplicate/obsolete PR #596 attempt was closed and the intended implementation plus tests and audit updates were replayed on current main in PR #597. The first PR #597 base also remains closed; the current mainline-based PR is the only active implementation.
+- No new backlog acceptance PASS is claimed. Last verified acceptance counts remain 600 total / 69 PASS / 531 UNVERIFIED. Root `progress.md` remains absent; `docs/PROJECT_PROGRESS.md` is the single authoritative progress record.
