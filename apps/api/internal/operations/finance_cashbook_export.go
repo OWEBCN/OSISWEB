@@ -65,6 +65,38 @@ func (h *Handler) exportCashbookReportXLSX(w http.ResponseWriter, r *http.Reques
 		writeOperationsError(w, http.StatusServiceUnavailable)
 		return
 	}
+	direction := strings.TrimSpace(r.URL.Query().Get("direction"))
+	if direction == "" { direction = "all" }
+	if direction != "all" && direction != "in" && direction != "out" {
+		writeOperationsError(w, http.StatusBadRequest)
+		return
+	}
+	currency := strings.TrimSpace(r.URL.Query().Get("currency"))
+	account := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("account")))
+	if direction != "all" || currency != "" && currency != "all" || account != "" {
+		filteredTotals := report.Totals[:0]
+		for _, row := range report.Totals {
+			if (direction == "all" || row.Direction == direction) && (currency == "" || currency == "all" || row.Currency == currency) {
+				filteredTotals = append(filteredTotals, row)
+			}
+		}
+		report.Totals = filteredTotals
+		filteredBreakdown := report.Breakdown[:0]
+		for _, row := range report.Breakdown {
+			if (direction == "all" || row.Direction == direction) && (currency == "" || currency == "all" || row.Currency == currency) &&
+				(account == "" || strings.Contains(strings.ToLower(row.Account+" "+row.Category), account)) {
+				filteredBreakdown = append(filteredBreakdown, row)
+			}
+		}
+		report.Breakdown = filteredBreakdown
+		filteredMonthly := report.Monthly[:0]
+		for _, row := range report.Monthly {
+			if (direction == "all" || row.Direction == direction) && (currency == "" || currency == "all" || row.Currency == currency) {
+				filteredMonthly = append(filteredMonthly, row)
+			}
+		}
+		report.Monthly = filteredMonthly
+	}
 	data, err := buildCashbookReportXLSX(report)
 	if err != nil {
 		writeOperationsError(w, http.StatusServiceUnavailable)
