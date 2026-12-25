@@ -109,4 +109,43 @@ func TestFinalizationLeaseTakeoverRejectsStaleWorkerAndAuditsCurrentReleaseOnce(
 		  AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid
 	`,actor,sessionID).Scan(&successes);err!=nil{t.Fatal(err)}
 	if failures!=1||successes!=0{t.Fatalf("audit counts failure=%d success=%d, want 1 and 0",failures,successes)}
+
+	// A scanner rejection from the exact lease started before archival is a
+	// terminal security result, not a new business write. It must be recorded
+	// after closure, while lease release/retry must remain forbidden.
+	const postArchiveToken="33333333-3333-4333-8333-333333333333"
+	if _,err:=db.ExecContext(ctx,`
+		UPDATE finance.fund_request_evidence_upload_sessions
+		SET state='finalizing',finalization_token=$2::uuid,
+		    finalization_lease_until=clock_timestamp()+INTERVAL '3 minutes',
+		    finalization_started_at=clock_timestamp()
+		WHERE id=$1::uuid AND state='uploaded'
+	`,sessionID,postArchiveToken);err!=nil{t.Fatal(err)}
+	if _,err:=db.ExecContext(ctx,`UPDATE organization.periods SET status='archived' WHERE id=$1::uuid`,period);err!=nil{t.Fatalf("archive period after finalization lease started: %v",err)}
+
+	rejected:=auditlog.Event{ActorUserID:actor,ActorType:auditlog.ActorUser,Action:"finance.evidence.finalization.rejected",Outcome:auditlog.OutcomeFailure,ReasonCode:"content_rejected"}
+	if err:=h.releaseFinalizationLease(ctx,sessionID,postArchiveToken,rejected);err==nil{t.Fatal("archived period allowed scanner lease release/retry")}
+	if err:=h.finishFinalization(ctx,sessionID,postArchiveToken,rejected,func(tx *sql.Tx)error{
+		res,err:=tx.ExecContext(ctx,`
+			UPDATE finance.fund_request_evidence_upload_sessions
+			SET state='rejected',failure_code='content_rejected',
+			    finalization_token=NULL,finalization_lease_until=NULL,finalization_started_at=NULL
+			WHERE id=$1::uuid AND state='finalizing' AND finalization_token=$2::uuid
+		`,sessionID,postArchiveToken)
+		if err!=nil{return err}
+		n,err:=res.RowsAffected()
+		if err==nil&&n!=1{return fmt.Errorf("terminal rejection updated %d sessions",n)}
+		return err
+	});err!=nil{t.Fatalf("in-flight scanner rejection could not finish after archive: %v",err)}
+	var archivedState string
+	if err:=db.QueryRowContext(ctx,`SELECT state FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid`,sessionID).Scan(&archivedState);err!=nil{t.Fatal(err)}
+	if archivedState!="rejected"{t.Fatalf("archived in-flight scan state=%q, want rejected",archivedState)}
+	var rejectedAudits int
+	if err:=db.QueryRowContext(ctx,`
+		SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid
+		  AND action='finance.evidence.finalization.rejected'
+		  AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid
+		  AND reason_code='content_rejected' AND outcome='failure'
+	`,actor,sessionID).Scan(&rejectedAudits);err!=nil{t.Fatal(err)}
+	if rejectedAudits!=1{t.Fatalf("rejection audit count=%d, want 1",rejectedAudits)}
 }
