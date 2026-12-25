@@ -248,7 +248,7 @@ func (h *Handler) transitionFinanceReport(w http.ResponseWriter,r *http.Request,
 	if err!=nil{writeOperationsError(w,409);return}
 	affected,err:=result.RowsAffected();if err!=nil||affected!=1{writeOperationsError(w,409);return}
 	actor.EntityType="finance_report";actor.EntityID=reportID
-	actor.ReasonCode=reason
+	actor.ReasonCode="report_workflow_transition"
 	if err:=auditlog.NewWriter(tx).Write(r.Context(),actor);err!=nil{writeOperationsError(w,503);return}
 	if err:=tx.Commit();err!=nil{writeOperationsError(w,503);return}
 	writeOperationsJSON(w,200,map[string]any{"report_id":reportID,"version_id":versionID,"status":next})
