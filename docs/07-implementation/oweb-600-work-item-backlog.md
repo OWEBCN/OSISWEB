@@ -766,3 +766,10 @@ These items expand the broad module lanes into concrete role workflows found in 
 - PRs #657–#659 add focused PostgreSQL-backed HTTP evidence for Proker creation, activity creation, and concurrent activity-need/rundown creation when period archival wins the authoritative row-lock race. All three are merged and their relevant CI checks passed.
 - These route-specific tests do not satisfy the full OWB-243 writer inventory. Keep OWB-243 UNVERIFIED and do not promote unrelated Operations, Finance, evidence lifecycle, worker, direct-SQL, production privilege, or retention acceptance units.
 - The 600-row evidence tally remains **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. It is not a product completion percentage.
+
+
+## Backlog evidence note — Checklist-template period-close routes (26 December 2026)
+
+- PR #677 adds PostgreSQL-backed HTTP close-wins evidence for checklist-template create, item create/update, publish, and version create. Exact-head CI run `51936786650` passed 3/3 and the PR is merged.
+- The evidence is route-specific and does not satisfy the broad OWB-243 acceptance scope across all writers, workers, direct SQL/DBA, external side effects, and production effective privileges. Keep OWB-243 UNVERIFIED.
+- The 600-row evidence tally remains **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**; it is not a product completion percentage.
