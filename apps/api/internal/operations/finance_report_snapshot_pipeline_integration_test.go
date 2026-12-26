@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidencescan"
 )
 
 func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testing.T) {
@@ -81,7 +84,7 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 	usdDraftID := insertRequest(usdRevision, usdLine, "USD draft request", 30000)
 	// Count one latest scan state per evidence item; a metadata item without
 	// a version is reported as missing, not silently treated as clean.
-	insertEvidence := func(requestID, label string, withPendingVersion bool) {
+	insertEvidence := func(requestID, label string, withPendingVersion bool) string {
 		t.Helper()
 		var evidenceID string
 		if err := db.QueryRowContext(ctx, `
@@ -90,13 +93,15 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 		`, requestID, periodID, label, creator).Scan(&evidenceID); err != nil {
 			t.Fatalf("create evidence item %s: %v", label, err)
 		}
-		if !withPendingVersion { return }
-		if _, err := db.ExecContext(ctx, `
+		if !withPendingVersion { return "" }
+		var firstVersionID string
+		if err := db.QueryRowContext(ctx, `
 			INSERT INTO finance.fund_request_evidence_versions(
 				evidence_id,fund_request_id,period_id,version_number,storage_object_id,
 				original_file_name,media_type,byte_size,checksum_sha256,uploaded_by
 			) VALUES($1::uuid,$2::uuid,$3::uuid,1,gen_random_uuid(),$4,'application/pdf',1234,repeat('a',64),$5::uuid)
-		`, evidenceID, requestID, periodID, label+".pdf", creator); err != nil {
+			RETURNING id::text
+		`, evidenceID, requestID, periodID, label+".pdf", creator).Scan(&firstVersionID); err != nil {
 			t.Fatalf("create pending evidence version %s: %v", label, err)
 		}
 		// A second historical version must not make this one evidence item count twice.
@@ -108,12 +113,13 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 		`, evidenceID, requestID, periodID, label+"-v2.pdf", creator); err != nil {
 			t.Fatalf("create second pending evidence version %s: %v", label, err)
 		}
+		return firstVersionID
 	}
 	// Evidence metadata is only appendable while the Fund Request is editable;
 	// create it before transitioning the request to submitted.
-	insertEvidence(idrDraftID, "IDR pending receipt", true)
+	idrHistoricalVersionID := insertEvidence(idrDraftID, "IDR pending receipt", true)
 	insertEvidence(submittedID, "IDR missing receipt version", false)
-	insertEvidence(usdDraftID, "USD pending receipt", true)
+	usdHistoricalVersionID := insertEvidence(usdDraftID, "USD pending receipt", true)
 	if _, err := db.ExecContext(ctx, `
 		UPDATE finance.fund_requests
 		SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP
@@ -127,6 +133,13 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 		t.Fatalf("begin report snapshot transaction: %v", err)
 	}
 	defer tx.Rollback()
+	// The first version is clean, but its newer replacement is still pending.
+	// The snapshot must report only the latest version state for this item.
+	for _, versionID := range []string{idrHistoricalVersionID, usdHistoricalVersionID} {
+		if err := evidencescan.RecordTerminalResult(ctx, tx, versionID, evidencescan.VerdictClean); err != nil {
+			t.Fatalf("mark historical evidence version clean: %v", err)
+		}
+	}
 	raw, err := financeReportSnapshot(ctx, tx, periodID)
 	if err != nil {
 		t.Fatalf("build Finance report snapshot: %v", err)
@@ -150,7 +163,7 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 			} `json:"items"`
 		} `json:"fund_request_pipeline"`
 	}
-	if err := json.Unmarshal(raw, &snapshot); err != nil {
+	if strings.Contains(string(raw), "IDR pending receipt") || strings.Contains(string(raw), "USD pending receipt") || strings.Contains(string(raw), "storage_object_id") || strings.Contains(string(raw), "checksum_sha256") {\n\t\tt.Fatalf("Finance snapshot leaked evidence file metadata: %s", raw)\n\t}\n\tif err := json.Unmarshal(raw, &snapshot); err != nil {
 		t.Fatalf("decode Finance report snapshot: %v", err)
 	}
 	if snapshot.Pipeline.Basis != "all_fund_requests_grouped_by_status_and_budget_currency" {
