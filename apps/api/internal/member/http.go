@@ -221,6 +221,13 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, item)
 }
 
+func boundedQueryInt(r *http.Request, key string, fallback, min, max int) (int, error) {
+	if len(r.URL.Query()[key]) > 1 {
+		return 0, errors.New("repeated query parameter")
+	}
+	return boundedInt(r.URL.Query().Get(key), fallback, min, max)
+}
+
 func boundedInt(raw string, fallback, min, max int) (int, error) {
 	if strings.TrimSpace(raw) == "" {
 		return fallback, nil
