@@ -79,14 +79,6 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 	idrDraftID := insertRequest(idrRevision, idrLine, "IDR draft request", 75000)
 	submittedID := insertRequest(idrRevision, idrLine, "IDR submitted request", 15000)
 	usdDraftID := insertRequest(usdRevision, usdLine, "USD draft request", 30000)
-	if _, err := db.ExecContext(ctx, `
-		UPDATE finance.fund_requests
-		SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP
-		WHERE id=$1::uuid
-	`, submittedID, submitter); err != nil {
-		t.Fatalf("submit second IDR request: %v", err)
-	}
-
 	// Count one latest scan state per evidence item; a metadata item without
 	// a version is reported as missing, not silently treated as clean.
 	insertEvidence := func(requestID, label string, withPendingVersion bool) {
@@ -108,9 +100,18 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 			t.Fatalf("create pending evidence version %s: %v", label, err)
 		}
 	}
+	// Evidence metadata is only appendable while the Fund Request is editable;
+	// create it before transitioning the request to submitted.
 	insertEvidence(idrDraftID, "IDR pending receipt", true)
 	insertEvidence(submittedID, "IDR missing receipt version", false)
 	insertEvidence(usdDraftID, "USD pending receipt", true)
+	if _, err := db.ExecContext(ctx, `
+		UPDATE finance.fund_requests
+		SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, submittedID, submitter); err != nil {
+		t.Fatalf("submit second IDR request: %v", err)
+	}
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
