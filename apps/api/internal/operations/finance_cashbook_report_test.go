@@ -225,6 +225,7 @@ func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
 		PeriodID string `json:"period_id"`
 		Totals []struct { Currency string `json:"currency_code"`; Direction string `json:"direction"`; Count int64 `json:"transaction_count"`; Amount string `json:"amount"` } `json:"totals"`
 		Breakdown []struct { Account string `json:"account_code"`; Category string `json:"category_code"`; Currency string `json:"currency_code"`; Direction string `json:"direction"`; Amount string `json:"amount"` } `json:"by_account_category"`
+		Balances []struct { Account string `json:"account_code"`; Currency string `json:"currency_code"`; Balance string `json:"balance"`; Count int64 `json:"transaction_count"` } `json:"balance_by_account_currency"`
 		Monthly []struct { Month string `json:"month"`; Currency string `json:"currency_code"`; Amount string `json:"amount"` } `json:"by_month"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil { t.Fatalf("decode report: %v", err) }
@@ -235,6 +236,14 @@ func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
 	for _, row := range payload.Totals { got[row.Currency+":"+row.Direction] = row.Amount }
 	if got["IDR:in"] != "300" || got["IDR:out"] != "50" || got["USD:in"] != "300" || got["XTS:in"] != "18446744073709551614" {
 		t.Fatalf("currency/direction totals=%v, want IDR in=300, IDR out=50, USD in=300, XTS in=18446744073709551614", got)
+	}
+	if len(payload.Balances) != 4 {
+		t.Fatalf("account/currency balances=%+v, want four isolated account balances", payload.Balances)
+	}
+	accountBalances := map[string]struct{ balance string; count int64 }{}
+	for _, row := range payload.Balances { accountBalances[row.Currency+":"+row.Account] = struct{ balance string; count int64 }{row.Balance,row.Count} }
+	if accountBalances["IDR:cash"].balance != "300" || accountBalances["IDR:cash"].count != 2 || accountBalances["IDR:bank"].balance != "-50" || accountBalances["IDR:bank"].count != 1 || accountBalances["USD:cash"].balance != "300" || accountBalances["USD:cash"].count != 1 || accountBalances["XTS:vault"].balance != "18446744073709551614" || accountBalances["XTS:vault"].count != 2 {
+		t.Fatalf("account/currency balances=%v, want independent signed balances and counts", accountBalances)
 	}
 	// The exact aggregate dimensions and amounts above prove that no
 	// other-period transaction contributes to this report. Do not search the
