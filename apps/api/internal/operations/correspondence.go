@@ -96,8 +96,10 @@ func (h *Handler) listCorrespondence(w http.ResponseWriter, r *http.Request) {
 
 func correspondenceListPagination(r *http.Request) (limit,offset int,ok bool) {
 	limit,offset=100,0
-	if raw:=r.URL.Query().Get("limit"); raw!="" { parsed,err:=strconv.Atoi(raw); if err!=nil||parsed<1||parsed>100 { return 0,0,false }; limit=parsed }
-	if raw:=r.URL.Query().Get("offset"); raw!="" { parsed,err:=strconv.Atoi(raw); if err!=nil||parsed<0||parsed>10000 { return 0,0,false }; offset=parsed }
+	query:=r.URL.Query()
+	if len(query["limit"])>1||len(query["offset"])>1{return 0,0,false}
+	if raw:=query.Get("limit"); raw!="" { parsed,err:=strconv.Atoi(raw); if err!=nil||parsed<1||parsed>100 { return 0,0,false }; limit=parsed }
+	if raw:=query.Get("offset"); raw!="" { parsed,err:=strconv.Atoi(raw); if err!=nil||parsed<0||parsed>10000 { return 0,0,false }; offset=parsed }
 	return limit,offset,true
 }
 
