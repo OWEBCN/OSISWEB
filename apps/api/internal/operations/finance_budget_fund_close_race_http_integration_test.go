@@ -385,3 +385,96 @@ func TestCashbookAdjustmentHTTPPostWaitsForPeriodCloseAndIsRejected(t *testing.T
 		t.Fatalf("period close lost to Cashbook adjustment: transactions/events/audits=%d/%d/%d, want all zero", transactions, events, audits)
 	}
 }
+
+
+func TestFinanceReportHTTPPrepareWaitsForPeriodCloseAndIsRejected(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	db.SetMaxOpenConns(6)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var actorID, roleID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO identity.users(username,password_hash,status)
+		VALUES($1,'integration-test-only-placeholder','active')
+		RETURNING id::text
+	`, "finance_report_close_race_"+suffix).Scan(&actorID); err != nil {
+		t.Fatalf("create Finance report close-race actor: %v", err)
+	}
+	periodID := createPeriodLockFixture(t, db, "draft")
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Finance report close-race integration role')
+		RETURNING id::text
+	`, "finance_report_close_race_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create Finance report close-race role: %v", err)
+	}
+	for _, permissionCode := range []string{
+		"finance.report.read",
+		"finance.report.prepare",
+		"finance.budget.read",
+		"finance.cashbook.read",
+	} {
+		var permissionID string
+		if err := db.QueryRowContext(ctx, `
+			SELECT id::text FROM access.permissions WHERE permission_code=$1
+		`, permissionCode).Scan(&permissionID); err != nil {
+			t.Fatalf("resolve %s: %v", permissionCode, err)
+		}
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+		`, roleID, permissionID); err != nil {
+			t.Fatalf("grant test-only %s: %v", permissionCode, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+	`, actorID, roleID, periodID); err != nil {
+		t.Fatalf("assign test-only Finance report permissions: %v", err)
+	}
+
+	handler, err := NewHandler(
+		db,
+		cashbookReadIntegrationSession{userID: actorID},
+		authz.NewService(db),
+		func(next http.Handler) http.Handler { return next },
+	)
+	if err != nil {
+		t.Fatalf("create Finance report handler: %v", err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	reportKey := "must-not-prepare-after-close-" + suffix
+	body := `{"report_key":"` + reportKey + `","title":"Must not prepare after close","change_reason":"close-wins integration test"}`
+	result := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func(recorder *httptest.ResponseRecorder) {
+		request := httptest.NewRequest(http.MethodPost,
+			"/api/v1/operations/periods/"+periodID+"/finance-reports",
+			strings.NewReader(body)).WithContext(ctx)
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-cashbook-read-integration-session"})
+		mux.ServeHTTP(recorder, request)
+	})
+	if result.Code != http.StatusConflict {
+		t.Fatalf("Finance report prepare after close status=%d body=%s, want 409", result.Code, result.Body.String())
+	}
+
+	var reports, versions, events, audits int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.reports WHERE period_id=$1::uuid AND report_key=$2`, periodID, reportKey).Scan(&reports); err != nil {
+		t.Fatalf("count Finance reports after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.report_versions WHERE period_id=$1::uuid AND report_id IN (SELECT id FROM finance.reports WHERE report_key=$2)`, periodID, reportKey).Scan(&versions); err != nil {
+		t.Fatalf("count Finance report versions after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.report_events WHERE period_id=$1::uuid AND report_id IN (SELECT id FROM finance.reports WHERE report_key=$2)`, periodID, reportKey).Scan(&events); err != nil {
+		t.Fatalf("count Finance report events after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.report.prepared'`, actorID).Scan(&audits); err != nil {
+		t.Fatalf("count Finance report audit events after close race: %v", err)
+	}
+	if reports != 0 || versions != 0 || events != 0 || audits != 0 {
+		t.Fatalf("period close lost to Finance report writer: reports/versions/events/audits=%d/%d/%d/%d, want all zero", reports, versions, events, audits)
+	}
+}
