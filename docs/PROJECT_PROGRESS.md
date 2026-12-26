@@ -1,6 +1,16 @@
 # OWEB — Project Progress (Single Source of Truth)
 
-## Snapshot terbaru — 26 Desember 2026 (main `d46291df`)
+## Snapshot terbaru — 26 Desember 2026 (main `371d0aab`)
+
+### Repository audit and PR #751 reconciliation
+
+- **PR #751 merged** sebagai `371d0aab25591a3250ae5a4921ef3a82d2875e5a`; exact-head CI run `51970881617` lulus 3/3 (Web, Go API/database, Browser E2E). Perubahan hanya merekonsiliasi progres PR #731–#749.
+- Audit struktur `main`: 545 tracked files, 73 file dokumentasi, dan 60 SQL migrations. Hanya satu PR terbuka sebelum #751 merge (#751); tidak ada issue terbuka. Setelah merge, tidak ada PR/issue terbuka.
+- Tidak ditemukan file PRD khusus atau folder `docs/01-requirements` pada tree saat audit. `docs/README.md` mengindeks sejumlah kategori yang belum ada di tree. Dokumen implementasi yang berstatus plan/proposal tidak boleh diperlakukan sebagai PRD/approval. Keputusan yang tersedia tersebar di ADR, security specs, implementation contracts, dan progress history; scope baru tetap memerlukan persetujuan eksplisit.
+- Recount langsung terhadap 600 baris `OWB-*` pada backlog: **99 PASS / 501 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. Hitungan baris tepat 600; ini acceptance-evidence coverage, bukan persentase penyelesaian produk.
+- Audit menemukan koreksi provider yang perlu konsisten: R2 dan ClamAV adalah adapter yang ada di source, bukan keputusan provider/deployment produksi. PR ini memperbarui tiga dokumen M2.4 agar tidak menyatakan R2 sebagai provider terpilih, tidak mengasumsikan ClamAV deployment, dan tidak meminta browser-to-storage CORS untuk alur API gateway.
+
+
 
 ### Batch Finance audit atomicity dan progres PR #731–#749
 
