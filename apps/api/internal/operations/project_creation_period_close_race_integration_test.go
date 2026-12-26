@@ -28,10 +28,7 @@ func TestProkerCreationWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 	`, "proker_close_race_"+suffix).Scan(&actorID); err != nil {
 		t.Fatalf("create Proker actor: %v", err)
 	}
-	var periodID string
-	if err := db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' ORDER BY starts_on DESC LIMIT 1").Scan(&periodID); err != nil {
-		t.Skipf("no active period fixture exists in the isolated integration database: %v", err)
-	}
+	periodID := createPeriodLockFixture(t, db, "draft")
 
 	var roleID, permissionID string
 	if err := db.QueryRowContext(ctx, `
@@ -58,17 +55,21 @@ func TestProkerCreationWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 		t.Fatalf("assign Proker permission: %v", err)
 	}
 
+	sessions := budgetLineBoundarySession{userID: actorID}
 	handler, err := NewHandler(
 		db,
-		budgetLineBoundarySession{userID: actorID},
+		sessions,
 		authz.NewService(db),
 		func(next http.Handler) http.Handler { return next },
 	)
 	if err != nil {
 		t.Fatalf("create operations handler: %v", err)
 	}
+	guard := authz.RequirePermission(sessions, authz.NewService(db), "proker.create", func(*http.Request) (authz.Scope, error) {
+		return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
+	})
 	mux := http.NewServeMux()
-	handler.Register(mux)
+	mux.Handle("POST /api/v1/operations/prokers", guard(http.HandlerFunc(handler.createProker)))
 
 	closer, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -81,8 +82,8 @@ func TestProkerCreationWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 	`, periodID).Scan(&status); err != nil {
 		t.Fatalf("lock period for archival: %v", err)
 	}
-	if status != "active" {
-		t.Fatalf("fixture status=%q, want active", status)
+	if status != "draft" {
+		t.Fatalf("fixture status=%q, want draft", status)
 	}
 
 	path := "/api/v1/operations/prokers"
