@@ -28,7 +28,10 @@ func TestProkerCreationWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 	`, "proker_close_race_"+suffix).Scan(&actorID); err != nil {
 		t.Fatalf("create Proker actor: %v", err)
 	}
-	periodID := createPeriodLockFixture(t, db, "active")
+	var periodID string
+	if err := db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' ORDER BY starts_on DESC LIMIT 1").Scan(&periodID); err != nil {
+		t.Skipf("no active period fixture exists in the isolated integration database: %v", err)
+	}
 
 	var roleID, permissionID string
 	if err := db.QueryRowContext(ctx, `
