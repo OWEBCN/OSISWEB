@@ -2170,3 +2170,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Test juga memastikan snapshot laporan tidak membocorkan nama file, `storage_object_id`, atau `checksum_sha256`; ringkasan evidence hanya memuat currency, status scan terbaru, dan jumlah item.
 - Perubahan hanya memperkuat pengujian dan dokumentasi. Tidak mengubah query/runtime, skema, permission, konfigurasi storage/scanner, kebijakan retensi, maupun aturan akuntansi.
 - PR #684 masih menunggu seluruh pemeriksaan exact-head. Merge ditahan sampai Web, Go API/database, dan Browser E2E pada head terbaru lulus.
+
+
+## 26 Desember 2026 — Cashbook report account-balance UI and CSV follow-up
+
+- Follow-up PR #692 adds a dedicated account/currency net-balance table to the Cashbook report workspace and includes the same rows in its CSV export.
+- Currency and account filters apply to account balances; the direction filter deliberately does not, because net balance includes both inflows and outflows. Exact amounts remain decimal strings and are formatted with BigInt, not floating-point arithmetic.
+- The display is ledger-derived and does not claim bank-statement reconciliation or cross-currency netting. PR #692 requires exact-head Web, Go API/database, and Browser E2E validation before merge.
