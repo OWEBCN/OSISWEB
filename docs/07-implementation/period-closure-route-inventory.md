@@ -1537,3 +1537,12 @@ PostgreSQL integration coverage attempts direct archived INSERT both without met
 - PR #650 maps terminal expiry/rejection and finalization lease-release errors through `writeEvidencePeriodLockError`; exact-head CI `51856624385` passed 3/3. Archived/serialization conflicts are 409; unrelated DB failures remain 503.
 - **Still not proven:** close-vs-confirmUploaded route race; finalization lease acquisition race; each finalization terminal transition; exact in-flight scanner lease completion exception; external orphan reconciliation when storage write precedes a later DB conflict. Keep these as separate evidence items.
 - Do not infer that every evidence route is race-safe from these selected tests. The scanner completion exception remains narrowly limited to an already-acquired in-flight lease and must not authorize new uploads or lease acquisition after closure.
+
+
+## Confirm-upload and finalization lease close-wins coverage — PR #652 (26 December 2026)
+
+- PR #652 merged as `d7d6da5f6552414d034a4d3f4c9db31a7147f162`; exact-head CI run `51924748723` passed all 3 jobs.
+- The PostgreSQL-backed test drives the authenticated `uploaded` confirmation route and `finalize` route concurrently while the closer holds the authoritative period row lock. It proves both writers are queued behind the close transaction, including the transitive blocker chain.
+- After archival commits first, both routes return HTTP 409. The confirmation session remains `created` with null `uploaded_at` and no success audit. The finalization session remains `uploaded` with no finalization token, lease expiry, or start timestamp, and no finalization audit. A fail-if-called scanner stub proves scan work does not start before a lease is acquired.
+- This complements PR #649 upload-session creation/content tests and PR #650 conflict-response mapping. It does not prove every terminal finalization branch, successful scanner completion of an exact pre-existing lease after archival, orphan reconciliation for an object written before a later DB conflict, or every other writer family.
+- Preserve the scanner exception narrowly: only a valid lease acquired before archival may finish its terminal security processing. Closure must not authorize a new upload, confirmation, or lease acquisition.
