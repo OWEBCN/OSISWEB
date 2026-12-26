@@ -163,7 +163,10 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 			} `json:"items"`
 		} `json:"fund_request_pipeline"`
 	}
-	if strings.Contains(string(raw), "IDR pending receipt") || strings.Contains(string(raw), "USD pending receipt") || strings.Contains(string(raw), "storage_object_id") || strings.Contains(string(raw), "checksum_sha256") {\n\t\tt.Fatalf("Finance snapshot leaked evidence file metadata: %s", raw)\n\t}\n\tif err := json.Unmarshal(raw, &snapshot); err != nil {
+	if strings.Contains(string(raw), "IDR pending receipt") || strings.Contains(string(raw), "USD pending receipt") || strings.Contains(string(raw), "storage_object_id") || strings.Contains(string(raw), "checksum_sha256") {
+		t.Fatalf("Finance snapshot leaked evidence file metadata: %s", raw)
+	}
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		t.Fatalf("decode Finance report snapshot: %v", err)
 	}
 	if snapshot.Pipeline.Basis != "all_fund_requests_grouped_by_status_and_budget_currency" {
