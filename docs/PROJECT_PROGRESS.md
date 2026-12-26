@@ -2060,3 +2060,15 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Post-merge run for PR #649, `51857949598`, was queued when this documentation update was prepared; do not call it successful until all three jobs complete.
 - Backlog evidence counts remain **91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT APPLICABLE**. These are acceptance-row evidence counts, not a project-completion percentage. No broad acceptance row is promoted by these narrowly scoped tests.
 - Root `progress.md` remains absent; this file remains the single authoritative progress record. Finance Core, full period-close writer proof, and release readiness remain incomplete.
+
+
+## 26 Desember 2026 — PR #652 merged; confirm-upload dan finalization lease close-wins
+
+- PR #652 merged sebagai `d7d6da5f6552414d034a4d3f4c9db31a7147f162` dari exact head `c8648294f6cf9920e5699ce0c8c83af9e4228c76`.
+- Exact-head CI run `51924748723` selesai SUCCESS 3/3: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
+- PostgreSQL integration test `TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession` kini juga menguji dua HTTP route secara bersamaan ketika transaksi penutup memegang lock periode: `POST .../{sessionID}/uploaded` dan `POST .../{sessionID}/finalize`.
+- Setelah archival commit menang, kedua route harus mengembalikan 409. Konfirmasi tidak mengubah session dari `created`, tidak mengisi `uploaded_at`, dan tidak membuat audit `finance.evidence.uploaded`. Finalization tidak memperoleh token/lease/start timestamp, tidak membuat audit finalization, dan scanner stub tidak boleh dipanggil.
+- Tes menghitung transitive PostgreSQL blocking chain agar kedua penulis yang mengantri pada lock sama-sama terdeteksi. Ini memperbaiki observabilitas tes; tidak mengubah aturan runtime.
+- Bukti ini menutup dua jalur tambahan saja. Belum membuktikan seluruh terminal finalization transitions, valid in-flight scanner lease completion after archive, external object orphan reconciliation, seluruh evidence lifecycle, semua Operations/Finance writer, atau production DB ownership/effective grants.
+- PR #651 docs reconciliation merged sebagai `a984dcd79e324df87810795a078e645da66ee0d6`. PR #652 tidak mengubah permission, role, schema, provider, atau policy.
+- Backlog tetap **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. OWB-243 tetap UNVERIFIED karena masih ada keluarga writer lain yang belum dibuktikan.
