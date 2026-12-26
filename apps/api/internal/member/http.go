@@ -134,12 +134,12 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable)
 		return
 	}
-	limit, err := boundedInt(r.URL.Query().Get("limit"), 25, 1, 100)
+	limit, err := boundedQueryInt(r, "limit", 25, 1, 100)
 	if err != nil {
 		writeError(w, http.StatusBadRequest)
 		return
 	}
-	offset, err := boundedInt(r.URL.Query().Get("offset"), 0, 0, 10000)
+	offset, err := boundedQueryInt(r, "offset", 0, 0, 10000)
 	if err != nil {
 		writeError(w, http.StatusBadRequest)
 		return
@@ -219,6 +219,13 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request) {
 		item.Appointments = []Appointment{}
 	}
 	writeJSON(w, http.StatusOK, item)
+}
+
+func boundedQueryInt(r *http.Request, key string, fallback, min, max int) (int, error) {
+	if len(r.URL.Query()[key]) > 1 {
+		return 0, errors.New("repeated query parameter")
+	}
+	return boundedInt(r.URL.Query().Get(key), fallback, min, max)
 }
 
 func boundedInt(raw string, fallback, min, max int) (int, error) {
