@@ -267,13 +267,13 @@ func TestFundRequestHTTPCreateWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 
 	purpose := "Must not create after close " + suffix
 	body := `{"budget_revision_id":"` + revisionID + `","budget_line_id":"` + lineID + `","purpose":"` + purpose + `","category_code":"facility","requested_amount":"2500"}`
-	result := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func() {
+	result := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func(recorder *httptest.ResponseRecorder) {
 		request := httptest.NewRequest(http.MethodPost,
 			"/api/v1/operations/periods/"+periodID+"/fund-requests",
 			strings.NewReader(body)).WithContext(ctx)
 		request.Header.Set("Content-Type", "application/json")
 		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-fund-request-read-integration-session"})
-		mux.ServeHTTP(closeRaceRecorder, request)
+		mux.ServeHTTP(recorder, request)
 	})
 	if result.Code != http.StatusConflict {
 		t.Fatalf("Fund Request create after close status=%d body=%s, want 409", result.Code, result.Body.String())
