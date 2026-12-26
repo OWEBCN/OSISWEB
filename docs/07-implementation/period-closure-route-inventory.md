@@ -1584,3 +1584,14 @@ PostgreSQL integration coverage attempts direct archived INSERT both without met
 - Exact-head CI passed all three required checks (Web, Go API/database, Browser E2E with PostgreSQL) for #668 (`51933478171`), #669 (`51933618094`), and #670 (`51933702982`). PRs #665–#670 are merged.
 - These tests are limited to the named route and fixture/side effects. They do not prove every update/delete/transition route, external side effect, worker outside the API entrypoint, direct SQL/DBA path, or production effective role/ownership boundary. Keep OWB-243 UNVERIFIED until its complete acceptance scope is evidenced.
 - No runtime policy, permission grant, schema, finance/accounting policy, or production provider decision is introduced by this test/documentation batch.
+
+
+## Addendum — 26 December 2026: Operations close-wins expansion (#671–#676)
+
+- #672: Activity need and rundown updates; both concurrent writers wait on the period lock and return 409 after archival wins, with no mutation/event/audit side effects.
+- #673: Committee Member assignment and end-membership; both return 409 and leave no membership/event/audit side effects.
+- #674: Proker role assignment and end-role; both return 409 and leave no role/event/audit side effects.
+- #675: Proker checklist item create/update; both return 409, no create/update event or success audit, existing item unchanged.
+- #676: Proker update and submit; both return 409, Proker state/version/workflow/audit unchanged.
+- #671 reconciles earlier inventory and progress documentation. PRs #671–#676 are merged; exact-head CI for each code/test PR passed all three required jobs.
+- Evidence is limited to the named handlers and test fixtures. Remaining writer families, background workers, direct SQL/DBA access, external effects, and production effective privileges remain outside this proof. OWB-243 remains UNVERIFIED.
