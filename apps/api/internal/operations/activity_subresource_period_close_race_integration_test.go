@@ -51,9 +51,9 @@ func TestActivityNeedAndRundownCreationWaitForPeriodClose(t *testing.T) {
 		t.Fatalf("grant test activity permission: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,project_id)
-		VALUES($1::uuid,$2::uuid,'project',$3::uuid)
-	`, actorID, roleID, projectID); err != nil {
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+	`, actorID, roleID, periodID); err != nil {
 		t.Fatalf("assign activity permission: %v", err)
 	}
 
