@@ -225,6 +225,16 @@ func TestCashbookListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) {
 		}
 	}
 
+	for _, duplicatePath := range []string{
+		periodPath+"/cashbook?limit=10&limit=20",
+		periodPath+"/cashbook?offset=1&offset=2",
+	} {
+		invalid := call(ownerID, true, http.MethodGet, duplicatePath)
+		if invalid.Code != http.StatusBadRequest {
+			t.Fatalf("duplicate cashbook pagination %q status=%d body=%s, want 400", duplicatePath, invalid.Code, invalid.Body.String())
+		}
+	}
+
 	historyPath := periodPath + "/cashbook/" + firstID + "/history"
 	history := call(ownerID, true, http.MethodGet, historyPath)
 	if history.Code != http.StatusOK {
