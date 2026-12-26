@@ -787,5 +787,5 @@ These items expand the broad module lanes into concrete role workflows found in 
 
 - Promoted OWB-212 and OWB-216 using existing PostgreSQL-backed session lifecycle/replay/expiry and private download/object reconciliation tests.
 - Promoted OWB-233 and OWB-234 using byte-derived content inspection tests for the approved 5 MB and PDF/JPEG/PNG policy, including malformed/spoofed content rejection.
-- Evidence and exact CI runs are linked in the rows. Production storage selection, deployment, credentials, and operations remain gated.
+- Evidence and exact CI runs are linked in the rows. Production storage selection, deployment, credentials, and operations remain gated; passing these tests is not a deployment attestation.
 - Updated evidence tally: **98 PASS / 502 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. This is acceptance-evidence coverage, not MVP completion.
