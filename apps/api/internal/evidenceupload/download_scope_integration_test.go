@@ -235,6 +235,13 @@ func TestPrivateEvidenceDownloadRejectsCrossPeriodResourceSubstitution(t *testin
 	for _,query:=range []string{"?limit=0","?limit=101","?limit=bad","?offset=-1","?offset=10001","?offset=bad"}{
 		invalid:=callEvidenceList(query);if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid evidence pagination %q status=%d body=%s",query,invalid.Code,invalid.Body.String())}
 	}
+
+	for _, query := range []string{"?limit=10&limit=20", "?offset=1&offset=2"} {
+		invalid := callEvidenceList(query)
+		if invalid.Code != http.StatusBadRequest {
+			t.Fatalf("duplicate evidence pagination %q status=%d body=%s, want 400", query, invalid.Code, invalid.Body.String())
+		}
+	}
 	if strings.Contains(listResponse.Body.String(), "storage_object_id") ||
 		strings.Contains(listResponse.Body.String(), "checksum_sha256") ||
 		strings.Contains(listResponse.Body.String(), "download_url") {
