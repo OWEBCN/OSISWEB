@@ -113,7 +113,7 @@ func TestFinanceReportAuditFailuresRollBackPreparationVersionAndTransition(t *te
 		t.Fatalf("failed preparation left report side effects: reports/versions/events=%d/%d/%d, want 0/0/0", reportCount, versionCount, reportEventCount)
 	}
 
-	created := call(http.MethodPost, base, `{"report_key":"audit-atomicity","title":"Audit atomicity","change_reason":"Initial preparation"}`)
+	created := callAs(actorID, http.MethodPost, base, `{"report_key":"audit-atomicity","title":"Audit atomicity","change_reason":"Initial preparation"}`)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create baseline report status=%d body=%s", created.Code, created.Body.String())
 	}
