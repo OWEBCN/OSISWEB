@@ -1,8 +1,37 @@
 # OWEB — Project Progress (Single Source of Truth)
 
+## Snapshot terbaru — 26 Desember 2026 (main `abc8ee93`)
+
+### Batch PR #720–#730
+
+- **PR #720 (docs) merged** sebagai `e3dbbcd859398a89419f61741e1bde5a60c1bd86`; exact-head CI `51961812315` dan post-merge CI `51961271608` lulus 3/3. Menyatukan catatan strict-pagination rollout dan status M2.4.
+- **PR #721 merged** sebagai `40326e42fb97e56e99eb12bcf268303d219e3332`; exact-head `51963556903` dan post-merge `51964051935` lulus 3/3. Menambah authenticated HTTP tests untuk duplicate `limit`/`offset` pada Budget dan Cashbook.
+- **PR #725 merged** sebagai `ff6c5379e35ebc72b8883965d447eef8875f4b4a`; exact-head `51964196640` dan post-merge `51964807359` lulus 3/3. Browser E2E menguji alur laporan Finance melalui tiga sesi terpisah: preparer/Bendahara → reviewer/Ketua → approver/Pembina. Permission tambahan hanya berada di disposable E2E seed, bukan production grants.
+- **PR #727 merged** sebagai `7f158dbc76ed1bdd1f8342511e3935ad4f08f5b9`; exact-head `51964870661` dan post-merge `51965404031` lulus 3/3. Menambah HTTP tests duplicate pagination untuk Fund Request list/history dan evidence metadata list.
+- **PR #728 merged** sebagai `dec97f5e38f98d7cc57fd7c4aec205224b8a559f`; exact-head `51965434154` dan post-merge `51966406290` lulus 3/3. PostgreSQL-backed real-HTTP close-wins tests mencakup Budget Plan create, Fund Request create, Finance report prepare, Cashbook adjustment, dan Fund Request disbursement. Ketika close memenangkan row lock, tiap writer harus mengembalikan 409 dan tidak meninggalkan row/event/audit sukses; disbursement mempertahankan status `verified` tanpa Cashbook posting.
+- **PR #730 merged** sebagai `abc8ee93eb835b6c4ae84820137209aae826d9a5`; exact-head CI `51966571067` lulus 3/3. Finance report snapshots kini memuat `ledger_manifest` yang menyimpan cutoff timestamp, jumlah Cashbook entries, dan ordered entry IDs dalam snapshot database yang sama. Integration test membuktikan append dari transaksi lain setelah snapshot dimulai tidak masuk ke manifest yang sudah terbentuk. Post-merge CI `51967136155` masih berjalan pada saat snapshot ini dibuat.
+- PR lama yang stale/superseded ditutup tanpa merge: #702, #716, #717, #718, #719, #722, #723, #724, #726, dan #729. PR tertutup tersebut bukan deliverable; perubahan canonical hanya dihitung dari PR merged di atas.
+
+### Batas bukti dan status Finance
+
+- PR #728 memperluas bukti OWB-243 untuk lima keluarga writer, tetapi **OWB-243 tetap UNVERIFIED**: seluruh writer/worker/direct-SQL/external side effects, DB ownership/effective grants produksi, dan lifecycle evidence belum tercakup penuh.
+- `ledger_manifest` adalah inclusion set yang dapat diaudit untuk report version. Ini **bukan** signed closeout certificate, bank/cash reconciliation, unresolved-exception register, custody handover, atau bukti saldo eksternal. Closeout acceptance row tetap terbuka.
+- Finance Core masih belum selesai: balanced adjustment journals, formal reconciliation, close certificate, custody handover/outstanding-work history, configurable dues workflow, evidence retention/legal hold/destruction, dan production operational gates masih memerlukan implementasi/bukti tersendiri.
+- Midtrans tetap paused/tidak digunakan. Nominal, cadence, due date, exemptions, late fees, dan account-code policy tidak boleh diberi default hasil tebakan. Keputusan currency/rounding/accounting policy tetap approval gate. Hosting/storage/scanner production provider belum dipilih.
+- Tidak ada perubahan role production, production permission grants, schema/migration, accounting policy, atau provider decision pada batch ini; report manifest bersifat additive.
+
+### Recount backlog dan milestone
+
+- Recount langsung dari `docs/07-implementation/oweb-600-work-item-backlog.md`: **99 PASS / 501 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE** dari 600 work items. Ini 16,5% acceptance-evidence coverage, **bukan** persentase penyelesaian produk/MVP. PR test di atas tidak mempromosikan row broad OWB-243.
+- Milestone terakhir yang tercatat: 4/10 selesai penuh, 2/10 berjalan (M2.4, M2.5), 4/10 belum dimulai (M2.6, M3, M4, M5). Belum ada reweight/reassessment baru.
+- MVP belum siap rilis bersama public + internal. QA penuh, Pembina approval, release gates, dan milestone yang belum selesai tetap wajib.
+- `docs/PROJECT_PROGRESS.md` tetap satu-satunya sumber progres; root `progress.md` tidak boleh dibuat ulang.
+
+---
+
 > **Satu-satunya sumber progres OWEB.** Dokumen ini (`docs/PROJECT_PROGRESS.md`) adalah sumber utama untuk snapshot, keputusan, status PR/CI, backlog, blocker, dan riwayat implementasi. Semua pembaruan wajib dilakukan di sini; jangan membuat atau memelihara salinan progres di lokasi lain.
 
-## Fokus MVP dan progres terukur — 26 Desember 2026
+## Snapshot historis — 26 Desember 2026 (sebelum PR #720–#730)
 
 ### Batch close-wins Operations/Secretariat #665–#670
 
