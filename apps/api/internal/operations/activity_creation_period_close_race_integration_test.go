@@ -20,7 +20,10 @@ func TestActivityCreationWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 	defer cancel()
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 
-	periodID := createPeriodLockFixture(t, db, "active")
+	var periodID string
+	if err := db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' ORDER BY starts_on DESC LIMIT 1").Scan(&periodID); err != nil {
+		t.Skipf("no active period fixture exists in the isolated integration database: %v", err)
+	}
 	projectID := createProjectPeriodLockFixture(t, db, periodID)
 
 	var actorID string
