@@ -260,6 +260,22 @@ func TestFinanceReportVersionWorkflowRequiresDistinctActorsAndPreservesHistory(t
 		}
 	}
 
+	for _, duplicateQuery := range []string{
+		"?limit=10&limit=20",
+		"?offset=1&offset=2",
+	} {
+		invalid := call(preparer, http.MethodGet, base+duplicateQuery, "")
+		if invalid.Code != http.StatusBadRequest {
+			t.Fatalf("duplicate report pagination %q status=%d body=%s, want 400", duplicateQuery, invalid.Code, invalid.Body.String())
+		}
+		for _, endpoint := range []string{"/versions", "/history"} {
+			invalid := call(preparer, http.MethodGet, base+"/"+prepared.ReportID+endpoint+duplicateQuery, "")
+			if invalid.Code != http.StatusBadRequest {
+				t.Fatalf("duplicate report pagination %s%s status=%d body=%s, want 400", endpoint, duplicateQuery, invalid.Code, invalid.Body.String())
+			}
+		}
+	}
+
 	var auditCount int
 	if err:=db.QueryRowContext(ctx,`SELECT COUNT(*) FROM audit.events WHERE entity_type='finance_report' AND entity_id=$1::uuid AND action IN ('finance.report.prepared','finance.report.submitted','finance.report.reviewed','finance.report.version_created','finance.report.decided')`,prepared.ReportID).Scan(&auditCount);err!=nil{t.Fatalf("count audit events: %v",err)}
 	if auditCount!=7{t.Fatalf("audit event count=%d, want 7",auditCount)}
