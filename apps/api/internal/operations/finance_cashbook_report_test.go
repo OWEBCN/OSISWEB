@@ -194,7 +194,7 @@ func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
 	if got := exported.Header().Get("Content-Type"); got != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" { t.Fatalf("XLSX Content-Type=%q", got) }
 	archive, err := zip.NewReader(bytes.NewReader(exported.Body.Bytes()), int64(exported.Body.Len()))
 	if err != nil { t.Fatalf("open XLSX archive: %v", err) }
-	if len(archive.File) != 7 { t.Fatalf("XLSX archive entries=%d, want 7", len(archive.File)) }
+	if len(archive.File) != 8 { t.Fatalf("XLSX archive entries=%d, want 8", len(archive.File)) }
 	readSheet := func(name string) string {
 		t.Helper()
 		for _, file := range archive.File {
@@ -215,6 +215,9 @@ func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
 	}
 	if sheet := readSheet("xl/worksheets/sheet3.xml"); !strings.Contains(sheet, "2026-") {
 		t.Fatalf("XLSX monthly sheet missing UTC month: %s", sheet)
+	}
+	if sheet := readSheet("xl/worksheets/sheet4.xml"); !strings.Contains(sheet, "cash") || !strings.Contains(sheet, "IDR") {
+		t.Fatalf("XLSX account balance sheet missing account/currency rows: %s", sheet)
 	}
 	otherExportRequest := httptest.NewRequest(http.MethodGet, path+"/export.xlsx", nil)
 	otherExportRequest.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-cashbook-read-integration-session"})
