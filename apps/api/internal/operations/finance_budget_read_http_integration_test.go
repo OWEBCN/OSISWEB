@@ -160,6 +160,16 @@ func TestBudgetReadEndpointsEnforceExactPeriodAssignment(t *testing.T){
 		if invalid.Code!=http.StatusBadRequest{t.Fatalf("invalid budget pagination %q status=%d body=%s, want 400",invalidPath,invalid.Code,invalid.Body.String())}
 	}
 
+	for _, duplicatePath := range []string{
+		basePath+"/budgets?limit=10&limit=20",
+		basePath+"/budgets?offset=1&offset=2",
+	} {
+		invalid := call(ownerID, true, http.MethodGet, duplicatePath)
+		if invalid.Code != http.StatusBadRequest {
+			t.Fatalf("duplicate budget pagination %q status=%d body=%s, want 400", duplicatePath, invalid.Code, invalid.Body.String())
+		}
+	}
+
 	revisionIDs:=make(map[string]bool)
 	revisionTotal:=0
 	for offset:=0;offset<=200;offset+=100{
