@@ -278,15 +278,18 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 		}
 	drained:
 		if err := db.QueryRowContext(ctx, `
-			SELECT COUNT(*)
-			FROM pg_stat_activity waiting
-			WHERE waiting.state='active' AND waiting.wait_event_type='Lock'
-			  AND EXISTS (
-				SELECT 1
-				FROM unnest(pg_blocking_pids(waiting.pid)) AS blocker(pid)
-				JOIN pg_stat_activity closer_activity ON closer_activity.pid=blocker.pid
-				WHERE closer_activity.application_name='oweb-evidence-close-race-test'
-			  )
+			WITH RECURSIVE blocking_chain(waiter_pid, blocker_pid) AS (
+				SELECT waiting.pid, unnest(pg_blocking_pids(waiting.pid))
+				FROM pg_stat_activity waiting
+				WHERE waiting.state='active' AND waiting.wait_event_type='Lock'
+				UNION
+				SELECT chain.waiter_pid, unnest(pg_blocking_pids(chain.blocker_pid))
+				FROM blocking_chain chain
+			)
+			SELECT COUNT(DISTINCT chain.waiter_pid)
+			FROM blocking_chain chain
+			JOIN pg_stat_activity closer_activity ON closer_activity.pid=chain.blocker_pid
+			WHERE closer_activity.application_name='oweb-evidence-close-race-test'
 		`).Scan(&waitingWriters); err != nil {
 			t.Fatalf("inspect evidence close-race lock waits: %v", err)
 		}
