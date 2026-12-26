@@ -2184,3 +2184,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Added a gate-by-gate acceptance matrix separating ledger-derived account balances and report snapshots from formal financial reconciliation, adjustment journals, close certification, custody handover, post-close correction, and evidence lifecycle controls.
 - The matrix is a requirements clarification only; it does not mark any Finance closeout gate complete or change backlog acceptance counts.
 - No account-code catalog, rounding/currency rule, dues default, Midtrans integration, storage provider, or production scanner deployment is assumed. Each gate still requires implementation and verifiable tests/operational evidence.
+
+
+## 26 Desember 2026 — PR #698–#699: atomicity audit transaksi Cashbook
+
+- PR #698 memverifikasi bahwa kegagalan pencatatan audit pada proses reversal menghasilkan respons gagal tanpa mengubah pemasukan asal, membuat ledger reversal, atau meninggalkan event/audit parsial. PR merged pada commit `de79c7fbe7c627bdfa24a64517b6e5c4adba04b6`.
+- PR #699 memverifikasi atomicity pencatatan pemasukan: kegagalan audit tidak boleh meninggalkan ledger, event, atau audit parsial. Setelah rebase ke main terbaru, exact-head `867b03258f60d29c9f58cc0d098d4133baf678b1` lulus Web, Go API/database, dan Browser E2E. PR merged pada commit `cba7ff2de40e371f3c3713964e443ed1b9285d90`.
+- Kedua perubahan menambah integration coverage untuk memastikan transaksi bisnis dan audit tidak terpisah saat audit gagal. Tidak ada perubahan kebijakan akuntansi, role/permission, skema produksi, ataupun konfigurasi infrastruktur.
+- Backlog evidence tally dan status milestone tidak dinaikkan oleh PR pengujian ini. Finance closeout/handover, balanced adjustment journals, bank/cash reconciliation, configurable dues workflow, evidence retention/hold/destruction, serta M2.5–M5 tetap belum selesai dan memerlukan implementasi serta bukti penerimaan tersendiri.
