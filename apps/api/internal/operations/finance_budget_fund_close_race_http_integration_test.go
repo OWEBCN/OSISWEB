@@ -1,0 +1,307 @@
+package operations
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
+)
+
+func waitForPeriodCloseToWinHTTPMutation(
+	t *testing.T,
+	ctx context.Context,
+	db *sql.DB,
+	periodID string,
+	mutate func(),
+) *httptest.ResponseRecorder {
+	t.Helper()
+
+	closer, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin period close transaction: %v", err)
+	}
+	defer func() { _ = closer.Rollback() }()
+
+	var status string
+	if err := closer.QueryRowContext(ctx, `
+		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
+	`, periodID).Scan(&status); err != nil {
+		t.Fatalf("lock period before archival: %v", err)
+	}
+	if status != "draft" {
+		t.Fatalf("period status=%q, want draft fixture", status)
+	}
+
+	response := make(chan *httptest.ResponseRecorder, 1)
+	go func() { response <- mutateRecorder(mutate) }()
+
+	deadline := time.Now().Add(3 * time.Second)
+	waiting := false
+	for time.Now().Before(deadline) {
+		var isWaiting bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM pg_stat_activity
+				WHERE pid <> pg_backend_pid()
+				  AND datname = current_database()
+				  AND wait_event_type = 'Lock'
+				  AND query ILIKE '%organization.periods%'
+				  AND query ILIKE '%FOR UPDATE%'
+			)
+		`).Scan(&isWaiting); err != nil {
+			t.Fatalf("inspect period-lock wait: %v", err)
+		}
+		if isWaiting {
+			waiting = true
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !waiting {
+		t.Fatal("HTTP mutation did not wait for the authoritative period row lock")
+	}
+
+	if err := archivePeriodFixtureTx(ctx, closer, periodID); err != nil {
+		t.Fatalf("archive period while holding close-race lock: %v", err)
+	}
+	if err := closer.Commit(); err != nil {
+		t.Fatalf("commit period close: %v", err)
+	}
+
+	select {
+	case result := <-response:
+		return result
+	case <-time.After(3 * time.Second):
+		t.Fatal("HTTP mutation did not resume after period closure")
+		return nil
+	}
+}
+
+func mutateRecorder(mutate func()) *httptest.ResponseRecorder {
+	recorder := httptest.NewRecorder()
+	mutateWithRecorder(mutate, recorder)
+	return recorder
+}
+
+var closeRaceRecorder *httptest.ResponseRecorder
+
+func mutateWithRecorder(mutate func(), recorder *httptest.ResponseRecorder) {
+	closeRaceRecorder = recorder
+	mutate()
+	closeRaceRecorder = nil
+}
+
+func TestBudgetPlanHTTPCreateWaitsForPeriodCloseAndIsRejected(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	db.SetMaxOpenConns(6)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var actorID, roleID, permissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO identity.users(username,password_hash,status)
+		VALUES($1,'integration-test-only-placeholder','active')
+		RETURNING id::text
+	`, "budget_close_race_"+suffix).Scan(&actorID); err != nil {
+		t.Fatalf("create budget close-race actor: %v", err)
+	}
+	periodID := createPeriodLockFixture(t, db, "draft")
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Budget close-race integration role')
+		RETURNING id::text
+	`, "budget_close_race_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create budget close-race role: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text FROM access.permissions WHERE permission_code='finance.budget.manage'
+	`).Scan(&permissionID); err != nil {
+		t.Fatalf("resolve finance.budget.manage: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+	`, roleID, permissionID); err != nil {
+		t.Fatalf("grant test-only budget manage permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+	`, actorID, roleID, periodID); err != nil {
+		t.Fatalf("assign test-only budget manage permission: %v", err)
+	}
+
+	handler, err := NewHandler(
+		db,
+		budgetReadIntegrationSession{userID: actorID},
+		authz.NewService(db),
+		func(next http.Handler) http.Handler { return next },
+	)
+	if err != nil {
+		t.Fatalf("create budget handler: %v", err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	planKey := "must-not-create-after-close-" + suffix
+	body := `{"scope_type":"organization","plan_key":"` + planKey + `","title":"Must not create after close","description":"close-wins test","currency_code":"IDR"}`
+	result := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func() {
+		request := httptest.NewRequest(http.MethodPost,
+			"/api/v1/operations/periods/"+periodID+"/budgets",
+			strings.NewReader(body)).WithContext(ctx)
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-budget-read-integration-session"})
+		mux.ServeHTTP(closeRaceRecorder, request)
+	})
+	if result.Code != http.StatusConflict {
+		t.Fatalf("budget create after close status=%d body=%s, want 409", result.Code, result.Body.String())
+	}
+
+	var plans, revisions, events, audits int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.budget_plans WHERE period_id=$1::uuid AND plan_key=$2`, periodID, planKey).Scan(&plans); err != nil {
+		t.Fatalf("count budget plans after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.budget_revisions WHERE period_id=$1::uuid AND budget_plan_id IN (SELECT id FROM finance.budget_plans WHERE plan_key=$2)`, periodID, planKey).Scan(&revisions); err != nil {
+		t.Fatalf("count budget revisions after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.budget_events WHERE period_id=$1::uuid AND event_type='created' AND actor_user_id=$2::uuid`, periodID, actorID).Scan(&events); err != nil {
+		t.Fatalf("count budget events after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.budget.created'`, actorID).Scan(&audits); err != nil {
+		t.Fatalf("count budget audit events after close race: %v", err)
+	}
+	if plans != 0 || revisions != 0 || events != 0 || audits != 0 {
+		t.Fatalf("budget close lost to writer: plans/revisions/events/audits=%d/%d/%d/%d, want all zero", plans, revisions, events, audits)
+	}
+}
+
+func TestFundRequestHTTPCreateWaitsForPeriodCloseAndIsRejected(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	db.SetMaxOpenConns(6)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var actorID, roleID, permissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO identity.users(username,password_hash,status)
+		VALUES($1,'integration-test-only-placeholder','active')
+		RETURNING id::text
+	`, "fund_request_close_race_"+suffix).Scan(&actorID); err != nil {
+		t.Fatalf("create Fund Request close-race actor: %v", err)
+	}
+	periodID := createPeriodLockFixture(t, db, "draft")
+
+	var planID, revisionID, lineID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.budget_plans(period_id,scope_type,plan_key,title,created_by)
+		VALUES($1::uuid,'organization',$2,'Fund Request close-race budget',$3::uuid)
+		RETURNING id::text
+	`, periodID, "fund_request_close_race_"+suffix, actorID).Scan(&planID); err != nil {
+		t.Fatalf("create approved budget plan fixture: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.budget_revisions(budget_plan_id,period_id,revision_number,currency_code,created_by)
+		VALUES($1::uuid,$2::uuid,1,'IDR',$3::uuid)
+		RETURNING id::text
+	`, planID, periodID, actorID).Scan(&revisionID); err != nil {
+		t.Fatalf("create approved budget revision fixture: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.budget_lines(budget_revision_id,budget_plan_id,period_id,line_key,category_code,description,planned_amount)
+		VALUES($1::uuid,$2::uuid,$3::uuid,'close-race-line','facility','Close-race test line',250000)
+		RETURNING id::text
+	`, revisionID, planID, periodID).Scan(&lineID); err != nil {
+		t.Fatalf("create approved budget line fixture: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE finance.budget_revisions
+		SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, revisionID, actorID); err != nil {
+		t.Fatalf("submit approved budget fixture: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE finance.budget_revisions SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, revisionID, actorID); err != nil {
+		t.Fatalf("review approved budget fixture: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE finance.budget_revisions
+		SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, revisionID, actorID); err != nil {
+		t.Fatalf("approve budget fixture: %v", err)
+	}
+
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Fund Request close-race integration role')
+		RETURNING id::text
+	`, "fund_request_close_race_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create Fund Request close-race role: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text FROM access.permissions WHERE permission_code='finance.fund_request.create'
+	`).Scan(&permissionID); err != nil {
+		t.Fatalf("resolve finance.fund_request.create: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+	`, roleID, permissionID); err != nil {
+		t.Fatalf("grant test-only Fund Request create permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+	`, actorID, roleID, periodID); err != nil {
+		t.Fatalf("assign test-only Fund Request create permission: %v", err)
+	}
+
+	handler, err := NewHandler(
+		db,
+		fundRequestReadIntegrationSession{userID: actorID},
+		authz.NewService(db),
+		func(next http.Handler) http.Handler { return next },
+	)
+	if err != nil {
+		t.Fatalf("create Fund Request handler: %v", err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	purpose := "Must not create after close " + suffix
+	body := `{"budget_revision_id":"` + revisionID + `","budget_line_id":"` + lineID + `","purpose":"` + purpose + `","category_code":"facility","requested_amount":"2500"}`
+	result := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func() {
+		request := httptest.NewRequest(http.MethodPost,
+			"/api/v1/operations/periods/"+periodID+"/fund-requests",
+			strings.NewReader(body)).WithContext(ctx)
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-fund-request-read-integration-session"})
+		mux.ServeHTTP(closeRaceRecorder, request)
+	})
+	if result.Code != http.StatusConflict {
+		t.Fatalf("Fund Request create after close status=%d body=%s, want 409", result.Code, result.Body.String())
+	}
+
+	var requests, events, audits int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.fund_requests WHERE period_id=$1::uuid AND purpose=$2`, periodID, purpose).Scan(&requests); err != nil {
+		t.Fatalf("count Fund Requests after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.fund_request_events WHERE period_id=$1::uuid AND actor_user_id=$2::uuid AND event_type='created'`, periodID, actorID).Scan(&events); err != nil {
+		t.Fatalf("count Fund Request events after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.fund_request.created'`, actorID).Scan(&audits); err != nil {
+		t.Fatalf("count Fund Request audit events after close race: %v", err)
+	}
+	if requests != 0 || events != 0 || audits != 0 {
+		t.Fatalf("period close lost to Fund Request writer: requests/events/audits=%d/%d/%d, want all zero", requests, events, audits)
+	}
+}
