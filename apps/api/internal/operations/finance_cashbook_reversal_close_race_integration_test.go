@@ -13,7 +13,7 @@ import (
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
 
-func TestCashbookReversalWaitsForPeriodCloseAndIsRejected(t *testing.T) {
+func TestCashbookReversalCloseRaceLeavesNoEventSideEffects(t *testing.T) {
 	db := openPeriodLockIntegrationDB(t)
 	db.SetMaxOpenConns(5)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
