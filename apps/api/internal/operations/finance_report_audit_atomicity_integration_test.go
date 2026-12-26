@@ -20,12 +20,15 @@ func TestFinanceReportAuditFailuresRollBackPreparationVersionAndTransition(t *te
 	defer cancel()
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 
-	var actorID string
+	var actorID, reviewerID, pembinaID string
 	if err := db.QueryRowContext(ctx, `
 		INSERT INTO identity.users(username,password_hash,status)
 		VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text
 	`, "finance_report_audit_atomicity_"+suffix).Scan(&actorID); err != nil {
 		t.Fatalf("create report actor: %v", err)
+	}
+	for _, item := range []struct { username string; target *string }{{"finance_report_audit_reviewer_"+suffix, &reviewerID}, {"finance_report_audit_pembina_"+suffix, &pembinaID}} {
+		if err := db.QueryRowContext(ctx, `INSERT INTO identity.users(username,password_hash,status) VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text`, item.username).Scan(item.target); err != nil { t.Fatalf("create report workflow actor: %v", err) }
 	}
 	periodID := createPeriodLockFixture(t, db, "draft")
 
@@ -45,29 +48,19 @@ func TestFinanceReportAuditFailuresRollBackPreparationVersionAndTransition(t *te
 			t.Fatalf("grant test-only %s permission: %v", code, err)
 		}
 	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
-		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
-	`, actorID, roleID, periodID); err != nil {
-		t.Fatalf("assign report permissions: %v", err)
+	for _, userID := range []string{actorID, reviewerID, pembinaID} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id) VALUES($1::uuid,$2::uuid,'period',$3::uuid)`, userID, roleID, periodID); err != nil { t.Fatalf("assign report permissions: %v", err) }
 	}
-
-	handler, err := NewHandler(db, cashbookReadIntegrationSession{userID: actorID},
-		authz.NewService(db), func(next http.Handler) http.Handler { return next })
-	if err != nil {
-		t.Fatalf("create operations handler: %v", err)
-	}
-	mux := http.NewServeMux()
-	handler.Register(mux)
 	base := "/api/v1/operations/periods/" + periodID + "/finance-reports"
-	call := func(method, path, payload string) *httptest.ResponseRecorder {
+	callAs := func(userID, method, path, payload string) *httptest.ResponseRecorder {
 		t.Helper()
+		handler, err := NewHandler(db, cashbookReadIntegrationSession{userID: userID}, authz.NewService(db), func(next http.Handler) http.Handler { return next })
+		if err != nil { t.Fatalf("create operations handler: %v", err) }
+		mux := http.NewServeMux(); handler.Register(mux)
 		req := httptest.NewRequest(method, path, strings.NewReader(payload)).WithContext(ctx)
 		req.Header.Set("Content-Type", "application/json")
 		req.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-cashbook-read-integration-session"})
-		res := httptest.NewRecorder()
-		mux.ServeHTTP(res, req)
-		return res
+		res := httptest.NewRecorder(); mux.ServeHTTP(res, req); return res
 	}
 	installAuditFailure := func(action string) {
 		t.Helper()
@@ -101,7 +94,7 @@ func TestFinanceReportAuditFailuresRollBackPreparationVersionAndTransition(t *te
 	// A failed mandatory preparation audit must not leave a report identity,
 	// version, generated report event, or audit row behind.
 	installAuditFailure("finance.report.prepared")
-	preparedFailure := call(http.MethodPost, base, `{"report_key":"audit-atomicity","title":"Audit atomicity","change_reason":"Initial preparation"}`)
+	preparedFailure := callAs(actorID, http.MethodPost, base, `{"report_key":"audit-atomicity","title":"Audit atomicity","change_reason":"Initial preparation"}`)
 	if preparedFailure.Code != http.StatusServiceUnavailable {
 		t.Fatalf("prepare with failed audit status=%d body=%s, want 503", preparedFailure.Code, preparedFailure.Body.String())
 	}
@@ -138,7 +131,7 @@ func TestFinanceReportAuditFailuresRollBackPreparationVersionAndTransition(t *te
 	// A failed version-creation audit must roll back both the new version and
 	// its trigger-generated immutable report event.
 	installAuditFailure("finance.report.version_created")
-	versionFailure := call(http.MethodPost, base+"/"+prepared.ReportID+"/versions", `{"change_reason":"New snapshot version"}`)
+	versionFailure := callAs(actorID, http.MethodPost, base+"/"+prepared.ReportID+"/versions", `{"change_reason":"New snapshot version"}`)
 	if versionFailure.Code != http.StatusServiceUnavailable {
 		t.Fatalf("create version with failed audit status=%d body=%s, want 503", versionFailure.Code, versionFailure.Body.String())
 	}
@@ -155,7 +148,7 @@ func TestFinanceReportAuditFailuresRollBackPreparationVersionAndTransition(t *te
 
 	// A failed submit audit must roll back the state transition and event.
 	installAuditFailure("finance.report.submitted")
-	submitFailure := call(http.MethodPost, base+"/versions/"+prepared.VersionID+"/submit", `{"reason":"Submit snapshot"}`)
+	submitFailure := callAs(actorID, http.MethodPost, base+"/versions/"+prepared.VersionID+"/submit", `{"reason":"Submit snapshot"}`)
 	if submitFailure.Code != http.StatusServiceUnavailable {
 		t.Fatalf("submit with failed audit status=%d body=%s, want 503", submitFailure.Code, submitFailure.Body.String())
 	}
