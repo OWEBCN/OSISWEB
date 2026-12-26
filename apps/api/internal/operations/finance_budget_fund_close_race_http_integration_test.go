@@ -659,3 +659,215 @@ func TestFundRequestDisbursementHTTPWaitsForPeriodCloseAndIsRejected(t *testing.
 		t.Fatalf("period close lost to disbursement: status/ledger/cashbook-events/request-events/audits=%s/%d/%d/%d/%d, want verified and all zero", requestStatus, ledgerRows, cashbookEvents, disbursementEvents, audits)
 	}
 }
+
+
+func TestBudgetLineMutationHTTPWaitsForPeriodCloseAndIsRejected(t *testing.T) {
+	cases := []struct {
+		name, method, lineKey, body, eventType, auditAction string
+	}{
+		{
+			name: "create", method: http.MethodPost, lineKey: "must-not-create-after-close",
+			body: `{"line_key":"must-not-create-after-close","category_code":"facility","description":"Must not create after close","planned_amount":"500","sort_order":2}`,
+			eventType: "line_added", auditAction: "finance.budget.line_created",
+		},
+		{
+			name: "update", method: http.MethodPut, lineKey: "line-a",
+			body: `{"line_key":"must-not-update-after-close","category_code":"facility","description":"Must not update after close","planned_amount":"500","sort_order":2}`,
+			eventType: "line_updated", auditAction: "finance.budget.line_updated",
+		},
+		{
+			name: "delete", method: http.MethodDelete, lineKey: "line-a",
+			eventType: "line_removed", auditAction: "finance.budget.line_removed",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := openPeriodLockIntegrationDB(t)
+			db.SetMaxOpenConns(6)
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+
+			suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+			var actorID, roleID, permissionID string
+			if err := db.QueryRowContext(ctx, `
+				INSERT INTO identity.users(username,password_hash,status)
+				VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text
+			`, "budget_line_close_race_"+tc.name+"_"+suffix).Scan(&actorID); err != nil {
+				t.Fatalf("create Budget line close-race actor: %v", err)
+			}
+			periodID := createPeriodLockFixture(t, db, "draft")
+			_, revisionID, lineID := createBudgetReadFixture(t, db, periodID, actorID, suffix, "line-"+tc.name)
+
+			if err := db.QueryRowContext(ctx, `
+				INSERT INTO access.roles(role_code,name)
+				VALUES($1,'Budget line close-race integration role') RETURNING id::text
+			`, "budget_line_close_race_"+tc.name+"_"+suffix).Scan(&roleID); err != nil {
+				t.Fatalf("create Budget line close-race role: %v", err)
+			}
+			if err := db.QueryRowContext(ctx, `
+				SELECT id::text FROM access.permissions WHERE permission_code='finance.budget.manage'
+			`).Scan(&permissionID); err != nil {
+				t.Fatalf("resolve finance.budget.manage: %v", err)
+			}
+			if _, err := db.ExecContext(ctx, `
+				INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+			`, roleID, permissionID); err != nil {
+				t.Fatalf("grant test-only Budget line permission: %v", err)
+			}
+			if _, err := db.ExecContext(ctx, `
+				INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+				VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+			`, actorID, roleID, periodID); err != nil {
+				t.Fatalf("assign test-only Budget line permission: %v", err)
+			}
+
+			handler, err := NewHandler(db, budgetReadIntegrationSession{userID: actorID},
+				authz.NewService(db), func(next http.Handler) http.Handler { return next })
+			if err != nil {
+				t.Fatalf("create Budget line handler: %v", err)
+			}
+			mux := http.NewServeMux()
+			handler.Register(mux)
+
+			requestPath := "/api/v1/operations/periods/" + periodID +
+				"/budget-revisions/" + revisionID + "/lines"
+			if tc.method != http.MethodPost {
+				requestPath += "/" + lineID
+			}
+			response := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func(recorder *httptest.ResponseRecorder) {
+				request := httptest.NewRequest(tc.method, requestPath, strings.NewReader(tc.body)).WithContext(ctx)
+				request.Header.Set("Content-Type", "application/json")
+				request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-budget-read-integration-session"})
+				mux.ServeHTTP(recorder, request)
+			})
+			if response.Code != http.StatusConflict {
+				t.Fatalf("Budget line %s after close status=%d body=%s, want 409", tc.name, response.Code, response.Body.String())
+			}
+
+			var lineCount, targetLineCount, eventCount, auditCount int
+			if err := db.QueryRowContext(ctx, `
+				SELECT COUNT(*) FROM finance.budget_lines WHERE budget_revision_id=$1::uuid
+			`, revisionID).Scan(&lineCount); err != nil {
+				t.Fatalf("count Budget lines after close race: %v", err)
+			}
+			if err := db.QueryRowContext(ctx, `
+				SELECT COUNT(*) FROM finance.budget_lines
+				WHERE budget_revision_id=$1::uuid AND line_key=$2
+			`, revisionID, tc.lineKey).Scan(&targetLineCount); err != nil {
+				t.Fatalf("count target Budget line after close race: %v", err)
+			}
+			if err := db.QueryRowContext(ctx, `
+				SELECT COUNT(*) FROM finance.budget_events
+				WHERE budget_revision_id=$1::uuid AND event_type=$2
+			`, revisionID, tc.eventType).Scan(&eventCount); err != nil {
+				t.Fatalf("count Budget line event after close race: %v", err)
+			}
+			if err := db.QueryRowContext(ctx, `
+				SELECT COUNT(*) FROM audit.events
+				WHERE actor_user_id=$1::uuid AND action=$2
+			`, actorID, tc.auditAction).Scan(&auditCount); err != nil {
+				t.Fatalf("count Budget line audit after close race: %v", err)
+			}
+			if lineCount != 1 || eventCount != 0 || auditCount != 0 {
+				t.Fatalf("Budget line %s close race left lines/events/audits=%d/%d/%d; want 1/0/0",
+					tc.name, lineCount, eventCount, auditCount)
+			}
+			if tc.method == http.MethodPost && targetLineCount != 0 {
+				t.Fatalf("Budget line create survived close race: target count=%d, want 0", targetLineCount)
+			}
+			if tc.method == http.MethodPut && targetLineCount != 1 {
+				t.Fatalf("Budget line update changed original key: count=%d, want 1", targetLineCount)
+			}
+			if tc.method == http.MethodDelete && targetLineCount != 1 {
+				t.Fatalf("Budget line delete removed original row: count=%d, want 1", targetLineCount)
+			}
+		})
+	}
+}
+
+func TestBudgetRevisionSubmitHTTPWaitsForPeriodCloseAndIsRejected(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	db.SetMaxOpenConns(6)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var actorID, roleID, permissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO identity.users(username,password_hash,status)
+		VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text
+	`, "budget_submit_close_race_"+suffix).Scan(&actorID); err != nil {
+		t.Fatalf("create Budget submit close-race actor: %v", err)
+	}
+	periodID := createPeriodLockFixture(t, db, "draft")
+	_, revisionID, _ := createBudgetReadFixture(t, db, periodID, actorID, suffix, "submit")
+
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Budget submit close-race integration role') RETURNING id::text
+	`, "budget_submit_close_race_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create Budget submit close-race role: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text FROM access.permissions WHERE permission_code='finance.budget.manage'
+	`).Scan(&permissionID); err != nil {
+		t.Fatalf("resolve finance.budget.manage: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+	`, roleID, permissionID); err != nil {
+		t.Fatalf("grant test-only Budget submit permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+	`, actorID, roleID, periodID); err != nil {
+		t.Fatalf("assign test-only Budget submit permission: %v", err)
+	}
+
+	handler, err := NewHandler(db, budgetReadIntegrationSession{userID: actorID},
+		authz.NewService(db), func(next http.Handler) http.Handler { return next })
+	if err != nil {
+		t.Fatalf("create Budget submit handler: %v", err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	response := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func(recorder *httptest.ResponseRecorder) {
+		request := httptest.NewRequest(http.MethodPost,
+			"/api/v1/operations/periods/"+periodID+"/budget-revisions/"+revisionID+"/submit",
+			strings.NewReader("")).WithContext(ctx)
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-budget-read-integration-session"})
+		mux.ServeHTTP(recorder, request)
+	})
+	if response.Code != http.StatusConflict {
+		t.Fatalf("Budget revision submit after close status=%d body=%s, want 409", response.Code, response.Body.String())
+	}
+
+	var status string
+	if err := db.QueryRowContext(ctx, `
+		SELECT status FROM finance.budget_revisions WHERE id=$1::uuid AND period_id=$2::uuid
+	`, revisionID, periodID).Scan(&status); err != nil {
+		t.Fatalf("read Budget revision after close race: %v", err)
+	}
+	if status != "draft" {
+		t.Fatalf("Budget revision status after close race=%q, want draft", status)
+	}
+	var submittedEvents, auditEvents int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.budget_events
+		WHERE budget_revision_id=$1::uuid AND event_type='submitted'
+	`, revisionID).Scan(&submittedEvents); err != nil {
+		t.Fatalf("count Budget submit events after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.budget.submitted'
+	`, actorID).Scan(&auditEvents); err != nil {
+		t.Fatalf("count Budget submit audit after close race: %v", err)
+	}
+	if submittedEvents != 0 || auditEvents != 0 {
+		t.Fatalf("Budget submit close race left events/audits=%d/%d; want 0/0", submittedEvents, auditEvents)
+	}
+}
