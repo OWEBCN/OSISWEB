@@ -436,8 +436,8 @@ func TestCashbookAdjustmentPostingSerializesWithPeriodArchival(t *testing.T) {
 
 	select {
 	case response := <-responseResult:
-		if response.Code != http.StatusConflict && response.Code != http.StatusServiceUnavailable {
-			t.Fatalf("adjustment after archival won lock race status=%d body=%s; want fail-closed 409 or serialization 503", response.Code, response.Body.String())
+		if response.Code != http.StatusConflict {
+			t.Fatalf("adjustment after archival won lock race status=%d body=%s; want HTTP 409 Conflict", response.Code, response.Body.String())
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("cashbook adjustment endpoint did not resume after archival committed")
