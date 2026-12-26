@@ -2172,8 +2172,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #684 masih menunggu seluruh pemeriksaan exact-head. Merge ditahan sampai Web, Go API/database, dan Browser E2E pada head terbaru lulus.
 
 
-## 26 Desember 2026 — Cashbook report account-balance UI and CSV follow-up
+## 26 Desember 2026 — PR #689 merged; Cashbook API account balances
 
-- Follow-up PR #692 adds a dedicated account/currency net-balance table to the Cashbook report workspace and includes the same rows in its CSV export.
-- Currency and account filters apply to account balances; the direction filter deliberately does not, because net balance includes both inflows and outflows. Exact amounts remain decimal strings and are formatted with BigInt, not floating-point arithmetic.
-- The display is ledger-derived and does not claim bank-statement reconciliation or cross-currency netting. PR #692 requires exact-head Web, Go API/database, and Browser E2E validation before merge.
+- PR #689 merged as `592baf773260a254a35dcc28908591d37c9c01be` after exact-head workflow run `51942795217` passed all three required checks: Web checks, Go API/database, and Browser E2E with PostgreSQL.
+- The period Cashbook report API now includes `balance_by_account_currency`, grouped by exact account code and currency with signed net balance and transaction count. It uses the same repeatable-read snapshot and optional UTC date range as the other report dimensions.
+- PostgreSQL integration coverage keeps IDR cash, IDR bank, USD cash, and XTS vault balances separate, verifies signed reversal-aware amounts and exact large aggregates, and checks period isolation.
+- This remains a ledger-derived balance view, not bank-statement reconciliation. It adds no account-code defaults, cross-currency netting, bank integration, schema migration, or permission changes.
+- PR #690 was stacked on #689 and is being rebased to this merged mainline before its own exact-head CI and merge decision. The XLSX worksheet is not considered delivered until that validation completes.
