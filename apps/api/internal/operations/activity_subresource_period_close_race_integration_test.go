@@ -67,9 +67,7 @@ func TestActivityNeedAndRundownCreationWaitForPeriodClose(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create operations handler: %v", err)
 	}
-	guard := authz.RequirePermission(sessions, authz.NewService(db), "activity.manage", func(*http.Request) (authz.Scope, error) {
-		return authz.Scope{Type: authz.ScopeProject, ProjectID: projectID}, nil
-	})
+	guard := authz.RequirePermission(sessions, handler.authorization, "activity.manage", handler.projectScope)
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/activities/{activityID}/needs", guard(http.HandlerFunc(handler.createActivityNeed)))
 	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/activities/{activityID}/rundown", guard(http.HandlerFunc(handler.createActivityRundown)))
