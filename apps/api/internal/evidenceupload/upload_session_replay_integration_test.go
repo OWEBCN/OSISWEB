@@ -296,34 +296,34 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 		}
 	}
 
-\tvar raceState string
-\tvar raceUploadedAt sql.NullTime
-\tif err := db.QueryRowContext(ctx, "SELECT state,uploaded_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", raceSessionID).Scan(&raceState, &raceUploadedAt); err != nil {
-\t\tt.Fatalf("read close-race upload session: %v", err)
-\t}
-\tif raceState != "created" || raceUploadedAt.Valid {
-\t\tt.Fatalf("close-losing confirmation changed session: state=%q uploaded_at=%v", raceState, raceUploadedAt)
-\t}
-\tvar finalState string
-\tvar finalToken sql.NullString
-\tvar finalLeaseUntil, finalStartedAt sql.NullTime
-\tif err := db.QueryRowContext(ctx, "SELECT state,finalization_token::text,finalization_lease_until,finalization_started_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", uploadSessionID).Scan(&finalState, &finalToken, &finalLeaseUntil, &finalStartedAt); err != nil {
-\t\tt.Fatalf("read close-race finalization session: %v", err)
-\t}
-\tif finalState != "uploaded" || finalToken.Valid || finalLeaseUntil.Valid || finalStartedAt.Valid {
-\t\tt.Fatalf("close-losing finalization acquired a lease: state=%q token=%v lease_until=%v started_at=%v", finalState, finalToken, finalLeaseUntil, finalStartedAt)
-\t}
-\tvar raceSuccessAudits, finalizationStartAudits int
-\tif err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.uploaded' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, raceSessionID).Scan(&raceSuccessAudits); err != nil {
-\t\tt.Fatalf("count close-race confirmation audit: %v", err)
-\t}
-\tif raceSuccessAudits != 0 {
-\t\tt.Fatalf("close-losing confirmation wrote %d success audit events, want 0", raceSuccessAudits)
-\t}
-\tif err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.finalization.started' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, uploadSessionID).Scan(&finalizationStartAudits); err != nil {
-\t\tt.Fatalf("count close-race finalization audit: %v", err)
-\t}
-\tif finalizationStartAudits != 0 {
-\t\tt.Fatalf("close-losing finalization wrote %d lease-start audit events, want 0", finalizationStartAudits)
-\t}
+	var raceState string
+	var raceUploadedAt sql.NullTime
+	if err := db.QueryRowContext(ctx, "SELECT state,uploaded_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", raceSessionID).Scan(&raceState, &raceUploadedAt); err != nil {
+		t.Fatalf("read close-race upload session: %v", err)
+	}
+	if raceState != "created" || raceUploadedAt.Valid {
+		t.Fatalf("close-losing confirmation changed session: state=%q uploaded_at=%v", raceState, raceUploadedAt)
+	}
+	var finalState string
+	var finalToken sql.NullString
+	var finalLeaseUntil, finalStartedAt sql.NullTime
+	if err := db.QueryRowContext(ctx, "SELECT state,finalization_token::text,finalization_lease_until,finalization_started_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", uploadSessionID).Scan(&finalState, &finalToken, &finalLeaseUntil, &finalStartedAt); err != nil {
+		t.Fatalf("read close-race finalization session: %v", err)
+	}
+	if finalState != "uploaded" || finalToken.Valid || finalLeaseUntil.Valid || finalStartedAt.Valid {
+		t.Fatalf("close-losing finalization acquired a lease: state=%q token=%v lease_until=%v started_at=%v", finalState, finalToken, finalLeaseUntil, finalStartedAt)
+	}
+	var raceSuccessAudits, finalizationStartAudits int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.uploaded' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, raceSessionID).Scan(&raceSuccessAudits); err != nil {
+		t.Fatalf("count close-race confirmation audit: %v", err)
+	}
+	if raceSuccessAudits != 0 {
+		t.Fatalf("close-losing confirmation wrote %d success audit events, want 0", raceSuccessAudits)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.finalization.started' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, uploadSessionID).Scan(&finalizationStartAudits); err != nil {
+		t.Fatalf("count close-race finalization audit: %v", err)
+	}
+	if finalizationStartAudits != 0 {
+		t.Fatalf("close-losing finalization wrote %d lease-start audit events, want 0", finalizationStartAudits)
+	}
 }
