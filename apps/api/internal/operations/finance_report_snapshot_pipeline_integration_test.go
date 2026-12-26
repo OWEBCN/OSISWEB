@@ -99,6 +99,15 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 		`, evidenceID, requestID, periodID, label+".pdf", creator); err != nil {
 			t.Fatalf("create pending evidence version %s: %v", label, err)
 		}
+		// A second historical version must not make this one evidence item count twice.
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO finance.fund_request_evidence_versions(
+				evidence_id,fund_request_id,period_id,version_number,storage_object_id,
+				original_file_name,media_type,byte_size,checksum_sha256,uploaded_by
+			) VALUES($1::uuid,$2::uuid,$3::uuid,2,gen_random_uuid(),$4,'application/pdf',1234,repeat('b',64),$5::uuid)
+		`, evidenceID, requestID, periodID, label+"-v2.pdf", creator); err != nil {
+			t.Fatalf("create second pending evidence version %s: %v", label, err)
+		}
 	}
 	// Evidence metadata is only appendable while the Fund Request is editable;
 	// create it before transitioning the request to submitted.
