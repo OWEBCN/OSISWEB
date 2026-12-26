@@ -264,6 +264,14 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		        ON a.currency_code=b.currency_code AND a.category_code=b.category_code
 		    ),'[]'::jsonb)
 		  ),
+		  'ledger_manifest',jsonb_build_object(
+		    'cutoff_at',CURRENT_TIMESTAMP,
+		    'entry_count',(SELECT COUNT(*)::bigint FROM finance.cashbook_transactions WHERE period_id=$1::uuid),
+		    'entry_ids',COALESCE((
+		      SELECT jsonb_agg(t.id::text ORDER BY t.occurred_at,t.transaction_number,t.id)
+		      FROM finance.cashbook_transactions t WHERE t.period_id=$1::uuid
+		    ),'[]'::jsonb)
+		  ),
 		  'omissions',jsonb_build_array('dues_and_member_payment_status_not_implemented','bank_reconciliation_not_implemented')
 		)::text
 	`,periodID).Scan(&data)
