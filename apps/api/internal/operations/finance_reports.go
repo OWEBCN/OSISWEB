@@ -184,6 +184,12 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		    SUM(CASE WHEN direction='in' THEN amount ELSE -amount END)::text AS balance
 		  FROM finance.cashbook_transactions WHERE period_id=$1::uuid
 		  GROUP BY currency_code
+		), account_balances AS (
+		  SELECT currency_code,account_code,
+		    SUM(CASE WHEN direction='in' THEN amount ELSE -amount END)::text AS balance,
+		    COUNT(*)::bigint AS transaction_count
+		  FROM finance.cashbook_transactions WHERE period_id=$1::uuid
+		  GROUP BY currency_code,account_code
 		)
 		SELECT jsonb_build_object(
 		  'schema_version',1,
@@ -193,7 +199,8 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		  'cashbook',jsonb_build_object(
 		    'totals',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY currency_code,direction) FROM totals t),'[]'::jsonb),
 		    'by_account_category',COALESCE((SELECT jsonb_agg(to_jsonb(b) ORDER BY currency_code,direction,account_code,category_code) FROM breakdown b),'[]'::jsonb),
-		    'balance_by_currency',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY currency_code) FROM balances x),'[]'::jsonb)
+		    'balance_by_currency',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY currency_code) FROM balances x),'[]'::jsonb),
+		    'balance_by_account_currency',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY currency_code,account_code) FROM account_balances x),'[]'::jsonb)
 		  ),
 		  'fund_request_pipeline',jsonb_build_object(
 		    'basis','all_fund_requests_grouped_by_status_and_budget_currency',
