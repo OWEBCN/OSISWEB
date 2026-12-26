@@ -759,3 +759,10 @@ These items expand the broad module lanes into concrete role workflows found in 
 
 
 - PR #624 extends the same OWB-241 schema-invariant acceptance unit with migration `00060_reject_archived_period_delete.sql` and PostgreSQL DELETE/TRUNCATE CASCADE rejection tests. Exact-head CI `51845673180` passed 3/3. Recount remains **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**; OWB-243/244/247 and production privilege/worker gates are not promoted by this test.
+
+
+## Backlog evidence note — Operations period-close create routes (26 December 2026)
+
+- PRs #657–#659 add focused PostgreSQL-backed HTTP evidence for Proker creation, activity creation, and concurrent activity-need/rundown creation when period archival wins the authoritative row-lock race. All three are merged and their relevant CI checks passed.
+- These route-specific tests do not satisfy the full OWB-243 writer inventory. Keep OWB-243 UNVERIFIED and do not promote unrelated Operations, Finance, evidence lifecycle, worker, direct-SQL, production privilege, or retention acceptance units.
+- The 600-row evidence tally remains **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. It is not a product completion percentage.

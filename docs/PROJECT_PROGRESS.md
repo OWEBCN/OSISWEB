@@ -2084,3 +2084,14 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - **Batas bukti:** perubahan #655 hanya memperketat assertion pada race test yang telah ada. Ia tidak membuktikan semua writer, terminal evidence lifecycle, workers/direct SQL, external orphan reconciliation, atau production privileges. OWB-243 tetap UNVERIFIED.
 - Post-merge workflow untuk #655 sedang berjalan saat snapshot ini ditulis; exact-head CI sudah lulus, tetapi jangan menyebut post-merge CI lulus sebelum semua job selesai.
 - Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT APPLICABLE. Ini evidence coverage, bukan persentase penyelesaian produk.
+
+
+## 26 Desember 2026 — PR #657–#659: Operations create-route close-wins coverage
+
+- PR #657 merged as `f57e45ceddea64cecf7a4698f905af835febdd55`; post-merge workflow run `51930073428` passed Web, Go API/database, and Browser E2E (3/3). Its exact-head CI was also green before merge. The PostgreSQL-backed real-HTTP test races Proker creation against archival and verifies the losing request returns HTTP 409 without a Proker row or success audit.
+- PR #658 merged as `9ca70521d36cbc2ba176a41356d1f17b1c47e44f`; exact-head CI for head `976b584a504bba5430a33e0db8afd25b5b44099c` passed 3/3 (Web, Go API/database, Browser E2E). It races activity creation against archival, verifies the writer waits on the parent-period lock, then requires 409 and no activity/event/audit side effects. The fixture explicitly uses an approved Proker because activity creation rejects unapproved projects.
+- PR #659 merged as `11bda546ab03cf6a2e6af184161d100af45aa8b6`; exact-head CI for head `74483447400cdcffb71fd5ee463ffc80f3552bca` passed 3/3. It races activity-need and rundown creation concurrently against archival and requires both requests to return 409 with no need/rundown rows, activity events, or success audit. Its fixture also uses an approved Proker.
+- These are targeted create-route tests, not proof of every Operations writer. Activity update, need/rundown update, task, milestone/dependency, issue, committee, document, correspondence, worker/direct-SQL and external-writer paths remain separate inventory items unless independently covered.
+- PR #660 adds issue creation close-wins coverage and is still under CI at the time of this update; do not treat it as merged or verified.
+- Backlog remains 600 items: **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. OWB-243 remains UNVERIFIED; no broad acceptance row is promoted by these narrow tests.
+- Finance closeout/handover, balanced adjustment journals and reconciliation policy, configurable dues workflow, evidence retention/hold/destruction, production privilege/ownership evidence, and M2.5–M5 remain outstanding. This is not MVP completion or release approval.

@@ -171,3 +171,11 @@ The current code and test surface was rechecked after PR #644/#645. Keep the fol
 - PR #654 merged as `74dc65e59386abd92b903626645d8fe68a9a58a0`; exact-head CI `51926163688` passed 3/3. The evidence metadata creation and upload-session creation handlers are raced together against a PostgreSQL period-close transaction. Both wait on the authoritative period lock; when closure commits first, both return 409 and leave no new metadata/session or success audit.
 - PR #655 merged as `981aa7de9d1e85d157a3e5032f9f0ece4f05f8f1`; exact-head CI `51927731988` passed 3/3. Existing Budget Plan, Fund Request, and Cashbook adjustment close-wins tests now reject HTTP 503 as a valid outcome and require HTTP 409 for a serialization/archival conflict. This is a stricter test contract, not evidence for untested writer families.
 - No production database grants, trigger ownership, external worker paths, or storage-provider assumptions are certified by these PRs. OWB-243 and production privilege checks remain open.
+
+
+## Operations close-wins evidence extension — PR #657–#659 (26 December 2026)
+
+- PR #657 merged as `f57e45ceddea64cecf7a4698f905af835febdd55`. The test exercises the authenticated Proker creation route against a concurrent period archive and verifies HTTP 409 with no project or audit side effect. Post-merge CI `51930073428` passed 3/3.
+- PR #658 merged as `9ca70521d36cbc2ba176a41356d1f17b1c47e44f`. The activity creation HTTP route is proven to wait on the authoritative parent-period lock and lose to archival with HTTP 409; no activity/event/audit side effect remains. Exact-head CI passed 3/3.
+- PR #659 merged as `11bda546ab03cf6a2e6af184161d100af45aa8b6`. Activity need and rundown creation HTTP routes are raced concurrently against period closure; both return 409 and leave no child rows/events/audit. Exact-head CI passed 3/3.
+- These additions extend selected Operations create-route evidence only. Do not infer complete period-close safety for all Operations routes, workers, direct SQL, or external systems. PR #660 issue creation coverage is pending CI.
