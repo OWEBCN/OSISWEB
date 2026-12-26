@@ -670,7 +670,7 @@ func TestFundRequestMutationHTTPWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 		{name: "submit", method: http.MethodPost, suffix: "/submit",
 			expectedStatus: "draft", eventType: "submitted", auditAction: "finance.fund_request.submitted"},
 		{name: "cancel", method: http.MethodPost, suffix: "/cancel", body: `{"reason":"Cancellation must not pass a winning period close"}`,
-			permission: "finance.fund_request.create", expectedStatus: "draft", eventType: "cancelled", auditAction: "finance.fund_request.cancelled"},
+			expectedStatus: "draft", eventType: "cancelled", auditAction: "finance.fund_request.cancelled"},
 		{name: "review", method: http.MethodPost, suffix: "/review", body: `{"action":"review","reason":"Review close-wins regression"}`,
 			expectedStatus: "submitted", eventType: "reviewed", auditAction: "finance.fund_request.reviewed"},
 		{name: "decision", method: http.MethodPost, suffix: "/decision", body: `{"decision":"approve","reason":"Decision close-wins regression"}`,
