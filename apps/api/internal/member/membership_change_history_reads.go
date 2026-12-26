@@ -54,12 +54,12 @@ func (h *Handler) membershipChangeHistory(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound)
 		return
 	}
-	limit, err := boundedInt(r.URL.Query().Get("limit"), 100, 1, 100)
+	limit, err := boundedQueryInt(r, "limit", 100, 1, 100)
 	if err != nil {
 		writeError(w, http.StatusBadRequest)
 		return
 	}
-	offset, err := boundedInt(r.URL.Query().Get("offset"), 0, 0, 10000)
+	offset, err := boundedQueryInt(r, "offset", 0, 0, 10000)
 	if err != nil {
 		writeError(w, http.StatusBadRequest)
 		return
