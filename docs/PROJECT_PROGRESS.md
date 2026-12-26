@@ -2126,3 +2126,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - These are targeted service/HTTP/PostgreSQL tests, not proof of every route, external side effect, background worker, direct SQL/DBA path, or production effective privilege/ownership boundary. Keep OWB-243 UNVERIFIED.
 - The 600-row audit backlog remains **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. These are evidence-coverage counts, not product-completion percentage.
 - Finance Core closeout/handover, balanced adjustment journals, reconciliation design, configurable dues workflow, evidence retention/hold/destruction operations, production privilege/ownership evidence, M2.5–M5, and release QA remain outstanding. No accounting policy, chart of accounts, currency/rounding default, payment provider, or production infrastructure is inferred or approved by these PRs.
+
+
+## 26 Desember 2026 — PR #677 merged: checklist-template close-wins coverage
+
+- PR #677 merged as `f4227112e675c33bd651b1505ae580c371bd8a0a`; exact-head workflow run `51936786650` passed all three required checks (Web, Go API/database, Browser E2E with PostgreSQL).
+- Adds PostgreSQL-backed real-HTTP coverage for five checklist-template mutations: create template, add item, update item, publish template, and create a new version. All five requests wait on the authoritative period lock; archival commits first; every route returns HTTP 409.
+- Assertions preserve draft/published template state, item contents/counts, version history, and success-audit history. The fixture creates the source item while the template is draft, then publishes it, preserving template immutability.
+- This is route-specific evidence only. It does not complete OWB-243's full writer/worker/direct-SQL/external-effect/production privilege acceptance scope; retain UNVERIFIED and preserve the backlog evidence count 91 PASS / 509 UNVERIFIED.
