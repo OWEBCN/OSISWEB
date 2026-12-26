@@ -138,9 +138,9 @@ func (h *Handler) listFinanceReportEvents(w http.ResponseWriter,r *http.Request)
 	writeOperationsJSON(w,200,map[string]any{"report_id":reportID,"period_id":scope.PeriodID,"items":items,"limit":limit,"offset":offset,"has_more":hasMore})
 }
 
-// financeReportSnapshot builds a server-owned point-in-time snapshot. The
-// first increment deliberately covers Cashbook only; dues/payment status is
-// omitted until its policy and canonical workflow exist.
+// financeReportSnapshot builds a server-owned point-in-time snapshot of
+// Cashbook, budget variance, and the Fund Request pipeline. Dues/payment status
+// remains omitted until its policy and canonical workflow exist.
 func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byte,error){
 	var data []byte
 	err:=tx.QueryRowContext(ctx,`
@@ -148,6 +148,15 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		  SELECT currency_code,direction,COUNT(*)::bigint AS transaction_count,SUM(amount)::text AS amount
 		  FROM finance.cashbook_transactions WHERE period_id=$1::uuid
 		  GROUP BY currency_code,direction
+		), fund_request_pipeline AS (
+		  SELECT br.currency_code,fr.status,COUNT(*)::bigint AS request_count,
+		         SUM(fr.requested_amount)::text AS requested_amount
+		  FROM finance.fund_requests fr
+		  INNER JOIN finance.budget_revisions br
+		    ON br.id=fr.budget_revision_id AND br.budget_plan_id=fr.budget_plan_id
+		   AND br.period_id=fr.period_id
+		  WHERE fr.period_id=$1::uuid
+		  GROUP BY br.currency_code,fr.status
 		), breakdown AS (
 		  SELECT currency_code,direction,account_code,category_code,COUNT(*)::bigint AS transaction_count,SUM(amount)::text AS amount
 		  FROM finance.cashbook_transactions WHERE period_id=$1::uuid
@@ -167,6 +176,11 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		    'totals',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY currency_code,direction) FROM totals t),'[]'::jsonb),
 		    'by_account_category',COALESCE((SELECT jsonb_agg(to_jsonb(b) ORDER BY currency_code,direction,account_code,category_code) FROM breakdown b),'[]'::jsonb),
 		    'balance_by_currency',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY currency_code) FROM balances x),'[]'::jsonb)
+		  ),
+		  'fund_request_pipeline',jsonb_build_object(
+		    'basis','all_fund_requests_grouped_by_status_and_budget_currency',
+		    'items',COALESCE((SELECT jsonb_agg(to_jsonb(f) ORDER BY currency_code,status)
+		                      FROM fund_request_pipeline f),'[]'::jsonb)
 		  ),
 		  'budget_vs_actual',jsonb_build_object(
 		    'matching','exact_currency_and_category_code',
