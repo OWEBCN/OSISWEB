@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -322,17 +322,17 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	if finalState != "uploaded" || finalToken.Valid || finalLeaseUntil.Valid || finalStartedAt.Valid {
 		t.Fatalf("close-losing finalization acquired a lease: state=%q token=%v lease_until=%v started_at=%v", finalState, finalToken, finalLeaseUntil, finalStartedAt)
 	}
-	var raceSuccessAudits, finalizationStartAudits int
+	var raceSuccessAudits, finalizationAudits int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.uploaded' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, raceSessionID).Scan(&raceSuccessAudits); err != nil {
 		t.Fatalf("count close-race confirmation audit: %v", err)
 	}
 	if raceSuccessAudits != 0 {
 		t.Fatalf("close-losing confirmation wrote %d success audit events, want 0", raceSuccessAudits)
 	}
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.finalization.started' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, uploadSessionID).Scan(&finalizationStartAudits); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action LIKE 'finance.evidence.finalization.%' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, uploadSessionID).Scan(&finalizationAudits); err != nil {
 		t.Fatalf("count close-race finalization audit: %v", err)
 	}
-	if finalizationStartAudits != 0 {
-		t.Fatalf("close-losing finalization wrote %d lease-start audit events, want 0", finalizationStartAudits)
+	if finalizationAudits != 0 {
+		t.Fatalf("close-losing finalization wrote %d terminal audit events, want 0", finalizationAudits)
 	}
 }
