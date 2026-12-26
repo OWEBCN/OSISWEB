@@ -139,8 +139,8 @@ func (h *Handler) listFinanceReportEvents(w http.ResponseWriter,r *http.Request)
 }
 
 // financeReportSnapshot builds a server-owned point-in-time snapshot of
-// Cashbook, budget variance, and the Fund Request pipeline. Dues/payment status
-// remains omitted until its policy and canonical workflow exist.
+// Cashbook, budget variance, Fund Request, and latest evidence scan pipelines.
+// Dues/payment status remains omitted until its policy and canonical workflow exist.
 func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byte,error){
 	var data []byte
 	err:=tx.QueryRowContext(ctx,`
@@ -157,6 +157,24 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		   AND br.period_id=fr.period_id
 		  WHERE fr.period_id=$1::uuid
 		  GROUP BY br.currency_code,fr.status
+		), evidence_pipeline AS (
+		  SELECT br.currency_code,COALESCE(latest.scan_status,'missing') AS scan_status,
+		         COUNT(*)::bigint AS evidence_item_count
+		  FROM finance.fund_request_evidence e
+		  INNER JOIN finance.fund_requests fr
+		    ON fr.id=e.fund_request_id AND fr.period_id=e.period_id
+		  INNER JOIN finance.budget_revisions br
+		    ON br.id=fr.budget_revision_id AND br.budget_plan_id=fr.budget_plan_id
+		   AND br.period_id=fr.period_id
+		  LEFT JOIN LATERAL (
+		    SELECT v.scan_status
+		    FROM finance.fund_request_evidence_versions v
+		    WHERE v.evidence_id=e.id AND v.fund_request_id=e.fund_request_id
+		      AND v.period_id=e.period_id
+		    ORDER BY v.version_number DESC LIMIT 1
+		  ) latest ON TRUE
+		  WHERE e.period_id=$1::uuid
+		  GROUP BY br.currency_code,COALESCE(latest.scan_status,'missing')
 		), breakdown AS (
 		  SELECT currency_code,direction,account_code,category_code,COUNT(*)::bigint AS transaction_count,SUM(amount)::text AS amount
 		  FROM finance.cashbook_transactions WHERE period_id=$1::uuid
@@ -181,6 +199,11 @@ func financeReportSnapshot(ctx context.Context,tx *sql.Tx,periodID string)([]byt
 		    'basis','all_fund_requests_grouped_by_status_and_budget_currency',
 		    'items',COALESCE((SELECT jsonb_agg(to_jsonb(f) ORDER BY currency_code,status)
 		                      FROM fund_request_pipeline f),'[]'::jsonb)
+		  ),
+		  'evidence_pipeline',jsonb_build_object(
+		    'basis','latest_version_per_evidence_item;missing_means_no_version_uploaded;items_without_evidence_metadata_are_not_counted',
+		    'items',COALESCE((SELECT jsonb_agg(to_jsonb(e) ORDER BY currency_code,scan_status)
+		                      FROM evidence_pipeline e),'[]'::jsonb)
 		  ),
 		  'budget_vs_actual',jsonb_build_object(
 		    'matching','exact_currency_and_category_code',
