@@ -258,7 +258,6 @@ func TestEnrollmentTOTPReplayAndRecoveryCodeSingleUse(t *testing.T) {
 	}
 }
 
-
 func TestConcurrentTOTPVerificationConsumesTimeStepExactlyOnce(t *testing.T) {
 	db := openMFATestDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -281,7 +280,7 @@ func TestConcurrentTOTPVerificationConsumesTimeStepExactlyOnce(t *testing.T) {
 	if _, err := service.ConfirmEnrollment(ctx, userID, totpCode(secret, step)); err != nil {
 		t.Fatalf("ConfirmEnrollment: %v", err)
 	}
-	code := totpCode(secret, step)
+	code := totpCode(secret, step+1)
 
 	const attempts = 20
 	start := make(chan struct{})
