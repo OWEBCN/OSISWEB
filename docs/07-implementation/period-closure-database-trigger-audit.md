@@ -164,3 +164,10 @@ The current code and test surface was rechecked after PR #644/#645. Keep the fol
 - Once archival commits first, both requests return 409. The confirmation path leaves the upload session in `created`, with no `uploaded_at` and no `finance.evidence.uploaded` audit. The finalization path leaves the existing uploaded session without a finalization token, lease expiry, or started-at timestamp, and without a finalization audit. The scanner stub fails if called before lease acquisition.
 - This proves only these two close-wins paths. It does not prove every terminal transition, external object orphan reconciliation, all Operations/Finance writer families, or production DB effective grants/ownership. The narrowly scoped valid in-flight scanner lease completion after archival is separately covered by PR #597/OWB-222; PR #652 does not change that exception.
 - The scanner's post-archive exception remains limited to terminal processing under an exact valid lease acquired before archival. Do not permit new upload/confirmation/finalization lease acquisition after closure.
+
+
+## Evidence metadata and finance close-conflict response contract — PR #654/#655 (26 December 2026)
+
+- PR #654 merged as `74dc65e59386abd92b903626645d8fe68a9a58a0`; exact-head CI `51926163688` passed 3/3. The evidence metadata creation and upload-session creation handlers are raced together against a PostgreSQL period-close transaction. Both wait on the authoritative period lock; when closure commits first, both return 409 and leave no new metadata/session or success audit.
+- PR #655 merged as `981aa7de9d1e85d157a3e5032f9f0ece4f05f8f1`; exact-head CI `51927731988` passed 3/3. Existing Budget Plan, Fund Request, and Cashbook adjustment close-wins tests now reject HTTP 503 as a valid outcome and require HTTP 409 for a serialization/archival conflict. This is a stricter test contract, not evidence for untested writer families.
+- No production database grants, trigger ownership, external worker paths, or storage-provider assumptions are certified by these PRs. OWB-243 and production privilege checks remain open.
