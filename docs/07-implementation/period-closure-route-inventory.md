@@ -1527,3 +1527,13 @@ PostgreSQL integration coverage attempts direct archived INSERT both without met
 - Create asserts no assignment row and no `authz.role_assignment.created` audit row; revoke asserts the assignment remains unrevoked and no `authz.role_assignment.revoked` audit row exists.
 - PR #647 exact-head CI `51855005482` passed all 3 jobs; merge commit `0351f1ac1862b4c117083fb339b2536a5bffd8eb`.
 - This closes the specific service-level concurrency gap previously recorded for role-assignment create/revoke. It is not an HTTP handler test. Evidence upload/session/finalization route races and full Operations/Finance route-to-test matrix remain open.
+
+
+## Evidence upload close-wins coverage — PR #649 (26 December 2026)
+
+- PR #649 is merged as `424269540262a9101491e02d1eb5baf8a9055abd`; exact-head run `51857304540` passed Web, Go API/database, and Browser E2E (3/3).
+- The PR adds PostgreSQL-backed race coverage for authenticated upload-session creation and upload-content handling. The upload-content race holds the authoritative period row lock, proves the HTTP writer is waiting, commits archival first, and asserts the losing request returns conflict without issuing the object-storage PUT, changing session state, or writing a success audit.
+- The added fixture also checks that no new session or success audit survives a losing creation request.
+- PR #650 maps terminal expiry/rejection and finalization lease-release errors through `writeEvidencePeriodLockError`; exact-head CI `51856624385` passed 3/3. Archived/serialization conflicts are 409; unrelated DB failures remain 503.
+- **Still not proven:** close-vs-confirmUploaded route race; finalization lease acquisition race; each finalization terminal transition; exact in-flight scanner lease completion exception; external orphan reconciliation when storage write precedes a later DB conflict. Keep these as separate evidence items.
+- Do not infer that every evidence route is race-safe from these selected tests. The scanner completion exception remains narrowly limited to an already-acquired in-flight lease and must not authorize new uploads or lease acquisition after closure.
