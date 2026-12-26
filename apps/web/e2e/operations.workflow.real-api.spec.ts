@@ -1307,7 +1307,7 @@ test("real API completes Finance report workflow with separate preparer, Chair r
     await expect(approverPage.getByText(/Versi terbaru: #1 · Ditinjau Ketua/)).toBeVisible();
     await approverPage.getByRole("button", { name: "Setujui sebagai Pembina" }).click();
     await expect(approverPage.getByText("Laporan disetujui Pembina.")).toBeVisible();
-    await expect(approverPage.getByText("Disetujui Pembina", { exact: true })).toBeVisible();
+    await expect(approverPage.getByText(/Versi terbaru: #1 · Disetujui Pembina/)).toBeVisible();
     await expect(approverPage.getByText("version_created", { exact: true })).toBeVisible();
     await expect(approverPage.getByText("submitted", { exact: true })).toBeVisible();
     await expect(approverPage.getByText("reviewed", { exact: true })).toBeVisible();
