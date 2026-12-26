@@ -135,9 +135,9 @@ func run() error {
 		name string
 		permissions []string
 	}{
-		{7, "e2e_proker_submitter", "E2E Proker Submitter", []string{"proker.create", "proker.submit", "proker.amend", "proker.read"}},
-		{8, "e2e_proker_reviewer", "E2E Proker Administrative Reviewer", []string{"proker.admin_review", "proker.read"}},
-		{9, "e2e_proker_approver", "E2E Proker Final Approver", []string{"proker.approve", "proker.amend", "proker.read", "task.manage", "task.read", "milestone.manage", "milestone.read", "activity.manage", "activity.read", "issue.manage", "committee.manage", "proker.manage_roles", "proker.checklist.read", "proker.checklist.manage", "finance.cashbook.read", "finance.report.read", "finance.cashbook.post", "finance.cashbook.adjust", "finance.budget.read", "finance.fund_request.read", "finance.fund_request.create", "organization.period.close", "secretariat.correspondence.read", "secretariat.correspondence.manage", "secretariat.documents.read", "secretariat.documents.manage", "member.read"}},
+		{7, "e2e_proker_submitter", "E2E Proker Submitter", []string{"proker.create", "proker.submit", "proker.amend", "proker.read", "finance.report.read", "finance.report.prepare", "finance.budget.read", "finance.cashbook.read"}},
+		{8, "e2e_proker_reviewer", "E2E Proker Administrative Reviewer", []string{"proker.admin_review", "proker.read", "finance.report.read", "finance.report.review"}},
+		{9, "e2e_proker_approver", "E2E Proker Final Approver", []string{"proker.approve", "proker.amend", "proker.read", "task.manage", "task.read", "milestone.manage", "milestone.read", "activity.manage", "activity.read", "issue.manage", "committee.manage", "proker.manage_roles", "proker.checklist.read", "proker.checklist.manage", "finance.cashbook.read", "finance.report.read", "finance.report.approve", "finance.cashbook.post", "finance.cashbook.adjust", "finance.budget.read", "finance.fund_request.read", "finance.fund_request.create", "organization.period.close", "secretariat.correspondence.read", "secretariat.correspondence.manage", "secretariat.documents.read", "secretariat.documents.manage", "member.read"}},
 	}
 	for _, actor := range workflowActors {
 		var actorUserID string
