@@ -2192,3 +2192,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #699 memverifikasi atomicity pencatatan pemasukan: kegagalan audit tidak boleh meninggalkan ledger, event, atau audit parsial. Setelah rebase ke main terbaru, exact-head `867b03258f60d29c9f58cc0d098d4133baf678b1` lulus Web, Go API/database, dan Browser E2E. PR merged pada commit `cba7ff2de40e371f3c3713964e443ed1b9285d90`.
 - Kedua perubahan menambah integration coverage untuk memastikan transaksi bisnis dan audit tidak terpisah saat audit gagal. Tidak ada perubahan kebijakan akuntansi, role/permission, skema produksi, ataupun konfigurasi infrastruktur.
 - Backlog evidence tally dan status milestone tidak dinaikkan oleh PR pengujian ini. Finance closeout/handover, balanced adjustment journals, bank/cash reconciliation, configurable dues workflow, evidence retention/hold/destruction, serta M2.5–M5 tetap belum selesai dan memerlukan implementasi serta bukti penerimaan tersendiri.
+
+
+## 26 Desember 2026 — PR #703–#705: kontrak validasi laporan Finance
+
+- PR #703 merged sebagai `1f48706dd7e42561fcc8ecfd63032e1ed5b32e6b`. Menambahkan regression coverage untuk parsing rentang tanggal Cashbook: normalisasi offset RFC3339 ke UTC, batas from/to terbuka, dan penolakan parameter upper-bound berulang.
+- PR #704 merged sebagai `ee3d5d4e1afcb3150108e84cee995df03d39bebc`. Menambahkan unit coverage untuk default, batas, dan input pagination laporan Finance yang tidak valid.
+- PR #705 merged sebagai `67e8c63f2b93ce98912d347dead40e0f2612631e`. Helper pagination kini menolak parameter `limit` atau `offset` yang dikirim lebih dari sekali, agar interpretasi query tidak ambigu.
+- Exact-head workflow run #703 `51950044773`, #704 `51950072179`, dan #705 `51950141920` masing-masing lulus ketiga job wajib: Web, Go API/database, dan Browser E2E dengan PostgreSQL.
+- Perubahan ini memperketat kontrak input dan pengujian; tidak mengubah schema, role grants, workflow akuntansi, account-code policy, dues defaults, metode rekonsiliasi, atau produksi storage/scanner. Tidak ada backlog acceptance row atau milestone yang dinaikkan hanya karena perubahan ini.
+- Finance book closeout, balanced adjustment journals, bank/cash reconciliation, formal handover, configurable dues workflow, evidence retention/hold/destruction operations, serta production readiness tetap menjadi pekerjaan terbuka.
