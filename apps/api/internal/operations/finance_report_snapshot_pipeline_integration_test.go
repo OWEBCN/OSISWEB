@@ -207,3 +207,93 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 		}
 	}
 }
+
+
+func TestFinanceReportSnapshotKeepsCashbookBalancesSeparateByAccountAndCurrency(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	ctx := context.Background()
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var actorID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO identity.users(username,password_hash,status)
+		VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text
+	`, "finance_account_balance_"+suffix).Scan(&actorID); err != nil {
+		t.Fatalf("create Finance snapshot actor: %v", err)
+	}
+	periodID := createPeriodLockFixture(t, db, "draft")
+	now := time.Now().UTC()
+	createCashbookIncomeFixture(t, db, periodID, actorID, "snapshot_cash_idr_"+suffix, "Cash IDR", 1000, now)
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'income','in',400,'IDR','bank','donation','Bank IDR',$2,$3,$4::uuid)
+	`, periodID, now.Add(time.Second), "snapshot_bank_idr_"+suffix, actorID); err != nil {
+		t.Fatalf("create bank IDR income: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'income','in',700,'USD','cash','donation','Cash USD',$2,$3,$4::uuid)
+	`, periodID, now.Add(2*time.Second), "snapshot_cash_usd_"+suffix, actorID); err != nil {
+		t.Fatalf("create cash USD income: %v", err)
+	}
+
+	var expenseID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'adjustment','out',250,'IDR','bank','expense','Bank expense',$2,$3,$4::uuid)
+		RETURNING id::text
+	`, periodID, now.Add(3*time.Second), "snapshot_bank_expense_"+suffix, actorID).Scan(&expenseID); err != nil {
+		t.Fatalf("create bank expense: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,reverses_transaction_id,created_by
+		) VALUES($1::uuid,'reversal','in',250,'IDR','bank','expense','Bank expense reversal',$2,$3,$4::uuid,$5::uuid)
+	`, periodID, now.Add(4*time.Second), "snapshot_bank_expense_reversal_"+suffix, expenseID, actorID); err != nil {
+		t.Fatalf("create bank expense reversal: %v", err)
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin Finance snapshot transaction: %v", err)
+	}
+	defer tx.Rollback()
+	raw, err := financeReportSnapshot(ctx, tx, periodID)
+	if err != nil {
+		t.Fatalf("build Finance report snapshot: %v", err)
+	}
+	var snapshot struct {
+		Cashbook struct {
+			AccountBalances []struct {
+				Currency string `json:"currency_code"`
+				Account string `json:"account_code"`
+				Balance string `json:"balance"`
+				Count int64 `json:"transaction_count"`
+			} `json:"balance_by_account_currency"`
+		} `json:"cashbook"`
+	}
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		t.Fatalf("decode Finance report snapshot: %v", err)
+	}
+	want := []struct{ currency, account, balance string; count int64 }{
+		{"IDR", "bank", "400", 3},
+		{"IDR", "cash", "1000", 1},
+		{"USD", "cash", "700", 1},
+	}
+	if len(snapshot.Cashbook.AccountBalances) != len(want) {
+		t.Fatalf("account/currency balances=%+v, want %+v", snapshot.Cashbook.AccountBalances, want)
+	}
+	for i, expected := range want {
+		got := snapshot.Cashbook.AccountBalances[i]
+		if got.Currency != expected.currency || got.Account != expected.account ||
+			got.Balance != expected.balance || got.Count != expected.count {
+			t.Fatalf("account/currency balance %d=%+v, want %+v", i, got, expected)
+		}
+	}
+}
