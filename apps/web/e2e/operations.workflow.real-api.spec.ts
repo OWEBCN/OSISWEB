@@ -1155,6 +1155,7 @@ test("real API renders the cashbook report and exports CSV for an authorized per
   expect(report.status, JSON.stringify(report)).toBe(200);
   expect(Array.isArray(report.data?.totals)).toBe(true);
   expect(Array.isArray(report.data?.by_account_category)).toBe(true);
+  expect(Array.isArray(report.data?.balance_by_account_currency)).toBe(true);
   expect(Array.isArray(report.data?.by_month)).toBe(true);
 
   await page.goto("/operations/finance/reports");
@@ -1164,6 +1165,7 @@ test("real API renders the cashbook report and exports CSV for an authorized per
   await expect(page.getByLabel("Sampai tanggal")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ringkasan" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Rincian akun dan kategori" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Saldo per akun dan mata uang" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Tren bulanan (UTC)" })).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Ekspor CSV" }).click();
@@ -1175,6 +1177,8 @@ test("real API renders the cashbook report and exports CSV for an authorized per
   for await (const chunk of stream!) csv += chunk.toString();
   expect(csv).toContain("'=1+1");
   expect(csv).toContain("'@SUM(1,1)");
+  expect(csv).toContain("Saldo akun");
+  expect(csv).toContain("Saldo bersih");
 
   await expect(page.getByRole("button", { name: "Cetak / Simpan PDF" })).toBeVisible();
   const excelDownloadPromise = page.waitForEvent("download");
