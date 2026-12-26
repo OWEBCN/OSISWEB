@@ -240,6 +240,25 @@ func TestFinanceReportSnapshotKeepsCashbookBalancesSeparateByAccountAndCurrency(
 		t.Fatalf("create cash USD income: %v", err)
 	}
 
+	var expenseID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,created_by
+		) VALUES($1::uuid,'adjustment','out',250,'IDR','bank','expense','Bank expense',$2,$3,$4::uuid)
+		RETURNING id::text
+	`, periodID, now.Add(3*time.Second), "snapshot_bank_expense_"+suffix, actorID).Scan(&expenseID); err != nil {
+		t.Fatalf("create bank expense: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO finance.cashbook_transactions(
+			period_id,transaction_type,direction,amount,currency_code,account_code,
+			category_code,description,occurred_at,idempotency_key,reverses_transaction_id,created_by
+		) VALUES($1::uuid,'reversal','in',250,'IDR','bank','expense','Bank expense reversal',$2,$3,$4::uuid,$5::uuid)
+	`, periodID, now.Add(4*time.Second), "snapshot_bank_expense_reversal_"+suffix, expenseID, actorID); err != nil {
+		t.Fatalf("create bank expense reversal: %v", err)
+	}
+
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin Finance snapshot transaction: %v", err)
@@ -263,7 +282,7 @@ func TestFinanceReportSnapshotKeepsCashbookBalancesSeparateByAccountAndCurrency(
 		t.Fatalf("decode Finance report snapshot: %v", err)
 	}
 	want := []struct{ currency, account, balance string; count int64 }{
-		{"IDR", "bank", "400", 1},
+		{"IDR", "bank", "400", 3},
 		{"IDR", "cash", "1000", 1},
 		{"USD", "cash", "700", 1},
 	}
