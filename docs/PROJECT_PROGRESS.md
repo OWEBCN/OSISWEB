@@ -2112,3 +2112,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #664 menambahkan PostgreSQL-backed real-HTTP close-wins test untuk pembuatan versi dokumen sekretariat pada dokumen yang sudah ada. Saat archival memenangkan lock periode, route mengembalikan HTTP 409 dan tidak menulis `document_versions` maupun audit sukses.
 - Exact-head CI run `51932104514` lulus 3/3; PR merged sebagai `d795e0f51dd01de9a2eb6b442deae277a0a5a5a8`.
 - Bukti tetap terbatas pada pembuatan versi dokumen; bukan bukti semua jalur sekretariat atau seluruh writer Operations/Finance.
+
+
+## 26 Desember 2026 — PR #678 merged; Finance report snapshot expansion in review
+
+- PR #678 merged sebagai `cb2d7f63f53c10c3440f06142512d7c5c5b9bdbc`. Exact-head workflow run `51937338188` lulus 3/3: Web checks, Go API/database, dan Browser E2E dengan PostgreSQL. Rekonsiliasi dokumentasi #671–#677 telah digabung.
+- PR #679 menambahkan bagian read-only `fund_request_pipeline` pada immutable Finance report snapshot. Grup berisi status persisted, currency dari budget revision terikat, jumlah request, dan jumlah nominal exact sebagai decimal string. Semua status disertakan; tidak dibuat definisi outstanding yang tidak disepakati.
+- Integration coverage mencakup agregasi dua draft IDR request dan pengujian terpisah untuk grup IDR draft, IDR submitted, dan USD draft agar status maupun mata uang tidak tercampur. Test kedua menggunakan PostgreSQL integration fixture.
+- Perubahan tidak menambahkan migration, role grant, workflow transition, accounting policy, chart of accounts, rounding/currency conversion, dues defaults, atau Midtrans. Dues/member-payment dan bank-statement reconciliation tetap di luar snapshot hingga workflow/kebijakan disetujui.
+- CI PR #679 harus dinilai dari exact latest head setelah seluruh perubahan test; jangan merge sebelum Web, Go API/database, dan Browser E2E semuanya lulus.
