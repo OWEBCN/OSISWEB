@@ -31,7 +31,7 @@ func TestCommitteeMemberAssignmentAndEndWaitForPeriodClose(t *testing.T) {
  if err:=db.QueryRowContext(ctx,`INSERT INTO organization.members(full_name,status,member_number) VALUES('New committee candidate','active',$1) RETURNING id::text`,"newcm_"+suffix).Scan(&newMemberID);err!=nil{t.Fatalf("new member: %v",err)}
  if err:=db.QueryRowContext(ctx,`INSERT INTO organization.memberships(member_id,period_id,status,starts_on) VALUES($1::uuid,$2::uuid,'active',CURRENT_DATE) RETURNING id::text`,newMemberID,periodID).Scan(&newMembershipID);err!=nil{t.Fatalf("new membership: %v",err)}
  var sectionID string
- if err:=db.QueryRowContext(ctx,`INSERT INTO operations.committee_sections(proker_id,name,description,sort_order) VALUES($1::uuid,'Race section','',1) RETURNING id::text`,projectID).Scan(&sectionID);err!=nil{t.Fatalf("section: %v",err)}
+ if err:=db.QueryRowContext(ctx,`INSERT INTO operations.committee_sections(proker_id,name,description,sort_order) VALUES($1::uuid,'Race section','',2) RETURNING id::text`,projectID).Scan(&sectionID);err!=nil{t.Fatalf("section: %v",err)}
  sessions:=budgetLineBoundarySession{userID:actorID}
  handler,err:=NewHandler(db,sessions,authz.NewService(db),func(next http.Handler)http.Handler{return next});if err!=nil{t.Fatalf("handler: %v",err)}
  guard:=authz.RequirePermission(sessions,handler.authorization,"committee.manage",handler.projectScope)
