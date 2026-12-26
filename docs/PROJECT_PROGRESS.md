@@ -4,22 +4,22 @@
 
 ## Fokus MVP dan progres terukur — 26 Desember 2026
 
+### Batch close-wins Operations/Secretariat #665–#670
 
-## 26 Desember 2026 — Operations & Secretariat close-wins expansion (#657–#664)
+- PR #665 merged: dokumentasi direkonsiliasi terhadap batch #657–#664. PR #666 merged: tiga PostgreSQL-backed real-HTTP tests untuk update milestone, add dependency, dan reorder; ketika close menang, masing-masing route mengembalikan HTTP 409 tanpa perubahan/event/audit sukses.
+- PR #667 merged: Task update close-wins test. PR #668 merged sebagai `1d9660caad11bae8e88adc46c69d460e69ccdbbe`: Task creation close-wins test; exact-head workflow `51933478171` lulus 3/3.
+- PR #669 merged sebagai `b45b0c843bd3b55f2ba40f2fa17c4d4a0df9b3ac`: Activity update close-wins test; exact-head workflow `51933618094` lulus 3/3.
+- PR #670 merged sebagai `73b2213a2d46e7f9b7ac49c3b0b0b82ed3ca82f2`: Committee section creation close-wins test; exact-head workflow `51933702982` lulus 3/3.
+- Test scope is specific: the close transaction wins the authoritative period-row lock; the losing HTTP writer returns 409 and leaves no corresponding record/event/success-audit side effect. These tests do not prove every writer route, all indirect DB effects, external storage reconciliation, background processes outside the API, or effective production database grants.
+- The earlier #664 OPEN/queued note is superseded: #664 was merged after its exact-head CI `51932104514` passed 3/3. PRs #665–#670 are also merged.
+- Backlog remains 600 items: **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. This is acceptance-evidence coverage, not product/MVP completion percentage. Do not promote OWB-243 or unrelated rows based only on these selected route tests.
 
-- PR #657 (Proker creation), #658 (activity creation), dan #659 (activity need + rundown creation) merged. Exact-head CI masing-masing lulus 3/3. #658/#659 fixtures menggunakan Proker berstatus approved sesuai prasyarat bisnis endpoint.
-- PR #660 (Issue creation) dan #662 (Issue update) merged; exact-head CI lulus 3/3. Tes menuntut HTTP 409 saat close menang dan memastikan tidak ada record/event/audit sukses yang tertinggal.
-- PR #661 merged sebagai snapshot dokumentasi sebelum perluasan sekretariat. PR #663 menambah dua PostgreSQL-backed real-HTTP races: document creation dan correspondence creation; close menang menghasilkan 409 tanpa record, correspondence history, atau audit sukses. Exact-head run `51931542901` lulus 3/3; merge commit `f49d2e204b80feb35575090f34ab4860ebdb78b0`.
-- PR #664 menambah document-version creation close-wins test terhadap dokumen yang sudah ada. PR masih OPEN; ketiga check baru queued, belum ada hasil yang dapat dihitung.
-- Cakupan ini hanya rute bernama dan efek samping yang diuji. Update activity/need/rundown, milestone/dependency, task, committee, Proker workflow/amendment, document-version, worker/direct SQL, external side effects, dan production grants tetap perlu audit terpisah.
-- Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED. Bukti tambahan tidak otomatis mengubah status OWB-243 karena inventory writer belum lengkap.
+### Status produk dan release gates
 
-- **Snapshot implementasi terbaru:** PR #663 merged ke `main` sebagai `f49d2e204b80feb35575090f34ab4860ebdb78b0`; exact-head CI run `51931542901` SUCCESS 3/3 (Web, Go API/database, Browser E2E). PR #657–#660 dan #662 juga merged; PR #661 merekonsiliasi dokumentasi sebelumnya. PR #664 (document-version create close-race) masih OPEN; exact-head checks baru queued, belum ada hasil yang dapat dihitung.
-- **Evidence close-wins terbaru:** PR #652 menambah PostgreSQL-backed HTTP race untuk konfirmasi upload dan akuisisi finalization lease. Ketika archival menang, kedua route mengembalikan 409; confirmation tidak mengubah session dari `created` atau menulis audit sukses; finalization tidak menyimpan token/lease/start timestamp dan tidak menulis audit finalization. Scanner stub memastikan scan tidak dimulai sebelum lease berhasil diperoleh.
-- **Batas bukti:** #652 membuktikan dua jalur spesifik dalam fixture yang diuji, bukan seluruh lifecycle finalization atau external orphan reconciliation, seluruh Operations/Finance writer, worker/direct SQL, atau production DB grants. Terminal scanner completion untuk exact in-flight lease sudah memiliki bukti terpisah pada PR #597/OWB-222; #652 tidak mengubah atau memperluas pengecualian itu. Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NA; ini evidence coverage, bukan persentase MVP.
-- **Status produk:** Finance Core closeout/handover, balanced journals, reconciliation, configurable dues workflow, evidence retention/hold/destruction, M2.5, M2.6, M3, M4, M5, QA dan release gates masih harus diselesaikan. Midtrans tetap ditunda; jangan hardcode dues/accounting policy yang belum disetujui.
-- **Sumber progres tunggal:** `docs/PROJECT_PROGRESS.md`. Jangan membuat atau memelihara root `progress.md`.
-
+- Finance Core book closeout/handover, balanced adjustment journals, reconciliation, configurable dues workflow, evidence retention/hold/destruction, M2.5, M2.6, M3, M4, M5, full QA and release gates remain unfinished or not fully verified.
+- Midtrans remains paused. Dues amount/cadence/due date/exemptions/late fees/account-code policy remain configurable and must not receive invented defaults. Currency minor-unit/rounding and accounting policy decisions remain separate approval gates.
+- Hosting/storage/scanner production provider and deployment are not selected. Existing source adapters do not constitute approval or proof of production configuration.
+- **Sumber progres tunggal:** `docs/PROJECT_PROGRESS.md`. Do not recreate or maintain root `progress.md`.
 
 - **Riwayat sebelum batch terbaru:** PR #639 merekonsiliasi snapshot PR #636–#638; PR #640 memperbarui kontrak historical-read/period-close; PR #641 menambah uji BIGINT maksimum pada disbursement Fund Request → Cashbook; PR #642 memperbaiki pemetaan serialization failure pada Cashbook. PR #643 memperbarui snapshot tunggal. Semua PR tersebut sudah merged; detail merge dan CI historis dipertahankan pada catatan berikut. Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE; hitungan ini adalah evidence coverage, bukan persentase penyelesaian MVP.
 - **PR dokumentasi:** PR #646 sudah merged; dokumentasi utama dan inventory periode telah direkonsiliasi dengan PR #642–#647.
