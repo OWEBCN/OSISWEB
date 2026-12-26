@@ -1287,6 +1287,7 @@ test("real API completes Finance report workflow with separate preparer, Chair r
     await expect(preparerPage.getByRole("heading", { name: "Versi laporan" })).toBeVisible();
     await expect(preparerPage.getByText(/Versi terbaru: #1 · Draft/)).toBeVisible();
 
+    await preparerPage.getByLabel("Alasan review/keputusan").fill("Snapshot siap ditinjau Ketua.");
     await preparerPage.getByRole("button", { name: "Ajukan ke Ketua" }).click();
     await expect(preparerPage.getByText("Laporan diajukan ke Ketua.")).toBeVisible();
 
@@ -1296,6 +1297,7 @@ test("real API completes Finance report workflow with separate preparer, Chair r
     await expect(reviewerRow).toBeVisible();
     await reviewerRow.getByRole("button", { name: "Buka" }).click();
     await expect(reviewerPage.getByText(/Versi terbaru: #1 · Diajukan/)).toBeVisible();
+    await reviewerPage.getByLabel("Alasan review/keputusan").fill("Review administratif Ketua selesai.");
     await reviewerPage.getByRole("button", { name: "Simpan review Ketua" }).click();
     await expect(reviewerPage.getByText("Review Ketua tersimpan.")).toBeVisible();
 
@@ -1305,6 +1307,7 @@ test("real API completes Finance report workflow with separate preparer, Chair r
     await expect(approverRow).toBeVisible();
     await approverRow.getByRole("button", { name: "Buka" }).click();
     await expect(approverPage.getByText(/Versi terbaru: #1 · Ditinjau Ketua/)).toBeVisible();
+    await approverPage.getByLabel("Alasan review/keputusan").fill("Pemeriksaan akhir Pembina selesai.");
     await approverPage.getByRole("button", { name: "Setujui sebagai Pembina" }).click();
     await expect(approverPage.getByText("Laporan disetujui Pembina.")).toBeVisible();
     await expect(approverPage.getByText(/Versi terbaru: #1 · Disetujui Pembina/)).toBeVisible();
