@@ -1,6 +1,31 @@
 # OWEB — Project Progress (Single Source of Truth)
 
-## Snapshot terbaru — 26 Desember 2026 (main `abc8ee93`)
+## Snapshot terbaru — 26 Desember 2026 (main `311c1d5b`)
+
+### Batch Finance audit atomicity dan progres PR #731–#749
+
+- **PR #731 merged** sebagai `f8fa80176612c1ea2fd40f97959584e7a3965379`; exact-head CI `51967297811` lulus 3/3.
+- **PR #732 merged** sebagai `a278d589892422ddae4075688972a76030795d88`; exact-head `51968247879` dan post-merge `51968806913` lulus 3/3. Menambah PostgreSQL HTTP test rollback Cashbook adjustment saat audit gagal.
+- **PR #737 merged** sebagai `733553177d90d575fccc4b5a5b40163dc1c9a90f`; exact-head `51968690295` dan post-merge `51969299757` lulus 3/3. Menambah uji audit atomicity Budget Line creation.
+- **PR #739 merged** sebagai `52a4c60e282b79d236ce876173dc39d9d895fc8a`; exact-head `51968864309` dan post-merge `51969446265` lulus 3/3. Menambah uji audit atomicity Budget Revision creation, termasuk rollback revision, cloned lines, domain event, dan audit row.
+- **PR #747 merged** sebagai `311c1d5b76d72a36559bc834c0bf3e8bf608ba5a`; exact-head `51969535546` lulus 3/3. Mengelompokkan tujuh PostgreSQL audit-failure tests: Budget Plan create dan Fund Request create, submit, review, final decision, verification, serta cancellation. Flow multi-aktor mempertahankan histori tahap sebelumnya yang sudah committed.
+- **PR #749 OPEN, menunggu CI lengkap**: Budget Revision submit/review/decision audit rollback dengan tiga aktor, retry setelah trigger audit dipulihkan, serta Budget Line update/delete rollback. Head `e22b3afa6c6ed45e1eb6bfac2c05d7da28908ef8`; Web checks lulus, Go API/database dan Browser E2E masih berjalan. Jangan merge sebelum ketiga job exact-head lulus.
+- PR #733–#736, #738, #740–#746, dan #748 ditutup sebagai stale/superseded atau digabung ke PR pengganti/kelompok; bukan deliverable. PR #732/#737/#739/#747 adalah hasil kanonis.
+- PR #730 post-merge CI `51967136155` kini terkonfirmasi lulus 3/3.
+
+### Batas cakupan dan status Finance
+
+- Perubahan #732/#737/#739/#747 adalah test-only; tidak mengubah runtime, schema/migration, production grants, atau accounting policy. Tes ini memverifikasi rollback transaksi bisnis + domain event + audit event pada rute yang diuji, bukan seluruh writer/worker/direct-SQL/external effects atau effective production DB grants.
+- OWB-243 tetap **UNVERIFIED**. Tidak ada acceptance row yang dinaikkan oleh batch ini.
+- Finance Core masih belum selesai: balanced adjustment journals, formal bank/cash reconciliation, signed closeout certificate, custody handover/outstanding-work history, configurable dues workflow, evidence retention/legal hold/destruction, dan production operational gates.
+- Midtrans tetap paused. Dues amount/cadence/due date/exemptions/late fees/account-code policy serta currency/rounding policy tidak boleh diberi default hasil tebakan. Hosting/storage/scanner production provider belum dipilih.
+- Backlog tetap **99 PASS / 501 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE** dari 600 work items. Ini 16,5% acceptance-evidence coverage, **bukan** persentase penyelesaian produk/MVP.
+- Milestone terakhir tetap 4/10 selesai penuh, 2/10 berjalan (M2.4, M2.5), 4/10 belum dimulai (M2.6, M3, M4, M5). Belum ada reweight/reassessment. MVP belum siap rilis bersama public + internal; full QA, admin use-case testing, Pembina approval, dan release gates tetap wajib.
+- `docs/PROJECT_PROGRESS.md` tetap satu-satunya sumber progres; root `progress.md` tidak boleh dibuat ulang.
+
+---
+
+## Snapshot historis — 26 Desember 2026 (main `abc8ee93`, sebelum PR #731–#747)
 
 ### Batch PR #720–#730
 
@@ -9,7 +34,7 @@
 - **PR #725 merged** sebagai `ff6c5379e35ebc72b8883965d447eef8875f4b4a`; exact-head `51964196640` dan post-merge `51964807359` lulus 3/3. Browser E2E menguji alur laporan Finance melalui tiga sesi terpisah: preparer/Bendahara → reviewer/Ketua → approver/Pembina. Permission tambahan hanya berada di disposable E2E seed, bukan production grants.
 - **PR #727 merged** sebagai `7f158dbc76ed1bdd1f8342511e3935ad4f08f5b9`; exact-head `51964870661` dan post-merge `51965404031` lulus 3/3. Menambah HTTP tests duplicate pagination untuk Fund Request list/history dan evidence metadata list.
 - **PR #728 merged** sebagai `dec97f5e38f98d7cc57fd7c4aec205224b8a559f`; exact-head `51965434154` dan post-merge `51966406290` lulus 3/3. PostgreSQL-backed real-HTTP close-wins tests mencakup Budget Plan create, Fund Request create, Finance report prepare, Cashbook adjustment, dan Fund Request disbursement. Ketika close memenangkan row lock, tiap writer harus mengembalikan 409 dan tidak meninggalkan row/event/audit sukses; disbursement mempertahankan status `verified` tanpa Cashbook posting.
-- **PR #730 merged** sebagai `abc8ee93eb835b6c4ae84820137209aae826d9a5`; exact-head CI `51966571067` lulus 3/3. Finance report snapshots kini memuat `ledger_manifest` yang menyimpan cutoff timestamp, jumlah Cashbook entries, dan ordered entry IDs dalam snapshot database yang sama. Integration test membuktikan append dari transaksi lain setelah snapshot dimulai tidak masuk ke manifest yang sudah terbentuk. Post-merge CI `51967136155` masih berjalan pada saat snapshot ini dibuat.
+- **PR #730 merged** sebagai `abc8ee93eb835b6c4ae84820137209aae826d9a5`; exact-head CI `51966571067` lulus 3/3. Finance report snapshots kini memuat `ledger_manifest` yang menyimpan cutoff timestamp, jumlah Cashbook entries, dan ordered entry IDs dalam snapshot database yang sama. Integration test membuktikan append dari transaksi lain setelah snapshot dimulai tidak masuk ke manifest yang sudah terbentuk. Post-merge CI `51967136155` kemudian terkonfirmasi lulus 3/3.
 - PR lama yang stale/superseded ditutup tanpa merge: #702, #716, #717, #718, #719, #722, #723, #724, #726, dan #729. PR tertutup tersebut bukan deliverable; perubahan canonical hanya dihitung dari PR merged di atas.
 
 ### Batas bukti dan status Finance
