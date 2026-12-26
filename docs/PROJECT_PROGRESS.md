@@ -4,7 +4,7 @@
 
 ## Fokus MVP dan progres terukur — 26 Desember 2026
 
-- **Snapshot implementasi terbaru:** PR #652 merged ke `main` sebagai `d7d6da5f6552414d034a4d3f4c9db31a7147f162`; exact-head CI run `51924748723` SUCCESS 3/3 (Web, Go API/database, Browser E2E). PR #651 docs merged sebagai `a984dcd79e324df87810795a078e645da66ee0d6`; PR #649/#650 dan rangkaian #642–#648 juga sudah merged.
+- **Snapshot implementasi terbaru:** PR #655 merged ke `main` sebagai `981aa7de9d1e85d157a3e5032f9f0ece4f05f8f1`; exact-head CI run `51927731988` SUCCESS 3/3 (Web, Go API/database, Browser E2E). PR #654 merged sebagai `74dc65e59386abd92b903626645d8fe68a9a58a0`; PR #653 docs merged sebagai `d88f415a716a1c853451edbde03c8ba94eb6f68e`.
 - **Evidence close-wins terbaru:** PR #652 menambah PostgreSQL-backed HTTP race untuk konfirmasi upload dan akuisisi finalization lease. Ketika archival menang, kedua route mengembalikan 409; confirmation tidak mengubah session dari `created` atau menulis audit sukses; finalization tidak menyimpan token/lease/start timestamp dan tidak menulis audit finalization. Scanner stub memastikan scan tidak dimulai sebelum lease berhasil diperoleh.
 - **Batas bukti:** #652 membuktikan dua jalur spesifik dalam fixture yang diuji, bukan seluruh lifecycle finalization atau external orphan reconciliation, seluruh Operations/Finance writer, worker/direct SQL, atau production DB grants. Terminal scanner completion untuk exact in-flight lease sudah memiliki bukti terpisah pada PR #597/OWB-222; #652 tidak mengubah atau memperluas pengecualian itu. Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NA; ini evidence coverage, bukan persentase MVP.
 - **Status produk:** Finance Core closeout/handover, balanced journals, reconciliation, configurable dues workflow, evidence retention/hold/destruction, M2.5, M2.6, M3, M4, M5, QA dan release gates masih harus diselesaikan. Midtrans tetap ditunda; jangan hardcode dues/accounting policy yang belum disetujui.
@@ -2074,3 +2074,13 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Bukti ini menutup dua jalur tambahan saja. Belum membuktikan seluruh terminal finalization transitions atau external object orphan reconciliation, seluruh evidence lifecycle, semua Operations/Finance writer, atau production DB ownership/effective grants. Exact pre-archive scanner lease completion after archive tetap didukung bukti terpisah PR #597/OWB-222.
 - PR #651 docs reconciliation merged sebagai `a984dcd79e324df87810795a078e645da66ee0d6`. PR #652 tidak mengubah permission, role, schema, provider, atau policy.
 - Backlog tetap **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. OWB-243 tetap UNVERIFIED karena masih ada keluarga writer lain yang belum dibuktikan.
+
+
+## 26 Desember 2026 — PR #653–#655 merged; evidence race dan finance conflict contract
+
+- PR #654 merged sebagai `74dc65e59386abd92b903626645d8fe68a9a58a0`; exact-head CI `51926163688` lulus 3/3. Tes PostgreSQL-backed menjalankan pembuatan upload session dan pembuatan metadata evidence secara bersamaan melawan penutupan periode. Kedua route harus mengembalikan 409, tanpa session/metadata/audit sukses baru.
+- PR #653 merged sebagai `d88f415a716a1c853451edbde03c8ba94eb6f68e`; exact-head CI lulus 3/3. Dokumentasi diselaraskan sampai #652 dan menegaskan exception scanner lease secara sempit.
+- PR #655 merged sebagai `981aa7de9d1e85d157a3e5032f9f0ece4f05f8f1`; exact-head CI run `51927731988` lulus 3/3. Tes close-vs-create Budget Plan, Fund Request, dan Cashbook adjustment kini mensyaratkan HTTP 409 ketika penutupan periode memenangkan lock race; HTTP 503 generik tidak lagi dianggap lulus.
+- **Batas bukti:** perubahan #655 hanya memperketat assertion pada race test yang telah ada. Ia tidak membuktikan semua writer, terminal evidence lifecycle, workers/direct SQL, external orphan reconciliation, atau production privileges. OWB-243 tetap UNVERIFIED.
+- Post-merge workflow untuk #655 sedang berjalan saat snapshot ini ditulis; exact-head CI sudah lulus, tetapi jangan menyebut post-merge CI lulus sebelum semua job selesai.
+- Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT APPLICABLE. Ini evidence coverage, bukan persentase penyelesaian produk.
