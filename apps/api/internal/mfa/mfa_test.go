@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -254,6 +255,80 @@ func TestEnrollmentTOTPReplayAndRecoveryCodeSingleUse(t *testing.T) {
 	}
 	if storedCount != recoveryCodeCount {
 		t.Fatalf("stored recovery code count = %d, want %d", storedCount, recoveryCodeCount)
+	}
+}
+
+func TestConcurrentTOTPVerificationConsumesTimeStepExactlyOnce(t *testing.T) {
+	db := openMFATestDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	userID, username := createMFAUser(t, ctx, db)
+	key := bytes.Repeat([]byte{23}, 32)
+	service, err := NewService(db, key, "OWEB Test")
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	enrollment, err := service.StartEnrollment(ctx, userID, username)
+	if err != nil {
+		t.Fatalf("StartEnrollment: %v", err)
+	}
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(enrollment.Secret)
+	if err != nil {
+		t.Fatalf("decode enrollment secret: %v", err)
+	}
+	step := time.Now().Unix() / int64(totpPeriod.Seconds())
+	if _, err := service.ConfirmEnrollment(ctx, userID, totpCode(secret, step)); err != nil {
+		t.Fatalf("ConfirmEnrollment: %v", err)
+	}
+	code := totpCode(secret, step+1)
+
+	const attempts = 20
+	start := make(chan struct{})
+	results := make(chan error, attempts)
+	var workers sync.WaitGroup
+	for i := 0; i < attempts; i++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			<-start
+			results <- service.VerifyTOTP(ctx, userID, code)
+		}()
+	}
+	close(start)
+	workers.Wait()
+	close(results)
+
+	succeeded, rejected := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			succeeded++
+		case errors.Is(err, ErrInvalidCode):
+			rejected++
+		default:
+			t.Fatalf("concurrent VerifyTOTP returned unexpected error: %v", err)
+		}
+	}
+	if succeeded != 1 || rejected != attempts-1 {
+		t.Fatalf("concurrent TOTP outcomes: accepted=%d rejected=%d, want accepted=1 rejected=%d",
+			succeeded, rejected, attempts-1)
+	}
+
+	var auditSuccess, auditFailure int
+	if err := db.QueryRowContext(ctx, `
+		SELECT
+			COUNT(*) FILTER (WHERE action='auth.mfa.totp.verified'),
+			COUNT(*) FILTER (WHERE action='auth.mfa.totp.failed')
+		FROM audit.events
+		WHERE entity_type='mfa_factor'
+		  AND entity_id=(SELECT id FROM identity.mfa_factors WHERE user_id=$1::uuid AND disabled_at IS NULL)
+		  AND action IN ('auth.mfa.totp.verified','auth.mfa.totp.failed')
+	`, userID).Scan(&auditSuccess, &auditFailure); err != nil {
+		t.Fatalf("count TOTP audit events: %v", err)
+	}
+	if auditSuccess != 1 || auditFailure != attempts-1 {
+		t.Fatalf("TOTP audit counts: success=%d failure=%d, want success=1 failure=%d",
+			auditSuccess, auditFailure, attempts-1)
 	}
 }
 
