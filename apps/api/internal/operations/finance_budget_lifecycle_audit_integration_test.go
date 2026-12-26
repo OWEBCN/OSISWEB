@@ -199,3 +199,128 @@ func assertBudgetAuditFailureCounts(ctx context.Context, db *sql.DB, revisionID,
 	}
 	return nil
 }
+
+
+func TestBudgetLineUpdateAndDeleteAuditFailuresRollbackMutation(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var actorID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO identity.users(username,password_hash,status)
+		VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text
+	`, "budget_line_mutation_audit_"+suffix).Scan(&actorID); err != nil {
+		t.Fatalf("create Budget line actor: %v", err)
+	}
+	periodID := createPeriodLockFixture(t, db, "draft")
+	_, revisionID, lineID := createBudgetReadFixture(t, db, periodID, actorID, suffix, "line-mutation-audit")
+
+	var roleID, permissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Budget line mutation audit test role') RETURNING id::text
+	`, "budget_line_mutation_audit_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create Budget line role: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text FROM access.permissions WHERE permission_code='finance.budget.manage'
+	`).Scan(&permissionID); err != nil {
+		t.Fatalf("resolve Budget manage permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+	`, roleID, permissionID); err != nil {
+		t.Fatalf("grant Budget manage permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+	`, actorID, roleID, periodID); err != nil {
+		t.Fatalf("assign Budget manage permission: %v", err)
+	}
+	handler, err := NewHandler(db, budgetLineBoundarySession{userID: actorID},
+		authz.NewService(db), func(next http.Handler) http.Handler { return next })
+	if err != nil {
+		t.Fatalf("create operations handler: %v", err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	path := "/api/v1/operations/periods/" + periodID + "/budget-revisions/" + revisionID + "/lines/" + lineID
+	call := func(method, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		request := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-budget-line-boundary-session"})
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		return response
+	}
+
+	removeUpdateTrigger := installBudgetAuditFailureTrigger(t, db, suffix+"_line_update", "finance.budget.line_updated")
+	defer removeUpdateTrigger()
+	updateBody := `{"line_key":"line-updated","category_code":"facility","description":"This update must roll back","planned_amount":"500000","sort_order":9}`
+	if response := call(http.MethodPut, updateBody); response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("Budget line update with failed audit status=%d body=%s, want 503", response.Code, response.Body.String())
+	}
+	removeUpdateTrigger()
+	var lineKey, description string
+	var amount int64
+	if err := db.QueryRowContext(ctx, `
+		SELECT line_key,description,planned_amount FROM finance.budget_lines
+		WHERE id=$1::uuid AND budget_revision_id=$2::uuid
+	`, lineID, revisionID).Scan(&lineKey, &description, &amount); err != nil {
+		t.Fatalf("read Budget line after failed update: %v", err)
+	}
+	if lineKey != "line-a" || description != "Budget read fixture line" || amount != 250000 {
+		t.Fatalf("Budget line after failed update=%q/%q/%d; want original values", lineKey, description, amount)
+	}
+	var updateEvents, updateAudit int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.budget_events
+		WHERE budget_revision_id=$1::uuid AND event_type='line_updated'
+	`, revisionID).Scan(&updateEvents); err != nil {
+		t.Fatalf("count Budget line update events: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.budget.line_updated'
+		  AND entity_type='budget_line' AND entity_id=$2::uuid
+	`, actorID, lineID).Scan(&updateAudit); err != nil {
+		t.Fatalf("count Budget line update audit: %v", err)
+	}
+	if updateEvents != 0 || updateAudit != 0 {
+		t.Fatalf("failed Budget line update left event/audit=%d/%d; want 0/0", updateEvents, updateAudit)
+	}
+
+	removeDeleteTrigger := installBudgetAuditFailureTrigger(t, db, suffix+"_line_delete", "finance.budget.line_removed")
+	defer removeDeleteTrigger()
+	if response := call(http.MethodDelete, ""); response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("Budget line delete with failed audit status=%d body=%s, want 503", response.Code, response.Body.String())
+	}
+	removeDeleteTrigger()
+	var remainingLines, deleteEvents, deleteAudit int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.budget_lines
+		WHERE id=$1::uuid AND budget_revision_id=$2::uuid
+	`, lineID, revisionID).Scan(&remainingLines); err != nil {
+		t.Fatalf("count Budget line after failed delete: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.budget_events
+		WHERE budget_revision_id=$1::uuid AND event_type='line_removed'
+	`, revisionID).Scan(&deleteEvents); err != nil {
+		t.Fatalf("count Budget line delete events: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.budget.line_removed'
+		  AND entity_type='budget_line' AND entity_id=$2::uuid
+	`, actorID, lineID).Scan(&deleteAudit); err != nil {
+		t.Fatalf("count Budget line delete audit: %v", err)
+	}
+	if remainingLines != 1 || deleteEvents != 0 || deleteAudit != 0 {
+		t.Fatalf("failed Budget line delete left line/event/audit=%d/%d/%d; want 1/0/0",
+			remainingLines, deleteEvents, deleteAudit)
+	}
+}
