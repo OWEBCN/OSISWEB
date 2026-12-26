@@ -35,7 +35,7 @@ func TestChecklistTemplateMutationsWaitForPeriodClose(t *testing.T) {
  `,draftID,periodID).Scan(&draftItemID);err!=nil{t.Fatalf("draft template item: %v",err)}
  if err:=db.QueryRowContext(ctx,`
  INSERT INTO operations.proker_checklist_templates(period_id,template_key,version_number,name,description,status,created_by,published_at)
- VALUES($1::uuid,$2,1,'Published template','Published description','draft',$3::uuid) RETURNING id::text
+ VALUES($1::uuid,$2,1,'Published template','Published description','draft',$3::uuid,NULL) RETURNING id::text
  `,periodID,"published_template_"+suffix,actorID).Scan(&publishedID);err!=nil{t.Fatalf("published template: %v",err)}
  if _,err:=db.ExecContext(ctx,`
  INSERT INTO operations.proker_checklist_template_items(template_id,period_id,item_key,title,description,is_required,sort_order)
