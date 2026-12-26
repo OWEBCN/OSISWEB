@@ -264,3 +264,39 @@ func TestCashbookReportAggregatesByCurrencyDirectionAndPeriod(t *testing.T) {
 	invalid := call(path+"?from=invalid")
 	if invalid.Code != http.StatusBadRequest { t.Fatalf("invalid date range status=%d, want 400", invalid.Code) }
 }
+
+
+func TestParseCashbookReportRangeNormalizesOffsetsAndSupportsOpenBounds(t *testing.T) {
+	instant := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		query string
+		wantFrom *time.Time
+		wantTo *time.Time
+	}{
+		{name: "offset lower bound", query: "?from=2026-12-26T19:00:00%2B07:00", wantFrom: &instant},
+		{name: "offset upper bound", query: "?to=2026-12-26T07:00:00-05:00", wantTo: func() *time.Time { v := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC); return &v }()},
+		{name: "both bounds with different offsets", query: "?from=2026-12-26T19:00:00%2B07:00&to=2026-12-26T08:00:00-05:00", wantFrom: &instant, wantTo: func() *time.Time { v := time.Date(2026, 12, 26, 13, 0, 0, 0, time.UTC); return &v }()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/"+tc.query, nil)
+			from, to, err := parseCashbookReportRange(req)
+			if err != nil { t.Fatalf("parse range: %v", err) }
+			if (from == nil) != (tc.wantFrom == nil) || (from != nil && !from.Equal(*tc.wantFrom)) {
+				t.Fatalf("from=%v, want %v", from, tc.wantFrom)
+			}
+			if (to == nil) != (tc.wantTo == nil) || (to != nil && !to.Equal(*tc.wantTo)) {
+				t.Fatalf("to=%v, want %v", to, tc.wantTo)
+			}
+		})
+	}
+}
+
+func TestParseCashbookReportRangeRejectsRepeatedUpperBound(t *testing.T) {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	req := httptest.NewRequest(http.MethodGet, "/?to="+url.QueryEscape(now.Format(time.RFC3339))+"&to="+url.QueryEscape(now.Add(time.Hour).Format(time.RFC3339)), nil)
+	if _, _, err := parseCashbookReportRange(req); err == nil {
+		t.Fatal("repeated upper bound unexpectedly accepted")
+	}
+}
