@@ -2153,3 +2153,20 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #681 merge does not change backlog acceptance counts or milestone completion status. The 600-row tally remains evidence coverage, not project-completion percentage.
 
 - PR #682 CI follow-up: first Go integration run exposed a fixture-order issue (evidence metadata must be created before a Fund Request is submitted). The test now creates evidence before the status transition; the original failed run is not treated as passing, and the updated exact head requires a fresh complete 3-job CI run.
+
+
+## 26 Desember 2026 — PR #683 merged; evidence scan summary in Finance snapshots
+
+- PR #683 merged as `7eae4dd0a0b8c50bb99bc32d2d2828c397e77a1b` from exact head `5c47018dabbc24bb491ca86c39028a8d5c4dad7b`. Exact-head workflow run `51939753247` passed all three required checks: Web, Go API/database, and Browser E2E with PostgreSQL. A duplicate workflow for the same head remained in progress at merge time; it is not needed to establish the successful exact-head run.
+- Immutable Finance report snapshots now include count-only `evidence_pipeline` groups by linked budget currency and latest evidence-version scan status. Evidence metadata with no uploaded version is `missing`; historical versions are not intended to inflate item counts. No filenames, checksums, object IDs, or file contents are exposed.
+- PR #683 changes no schema, permissions, scanner deployment, storage provider, retention/hold/destruction, or accounting policy. Production evidence operations remain gated.
+- Follow-up PR adds a PostgreSQL integration assertion that multiple historical versions of one evidence item still contribute exactly one item to the snapshot count. It does not alter runtime behavior.
+- Finance book closeout/handover, balanced adjustment journals, bank/cash reconciliation, configurable dues workflow, retention/hold/destruction, and M2.5–M5 remain unfinished. Backlog tally and milestone status are not promoted by this PR.
+
+
+## 26 Desember 2026 — PR #684 memperketat semantik versi bukti pada snapshot
+
+- Fixture PostgreSQL kini menguji satu item bukti dengan dua versi: versi historis diberi verdict clean, sedangkan versi terbaru tetap pending. Snapshot harus melaporkan status versi terbaru saja dan menghitung satu item, bukan dua versi.
+- Test juga memastikan snapshot laporan tidak membocorkan nama file, `storage_object_id`, atau `checksum_sha256`; ringkasan evidence hanya memuat currency, status scan terbaru, dan jumlah item.
+- Perubahan hanya memperkuat pengujian dan dokumentasi. Tidak mengubah query/runtime, skema, permission, konfigurasi storage/scanner, kebijakan retensi, maupun aturan akuntansi.
+- PR #684 masih menunggu seluruh pemeriksaan exact-head. Merge ditahan sampai Web, Go API/database, dan Browser E2E pada head terbaru lulus.
