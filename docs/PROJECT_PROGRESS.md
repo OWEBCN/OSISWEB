@@ -2162,3 +2162,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #683 changes no schema, permissions, scanner deployment, storage provider, retention/hold/destruction, or accounting policy. Production evidence operations remain gated.
 - Follow-up PR adds a PostgreSQL integration assertion that multiple historical versions of one evidence item still contribute exactly one item to the snapshot count. It does not alter runtime behavior.
 - Finance book closeout/handover, balanced adjustment journals, bank/cash reconciliation, configurable dues workflow, retention/hold/destruction, and M2.5–M5 remain unfinished. Backlog tally and milestone status are not promoted by this PR.
+
+
+## 26 Desember 2026 — PR #684 memperketat semantik versi bukti pada snapshot
+
+- Fixture PostgreSQL kini menguji satu item bukti dengan dua versi: versi historis diberi verdict clean, sedangkan versi terbaru tetap pending. Snapshot harus melaporkan status versi terbaru saja dan menghitung satu item, bukan dua versi.
+- Test juga memastikan snapshot laporan tidak membocorkan nama file, `storage_object_id`, atau `checksum_sha256`; ringkasan evidence hanya memuat currency, status scan terbaru, dan jumlah item.
+- Perubahan hanya memperkuat pengujian dan dokumentasi. Tidak mengubah query/runtime, skema, permission, konfigurasi storage/scanner, kebijakan retensi, maupun aturan akuntansi.
+- PR #684 masih menunggu seluruh pemeriksaan exact-head. Merge ditahan sampai Web, Go API/database, dan Browser E2E pada head terbaru lulus.
