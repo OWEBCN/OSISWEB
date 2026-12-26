@@ -128,42 +128,32 @@ func TestFinanceReportAuditFailuresRollBackPreparationVersionAndTransition(t *te
 		t.Fatalf("baseline report response missing identifiers: %s", created.Body.String())
 	}
 
-	// A failed version-creation audit must roll back both the new version and
-	// its trigger-generated immutable report event.
+	// Complete the baseline report workflow with distinct preparer, reviewer, and approver actors.
+	if res := callAs(actorID, http.MethodPost, base+"/versions/"+prepared.VersionID+"/submit", `{"reason":"Submit baseline snapshot"}`); res.Code != http.StatusOK { t.Fatalf("submit baseline report status=%d body=%s", res.Code, res.Body.String()) }
+	if res := callAs(reviewerID, http.MethodPost, base+"/versions/"+prepared.VersionID+"/review", `{"action":"reviewed","reason":"Chair reviewed baseline snapshot"}`); res.Code != http.StatusOK { t.Fatalf("review baseline report status=%d body=%s", res.Code, res.Body.String()) }
+	if res := callAs(pembinaID, http.MethodPost, base+"/versions/"+prepared.VersionID+"/decision", `{"decision":"approve","reason":"Pembina approved baseline snapshot"}`); res.Code != http.StatusOK { t.Fatalf("approve baseline report status=%d body=%s", res.Code, res.Body.String()) }
+
+	// A failed version-creation audit must roll back both the new version and its generated report event.
 	installAuditFailure("finance.report.version_created")
 	versionFailure := callAs(actorID, http.MethodPost, base+"/"+prepared.ReportID+"/versions", `{"change_reason":"New snapshot version"}`)
-	if versionFailure.Code != http.StatusServiceUnavailable {
-		t.Fatalf("create version with failed audit status=%d body=%s, want 503", versionFailure.Code, versionFailure.Body.String())
-	}
+	if versionFailure.Code != http.StatusServiceUnavailable { t.Fatalf("create version with failed audit status=%d body=%s, want 503", versionFailure.Code, versionFailure.Body.String()) }
 	removeAuditFailure()
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.report_versions WHERE report_id=$1::uuid AND period_id=$2::uuid`, prepared.ReportID, periodID).Scan(&versionCount); err != nil {
-		t.Fatalf("count versions after failed version audit: %v", err)
-	}
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.report_events WHERE report_id=$1::uuid AND period_id=$2::uuid`, prepared.ReportID, periodID).Scan(&reportEventCount); err != nil {
-		t.Fatalf("count report events after failed version audit: %v", err)
-	}
-	if versionCount != 1 || reportEventCount != 1 {
-		t.Fatalf("failed version creation escaped transaction: versions/events=%d/%d, want 1/1", versionCount, reportEventCount)
-	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.report_versions WHERE report_id=$1::uuid AND period_id=$2::uuid`, prepared.ReportID, periodID).Scan(&versionCount); err != nil { t.Fatalf("count versions after failed version audit: %v", err) }
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.report_events WHERE report_id=$1::uuid AND period_id=$2::uuid`, prepared.ReportID, periodID).Scan(&reportEventCount); err != nil { t.Fatalf("count report events after failed version audit: %v", err) }
+	if versionCount != 1 || reportEventCount != 4 { t.Fatalf("failed version creation escaped transaction: versions/events=%d/%d, want 1/4", versionCount, reportEventCount) }
 
-	// A failed submit audit must roll back the state transition and event.
+	// Create a valid correction version, then fail its submit audit and prove the transition/event rollback.
+	versionCreated := callAs(actorID, http.MethodPost, base+"/"+prepared.ReportID+"/versions", `{"change_reason":"Retry after audit outage"}`)
+	if versionCreated.Code != http.StatusCreated { t.Fatalf("create correction version status=%d body=%s", versionCreated.Code, versionCreated.Body.String()) }
+	var correction struct { VersionID string `json:"version_id"` }
+	if err := json.Unmarshal(versionCreated.Body.Bytes(), &correction); err != nil || correction.VersionID == "" { t.Fatalf("decode correction version response: id=%q err=%v", correction.VersionID, err) }
 	installAuditFailure("finance.report.submitted")
-	submitFailure := callAs(actorID, http.MethodPost, base+"/versions/"+prepared.VersionID+"/submit", `{"reason":"Submit snapshot"}`)
-	if submitFailure.Code != http.StatusServiceUnavailable {
-		t.Fatalf("submit with failed audit status=%d body=%s, want 503", submitFailure.Code, submitFailure.Body.String())
-	}
+	submitFailure := callAs(actorID, http.MethodPost, base+"/versions/"+correction.VersionID+"/submit", `{"reason":"Submit correction snapshot"}`)
+	if submitFailure.Code != http.StatusServiceUnavailable { t.Fatalf("submit with failed audit status=%d body=%s, want 503", submitFailure.Code, submitFailure.Body.String()) }
 	removeAuditFailure()
 	var status string
-	if err := db.QueryRowContext(ctx, `SELECT status FROM finance.report_versions WHERE id=$1::uuid AND period_id=$2::uuid`, prepared.VersionID, periodID).Scan(&status); err != nil {
-		t.Fatalf("read report status after failed submit audit: %v", err)
-	}
-	if status != "draft" {
-		t.Fatalf("failed submit audit changed report status to %q, want draft", status)
-	}
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.report_events WHERE report_id=$1::uuid AND period_id=$2::uuid`, prepared.ReportID, periodID).Scan(&reportEventCount); err != nil {
-		t.Fatalf("count report events after failed submit audit: %v", err)
-	}
-	if reportEventCount != 1 {
-		t.Fatalf("failed submit audit left report events=%d, want only original version_created event", reportEventCount)
-	}
+	if err := db.QueryRowContext(ctx, `SELECT status FROM finance.report_versions WHERE id=$1::uuid AND period_id=$2::uuid`, correction.VersionID, periodID).Scan(&status); err != nil { t.Fatalf("read report status after failed submit audit: %v", err) }
+	if status != "draft" { t.Fatalf("failed submit audit changed report status to %q, want draft", status) }
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance.report_events WHERE report_id=$1::uuid AND period_id=$2::uuid`, prepared.ReportID, periodID).Scan(&reportEventCount); err != nil { t.Fatalf("count report events after failed submit audit: %v", err) }
+	if reportEventCount != 5 { t.Fatalf("failed submit audit left report events=%d, want four baseline events and one correction version_created", reportEventCount) }
 }
