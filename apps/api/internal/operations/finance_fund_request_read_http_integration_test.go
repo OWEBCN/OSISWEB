@@ -262,6 +262,13 @@ func TestFundRequestListAndHistoryReadsStayWithinAuthorizedPeriod(t *testing.T) 
 	}
 
 	historyPath := periodPath + "/fund-requests/" + periodRequestID + "/history"
+
+	for _, query := range []string{"?limit=10&limit=20", "?offset=1&offset=2"} {
+		invalid := call(ownerID, true, http.MethodGet, historyPath+query)
+		if invalid.Code != http.StatusBadRequest {
+			t.Fatalf("duplicate fund-request history pagination %q status=%d body=%s, want 400", query, invalid.Code, invalid.Body.String())
+		}
+	}
 	seenEvents:=make(map[string]bool)
 	totalEvents:=0
 	for offset:=0;offset<=200;offset+=100{
