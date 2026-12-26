@@ -4,7 +4,17 @@
 
 ## Fokus MVP dan progres terukur — 26 Desember 2026
 
-- **Snapshot implementasi terbaru:** PR #655 merged ke `main` sebagai `981aa7de9d1e85d157a3e5032f9f0ece4f05f8f1`; exact-head CI run `51927731988` SUCCESS 3/3 (Web, Go API/database, Browser E2E). PR #654 merged sebagai `74dc65e59386abd92b903626645d8fe68a9a58a0`; PR #653 docs merged sebagai `d88f415a716a1c853451edbde03c8ba94eb6f68e`.
+
+## 26 Desember 2026 — Operations & Secretariat close-wins expansion (#657–#664)
+
+- PR #657 (Proker creation), #658 (activity creation), dan #659 (activity need + rundown creation) merged. Exact-head CI masing-masing lulus 3/3. #658/#659 fixtures menggunakan Proker berstatus approved sesuai prasyarat bisnis endpoint.
+- PR #660 (Issue creation) dan #662 (Issue update) merged; exact-head CI lulus 3/3. Tes menuntut HTTP 409 saat close menang dan memastikan tidak ada record/event/audit sukses yang tertinggal.
+- PR #661 merged sebagai snapshot dokumentasi sebelum perluasan sekretariat. PR #663 menambah dua PostgreSQL-backed real-HTTP races: document creation dan correspondence creation; close menang menghasilkan 409 tanpa record, correspondence history, atau audit sukses. Exact-head run `51931542901` lulus 3/3; merge commit `f49d2e204b80feb35575090f34ab4860ebdb78b0`.
+- PR #664 menambah document-version creation close-wins test terhadap dokumen yang sudah ada. PR masih OPEN; ketiga check baru queued, belum ada hasil yang dapat dihitung.
+- Cakupan ini hanya rute bernama dan efek samping yang diuji. Update activity/need/rundown, milestone/dependency, task, committee, Proker workflow/amendment, document-version, worker/direct SQL, external side effects, dan production grants tetap perlu audit terpisah.
+- Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED. Bukti tambahan tidak otomatis mengubah status OWB-243 karena inventory writer belum lengkap.
+
+- **Snapshot implementasi terbaru:** PR #663 merged ke `main` sebagai `f49d2e204b80feb35575090f34ab4860ebdb78b0`; exact-head CI run `51931542901` SUCCESS 3/3 (Web, Go API/database, Browser E2E). PR #657–#660 dan #662 juga merged; PR #661 merekonsiliasi dokumentasi sebelumnya. PR #664 (document-version create close-race) masih OPEN; exact-head checks baru queued, belum ada hasil yang dapat dihitung.
 - **Evidence close-wins terbaru:** PR #652 menambah PostgreSQL-backed HTTP race untuk konfirmasi upload dan akuisisi finalization lease. Ketika archival menang, kedua route mengembalikan 409; confirmation tidak mengubah session dari `created` atau menulis audit sukses; finalization tidak menyimpan token/lease/start timestamp dan tidak menulis audit finalization. Scanner stub memastikan scan tidak dimulai sebelum lease berhasil diperoleh.
 - **Batas bukti:** #652 membuktikan dua jalur spesifik dalam fixture yang diuji, bukan seluruh lifecycle finalization atau external orphan reconciliation, seluruh Operations/Finance writer, worker/direct SQL, atau production DB grants. Terminal scanner completion untuk exact in-flight lease sudah memiliki bukti terpisah pada PR #597/OWB-222; #652 tidak mengubah atau memperluas pengecualian itu. Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NA; ini evidence coverage, bukan persentase MVP.
 - **Status produk:** Finance Core closeout/handover, balanced journals, reconciliation, configurable dues workflow, evidence retention/hold/destruction, M2.5, M2.6, M3, M4, M5, QA dan release gates masih harus diselesaikan. Midtrans tetap ditunda; jangan hardcode dues/accounting policy yang belum disetujui.
