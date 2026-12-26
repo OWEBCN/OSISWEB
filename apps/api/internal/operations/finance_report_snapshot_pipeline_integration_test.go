@@ -76,9 +76,35 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 		}
 		return id
 	}
-	_ = insertRequest(idrRevision, idrLine, "IDR draft request", 75000)
+	idrDraftID := insertRequest(idrRevision, idrLine, "IDR draft request", 75000)
 	submittedID := insertRequest(idrRevision, idrLine, "IDR submitted request", 15000)
-	_ = insertRequest(usdRevision, usdLine, "USD draft request", 30000)
+	usdDraftID := insertRequest(usdRevision, usdLine, "USD draft request", 30000)
+	// Count one latest scan state per evidence item; a metadata item without
+	// a version is reported as missing, not silently treated as clean.
+	insertEvidence := func(requestID, label string, withPendingVersion bool) {
+		t.Helper()
+		var evidenceID string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO finance.fund_request_evidence(fund_request_id,period_id,label,created_by)
+			VALUES($1::uuid,$2::uuid,$3,$4::uuid) RETURNING id::text
+		`, requestID, periodID, label, creator).Scan(&evidenceID); err != nil {
+			t.Fatalf("create evidence item %s: %v", label, err)
+		}
+		if !withPendingVersion { return }
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO finance.fund_request_evidence_versions(
+				evidence_id,fund_request_id,period_id,version_number,storage_object_id,
+				original_file_name,media_type,byte_size,checksum_sha256,uploaded_by
+			) VALUES($1::uuid,$2::uuid,$3::uuid,1,gen_random_uuid(),$4,'application/pdf',1234,repeat('a',64),$5::uuid)
+		`, evidenceID, requestID, periodID, label+".pdf", creator); err != nil {
+			t.Fatalf("create pending evidence version %s: %v", label, err)
+		}
+	}
+	// Evidence metadata is only appendable while the Fund Request is editable;
+	// create it before transitioning the request to submitted.
+	insertEvidence(idrDraftID, "IDR pending receipt", true)
+	insertEvidence(submittedID, "IDR missing receipt version", false)
+	insertEvidence(usdDraftID, "USD pending receipt", true)
 	if _, err := db.ExecContext(ctx, `
 		UPDATE finance.fund_requests
 		SET status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP
@@ -97,6 +123,14 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 		t.Fatalf("build Finance report snapshot: %v", err)
 	}
 	var snapshot struct {
+		EvidencePipeline struct {
+			Basis string `json:"basis"`
+			Items []struct {
+				Currency string `json:"currency_code"`
+				Status string `json:"scan_status"`
+				Count int64 `json:"evidence_item_count"`
+			} `json:"items"`
+		} `json:"evidence_pipeline"`
 		Pipeline struct {
 			Basis string `json:"basis"`
 			Items []struct {
@@ -129,6 +163,22 @@ func TestFinanceReportSnapshotSeparatesFundRequestsByStatusAndCurrency(t *testin
 		if got.Currency != expected.currency || got.Status != expected.status ||
 			got.Amount != expected.amount || got.Count != expected.count {
 			t.Fatalf("pipeline group %d=%+v, want %+v", i, got, expected)
+		}
+	}
+
+	if snapshot.EvidencePipeline.Basis != "latest_version_per_evidence_item;missing_means_no_version_uploaded;items_without_evidence_metadata_are_not_counted" {
+		t.Fatalf("evidence pipeline basis=%q", snapshot.EvidencePipeline.Basis)
+	}
+	wantEvidence := []struct{ currency, status string; count int64 }{
+		{"IDR", "missing", 1}, {"IDR", "pending", 1}, {"USD", "pending", 1},
+	}
+	if len(snapshot.EvidencePipeline.Items) != len(wantEvidence) {
+		t.Fatalf("evidence pipeline groups=%+v, want %+v", snapshot.EvidencePipeline.Items, wantEvidence)
+	}
+	for i, expected := range wantEvidence {
+		got := snapshot.EvidencePipeline.Items[i]
+		if got.Currency != expected.currency || got.Status != expected.status || got.Count != expected.count {
+			t.Fatalf("evidence pipeline group %d=%+v, want %+v", i, got, expected)
 		}
 	}
 }
