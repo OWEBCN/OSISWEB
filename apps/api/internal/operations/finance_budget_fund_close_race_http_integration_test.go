@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +19,7 @@ func waitForPeriodCloseToWinHTTPMutation(
 	ctx context.Context,
 	db *sql.DB,
 	periodID string,
-	mutate func(),
+	mutate func(*httptest.ResponseRecorder),
 ) *httptest.ResponseRecorder {
 	t.Helper()
 
@@ -39,7 +40,7 @@ func waitForPeriodCloseToWinHTTPMutation(
 	}
 
 	response := make(chan *httptest.ResponseRecorder, 1)
-	go func() { response <- mutateRecorder(mutate) }()
+	go func() { recorder := httptest.NewRecorder(); mutate(recorder); response <- recorder }()
 
 	deadline := time.Now().Add(3 * time.Second)
 	waiting := false
@@ -83,19 +84,6 @@ func waitForPeriodCloseToWinHTTPMutation(
 	}
 }
 
-func mutateRecorder(mutate func()) *httptest.ResponseRecorder {
-	recorder := httptest.NewRecorder()
-	mutateWithRecorder(mutate, recorder)
-	return recorder
-}
-
-var closeRaceRecorder *httptest.ResponseRecorder
-
-func mutateWithRecorder(mutate func(), recorder *httptest.ResponseRecorder) {
-	closeRaceRecorder = recorder
-	mutate()
-	closeRaceRecorder = nil
-}
 
 func TestBudgetPlanHTTPCreateWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 	db := openPeriodLockIntegrationDB(t)
@@ -151,13 +139,13 @@ func TestBudgetPlanHTTPCreateWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 
 	planKey := "must-not-create-after-close-" + suffix
 	body := `{"scope_type":"organization","plan_key":"` + planKey + `","title":"Must not create after close","description":"close-wins test","currency_code":"IDR"}`
-	result := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func() {
+	result := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func(recorder *httptest.ResponseRecorder) {
 		request := httptest.NewRequest(http.MethodPost,
 			"/api/v1/operations/periods/"+periodID+"/budgets",
 			strings.NewReader(body)).WithContext(ctx)
 		request.Header.Set("Content-Type", "application/json")
 		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-budget-read-integration-session"})
-		mux.ServeHTTP(closeRaceRecorder, request)
+		mux.ServeHTTP(recorder, request)
 	})
 	if result.Code != http.StatusConflict {
 		t.Fatalf("budget create after close status=%d body=%s, want 409", result.Code, result.Body.String())
