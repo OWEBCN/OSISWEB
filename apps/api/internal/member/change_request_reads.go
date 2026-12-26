@@ -89,12 +89,12 @@ func (h *Handler) myArchivedChangeRequests(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *Handler) listChangeRequests(w http.ResponseWriter, r *http.Request, periodID, submitterID, status, periodStatus string, includeInactiveMembers bool) {
-	limit, err := boundedInt(r.URL.Query().Get("limit"), 25, 1, 100)
+	limit, err := boundedQueryInt(r, "limit", 25, 1, 100)
 	if err != nil {
 		writeError(w, http.StatusBadRequest)
 		return
 	}
-	offset, err := boundedInt(r.URL.Query().Get("offset"), 0, 0, 10000)
+	offset, err := boundedQueryInt(r, "offset", 0, 0, 10000)
 	if err != nil {
 		writeError(w, http.StatusBadRequest)
 		return
