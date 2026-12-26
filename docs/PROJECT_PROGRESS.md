@@ -2170,3 +2170,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Test juga memastikan snapshot laporan tidak membocorkan nama file, `storage_object_id`, atau `checksum_sha256`; ringkasan evidence hanya memuat currency, status scan terbaru, dan jumlah item.
 - Perubahan hanya memperkuat pengujian dan dokumentasi. Tidak mengubah query/runtime, skema, permission, konfigurasi storage/scanner, kebijakan retensi, maupun aturan akuntansi.
 - PR #684 masih menunggu seluruh pemeriksaan exact-head. Merge ditahan sampai Web, Go API/database, dan Browser E2E pada head terbaru lulus.
+
+
+## 26 Desember 2026 — PR #684–#688 merged; Cashbook closeout visibility advanced
+
+- PR #684 merged after exact-head CI run 51940719051 passed Web, Go API/database, and Browser E2E + PostgreSQL. Its Finance snapshot test proves the latest evidence version controls the item-level status, historical versions count once, and private file metadata is not leaked.
+- PR #685 merged as 7a9948e75d6c4acfae3e1a31180785a259191d10; PR #686 merged as e45a1642ca0471f12b6397e5f2fe6aa4fe99c999; PR #687 merged as f0ded3bd0c9d21ecfbb65f94ddcdcd4e7255d589. Each exact-head CI run passed all three required jobs. The backlog evidence rows now record 100 PASS / 500 UNVERIFIED; this is evidence coverage, not MVP completion.
+- PR #688 merged as 7e08ef8d018164283ae61c7c841d5bf3c3f66098 after exact-head CI run 51942129382 passed all three required jobs. Immutable Finance report snapshots now retain net Cashbook balances grouped by exact account and currency, alongside the existing currency totals. The PostgreSQL integration test separates IDR cash/bank and USD cash balances, and checks exact reversal offsets.
+- Follow-up PR #689 adds the same account/currency net-balance dimension to the period Cashbook report API, using the same repeatable-read snapshot and date filters. PR #690 stacks a fourth XLSX worksheet for those balances. Their exact-head checks must pass after the stack is rebased onto the merged base.
+- These ledger-derived balances improve closeout visibility but do not constitute bank-statement reconciliation, formal book close, or handover. Balanced adjustment journals, bank/cash reconciliation, dues workflow, and evidence retention/hold/destruction remain open Finance/release gates. No account-code defaults, currency conversion, or provider configuration has been inferred.
