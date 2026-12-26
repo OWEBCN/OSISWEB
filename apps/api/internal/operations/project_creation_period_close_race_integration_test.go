@@ -65,8 +65,13 @@ func TestProkerCreationWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create operations handler: %v", err)
 	}
-	guard := authz.RequirePermission(sessions, authz.NewService(db), "proker.create", func(*http.Request) (authz.Scope, error) {
-		return authz.Scope{Type: authz.ScopePeriod, PeriodID: periodID}, nil
+	guard := authz.RequirePermission(sessions, handler.authorization, "proker.create", func(r *http.Request) (authz.Scope, error) {
+		var resolvedPeriodID string
+		err := db.QueryRowContext(r.Context(), "SELECT id::text FROM organization.periods WHERE id=$1::uuid", periodID).Scan(&resolvedPeriodID)
+		if err != nil {
+			return authz.Scope{}, err
+		}
+		return authz.Scope{Type: authz.ScopePeriod, PeriodID: resolvedPeriodID}, nil
 	})
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/v1/operations/prokers", guard(http.HandlerFunc(handler.createProker)))
