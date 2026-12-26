@@ -24,6 +24,14 @@ func TestActivityNeedAndRundownCreationWaitForPeriodClose(t *testing.T) {
 	periodID := createPeriodLockFixture(t, db, "draft")
 	projectID, activityID := createActivityPeriodLockFixture(t, db, periodID)
 
+	if _, err := db.ExecContext(ctx, `
+		UPDATE operations.prokers
+		SET workflow_status='approved',status='planned',updated_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, projectID); err != nil {
+		t.Fatalf("approve Proker test fixture: %v", err)
+	}
+
 	var actorID string
 	if err := db.QueryRowContext(ctx, `
 		INSERT INTO identity.users(username,password_hash,status)
