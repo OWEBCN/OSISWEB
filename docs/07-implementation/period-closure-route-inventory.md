@@ -1,6 +1,6 @@
 # Period Closure Route and Mutation Inventory
 
-> **Current implementation status — 26 December 2026:** In addition to earlier period-close, Cashbook, role-assignment, and evidence tests, PR #657–#660/#662/#663 add selected Operations/Secretariat close-wins coverage. PR #663 is merged as `f49d2e204b80feb35575090f34ab4860ebdb78b0`; exact-head CI `51931542901` passed 3/3. PR #664 adds document-version creation race coverage but remains open pending exact-head CI. Selected routes only are proven; the complete writer/background-worker/direct-SQL inventory, production least-privilege, Finance book close/handover, balanced journals, evidence retention/hold/destruction, and production operations gates remain open. Historical findings below are dated evidence; later addenda supersede earlier observations where they conflict.
+> **Current implementation status — 26 December 2026:** PRs #657–#670 are merged. In addition to Proker/activity/need/rundown/issue/secretariat creation and issue update, selected close-wins tests now cover milestone update/dependency/reorder (#666), task update (#667), task creation (#668), activity update (#669), and committee section creation (#670). Exact-head CI for #668 (`51933478171`), #669 (`51933618094`), and #670 (`51933702982`) passed 3/3. These are route-specific proofs, not complete writer-family or production-privilege proof. Finance book close/handover, balanced journals, reconciliation, evidence retention/hold/destruction, external object reconciliation, external workers/direct SQL, and production least-privilege remain open.
 
 **Status:** route/write-family audit inventory; initial closeout endpoint merged to `main` by PR #616; repository-wide writer coverage remains incomplete  
 **Scope:** Go API operations routes inspected on `main` after the closed-period behavior contract.  
@@ -1573,3 +1573,14 @@ PostgreSQL integration coverage attempts direct archived INSERT both without met
 - PR #663 adds authenticated real-HTTP tests for document creation and correspondence registration. Both wait on the authoritative period lock, return 409 after close commits, and leave no document/correspondence/history/audit side effects. Exact-head CI run `51931542901` passed all 3 jobs; merge commit `f49d2e204b80feb35575090f34ab4860ebdb78b0`.
 - PR #664 adds the document-version creation close-wins test against a pre-existing document. Exact-head CI run `51932104514` passed all three jobs; it was merged as `d795e0f51dd01de9a2eb6b442deae277a0a5a5a8`.
 - These additions do not prove update routes for activities, needs, rundowns, milestones/dependencies, tasks, committee/roles, Proker workflow/amendments, every document-version branch, workers/direct SQL, external side effects, or production effective privileges. OWB-243 remains UNVERIFIED.
+
+## Addendum — 26 December 2026: Operations close-wins expansion (#665–#670)
+
+- PR #665 reconciles the project progress and period-close inventory after the preceding #657–#664 batch.
+- PR #666 adds three PostgreSQL-backed real-HTTP races: milestone update, dependency creation, and milestone reorder. Each writer is observed waiting on the authoritative period lock; archival commits first; the route returns HTTP 409; the original milestone/dependency state and success-audit history remain unchanged.
+- PR #667 adds Task update close-wins coverage; PR #668 adds Task creation close-wins coverage. Both assert HTTP 409 after archival wins and no task mutation/creation, task event, or success audit.
+- PR #669 adds Activity update close-wins coverage. It asserts HTTP 409 and preserves the activity fields, activity event history, and audit history when archival wins.
+- PR #670 adds Committee Section creation close-wins coverage. It asserts HTTP 409 and no committee section, committee event, or success audit after archival wins.
+- Exact-head CI passed all three required checks (Web, Go API/database, Browser E2E with PostgreSQL) for #668 (`51933478171`), #669 (`51933618094`), and #670 (`51933702982`). PRs #665–#670 are merged.
+- These tests are limited to the named route and fixture/side effects. They do not prove every update/delete/transition route, external side effect, worker outside the API entrypoint, direct SQL/DBA path, or production effective role/ownership boundary. Keep OWB-243 UNVERIFIED until its complete acceptance scope is evidenced.
+- No runtime policy, permission grant, schema, finance/accounting policy, or production provider decision is introduced by this test/documentation batch.
