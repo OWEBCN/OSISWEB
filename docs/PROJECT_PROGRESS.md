@@ -2134,3 +2134,12 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Adds PostgreSQL-backed real-HTTP coverage for five checklist-template mutations: create template, add item, update item, publish template, and create a new version. All five requests wait on the authoritative period lock; archival commits first; every route returns HTTP 409.
 - Assertions preserve draft/published template state, item contents/counts, version history, and success-audit history. The fixture creates the source item while the template is draft, then publishes it, preserving template immutability.
 - This is route-specific evidence only. It does not complete OWB-243's full writer/worker/direct-SQL/external-effect/production privilege acceptance scope; retain UNVERIFIED and preserve the backlog evidence count 91 PASS / 509 UNVERIFIED.
+
+
+## 26 Desember 2026 — Finance report Fund Request pipeline merged (#680)
+
+- PR #680 merged sebagai `21b566ef53dd953dfb2355512b5b4b1742c42182`. Exact-head workflow run `51938213550` completed SUCCESS; all three required jobs passed: Web checks, Go API/database, and Browser E2E with PostgreSQL.
+- Immutable Finance report snapshots now include additive `fund_request_pipeline` data grouped by every persisted Fund Request status and the currency of its linked budget revision. Each group contains request count and exact requested-amount sum represented as a decimal string; no currency conversion or floating-point arithmetic is introduced.
+- PostgreSQL integration tests cover multiple status/currency groups (IDR draft, IDR submitted, USD draft), with exact counts and sums. No new migration, permission grant, status transition, accounting policy, or production configuration was added.
+- This does not complete balanced adjustment journals, bank/cash reconciliation, formal book close and handover, member dues/payment workflow, or production evidence retention/hold/destruction. Those remain explicit Finance MVP/release gates. Dues parameters remain configurable; Midtrans remains unused; no account-code, rounding, or currency-minor-unit defaults are inferred.
+- PR #679 was superseded and closed; #680 is the merged canonical change. The 600-row backlog evidence tally is unchanged until individual acceptance rows are fully verified; do not infer a project completion percentage from it.
