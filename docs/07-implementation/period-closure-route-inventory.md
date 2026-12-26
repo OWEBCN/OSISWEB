@@ -1,6 +1,6 @@
 # Period Closure Route and Mutation Inventory
 
-> **Current implementation status — 26 December 2026:** PR #616 close command; PR #618/#621/#624 database finality guards; PR #642 Cashbook income/reversal; PR #644–#645 serialization conflict mapping; PR #647 role-assignment service close-wins; PR #649/#650 evidence upload/session and response mapping; PR #652 confirm-upload and finalization-lease close-wins tests are merged. Latest merge: `d7d6da5f6552414d034a4d3f4c9db31a7147f162`; PR #652 exact-head CI `51924748723` passed 3/3. The tests cover selected writer paths only; they do not close the complete writer/background-worker/direct-SQL inventory, prove production database least-privilege, or complete Finance book closing/handover, balanced adjustment journals, evidence retention/hold/destruction, and production operations gates. Historical findings below are dated evidence; later addenda supersede earlier observations where they conflict.
+> **Current implementation status — 26 December 2026:** In addition to earlier period-close, Cashbook, role-assignment, and evidence tests, PR #657–#660/#662/#663 add selected Operations/Secretariat close-wins coverage. PR #663 is merged as `f49d2e204b80feb35575090f34ab4860ebdb78b0`; exact-head CI `51931542901` passed 3/3. PR #664 adds document-version creation race coverage but remains open pending exact-head CI. Selected routes only are proven; the complete writer/background-worker/direct-SQL inventory, production least-privilege, Finance book close/handover, balanced journals, evidence retention/hold/destruction, and production operations gates remain open. Historical findings below are dated evidence; later addenda supersede earlier observations where they conflict.
 
 **Status:** route/write-family audit inventory; initial closeout endpoint merged to `main` by PR #616; repository-wide writer coverage remains incomplete  
 **Scope:** Go API operations routes inspected on `main` after the closed-period behavior contract.  
@@ -1562,3 +1562,14 @@ PostgreSQL integration coverage attempts direct archived INSERT both without met
 - PR #659 races `POST .../activities/{activityID}/needs` and `POST .../activities/{activityID}/rundown` together against archival. Both writers must be observed waiting on the parent-period lock; both return 409; no need/rundown row, activity event, or success audit remains. The fixture uses an approved Proker. Merged as `11bda546ab03cf6a2e6af184161d100af45aa8b6`; exact-head CI passed 3/3.
 - These tests establish only the named HTTP routes and side effects. They do not prove activity/need/rundown updates, task and milestone writers, issue/committee/document/correspondence writers, workers/direct SQL, or external side effects.
 - PR #660 is a separate issue-creation close-wins test and remains unverified until its exact-head CI completes.
+
+
+## Addendum — 26 December 2026: Operations and Secretariat close-wins tests (#657–#664)
+
+- PR #657 proves the authenticated Proker creation route returns 409 and leaves no Proker or success audit when period archival wins; exact-head CI passed 3/3.
+- PR #658 proves activity creation close-wins against the authoritative period lock. The fixture uses an approved Proker, and the losing request leaves no activity, event, or audit row; exact-head CI passed 3/3.
+- PR #659 races activity need and rundown creation against close. Both requests are observed waiting, return 409 after archival commits, and leave no need/rundown rows, events, or success audit; exact-head CI passed 3/3.
+- PR #660 proves Issue creation close-wins; PR #662 proves Issue update close-wins and preserves issue/history/audit state when close wins. Both exact-head CI runs passed 3/3.
+- PR #663 adds authenticated real-HTTP tests for document creation and correspondence registration. Both wait on the authoritative period lock, return 409 after close commits, and leave no document/correspondence/history/audit side effects. Exact-head CI run `51931542901` passed all 3 jobs; merge commit `f49d2e204b80feb35575090f34ab4860ebdb78b0`.
+- PR #664 adds the document-version creation close-wins test against a pre-existing document. Exact-head CI run `51932104514` passed all three jobs; it was merged as `d795e0f51dd01de9a2eb6b442deae277a0a5a5a8`.
+- These additions do not prove update routes for activities, needs, rundowns, milestones/dependencies, tasks, committee/roles, Proker workflow/amendments, every document-version branch, workers/direct SQL, external side effects, or production effective privileges. OWB-243 remains UNVERIFIED.
