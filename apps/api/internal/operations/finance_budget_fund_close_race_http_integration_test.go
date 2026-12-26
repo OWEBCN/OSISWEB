@@ -293,3 +293,95 @@ func TestFundRequestHTTPCreateWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 		t.Fatalf("period close lost to Fund Request writer: requests/events/audits=%d/%d/%d, want all zero", requests, events, audits)
 	}
 }
+
+
+func TestCashbookAdjustmentHTTPPostWaitsForPeriodCloseAndIsRejected(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	db.SetMaxOpenConns(6)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	var actorID, roleID, permissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO identity.users(username,password_hash,status)
+		VALUES($1,'integration-test-only-placeholder','active')
+		RETURNING id::text
+	`, "cashbook_adjust_close_race_"+suffix).Scan(&actorID); err != nil {
+		t.Fatalf("create Cashbook adjustment close-race actor: %v", err)
+	}
+	periodID := createPeriodLockFixture(t, db, "draft")
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Cashbook adjustment close-race integration role')
+		RETURNING id::text
+	`, "cashbook_adjust_close_race_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create Cashbook adjustment close-race role: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text FROM access.permissions WHERE permission_code='finance.cashbook.adjust'
+	`).Scan(&permissionID); err != nil {
+		t.Fatalf("resolve finance.cashbook.adjust: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+	`, roleID, permissionID); err != nil {
+		t.Fatalf("grant test-only Cashbook adjust permission: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+	`, actorID, roleID, periodID); err != nil {
+		t.Fatalf("assign test-only Cashbook adjust permission: %v", err)
+	}
+
+	handler, err := NewHandler(
+		db,
+		cashbookReadIntegrationSession{userID: actorID},
+		authz.NewService(db),
+		func(next http.Handler) http.Handler { return next },
+	)
+	if err != nil {
+		t.Fatalf("create Cashbook adjustment handler: %v", err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	idempotencyKey := "cashbook-adjust-close-race-" + suffix
+	body := `{"amount":"2500","direction":"out","currency_code":"IDR","account_code":"cash-main","category_code":"facility","description":"Must not adjust after close","reason":"close-wins integration test","occurred_at":"` + time.Now().UTC().Format(time.RFC3339Nano) + `","idempotency_key":"` + idempotencyKey + `"}`
+	result := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func(recorder *httptest.ResponseRecorder) {
+		request := httptest.NewRequest(http.MethodPost,
+			"/api/v1/operations/periods/"+periodID+"/cashbook/adjustments",
+			strings.NewReader(body)).WithContext(ctx)
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-cashbook-read-integration-session"})
+		mux.ServeHTTP(recorder, request)
+	})
+	if result.Code != http.StatusConflict {
+		t.Fatalf("Cashbook adjustment after close status=%d body=%s, want 409", result.Code, result.Body.String())
+	}
+
+	var transactions, events, audits int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions
+		WHERE period_id=$1::uuid AND idempotency_key=$2
+	`, periodID, idempotencyKey).Scan(&transactions); err != nil {
+		t.Fatalf("count Cashbook adjustments after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_events e
+		JOIN finance.cashbook_transactions t ON t.id=e.transaction_id AND t.period_id=e.period_id
+		WHERE e.period_id=$1::uuid AND t.idempotency_key=$2
+	`, periodID, idempotencyKey).Scan(&events); err != nil {
+		t.Fatalf("count Cashbook adjustment events after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.cashbook.adjusted'
+	`, actorID).Scan(&audits); err != nil {
+		t.Fatalf("count Cashbook adjustment audit events after close race: %v", err)
+	}
+	if transactions != 0 || events != 0 || audits != 0 {
+		t.Fatalf("period close lost to Cashbook adjustment: transactions/events/audits=%d/%d/%d, want all zero", transactions, events, audits)
+	}
+}
