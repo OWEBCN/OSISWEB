@@ -2112,3 +2112,17 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #664 menambahkan PostgreSQL-backed real-HTTP close-wins test untuk pembuatan versi dokumen sekretariat pada dokumen yang sudah ada. Saat archival memenangkan lock periode, route mengembalikan HTTP 409 dan tidak menulis `document_versions` maupun audit sukses.
 - Exact-head CI run `51932104514` lulus 3/3; PR merged sebagai `d795e0f51dd01de9a2eb6b442deae277a0a5a5a8`.
 - Bukti tetap terbatas pada pembuatan versi dokumen; bukan bukti semua jalur sekretariat atau seluruh writer Operations/Finance.
+
+
+## 26 Desember 2026 — PR #671–#676 merged: Operations period-close race evidence
+
+- PR #671 reconciles the previous #665–#670 implementation and period-close route inventory.
+- PR #672 adds PostgreSQL-backed real-HTTP close-wins coverage for Activity need and rundown updates. Both writers wait on the authoritative period lock; archival commits first; both routes return HTTP 409; existing values and success event/audit history remain unchanged.
+- PR #673 adds concurrent Committee Member assignment and end-membership coverage. Both requests wait on the period lock; archival wins; both return 409; no membership mutation, committee event, or success audit remains.
+- PR #674 adds concurrent Proker role assignment and end-role coverage with the same close-wins contract: HTTP 409 and no role/event/audit side effects.
+- PR #675 adds concurrent Proker checklist item creation and update coverage. Both routes return 409 after archival wins; no new checklist item, update event, or success audit is written, and the existing item remains unchanged.
+- PR #676 adds concurrent Proker update and submit coverage. Both routes return 409 after archival wins; Proker fields/workflow state, version history, workflow events, and success-audit history remain unchanged.
+- All six PRs (#671–#676) are merged. Exact-head CI passed all three required checks (Web, Go API/database, Browser E2E with PostgreSQL) for each merged code/test PR; #671 is the documentation reconciliation PR.
+- These are targeted service/HTTP/PostgreSQL tests, not proof of every route, external side effect, background worker, direct SQL/DBA path, or production effective privilege/ownership boundary. Keep OWB-243 UNVERIFIED.
+- The 600-row audit backlog remains **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. These are evidence-coverage counts, not product-completion percentage.
+- Finance Core closeout/handover, balanced adjustment journals, reconciliation design, configurable dues workflow, evidence retention/hold/destruction operations, production privilege/ownership evidence, M2.5–M5, and release QA remain outstanding. No accounting policy, chart of accounts, currency/rounding default, payment provider, or production infrastructure is inferred or approved by these PRs.
