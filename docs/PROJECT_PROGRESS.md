@@ -1,5 +1,23 @@
 # OWEB — Project Progress (Single Source of Truth)
 
+## Snapshot terbaru — 26 Desember 2026 (main `9f5916ca`)
+
+### Batch Finance period-close race coverage — PR #752–#755
+
+- **PR #752 merged**: mengoreksi panduan evidence agar R2 dan ClamAV diperlakukan sebagai adapter source, bukan provider/deployment produksi yang dipilih. API-gateway upload flow tidak mensyaratkan browser-to-storage CORS. Documentation-only.
+- **PR #753 merged** sebagai base PR #755 (`29e5efc5c6e955895eb74a212208959f99b6e467`): menambah PostgreSQL-backed real-HTTP close-wins tests untuk Budget Line create/update/delete dan Budget Revision submit.
+- **PR #754 ditutup tanpa merge** sebagai superseded branch. Perubahan Fund Request lifecycle dipindahkan/rebased ke PR #755; jangan hitung #754 sebagai deliverable.
+- **PR #755 merged** sebagai `9f5916cad50d8fb591d7471e40c58472bc901a50`. Exact-head CI run `51973228463` lulus 3/3: Web checks (typecheck/build/browser E2E), Go API/database (migrations, Go tests, vet), dan Browser E2E dengan Go API + PostgreSQL.
+- PR #755 menambah enam PostgreSQL-backed real-HTTP race cases untuk Fund Request update, submit, cancel, review, final decision, dan verification. Tiap writer dibuktikan menunggu authoritative period-row lock; archival menang; request mendapat HTTP 409; state/actor metadata tetap; tidak ada target workflow event atau success audit. Perubahan test-only, tanpa runtime/schema/production grants/accounting policy/infrastructure changes.
+- Test fixtures menggunakan akun aktor terpisah untuk owner, reviewer, decision-maker, dan verifier serta permission codes disposable test-only. Ini membuktikan actor attribution dan lock behavior pada enam route yang diuji; bukan acceptance atas role-permission matrix produksi atau bukti semua writer.
+- Tidak ada issue terbuka dan tidak ada PR terbuka setelah merge PR #755 pada saat snapshot ini diperbarui.
+- Backlog tetap **99 PASS / 501 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE** dari 600 work items. Ini acceptance-evidence coverage, bukan persentase penyelesaian produk/MVP; OWB-243 tetap UNVERIFIED.
+- Finance Core masih belum selesai: balanced adjustment journals, formal bank/cash reconciliation, signed closeout certificate, custody handover/outstanding-work history, configurable dues workflow, evidence retention/legal hold/destruction, dan production operational gates. Midtrans tetap paused/tidak digunakan; dues parameters dan account-code/currency/rounding policy tidak boleh diberi default tebakan. Hosting/storage/scanner production provider belum dipilih.
+- Milestone terakhir yang tercatat tetap 4/10 selesai penuh, 2/10 berjalan (M2.4, M2.5), dan 4/10 belum dimulai (M2.6, M3, M4, M5). Belum ada reweight/reassessment. MVP belum siap rilis bersama public + internal; full QA, admin use-case testing, Pembina approval, dan release gates tetap wajib.
+- `docs/PROJECT_PROGRESS.md` tetap satu-satunya sumber progres; root `progress.md` tidak dibuat ulang.
+
+---
+
 ## Snapshot terbaru — 26 Desember 2026 (main `371d0aab`)
 
 ### Repository audit and PR #751 reconciliation
