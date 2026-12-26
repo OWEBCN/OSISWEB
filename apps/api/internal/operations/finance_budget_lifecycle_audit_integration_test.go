@@ -110,6 +110,7 @@ func TestBudgetRevisionLifecycleAuditFailuresRollbackEachTransition(t *testing.T
 	base := "/api/v1/operations/periods/" + periodID + "/budget-revisions/" + revisionID
 
 	removeSubmitTrigger := installBudgetAuditFailureTrigger(t, db, suffix+"_submit", "finance.budget.submitted")
+	defer removeSubmitTrigger()
 	if response := call(ownerMux, base+"/submit", ""); response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("submit with failed audit status=%d body=%s, want 503", response.Code, response.Body.String())
 	}
@@ -129,6 +130,7 @@ func TestBudgetRevisionLifecycleAuditFailuresRollbackEachTransition(t *testing.T
 	}
 
 	removeReviewTrigger := installBudgetAuditFailureTrigger(t, db, suffix+"_review", "finance.budget.reviewed")
+	defer removeReviewTrigger()
 	if response := call(reviewerMux, base+"/review", `{"action":"review","reason":"Review audit atomicity regression"}`); response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("review with failed audit status=%d body=%s, want 503", response.Code, response.Body.String())
 	}
@@ -147,6 +149,7 @@ func TestBudgetRevisionLifecycleAuditFailuresRollbackEachTransition(t *testing.T
 	}
 
 	removeDecisionTrigger := installBudgetAuditFailureTrigger(t, db, suffix+"_decision", "finance.budget.decided")
+	defer removeDecisionTrigger()
 	if response := call(deciderMux, base+"/decision", `{"decision":"approve","reason":"Decision audit atomicity regression"}`); response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("decision with failed audit status=%d body=%s, want 503", response.Code, response.Body.String())
 	}
