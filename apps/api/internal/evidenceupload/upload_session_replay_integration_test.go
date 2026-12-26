@@ -313,14 +313,14 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	if raceState != "created" || raceUploadedAt.Valid {
 		t.Fatalf("close-losing confirmation changed session: state=%q uploaded_at=%v", raceState, raceUploadedAt)
 	}
-	var finalState string
+	var finalSessionState string
 	var finalToken sql.NullString
 	var finalLeaseUntil, finalStartedAt sql.NullTime
-	if err := db.QueryRowContext(ctx, "SELECT state,finalization_token::text,finalization_lease_until,finalization_started_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", uploadSessionID).Scan(&finalState, &finalToken, &finalLeaseUntil, &finalStartedAt); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT state,finalization_token::text,finalization_lease_until,finalization_started_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", uploadSessionID).Scan(&finalSessionState, &finalToken, &finalLeaseUntil, &finalStartedAt); err != nil {
 		t.Fatalf("read close-race finalization session: %v", err)
 	}
-	if finalState != "uploaded" || finalToken.Valid || finalLeaseUntil.Valid || finalStartedAt.Valid {
-		t.Fatalf("close-losing finalization acquired a lease: state=%q token=%v lease_until=%v started_at=%v", finalState, finalToken, finalLeaseUntil, finalStartedAt)
+	if finalSessionState != "uploaded" || finalToken.Valid || finalLeaseUntil.Valid || finalStartedAt.Valid {
+		t.Fatalf("close-losing finalization acquired a lease: state=%q token=%v lease_until=%v started_at=%v", finalSessionState, finalToken, finalLeaseUntil, finalStartedAt)
 	}
 	var raceSuccessAudits, finalizationAudits int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.uploaded' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, raceSessionID).Scan(&raceSuccessAudits); err != nil {
