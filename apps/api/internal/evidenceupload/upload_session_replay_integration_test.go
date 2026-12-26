@@ -266,7 +266,17 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 
 	deadline := time.Now().Add(5 * time.Second)
 	waitingWriters := 0
+	earlyResponses := make([]raceResult, 0, 2)
 	for time.Now().Before(deadline) {
+		for {
+			select {
+			case result := <-raceResponses:
+				earlyResponses = append(earlyResponses, result)
+			default:
+				goto drained
+			}
+		}
+	drained:
 		if err := db.QueryRowContext(ctx, `
 			SELECT COUNT(*)
 			FROM pg_stat_activity waiting
@@ -286,7 +296,14 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 		time.Sleep(10 * time.Millisecond)
 	}
 	if waitingWriters < 2 {
-		t.Fatalf("only %d evidence HTTP writers waited for period row lock, want confirmation and finalization lease", waitingWriters)
+		earlySummary := make([]string, 0, len(earlyResponses))
+		for _, result := range earlyResponses {
+			earlySummary = append(earlySummary, fmt.Sprintf("%s status=%d body=%s", result.name, result.response.Code, result.response.Body.String()))
+		}
+		t.Fatalf("only %d evidence HTTP writers waited for period row lock; early responses: %v", waitingWriters, earlySummary)
+	}
+	for _, result := range earlyResponses {
+		raceResponses <- result
 	}
 	if err := archivePeriodFixtureTx(ctx, closer, periodID); err != nil {
 		t.Fatalf("archive period while evidence routes wait: %v", err)
