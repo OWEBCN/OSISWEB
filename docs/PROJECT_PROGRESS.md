@@ -2202,3 +2202,19 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Exact-head workflow run #703 `51950044773`, #704 `51950072179`, dan #705 `51950141920` masing-masing lulus ketiga job wajib: Web, Go API/database, dan Browser E2E dengan PostgreSQL.
 - Perubahan ini memperketat kontrak input dan pengujian; tidak mengubah schema, role grants, workflow akuntansi, account-code policy, dues defaults, metode rekonsiliasi, atau produksi storage/scanner. Tidak ada backlog acceptance row atau milestone yang dinaikkan hanya karena perubahan ini.
 - Finance book closeout, balanced adjustment journals, bank/cash reconciliation, formal handover, configurable dues workflow, evidence retention/hold/destruction operations, serta production readiness tetap menjadi pekerjaan terbuka.
+
+
+## 26 Desember 2026 — PR #707–#715: strict pagination di seluruh daftar operasi
+
+- PR #707 merged sebagai `92cce5fd677a30d29ff0d9311d705af31c49c6a9`: Budget plan list menolak parameter `limit`/`offset` berulang.
+- PR #708 merged sebagai `9dcb203daab81859f68d869156ee45689dfbd0e3`: Cashbook list menolak parameter pagination berulang.
+- PR #709 merged sebagai `19621de48f9351213035d860eb1a9d990cb160e7`: Fund Request list menolak parameter pagination berulang.
+- PR #710 merged sebagai `e036570ea365e58447e83e48447d0f28f7ab9495`: evidence metadata list menolak parameter pagination berulang.
+- PR #711 merged sebagai `865eaa4d5dcf4596686aff5173e35fc2acfa24cc`: document list menolak parameter pagination berulang.
+- PR #712 merged sebagai `5322f63e53a707728b2e95208df1826a2a476c80`: correspondence list menolak parameter pagination berulang.
+- PR #713 merged sebagai `72b47d66d3658c45fcf59c72235c5d5a40397a00`: eligible-member candidate list menolak parameter pagination berulang.
+- PR #714 merged sebagai `fc8d3e727320e5a37e86aa7f22e61ee58c332a37`: parser bersama member API menolak query pagination ganda pada member list, change-request, appointment history, dan membership-change history.
+- PR #715 merged sebagai `4553c5993400914f9d8fd41f83c03155f90d3ea2`: integration test authenticated HTTP untuk report list, version history, dan event history membuktikan query pagination ganda menghasilkan 400.
+- Exact-head workflow run #706–#715 masing-masing lulus ketiga job wajib: Web, Go API/database, dan Browser E2E dengan PostgreSQL. Rincian #703–#705 tercatat pada bagian sebelumnya.
+- PR #716 dan #717 ditutup tanpa merge karena integration tests dibuat sebelum fix dependensinya masuk ke main. Pengganti berbasis main terbaru adalah PR #718 (Budget/Cashbook HTTP tests) dan #719 (Fund Request/evidence HTTP tests); keduanya menunggu CI penuh pada snapshot ini. PR tertutup tidak dihitung sebagai deliverable.
+- Seluruh perubahan di atas hanya menolak query pagination ambigu; tidak mengubah role, scope, alur keuangan, schema, atau kebijakan akuntansi. Tidak ada backlog acceptance row atau milestone yang dinaikkan. Closeout, jurnal penyesuaian, rekonsiliasi bank/kas, handover, iuran, dan operasional retensi bukti tetap terbuka.
