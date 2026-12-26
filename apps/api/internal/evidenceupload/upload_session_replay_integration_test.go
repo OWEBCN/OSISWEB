@@ -300,7 +300,18 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 		for _, result := range earlyResponses {
 			earlySummary = append(earlySummary, fmt.Sprintf("%s status=%d body=%s", result.name, result.response.Code, result.response.Body.String()))
 		}
-		t.Fatalf("only %d evidence HTTP writers waited for period row lock; early responses: %v", waitingWriters, earlySummary)
+		var activityDetails string
+		if err := db.QueryRowContext(ctx, `
+			SELECT COALESCE(string_agg(
+				format('pid=%s state=%s wait=%s/%s blockers=%s app=%s query=%s',
+					pid,state,wait_event_type,wait_event,pg_blocking_pids(pid),application_name,left(query,180)),
+				E'\\n'), 'none')
+			FROM pg_stat_activity
+			WHERE datname=current_database() AND pid<>pg_backend_pid() AND state<>'idle'
+		`).Scan(&activityDetails); err != nil {
+			t.Fatalf("inspect active evidence close-race sessions: %v", err)
+		}
+		t.Fatalf("only %d evidence HTTP writers waited for period row lock; early responses: %v; active sessions: %s", waitingWriters, earlySummary, activityDetails)
 	}
 	for _, result := range earlyResponses {
 		raceResponses <- result
