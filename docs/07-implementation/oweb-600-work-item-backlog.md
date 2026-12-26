@@ -796,4 +796,4 @@ These items expand the broad module lanes into concrete role workflows found in 
 - Promoted OWB-238 for the exact pre-archive finalization-lease exception, immutable start timestamp, and stale-worker/release fencing. This does not permit new uploads or lease acquisition after archival.
 - Promoted OWB-239 for fail-closed scanner behavior across unavailable socket, timeout, malformed/incomplete replies, scanner errors, and malware FOUND.
 - Evidence is linked in the rows; exact-head PR #597 CI `51819507934` passed all three required jobs.
-- Updated evidence tally: **100 PASS / 500 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. This is acceptance-evidence coverage, not MVP completion or production deployment readiness.
+- Updated evidence tally: **100 PASS / 500 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. This is acceptance-evidence coverage, not MVP completion, production deployment readiness, or evidence that a scanner is deployed in production.
