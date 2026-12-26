@@ -663,20 +663,20 @@ func TestFundRequestDisbursementHTTPWaitsForPeriodCloseAndIsRejected(t *testing.
 
 func TestFundRequestMutationHTTPWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 	cases := []struct {
-		name, method, suffix, body, permission, expectedStatus, eventType, auditAction string
+		name, method, suffix, body, expectedStatus, eventType, auditAction string
 	}{
 		{name: "update", method: http.MethodPut, suffix: "", body: `{"purpose":"Updated after close must fail","category_code":"facility","requested_amount":"2000"}`,
-			permission: "finance.fund_request.create", expectedStatus: "draft", eventType: "updated", auditAction: "finance.fund_request.updated"},
+			expectedStatus: "draft", eventType: "updated", auditAction: "finance.fund_request.updated"},
 		{name: "submit", method: http.MethodPost, suffix: "/submit",
 			permission: "finance.fund_request.create", expectedStatus: "draft", eventType: "submitted", auditAction: "finance.fund_request.submitted"},
 		{name: "cancel", method: http.MethodPost, suffix: "/cancel", body: `{"reason":"Cancellation must not pass a winning period close"}`,
 			permission: "finance.fund_request.create", expectedStatus: "draft", eventType: "cancelled", auditAction: "finance.fund_request.cancelled"},
 		{name: "review", method: http.MethodPost, suffix: "/review", body: `{"action":"review","reason":"Review close-wins regression"}`,
-			permission: "finance.fund_request.review", expectedStatus: "submitted", eventType: "reviewed", auditAction: "finance.fund_request.reviewed"},
+			expectedStatus: "submitted", eventType: "reviewed", auditAction: "finance.fund_request.reviewed"},
 		{name: "decision", method: http.MethodPost, suffix: "/decision", body: `{"decision":"approve","reason":"Decision close-wins regression"}`,
-			permission: "finance.fund_request.decide", expectedStatus: "submitted", eventType: "approved", auditAction: "finance.fund_request.decided"},
+			expectedStatus: "submitted", eventType: "approved", auditAction: "finance.fund_request.decided"},
 		{name: "verify", method: http.MethodPost, suffix: "/verify",
-			permission: "finance.fund_request.verify", expectedStatus: "approved", eventType: "verified", auditAction: "finance.fund_request.verified"},
+			expectedStatus: "approved", eventType: "verified", auditAction: "finance.fund_request.verified"},
 	}
 
 	for _, tc := range cases {
@@ -800,14 +800,43 @@ func TestFundRequestMutationHTTPWaitsForPeriodCloseAndIsRejected(t *testing.T) {
 				t.Fatalf("Fund Request %s after close status=%d body=%s, want 409", tc.name, response.Code, response.Body.String())
 			}
 
-			var status string
+			var status, purpose string
+			var amount int64
+			var submittedBy, reviewedBy, decidedBy, verifiedBy sql.NullString
 			if err := db.QueryRowContext(ctx, `
-				SELECT status FROM finance.fund_requests WHERE id=$1::uuid AND period_id=$2::uuid
-			`, requestID, periodID).Scan(&status); err != nil {
+				SELECT status,purpose,requested_amount,submitted_by::text,reviewed_by::text,decided_by::text,verified_by::text
+				FROM finance.fund_requests WHERE id=$1::uuid AND period_id=$2::uuid
+			`, requestID, periodID).Scan(&status, &purpose, &amount, &submittedBy, &reviewedBy, &decidedBy, &verifiedBy); err != nil {
 				t.Fatalf("read Fund Request after close race: %v", err)
 			}
 			if status != tc.expectedStatus {
 				t.Fatalf("Fund Request status after %s close race=%q, want %q", tc.name, status, tc.expectedStatus)
+			}
+			switch tc.name {
+			case "update":
+				if purpose != "Fund request close-update" || amount != 1000 {
+					t.Fatalf("Fund Request update escaped rollback: purpose=%q amount=%d", purpose, amount)
+				}
+			case "submit":
+				if submittedBy.Valid {
+					t.Fatalf("Fund Request submit actor persisted after close won: %q", submittedBy.String)
+				}
+			case "review":
+				if !submittedBy.Valid || reviewedBy.Valid {
+					t.Fatalf("Fund Request review metadata after close: submitted_by=%v reviewed_by=%v", submittedBy, reviewedBy)
+				}
+			case "decision":
+				if !reviewedBy.Valid || decidedBy.Valid {
+					t.Fatalf("Fund Request decision metadata after close: reviewed_by=%v decided_by=%v", reviewedBy, decidedBy)
+				}
+			case "verify":
+				if !decidedBy.Valid || verifiedBy.Valid {
+					t.Fatalf("Fund Request verification metadata after close: decided_by=%v verified_by=%v", decidedBy, verifiedBy)
+				}
+			case "cancel":
+				if submittedBy.Valid || reviewedBy.Valid || decidedBy.Valid || verifiedBy.Valid {
+					t.Fatalf("Fund Request cancel changed workflow actor metadata: submitted=%v reviewed=%v decided=%v verified=%v", submittedBy, reviewedBy, decidedBy, verifiedBy)
+				}
 			}
 			var eventCount, auditCount int
 			if err := db.QueryRowContext(ctx, `
