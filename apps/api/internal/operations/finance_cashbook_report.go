@@ -136,6 +136,39 @@ func (h *Handler) getCashbookReport(w http.ResponseWriter, r *http.Request) {
 	}
 	breakdownRows.Close()
 
+	balanceRows, err := tx.QueryContext(r.Context(), `
+		SELECT currency_code,account_code,
+		       SUM(CASE WHEN direction='in' THEN amount ELSE -amount END)::text,
+		       COUNT(*)::bigint
+		FROM finance.cashbook_transactions
+		WHERE period_id=$1::uuid
+		  AND ($2::timestamptz IS NULL OR occurred_at >= $2)
+		  AND ($3::timestamptz IS NULL OR occurred_at < $3)
+		GROUP BY currency_code,account_code
+		ORDER BY currency_code,account_code
+	`, args...)
+	if err != nil {
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	balances := make([]map[string]any, 0)
+	for balanceRows.Next() {
+		var currency, account, balance string
+		var count int64
+		if err := balanceRows.Scan(&currency, &account, &balance, &count); err != nil {
+			balanceRows.Close()
+			writeOperationsError(w, http.StatusServiceUnavailable)
+			return
+		}
+		balances = append(balances, map[string]any{"currency_code": currency, "account_code": account, "balance": balance, "transaction_count": count})
+	}
+	if err := balanceRows.Err(); err != nil {
+		balanceRows.Close()
+		writeOperationsError(w, http.StatusServiceUnavailable)
+		return
+	}
+	balanceRows.Close()
+
 	monthlyRows, err := tx.QueryContext(r.Context(), `
 		SELECT to_char(date_trunc('month',occurred_at AT TIME ZONE 'UTC'),'YYYY-MM') AS month,
 		       currency_code,direction,COUNT(*)::bigint,SUM(amount)::text
@@ -183,6 +216,7 @@ func (h *Handler) getCashbookReport(w http.ResponseWriter, r *http.Request) {
 		"to": toText,
 		"totals": totals,
 		"by_account_category": breakdown,
+		"balance_by_account_currency": balances,
 		"by_month": monthly,
 	})
 }
