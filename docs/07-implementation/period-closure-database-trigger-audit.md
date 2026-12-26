@@ -155,3 +155,12 @@ The current code and test surface was rechecked after PR #644/#645. Keep the fol
 - These tests do not prove confirmUploaded close-vs-write behavior, every finalization transition, scanner terminal completion exception, or external orphan reconciliation where storage writes precede a later DB conflict.
 - The scanner is currently invoked synchronously from the authenticated finalization request path in the reviewed API entrypoint. Do not invent a separate worker deployment or infer its operational controls.
 - Production DB ownership/effective grants, trigger-disable resistance, and external writers remain unverified until a production deployment target and its principals are identified.
+
+
+## Confirm-upload and finalization lease close-wins evidence — PR #652 (26 December 2026)
+
+- PR #652 merged as `d7d6da5f6552414d034a4d3f4c9db31a7147f162`; exact-head CI `51924748723` passed 3/3.
+- The authenticated confirmation route and finalization route were started concurrently while a PostgreSQL closer held the authoritative period row lock. The test uses a recursive `pg_blocking_pids` chain so both queued writers are observed even when one writer is blocked transitively by the other.
+- Once archival commits first, both requests return 409. The confirmation path leaves the upload session in `created`, with no `uploaded_at` and no `finance.evidence.uploaded` audit. The finalization path leaves the existing uploaded session without a finalization token, lease expiry, or started-at timestamp, and without a finalization audit. The scanner stub fails if called before lease acquisition.
+- This proves only these two close-wins paths. It does not prove every terminal transition, external object orphan reconciliation, all Operations/Finance writer families, or production DB effective grants/ownership. The narrowly scoped valid in-flight scanner lease completion after archival is separately covered by PR #597/OWB-222; PR #652 does not change that exception.
+- The scanner's post-archive exception remains limited to terminal processing under an exact valid lease acquired before archival. Do not permit new upload/confirmation/finalization lease acquisition after closure.

@@ -4,9 +4,11 @@
 
 ## Fokus MVP dan progres terukur — 26 Desember 2026
 
-- **Snapshot implementasi terbaru:** PR #647 adalah merge terbaru ke `main`: `0351f1ac1862b4c117083fb339b2536a5bffd8eb`. PR #646 docs merged sebagai `d08af5d7fcfd893e8fa6e25135143366501ba813`; PR #647 test merged sebagai `0351f1ac1862b4c117083fb339b2536a5bffd8eb`. Exact-head CI #646 (`51854917360`) dan #647 (`51855005482`) masing-masing SUCCESS 3/3 (Web, Go API/database, Browser E2E). Post-merge push runs #646 (`51855751454`) dan #647 (`51855762441`) terdeteksi berjalan saat snapshot ini dibuat; statusnya belum dinyatakan lulus.
-- **Status PR:** PR #643–#647 sudah MERGED. #646 merekonsiliasi dokumentasi periode; #647 menambahkan dua uji konkurensi PostgreSQL service-level untuk role-assignment create dan revoke. Tidak ada perubahan permission/role policy.
-- **Batas bukti:** role-assignment create/revoke kini terbukti close-wins pada level service dan tanpa side effect assignment/audit. Ini bukan HTTP route test dan tidak membuktikan seluruh evidence upload/session/finalization, seluruh Operations/Finance route, worker/trigger/direct-SQL, atau production DB least-privilege. Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NA; evidence coverage, bukan persentase MVP.
+- **Snapshot implementasi terbaru:** PR #652 merged ke `main` sebagai `d7d6da5f6552414d034a4d3f4c9db31a7147f162`; exact-head CI run `51924748723` SUCCESS 3/3 (Web, Go API/database, Browser E2E). PR #651 docs merged sebagai `a984dcd79e324df87810795a078e645da66ee0d6`; PR #649/#650 dan rangkaian #642–#648 juga sudah merged.
+- **Evidence close-wins terbaru:** PR #652 menambah PostgreSQL-backed HTTP race untuk konfirmasi upload dan akuisisi finalization lease. Ketika archival menang, kedua route mengembalikan 409; confirmation tidak mengubah session dari `created` atau menulis audit sukses; finalization tidak menyimpan token/lease/start timestamp dan tidak menulis audit finalization. Scanner stub memastikan scan tidak dimulai sebelum lease berhasil diperoleh.
+- **Batas bukti:** #652 membuktikan dua jalur spesifik dalam fixture yang diuji, bukan seluruh lifecycle finalization atau external orphan reconciliation, seluruh Operations/Finance writer, worker/direct SQL, atau production DB grants. Terminal scanner completion untuk exact in-flight lease sudah memiliki bukti terpisah pada PR #597/OWB-222; #652 tidak mengubah atau memperluas pengecualian itu. Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NA; ini evidence coverage, bukan persentase MVP.
+- **Status produk:** Finance Core closeout/handover, balanced journals, reconciliation, configurable dues workflow, evidence retention/hold/destruction, M2.5, M2.6, M3, M4, M5, QA dan release gates masih harus diselesaikan. Midtrans tetap ditunda; jangan hardcode dues/accounting policy yang belum disetujui.
+- **Sumber progres tunggal:** `docs/PROJECT_PROGRESS.md`. Jangan membuat atau memelihara root `progress.md`.
 
 
 - **Riwayat sebelum batch terbaru:** PR #639 merekonsiliasi snapshot PR #636–#638; PR #640 memperbarui kontrak historical-read/period-close; PR #641 menambah uji BIGINT maksimum pada disbursement Fund Request → Cashbook; PR #642 memperbaiki pemetaan serialization failure pada Cashbook. PR #643 memperbarui snapshot tunggal. Semua PR tersebut sudah merged; detail merge dan CI historis dipertahankan pada catatan berikut. Backlog tetap 600 item: 91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE; hitungan ini adalah evidence coverage, bukan persentase penyelesaian MVP.
@@ -2060,3 +2062,15 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - Post-merge run for PR #649, `51857949598`, was queued when this documentation update was prepared; do not call it successful until all three jobs complete.
 - Backlog evidence counts remain **91 PASS / 509 UNVERIFIED / 0 FIX / 0 BLOCKED / 0 NOT APPLICABLE**. These are acceptance-row evidence counts, not a project-completion percentage. No broad acceptance row is promoted by these narrowly scoped tests.
 - Root `progress.md` remains absent; this file remains the single authoritative progress record. Finance Core, full period-close writer proof, and release readiness remain incomplete.
+
+
+## 26 Desember 2026 — PR #652 merged; confirm-upload dan finalization lease close-wins
+
+- PR #652 merged sebagai `d7d6da5f6552414d034a4d3f4c9db31a7147f162` dari exact head `c8648294f6cf9920e5699ce0c8c83af9e4228c76`.
+- Exact-head CI run `51924748723` selesai SUCCESS 3/3: Web checks, Go API/database checks, dan Browser E2E dengan Go API + PostgreSQL.
+- PostgreSQL integration test `TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession` kini juga menguji dua HTTP route secara bersamaan ketika transaksi penutup memegang lock periode: `POST .../{sessionID}/uploaded` dan `POST .../{sessionID}/finalize`.
+- Setelah archival commit menang, kedua route harus mengembalikan 409. Konfirmasi tidak mengubah session dari `created`, tidak mengisi `uploaded_at`, dan tidak membuat audit `finance.evidence.uploaded`. Finalization tidak memperoleh token/lease/start timestamp, tidak membuat audit finalization, dan scanner stub tidak boleh dipanggil.
+- Tes menghitung transitive PostgreSQL blocking chain agar kedua penulis yang mengantri pada lock sama-sama terdeteksi. Ini memperbaiki observabilitas tes; tidak mengubah aturan runtime.
+- Bukti ini menutup dua jalur tambahan saja. Belum membuktikan seluruh terminal finalization transitions atau external object orphan reconciliation, seluruh evidence lifecycle, semua Operations/Finance writer, atau production DB ownership/effective grants. Exact pre-archive scanner lease completion after archive tetap didukung bukti terpisah PR #597/OWB-222.
+- PR #651 docs reconciliation merged sebagai `a984dcd79e324df87810795a078e645da66ee0d6`. PR #652 tidak mengubah permission, role, schema, provider, atau policy.
+- Backlog tetap **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. OWB-243 tetap UNVERIFIED karena masih ada keluarga writer lain yang belum dibuktikan.
