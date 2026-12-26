@@ -1595,3 +1595,11 @@ PostgreSQL integration coverage attempts direct archived INSERT both without met
 - #676: Proker update and submit; both return 409, Proker state/version/workflow/audit unchanged.
 - #671 reconciles earlier inventory and progress documentation. PRs #671–#676 are merged; exact-head CI for each code/test PR passed all three required jobs.
 - Evidence is limited to the named handlers and test fixtures. Remaining writer families, background workers, direct SQL/DBA access, external effects, and production effective privileges remain outside this proof. OWB-243 remains UNVERIFIED.
+
+
+## Addendum — 26 December 2026: Checklist-template close-wins expansion (#677)
+
+- PR #677 covers five period-scoped checklist-template routes: template creation, item creation, item update, template publish, and version creation.
+- All five real-HTTP PostgreSQL writers are observed waiting on the authoritative period lock. When archival commits first, all five return HTTP 409; template status, item data/counts, version history, and success-audit history remain unchanged.
+- Exact-head workflow run `51936786650` passed all three required jobs (Web, Go API/database, Browser E2E with PostgreSQL). Merged as `f4227112e675c33bd651b1505ae580c371bd8a0a`.
+- Evidence is limited to these five handlers and fixture. Remaining writer routes, workers, direct SQL/DBA paths, external effects, and production effective privileges remain outside proof. OWB-243 remains UNVERIFIED.
