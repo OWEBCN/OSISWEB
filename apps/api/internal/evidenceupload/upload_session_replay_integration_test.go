@@ -216,6 +216,9 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 		t.Fatalf("begin confirm-upload close-wins transaction: %v", err)
 	}
 	defer func() { _ = closer.Rollback() }()
+	if _, err := closer.ExecContext(ctx, "SET LOCAL application_name = 'oweb-evidence-close-race-test'"); err != nil {
+		t.Fatalf("tag evidence close-race blocker connection: %v", err)
+	}
 	var periodStatus string
 	if err := closer.QueryRowContext(ctx, "SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE", periodID).Scan(&periodStatus); err != nil {
 		t.Fatalf("lock period before confirmation route: %v", err)
@@ -265,9 +268,15 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	waitingWriters := 0
 	for time.Now().Before(deadline) {
 		if err := db.QueryRowContext(ctx, `
-			SELECT COUNT(*) FROM pg_stat_activity
-			WHERE state='active' AND wait_event_type='Lock'
-			  AND query ILIKE '%SELECT status FROM organization.periods%'
+			SELECT COUNT(*)
+			FROM pg_stat_activity waiting
+			WHERE waiting.state='active' AND waiting.wait_event_type='Lock'
+			  AND EXISTS (
+				SELECT 1
+				FROM unnest(pg_blocking_pids(waiting.pid)) AS blocker(pid)
+				JOIN pg_stat_activity closer_activity ON closer_activity.pid=blocker.pid
+				WHERE closer_activity.application_name='oweb-evidence-close-race-test'
+			  )
 		`).Scan(&waitingWriters); err != nil {
 			t.Fatalf("inspect evidence close-race lock waits: %v", err)
 		}
