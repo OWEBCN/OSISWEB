@@ -15,7 +15,7 @@
 
 ### Batas cakupan dan status Finance
 
-- Perubahan #732/#737/#739/#747 adalah test-only; tidak mengubah runtime, schema/migration, production grants, atau accounting policy. Tes ini memverifikasi rollback transaksi bisnis + domain event + audit event pada rute yang diuji, bukan seluruh writer/worker/direct-SQL/external effects atau effective production DB grants.
+- Perubahan #732/#737/#739/#747/#749 adalah test-only; tidak mengubah runtime, schema/migration, production grants, atau accounting policy. Tes ini memverifikasi rollback transaksi bisnis + domain event + audit event pada rute yang diuji, bukan seluruh writer/worker/direct-SQL/external effects atau effective production DB grants.
 - OWB-243 tetap **UNVERIFIED**. Tidak ada acceptance row yang dinaikkan oleh batch ini.
 - Finance Core masih belum selesai: balanced adjustment journals, formal bank/cash reconciliation, signed closeout certificate, custody handover/outstanding-work history, configurable dues workflow, evidence retention/legal hold/destruction, dan production operational gates.
 - Midtrans tetap paused. Dues amount/cadence/due date/exemptions/late fees/account-code policy serta currency/rounding policy tidak boleh diberi default hasil tebakan. Hosting/storage/scanner production provider belum dipilih.
