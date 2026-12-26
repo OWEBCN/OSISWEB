@@ -35,12 +35,13 @@ func TestChecklistTemplateMutationsWaitForPeriodClose(t *testing.T) {
  `,draftID,periodID).Scan(&draftItemID);err!=nil{t.Fatalf("draft template item: %v",err)}
  if err:=db.QueryRowContext(ctx,`
  INSERT INTO operations.proker_checklist_templates(period_id,template_key,version_number,name,description,status,created_by,published_at)
- VALUES($1::uuid,$2,1,'Published template','Published description','published',$3::uuid,CURRENT_TIMESTAMP) RETURNING id::text
+ VALUES($1::uuid,$2,1,'Published template','Published description','draft',$3::uuid) RETURNING id::text
  `,periodID,"published_template_"+suffix,actorID).Scan(&publishedID);err!=nil{t.Fatalf("published template: %v",err)}
  if _,err:=db.ExecContext(ctx,`
  INSERT INTO operations.proker_checklist_template_items(template_id,period_id,item_key,title,description,is_required,sort_order)
  VALUES($1::uuid,$2::uuid,'published_item','Published item','Immutable source item',true,1)
  `,publishedID,periodID);err!=nil{t.Fatalf("published template item: %v",err)}
+ if _,err:=db.ExecContext(ctx,`UPDATE operations.proker_checklist_templates SET status='published',published_at=CURRENT_TIMESTAMP WHERE id=$1::uuid`,publishedID);err!=nil{t.Fatalf("publish source template fixture: %v",err)}
  sessions:=budgetLineBoundarySession{userID:actorID}
  handler,err:=NewHandler(db,sessions,authz.NewService(db),func(next http.Handler)http.Handler{return next});if err!=nil{t.Fatalf("handler: %v",err)}
  guard:=authz.RequirePermission(sessions,handler.authorization,"proker.checklist.manage",handler.checklistTemplatePeriodScope)
