@@ -1266,3 +1266,55 @@ test("real API renders the versioned Finance report workflow for an authorized p
   await expect(page.getByRole("heading", { name: "Daftar laporan" })).toBeVisible();
   await expect(page.getByText("Belum ada laporan pada periode ini.")).toBeVisible();
 });
+
+
+test("real API completes Finance report workflow with separate preparer, Chair reviewer, and Pembina approver", async ({ browser }) => {
+  const preparerPage = await browser.newPage();
+  const reviewerPage = await browser.newPage();
+  const approverPage = await browser.newPage();
+  const reportTitle = `Finance workflow E2E ${Date.now()}`;
+  const reportKey = `finance-e2e-${Date.now()}`;
+
+  try {
+    await signIn(preparerPage, submitterUsername);
+    await preparerPage.goto("/operations/finance/report-workflow");
+    await expect(preparerPage.getByRole("heading", { name: "Workflow Laporan Keuangan" })).toBeVisible();
+    await preparerPage.getByLabel("Kode laporan").fill(reportKey);
+    await preparerPage.getByLabel("Judul", { exact: true }).fill(reportTitle);
+    await preparerPage.getByLabel("Catatan versi").fill("Snapshot untuk pengujian alur laporan.");
+    await preparerPage.getByRole("button", { name: "Buat draft snapshot" }).click();
+    await expect(preparerPage.getByText("Draft laporan berhasil dibuat dari snapshot Cashbook.")).toBeVisible();
+    await expect(preparerPage.getByRole("heading", { name: "Versi laporan" })).toBeVisible();
+    await expect(preparerPage.getByText(/Versi terbaru: #1 · Draft/)).toBeVisible();
+
+    await preparerPage.getByRole("button", { name: "Ajukan ke Ketua" }).click();
+    await expect(preparerPage.getByText("Laporan diajukan ke Ketua.")).toBeVisible();
+
+    await signIn(reviewerPage, reviewerUsername);
+    await reviewerPage.goto("/operations/finance/report-workflow");
+    const reviewerRow = reviewerPage.getByRole("row").filter({ hasText: reportTitle });
+    await expect(reviewerRow).toBeVisible();
+    await reviewerRow.getByRole("button", { name: "Buka" }).click();
+    await expect(reviewerPage.getByText(/Versi terbaru: #1 · Diajukan/)).toBeVisible();
+    await reviewerPage.getByRole("button", { name: "Simpan review Ketua" }).click();
+    await expect(reviewerPage.getByText("Review Ketua tersimpan.")).toBeVisible();
+
+    await signIn(approverPage, approverUsername);
+    await approverPage.goto("/operations/finance/report-workflow");
+    const approverRow = approverPage.getByRole("row").filter({ hasText: reportTitle });
+    await expect(approverRow).toBeVisible();
+    await approverRow.getByRole("button", { name: "Buka" }).click();
+    await expect(approverPage.getByText(/Versi terbaru: #1 · Ditinjau Ketua/)).toBeVisible();
+    await approverPage.getByRole("button", { name: "Setujui sebagai Pembina" }).click();
+    await expect(approverPage.getByText("Laporan disetujui Pembina.")).toBeVisible();
+    await expect(approverPage.getByText("Disetujui Pembina", { exact: true })).toBeVisible();
+    await expect(approverPage.getByText("version_created", { exact: true })).toBeVisible();
+    await expect(approverPage.getByText("submitted", { exact: true })).toBeVisible();
+    await expect(approverPage.getByText("reviewed", { exact: true })).toBeVisible();
+    await expect(approverPage.getByText("approved", { exact: true })).toBeVisible();
+  } finally {
+    await preparerPage.close();
+    await reviewerPage.close();
+    await approverPage.close();
+  }
+});
