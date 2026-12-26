@@ -2105,3 +2105,10 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PR #660 adds issue creation close-wins coverage and is still under CI at the time of this update; do not treat it as merged or verified.
 - Backlog remains 600 items: **91 PASS / 509 UNVERIFIED / 0 FIX REQUIRED / 0 BLOCKED / 0 NOT APPLICABLE**. OWB-243 remains UNVERIFIED; no broad acceptance row is promoted by these narrow tests.
 - Finance closeout/handover, balanced adjustment journals and reconciliation policy, configurable dues workflow, evidence retention/hold/destruction, production privilege/ownership evidence, and M2.5–M5 remain outstanding. This is not MVP completion or release approval.
+
+
+## 26 Desember 2026 — PR #664 merged
+
+- PR #664 menambahkan PostgreSQL-backed real-HTTP close-wins test untuk pembuatan versi dokumen sekretariat pada dokumen yang sudah ada. Saat archival memenangkan lock periode, route mengembalikan HTTP 409 dan tidak menulis `document_versions` maupun audit sukses.
+- Exact-head CI run `51932104514` lulus 3/3; PR merged sebagai `d795e0f51dd01de9a2eb6b442deae277a0a5a5a8`.
+- Bukti tetap terbatas pada pembuatan versi dokumen; bukan bukti semua jalur sekretariat atau seluruh writer Operations/Finance.
