@@ -2143,3 +2143,11 @@ Rencana berikut menjadi urutan kerja resmi proyek. Rencana ini mengatur urutan i
 - PostgreSQL integration tests cover multiple status/currency groups (IDR draft, IDR submitted, USD draft), with exact counts and sums. No new migration, permission grant, status transition, accounting policy, or production configuration was added.
 - This does not complete balanced adjustment journals, bank/cash reconciliation, formal book close and handover, member dues/payment workflow, or production evidence retention/hold/destruction. Those remain explicit Finance MVP/release gates. Dues parameters remain configurable; Midtrans remains unused; no account-code, rounding, or currency-minor-unit defaults are inferred.
 - PR #679 was superseded and closed; #680 is the merged canonical change. The 600-row backlog evidence tally is unchanged until individual acceptance rows are fully verified; do not infer a project completion percentage from it.
+
+
+## 26 Desember 2026 — PR #681 merged; evidence pipeline snapshot in progress
+
+- PR #681 merged as 616f04a206541566de787e34b3c8de98e7ee8f93 after exact-head workflow run 51938755610 completed SUCCESS with Web checks, Go API/database, and Browser E2E + PostgreSQL all passing (3/3). It reconciles docs/PROJECT_PROGRESS.md with merged PR #680 and preserves outstanding Finance/release gates.
+- Follow-up branch feat/finance-report-evidence-pipeline adds a read-only evidence scan summary to immutable Finance report snapshots. It groups each evidence metadata item by linked budget currency and its latest version scan status; an item without an uploaded version is explicitly missing. Historical versions are not double-counted, and requests with no evidence metadata are outside this item-level summary.
+- The change is count-only and does not expose file metadata/content, alter permissions, add storage/deletion behavior, or claim that retention/hold/destruction or production scanner deployment is complete. PostgreSQL integration coverage includes IDR/USD and pending/missing states. Exact-head CI is required before merge.
+- PR #681 merge does not change backlog acceptance counts or milestone completion status. The 600-row tally remains evidence coverage, not project-completion percentage.
