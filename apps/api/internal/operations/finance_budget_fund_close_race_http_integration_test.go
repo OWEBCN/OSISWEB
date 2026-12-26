@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidencescan"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
 
@@ -476,5 +477,185 @@ func TestFinanceReportHTTPPrepareWaitsForPeriodCloseAndIsRejected(t *testing.T) 
 	}
 	if reports != 0 || versions != 0 || events != 0 || audits != 0 {
 		t.Fatalf("period close lost to Finance report writer: reports/versions/events/audits=%d/%d/%d/%d, want all zero", reports, versions, events, audits)
+	}
+}
+
+
+func TestFundRequestDisbursementHTTPWaitsForPeriodCloseAndIsRejected(t *testing.T) {
+	db := openPeriodLockIntegrationDB(t)
+	db.SetMaxOpenConns(8)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	createUser := func(prefix string) string {
+		t.Helper()
+		var userID string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO identity.users(username,password_hash,status)
+			VALUES($1,'integration-test-only-placeholder','active')
+			RETURNING id::text
+		`, prefix+"_"+suffix).Scan(&userID); err != nil {
+			t.Fatalf("create %s user: %v", prefix, err)
+		}
+		return userID
+	}
+	creatorID := createUser("fund_disbursement_close_creator")
+	submitterID := createUser("fund_disbursement_close_submitter")
+	reviewerID := createUser("fund_disbursement_close_reviewer")
+	pembinaID := createUser("fund_disbursement_close_pembina")
+	verifierID := createUser("fund_disbursement_close_verifier")
+	disburserID := createUser("fund_disbursement_close_treasurer")
+	periodID := createPeriodLockFixture(t, db, "draft")
+	requestID := createFundRequestReadFixture(t, db, periodID, creatorID, suffix, "close-race", "IDR", 2500)
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin Fund Request close-race workflow fixture: %v", err)
+	}
+	var evidenceID, evidenceVersionID string
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_request_evidence(fund_request_id,period_id,label,created_by)
+		VALUES($1::uuid,$2::uuid,'Payment receipt',$3::uuid)
+		RETURNING id::text
+	`, requestID, periodID, creatorID).Scan(&evidenceID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("create Fund Request evidence metadata: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO finance.fund_request_evidence_versions(
+			evidence_id,fund_request_id,period_id,version_number,storage_object_id,
+			original_file_name,media_type,byte_size,checksum_sha256,uploaded_by
+		) VALUES($1::uuid,$2::uuid,$3::uuid,1,gen_random_uuid(),'receipt.pdf',
+			'application/pdf',1234,repeat('b',64),$4::uuid)
+		RETURNING id::text
+	`, evidenceID, requestID, periodID, creatorID).Scan(&evidenceVersionID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("create clean evidence version fixture: %v", err)
+	}
+	if err := evidencescan.RecordTerminalResult(ctx, tx, evidenceVersionID, evidencescan.VerdictClean); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("record clean evidence scan: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_requests
+		SET evidence_status='provided',status='submitted',submitted_by=$2::uuid,submitted_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, requestID, submitterID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("submit evidenced Fund Request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_requests SET reviewed_by=$2::uuid,reviewed_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, requestID, reviewerID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("record Fund Request review: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_requests
+		SET status='approved',decided_by=$2::uuid,decided_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, requestID, pembinaID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("approve Fund Request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE finance.fund_requests
+		SET status='verified',verified_by=$2::uuid,verified_at=CURRENT_TIMESTAMP
+		WHERE id=$1::uuid
+	`, requestID, verifierID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("verify Fund Request: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit verified Fund Request fixture: %v", err)
+	}
+
+	var roleID, permissionID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO access.roles(role_code,name)
+		VALUES($1,'Fund Request disbursement close-race role')
+		RETURNING id::text
+	`, "fund_disbursement_close_"+suffix).Scan(&roleID); err != nil {
+		t.Fatalf("create Fund Request disbursement role: %v", err)
+	}
+	for _, permissionCode := range []string{"finance.fund_request.disburse", "finance.cashbook.read"} {
+		if err := db.QueryRowContext(ctx, `
+			SELECT id::text FROM access.permissions WHERE permission_code=$1
+		`, permissionCode).Scan(&permissionID); err != nil {
+			t.Fatalf("resolve %s: %v", permissionCode, err)
+		}
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO access.role_permissions(role_id,permission_id) VALUES($1::uuid,$2::uuid)
+		`, roleID, permissionID); err != nil {
+			t.Fatalf("grant test-only %s: %v", permissionCode, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO access.user_role_assignments(user_id,role_id,scope_type,period_id)
+		VALUES($1::uuid,$2::uuid,'period',$3::uuid)
+	`, disburserID, roleID, periodID); err != nil {
+		t.Fatalf("assign test-only Fund Request disbursement permission: %v", err)
+	}
+
+	handler, err := NewHandler(
+		db,
+		fundRequestReadIntegrationSession{userID: disburserID},
+		authz.NewService(db),
+		func(next http.Handler) http.Handler { return next },
+	)
+	if err != nil {
+		t.Fatalf("create Fund Request disbursement handler: %v", err)
+	}
+	mux := http.NewServeMux()
+	handler.Register(mux)
+
+	result := waitForPeriodCloseToWinHTTPMutation(t, ctx, db, periodID, func(recorder *httptest.ResponseRecorder) {
+		request := httptest.NewRequest(http.MethodPost,
+			"/api/v1/operations/periods/"+periodID+"/fund-requests/"+requestID+"/disburse",
+			strings.NewReader(`{"reference":"CLOSE-RACE-001","account_code":"cash-main"}`)).WithContext(ctx)
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "finance-fund-request-read-integration-session"})
+		mux.ServeHTTP(recorder, request)
+	})
+	if result.Code != http.StatusConflict {
+		t.Fatalf("Fund Request disbursement after close status=%d body=%s, want 409", result.Code, result.Body.String())
+	}
+
+	var requestStatus string
+	if err := db.QueryRowContext(ctx, `
+		SELECT status FROM finance.fund_requests WHERE id=$1::uuid AND period_id=$2::uuid
+	`, requestID, periodID).Scan(&requestStatus); err != nil {
+		t.Fatalf("read Fund Request after close race: %v", err)
+	}
+	var ledgerRows, cashbookEvents, disbursementEvents, audits int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_transactions
+		WHERE source_fund_request_id=$1::uuid AND period_id=$2::uuid
+	`, requestID, periodID).Scan(&ledgerRows); err != nil {
+		t.Fatalf("count disbursement ledger rows after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.cashbook_events e
+		JOIN finance.cashbook_transactions c ON c.id=e.transaction_id AND c.period_id=e.period_id
+		WHERE c.source_fund_request_id=$1::uuid AND c.period_id=$2::uuid
+	`, requestID, periodID).Scan(&cashbookEvents); err != nil {
+		t.Fatalf("count Cashbook events after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.fund_request_events
+		WHERE fund_request_id=$1::uuid AND period_id=$2::uuid AND event_type='disbursed'
+	`, requestID, periodID).Scan(&disbursementEvents); err != nil {
+		t.Fatalf("count Fund Request disbursement events after close race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events
+		WHERE actor_user_id=$1::uuid AND action='finance.fund_request.disbursed'
+	`, disburserID).Scan(&audits); err != nil {
+		t.Fatalf("count Fund Request disbursement audit events after close race: %v", err)
+	}
+	if requestStatus != "verified" || ledgerRows != 0 || cashbookEvents != 0 || disbursementEvents != 0 || audits != 0 {
+		t.Fatalf("period close lost to disbursement: status/ledger/cashbook-events/request-events/audits=%s/%d/%d/%d/%d, want verified and all zero", requestStatus, ledgerRows, cashbookEvents, disbursementEvents, audits)
 	}
 }
