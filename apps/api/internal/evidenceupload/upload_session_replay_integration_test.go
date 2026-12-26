@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"io"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,12 +13,19 @@ import (
 	"time"
 
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/authz"
+	"github.com/OWEBCN/OSISWEB/apps/api/internal/evidencescan"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/objectstorage"
 	"github.com/OWEBCN/OSISWEB/apps/api/internal/session"
 )
 
 type evidenceUploadReplaySessionStub struct {
 	userID string
+}
+
+type evidenceUploadCloseRaceScanner struct{}
+
+func (evidenceUploadCloseRaceScanner) Scan(context.Context, io.Reader) (evidencescan.Verdict, error) {
+	return "", errors.New("scanner must not run before finalization lease acquisition")
 }
 
 func (s evidenceUploadReplaySessionStub) Authenticate(_ context.Context, token string) (session.Principal, error) {
@@ -215,65 +224,106 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 		t.Fatalf("confirmation race period status=%q, want draft", periodStatus)
 	}
 
-	raceResponse := make(chan *httptest.ResponseRecorder, 1)
+	// Also race finalization lease acquisition against the same close. The
+	// scanner is deliberately a fail-if-called stub: archival must win before
+	// a new lease is persisted or any scan work begins.
+	finalizationHandler, err := NewHandler(
+		db,
+		evidenceUploadReplaySessionStub{userID: userID},
+		authz.NewService(db),
+		func(next http.Handler) http.Handler { return next },
+		presigner,
+		evidenceUploadCloseRaceScanner{},
+	)
+	if err != nil {
+		t.Fatalf("create finalization close-race handler: %v", err)
+	}
+	finalizationMux := http.NewServeMux()
+	finalizationHandler.Register(finalizationMux)
+
+	type raceResult struct {
+		name string
+		response *httptest.ResponseRecorder
+	}
+	raceResponses := make(chan raceResult, 2)
 	go func() {
 		request := httptest.NewRequest(http.MethodPost, "/api/v1/operations/evidence-upload-sessions/"+raceSessionID+"/uploaded", nil)
 		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "evidence-upload-replay-session"})
 		response := httptest.NewRecorder()
 		mux.ServeHTTP(response, request)
-		raceResponse <- response
+		raceResponses <- raceResult{name: "confirmation", response: response}
+	}()
+	go func() {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/operations/evidence-upload-sessions/"+uploadSessionID+"/finalize", nil)
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "evidence-upload-replay-session"})
+		response := httptest.NewRecorder()
+		finalizationMux.ServeHTTP(response, request)
+		raceResponses <- raceResult{name: "finalization lease", response: response}
 	}()
 
 	deadline := time.Now().Add(5 * time.Second)
-	writerWaiting := false
+	waitingWriters := 0
 	for time.Now().Before(deadline) {
-		var waiting bool
 		if err := db.QueryRowContext(ctx, `
-			SELECT EXISTS(
-				SELECT 1 FROM pg_stat_activity
-				WHERE state='active' AND wait_event_type='Lock'
-				  AND query ILIKE '%SELECT status FROM organization.periods%'
-			)
-		`).Scan(&waiting); err != nil {
-			t.Fatalf("inspect confirm-upload route lock wait: %v", err)
+			SELECT COUNT(*) FROM pg_stat_activity
+			WHERE state='active' AND wait_event_type='Lock'
+			  AND query ILIKE '%SELECT status FROM organization.periods%'
+		`).Scan(&waitingWriters); err != nil {
+			t.Fatalf("inspect evidence close-race lock waits: %v", err)
 		}
-		if waiting {
-			writerWaiting = true
+		if waitingWriters >= 2 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !writerWaiting {
-		t.Fatal("confirm-upload HTTP route did not wait for period row lock")
+	if waitingWriters < 2 {
+		t.Fatalf("only %d evidence HTTP writers waited for period row lock, want confirmation and finalization lease", waitingWriters)
 	}
 	if err := archivePeriodFixtureTx(ctx, closer, periodID); err != nil {
-		t.Fatalf("archive period while confirmation route waits: %v", err)
+		t.Fatalf("archive period while evidence routes wait: %v", err)
 	}
 	if err := closer.Commit(); err != nil {
-		t.Fatalf("commit archival before upload confirmation: %v", err)
+		t.Fatalf("commit archival before evidence writes: %v", err)
 	}
-	select {
-	case response := <-raceResponse:
-		if response.Code != http.StatusConflict {
-			t.Fatalf("confirmation route after close won status=%d body=%s, want 409", response.Code, response.Body.String())
+	for i := 0; i < 2; i++ {
+		select {
+		case result := <-raceResponses:
+			if result.response.Code != http.StatusConflict {
+				t.Fatalf("%s route after close won status=%d body=%s, want 409", result.name, result.response.Code, result.response.Body.String())
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("evidence route did not resume after archival")
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("confirmation route did not resume after archival")
 	}
 
-	var raceState string
-	var raceUploadedAt sql.NullTime
-	if err := db.QueryRowContext(ctx, "SELECT state,uploaded_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", raceSessionID).Scan(&raceState, &raceUploadedAt); err != nil {
-		t.Fatalf("read close-race upload session: %v", err)
-	}
-	if raceState != "created" || raceUploadedAt.Valid {
-		t.Fatalf("close-losing confirmation changed session: state=%q uploaded_at=%v", raceState, raceUploadedAt)
-	}
-	var raceSuccessAudits int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.uploaded' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, raceSessionID).Scan(&raceSuccessAudits); err != nil {
-		t.Fatalf("count close-race confirmation audit: %v", err)
-	}
-	if raceSuccessAudits != 0 {
-		t.Fatalf("close-losing confirmation wrote %d success audit events, want 0", raceSuccessAudits)
-	}
+\tvar raceState string
+\tvar raceUploadedAt sql.NullTime
+\tif err := db.QueryRowContext(ctx, "SELECT state,uploaded_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", raceSessionID).Scan(&raceState, &raceUploadedAt); err != nil {
+\t\tt.Fatalf("read close-race upload session: %v", err)
+\t}
+\tif raceState != "created" || raceUploadedAt.Valid {
+\t\tt.Fatalf("close-losing confirmation changed session: state=%q uploaded_at=%v", raceState, raceUploadedAt)
+\t}
+\tvar finalState string
+\tvar finalToken sql.NullString
+\tvar finalLeaseUntil, finalStartedAt sql.NullTime
+\tif err := db.QueryRowContext(ctx, "SELECT state,finalization_token::text,finalization_lease_until,finalization_started_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", uploadSessionID).Scan(&finalState, &finalToken, &finalLeaseUntil, &finalStartedAt); err != nil {
+\t\tt.Fatalf("read close-race finalization session: %v", err)
+\t}
+\tif finalState != "uploaded" || finalToken.Valid || finalLeaseUntil.Valid || finalStartedAt.Valid {
+\t\tt.Fatalf("close-losing finalization acquired a lease: state=%q token=%v lease_until=%v started_at=%v", finalState, finalToken, finalLeaseUntil, finalStartedAt)
+\t}
+\tvar raceSuccessAudits, finalizationStartAudits int
+\tif err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.uploaded' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, raceSessionID).Scan(&raceSuccessAudits); err != nil {
+\t\tt.Fatalf("count close-race confirmation audit: %v", err)
+\t}
+\tif raceSuccessAudits != 0 {
+\t\tt.Fatalf("close-losing confirmation wrote %d success audit events, want 0", raceSuccessAudits)
+\t}
+\tif err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.finalization.started' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, uploadSessionID).Scan(&finalizationStartAudits); err != nil {
+\t\tt.Fatalf("count close-race finalization audit: %v", err)
+\t}
+\tif finalizationStartAudits != 0 {
+\t\tt.Fatalf("close-losing finalization wrote %d lease-start audit events, want 0", finalizationStartAudits)
+\t}
 }
