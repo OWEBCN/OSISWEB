@@ -273,44 +273,82 @@ func TestCreateUploadSessionBindsCreatorEvidenceRequestAndPeriod(t *testing.T) {
 	closer, err := db.BeginTx(ctx, nil)
 	if err != nil { t.Fatalf("begin close-wins transaction: %v", err) }
 	defer func() { _ = closer.Rollback() }()
+	if _, err := closer.ExecContext(ctx, "SET LOCAL application_name = 'oweb-evidence-close-race-test'"); err != nil {
+		t.Fatalf("tag evidence metadata/session close-race blocker: %v", err)
+	}
 	var closeStatus string
 	if err := closer.QueryRowContext(ctx, `
 		SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE
 	`, periodID).Scan(&closeStatus); err != nil {
-		t.Fatalf("lock period before upload-session request: %v", err)
+		t.Fatalf("lock period before evidence metadata/session requests: %v", err)
 	}
 	if closeStatus != "draft" { t.Fatalf("period status=%q, want draft", closeStatus) }
 
-	raceResponse := make(chan *httptest.ResponseRecorder, 1)
-	go func() { raceResponse <- call(requestA, evidenceA) }()
+	type evidenceRaceResult struct {
+		name string
+		response *httptest.ResponseRecorder
+	}
+	raceResponses := make(chan evidenceRaceResult, 2)
+	go func() { raceResponses <- evidenceRaceResult{name: "upload-session creation", response: call(requestA, evidenceA)} }()
+	go func() {
+		request := httptest.NewRequest(http.MethodPost,
+			"/api/v1/operations/periods/"+periodID+"/fund-requests/"+requestB+"/evidence",
+			strings.NewReader(`{"label":"close-race receipt"}`))
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "upload-session-creation-integration-session"})
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		raceResponses <- evidenceRaceResult{name: "evidence metadata creation", response: response}
+	}()
+
 	deadline := time.Now().Add(5 * time.Second)
-	writerWaiting := false
+	waitingWriters := 0
+	earlyResponses := make([]evidenceRaceResult, 0, 2)
 	for time.Now().Before(deadline) {
-		var waiting bool
-		if err := db.QueryRowContext(ctx, `
-			SELECT EXISTS(
-				SELECT 1 FROM pg_stat_activity
-				WHERE state='active' AND wait_event_type='Lock'
-				  AND query ILIKE '%SELECT status FROM organization.periods%'
-			)
-		`).Scan(&waiting); err != nil {
-			t.Fatalf("inspect upload-session route lock wait: %v", err)
+		for {
+			select {
+			case result := <-raceResponses:
+				earlyResponses = append(earlyResponses, result)
+			default:
+				goto drainedEvidenceWriters
+			}
 		}
-		if waiting { writerWaiting = true; break }
+	drainedEvidenceWriters:
+		if err := db.QueryRowContext(ctx, `
+			WITH RECURSIVE blocking_chain(waiter_pid, blocker_pid) AS (
+				SELECT waiting.pid, unnest(pg_blocking_pids(waiting.pid))
+				FROM pg_stat_activity waiting
+				WHERE waiting.state='active' AND waiting.wait_event_type='Lock'
+				UNION
+				SELECT chain.waiter_pid, unnest(pg_blocking_pids(chain.blocker_pid))
+				FROM blocking_chain chain
+			)
+			SELECT COUNT(DISTINCT chain.waiter_pid)
+			FROM blocking_chain chain
+			JOIN pg_stat_activity closer_activity ON closer_activity.pid=chain.blocker_pid
+			WHERE closer_activity.application_name='oweb-evidence-close-race-test'
+		`).Scan(&waitingWriters); err != nil {
+			t.Fatalf("inspect evidence metadata/session lock waits: %v", err)
+		}
+		if waitingWriters >= 2 { break }
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !writerWaiting { t.Fatal("upload-session HTTP route did not wait for period row lock") }
+	if waitingWriters < 2 {
+		t.Fatalf("only %d evidence metadata/session writers waited for period lock; early responses=%v", waitingWriters, earlyResponses)
+	}
+	for _, result := range earlyResponses { raceResponses <- result }
 	if err := archivePeriodFixtureTx(ctx, closer, periodID); err != nil {
-		t.Fatalf("archive period while upload-session route waits: %v", err)
+		t.Fatalf("archive period while evidence metadata/session routes wait: %v", err)
 	}
 	if err := closer.Commit(); err != nil { t.Fatalf("commit period archival: %v", err) }
-	select {
-	case response := <-raceResponse:
-		if response.Code != http.StatusConflict {
-			t.Fatalf("upload-session route after close won status=%d body=%s, want 409", response.Code, response.Body.String())
+	for n := 0; n < 2; n++ {
+		select {
+		case result := <-raceResponses:
+			if result.response.Code != http.StatusConflict {
+				t.Fatalf("%s route after close won status=%d body=%s, want 409", result.name, result.response.Code, result.response.Body.String())
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("evidence metadata/session route did not resume after archival")
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("upload-session route did not resume after archival")
 	}
 	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM finance.fund_request_evidence_upload_sessions
@@ -331,6 +369,20 @@ func TestCreateUploadSessionBindsCreatorEvidenceRequestAndPeriod(t *testing.T) {
 	}
 	if sessionCount != 1 || createdAuditCount != 1 {
 		t.Fatalf("close-losing route wrote side effects: sessions=%d audits=%d, want 1 and 1 (pre-existing only)", sessionCount, createdAuditCount)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance.fund_request_evidence WHERE fund_request_id=$1::uuid AND period_id=$2::uuid
+	`, requestB, periodID).Scan(&evidenceRows); err != nil {
+		t.Fatalf("count evidence metadata after close-wins race: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid
+		  AND action='finance.evidence.created' AND entity_type='finance_evidence'
+	`, creatorID).Scan(&metadataAudits); err != nil {
+		t.Fatalf("count metadata creation audits after close-wins race: %v", err)
+	}
+	if evidenceRows != 1 || metadataAudits != 0 {
+		t.Fatalf("close-losing evidence metadata route wrote side effects: rows=%d audits=%d, want 1 pre-existing row and 0 audits", evidenceRows, metadataAudits)
 	}
 
 
