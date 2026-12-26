@@ -37,7 +37,7 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	defer func() { _ = tx.Rollback() }()
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
-	var userID, periodID, planID, revisionID, lineID, requestID, evidenceID, uploadSessionID, expiredSessionID string
+	var userID, periodID, planID, revisionID, lineID, requestID, evidenceID, uploadSessionID, expiredSessionID, raceSessionID string
 	if err := tx.QueryRowContext(ctx, "INSERT INTO identity.users(username,password_hash,status) VALUES($1,'integration-test-only-placeholder','active') RETURNING id::text", "upload_replay_"+suffix).Scan(&userID); err != nil {
 		t.Fatalf("create replay actor: %v", err)
 	}
@@ -73,6 +73,9 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE finance.fund_request_evidence_upload_sessions SET state='uploaded',uploaded_at=CURRENT_TIMESTAMP WHERE id=$1::uuid", uploadSessionID); err != nil {
 		t.Fatalf("mark upload session uploaded: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.fund_request_evidence_upload_sessions(evidence_id,fund_request_id,period_id,storage_object_id,original_file_name,created_by,expires_at) VALUES($1::uuid,$2::uuid,$3::uuid,gen_random_uuid(),'race.pdf',$4::uuid,CURRENT_TIMESTAMP+INTERVAL '10 minutes') RETURNING id::text", evidenceID, requestID, periodID, userID).Scan(&raceSessionID); err != nil {
+		t.Fatalf("create close-race upload session: %v", err)
 	}
 	if err := tx.QueryRowContext(ctx, "INSERT INTO finance.fund_request_evidence_upload_sessions(evidence_id,fund_request_id,period_id,storage_object_id,original_file_name,created_by,created_at,expires_at) VALUES($1::uuid,$2::uuid,$3::uuid,gen_random_uuid(),'expired.pdf',$4::uuid,CURRENT_TIMESTAMP-INTERVAL '20 minutes',CURRENT_TIMESTAMP-INTERVAL '10 minutes') RETURNING id::text", evidenceID, requestID, periodID, userID).Scan(&expiredSessionID); err != nil {
 		t.Fatalf("create expired upload session fixture: %v", err)
@@ -184,5 +187,92 @@ func TestConfirmUploadedReplayIsIdempotentForOwnedUploadedSession(t *testing.T) 
 	}
 	if expiredAudit != 1 || incorrectUploadedAudit != 0 {
 		t.Fatalf("expired upload audit counts expired=%d uploaded=%d, want 1 and 0", expiredAudit, incorrectUploadedAudit)
+	}
+
+	// Confirmation performs a private-object HEAD before taking the authoritative
+	// period lock. If archival wins while that preflight is in flight, the
+	// confirmation must not persist the uploaded state or a success audit.
+	previousDefaultClient := http.DefaultClient
+	http.DefaultClient = &http.Client{Transport: evidenceObjectRoundTripper(func(request *http.Request) (*http.Response, error) {
+		response := evidenceObjectResponse(http.StatusOK, "")
+		response.ContentLength = 123
+		response.Header.Set("Content-Length", "123")
+		return response, nil
+	})}
+	defer func() { http.DefaultClient = previousDefaultClient }()
+
+	closer, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin confirm-upload close-wins transaction: %v", err)
+	}
+	defer func() { _ = closer.Rollback() }()
+	var periodStatus string
+	if err := closer.QueryRowContext(ctx, "SELECT status FROM organization.periods WHERE id=$1::uuid FOR UPDATE", periodID).Scan(&periodStatus); err != nil {
+		t.Fatalf("lock period before confirmation route: %v", err)
+	}
+	if periodStatus != "draft" {
+		t.Fatalf("confirmation race period status=%q, want draft", periodStatus)
+	}
+
+	raceResponse := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/operations/evidence-upload-sessions/"+raceSessionID+"/uploaded", nil)
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: "evidence-upload-replay-session"})
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		raceResponse <- response
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	writerWaiting := false
+	for time.Now().Before(deadline) {
+		var waiting bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM pg_stat_activity
+				WHERE state='active' AND wait_event_type='Lock'
+				  AND query ILIKE '%SELECT status FROM organization.periods%'
+			)
+		`).Scan(&waiting); err != nil {
+			t.Fatalf("inspect confirm-upload route lock wait: %v", err)
+		}
+		if waiting {
+			writerWaiting = true
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !writerWaiting {
+		t.Fatal("confirm-upload HTTP route did not wait for period row lock")
+	}
+	if err := archivePeriodFixtureTx(ctx, closer, periodID); err != nil {
+		t.Fatalf("archive period while confirmation route waits: %v", err)
+	}
+	if err := closer.Commit(); err != nil {
+		t.Fatalf("commit archival before upload confirmation: %v", err)
+	}
+	select {
+	case response := <-raceResponse:
+		if response.Code != http.StatusConflict {
+			t.Fatalf("confirmation route after close won status=%d body=%s, want 409", response.Code, response.Body.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("confirmation route did not resume after archival")
+	}
+
+	var raceState string
+	var raceUploadedAt sql.NullTime
+	if err := db.QueryRowContext(ctx, "SELECT state,uploaded_at FROM finance.fund_request_evidence_upload_sessions WHERE id=$1::uuid", raceSessionID).Scan(&raceState, &raceUploadedAt); err != nil {
+		t.Fatalf("read close-race upload session: %v", err)
+	}
+	if raceState != "created" || raceUploadedAt.Valid {
+		t.Fatalf("close-losing confirmation changed session: state=%q uploaded_at=%v", raceState, raceUploadedAt)
+	}
+	var raceSuccessAudits int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit.events WHERE actor_user_id=$1::uuid AND action='finance.evidence.uploaded' AND entity_type='finance_evidence_upload_session' AND entity_id=$2::uuid", userID, raceSessionID).Scan(&raceSuccessAudits); err != nil {
+		t.Fatalf("count close-race confirmation audit: %v", err)
+	}
+	if raceSuccessAudits != 0 {
+		t.Fatalf("close-losing confirmation wrote %d success audit events, want 0", raceSuccessAudits)
 	}
 }
