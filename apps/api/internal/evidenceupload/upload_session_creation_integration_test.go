@@ -248,6 +248,7 @@ func TestCreateUploadSessionBindsCreatorEvidenceRequestAndPeriod(t *testing.T) {
 		t.Fatalf("mismatched evidence/request binding status=%d body=%s, want 409", mismatched.Code, mismatched.Body.String())
 	}
 	var sessionCount, createdAuditCount int
+	var evidenceRows, metadataAudits int
 	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM finance.fund_request_evidence_upload_sessions
 		WHERE fund_request_id=$1::uuid AND period_id=$2::uuid
@@ -397,7 +398,6 @@ func TestCreateUploadSessionBindsCreatorEvidenceRequestAndPeriod(t *testing.T) {
 	if metadataResponse.Code!=http.StatusConflict {
 		t.Fatalf("create evidence after period close status=%d body=%s, want 409",metadataResponse.Code,metadataResponse.Body.String())
 	}
-	var evidenceRows,metadataAudits int
 	if err:=db.QueryRowContext(ctx,`
 		SELECT COUNT(*) FROM finance.fund_request_evidence WHERE fund_request_id=$1::uuid AND period_id=$2::uuid
 	`,requestB,periodID).Scan(&evidenceRows);err!=nil{t.Fatalf("count evidence after close: %v",err)}
