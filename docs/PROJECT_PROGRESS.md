@@ -9,8 +9,8 @@
 - **PR #737 merged** sebagai `733553177d90d575fccc4b5a5b40163dc1c9a90f`; exact-head `51968690295` dan post-merge `51969299757` lulus 3/3. Menambah uji audit atomicity Budget Line creation.
 - **PR #739 merged** sebagai `52a4c60e282b79d236ce876173dc39d9d895fc8a`; exact-head `51968864309` dan post-merge `51969446265` lulus 3/3. Menambah uji audit atomicity Budget Revision creation, termasuk rollback revision, cloned lines, domain event, dan audit row.
 - **PR #747 merged** sebagai `311c1d5b76d72a36559bc834c0bf3e8bf608ba5a`; exact-head `51969535546` lulus 3/3. Mengelompokkan tujuh PostgreSQL audit-failure tests: Budget Plan create dan Fund Request create, submit, review, final decision, verification, serta cancellation. Flow multi-aktor mempertahankan histori tahap sebelumnya yang sudah committed.
-- **PR #749 OPEN, menunggu CI lengkap**: Budget Revision submit/review/decision audit rollback dengan tiga aktor, retry setelah trigger audit dipulihkan, serta Budget Line update/delete rollback. Head `e22b3afa6c6ed45e1eb6bfac2c05d7da28908ef8`; Web checks lulus, Go API/database dan Browser E2E masih berjalan. Jangan merge sebelum ketiga job exact-head lulus.
-- PR #733–#736, #738, #740–#746, #748, dan #750 ditutup sebagai stale/superseded atau digabung ke PR pengganti/kelompok; bukan deliverable. PR #732/#737/#739/#747 adalah hasil kanonis.
+- **PR #749 merged** sebagai `d46291df26c5f582546c9197ded331e8ad05dfc4`; exact-head CI `51970164267` lulus 3/3. Menguji Budget Revision submit/review/decision audit-failure rollback dengan tiga aktor, retry setelah trigger audit dipulihkan, serta Budget Line update/delete rollback.
+- PR #733–#736, #738, #740–#746, #748, dan #750 ditutup sebagai stale/superseded atau digabung ke PR pengganti/kelompok; bukan deliverable. PR #732/#737/#739/#747/#749 adalah hasil kanonis.
 - PR #730 post-merge CI `51967136155` kini terkonfirmasi lulus 3/3.
 
 ### Batas cakupan dan status Finance
