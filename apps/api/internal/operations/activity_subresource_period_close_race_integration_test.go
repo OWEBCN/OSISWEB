@@ -21,10 +21,7 @@ func TestActivityNeedAndRundownCreationWaitForPeriodClose(t *testing.T) {
 	defer cancel()
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 
-	var periodID string
-	if err := db.QueryRowContext(ctx, "SELECT id::text FROM organization.periods WHERE status='active' ORDER BY starts_on DESC LIMIT 1").Scan(&periodID); err != nil {
-		t.Skipf("no active period fixture exists in the isolated integration database: %v", err)
-	}
+	periodID := createPeriodLockFixture(t, db, "draft")
 	projectID, activityID := createActivityPeriodLockFixture(t, db, periodID)
 
 	var actorID string
@@ -60,17 +57,22 @@ func TestActivityNeedAndRundownCreationWaitForPeriodClose(t *testing.T) {
 		t.Fatalf("assign activity permission: %v", err)
 	}
 
+	sessions := budgetLineBoundarySession{userID: actorID}
 	handler, err := NewHandler(
 		db,
-		budgetLineBoundarySession{userID: actorID},
+		sessions,
 		authz.NewService(db),
 		func(next http.Handler) http.Handler { return next },
 	)
 	if err != nil {
 		t.Fatalf("create operations handler: %v", err)
 	}
+	guard := authz.RequirePermission(sessions, authz.NewService(db), "activity.manage", func(*http.Request) (authz.Scope, error) {
+		return authz.Scope{Type: authz.ScopeProject, ProjectID: projectID}, nil
+	})
 	mux := http.NewServeMux()
-	handler.Register(mux)
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/activities/{activityID}/needs", guard(http.HandlerFunc(handler.createActivityNeed)))
+	mux.Handle("POST /api/v1/operations/prokers/{prokerID}/activities/{activityID}/rundown", guard(http.HandlerFunc(handler.createActivityRundown)))
 
 	closer, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -83,8 +85,8 @@ func TestActivityNeedAndRundownCreationWaitForPeriodClose(t *testing.T) {
 	`, periodID).Scan(&status); err != nil {
 		t.Fatalf("lock period for archival: %v", err)
 	}
-	if status != "active" {
-		t.Fatalf("fixture status=%q, want active", status)
+	if status != "draft" {
+		t.Fatalf("fixture status=%q, want draft", status)
 	}
 
 	type routeResult struct {
